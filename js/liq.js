@@ -17,6 +17,17 @@ const hms = ts => { const d = new Date(ts), z = n => String(n).padStart(2, "0");
 
 /* ---------- OKX REST with a client-side rate limit (OKX allows 20 req / 2s per IP; we stay at 12) ---------- */
 const q = [], stamps = []; let running = 0, qTimer = 0;
+/* v7.4.3: OKX serves the same public API on several hosts; some networks/regions block one but not another.
+   Try them in order and remember the first that answers. */
+const OKX_HOSTS = ["https://www.okx.com", "https://my.okx.com", "https://app.okx.com", "https://www.okx.cab"];
+let okxHost = (() => { try { return +localStorage.getItem("nt_okx_h") || 0; } catch { return 0; } })() % OKX_HOSTS.length;
+function okxGet(path, sig, tries = 0){
+  const h = (okxHost + tries) % OKX_HOSTS.length;
+  const sg = window.AbortSignal && AbortSignal.timeout ? AbortSignal.timeout(6000) : sig;
+  return fetch(OKX_HOSTS[h] + "/api/v5/public" + path, {cache: "no-store", signal: sg}).then(r => r.ok ? r.json() : Promise.reject(r.status))
+    .then(x => { if (!x || x.code !== "0") throw x && x.code; if (h !== okxHost){ okxHost = h; try { localStorage.setItem("nt_okx_h", h); } catch {} } return x.data || []; })
+    .catch(e => tries + 1 < OKX_HOSTS.length ? okxGet(path, sig, tries + 1) : Promise.reject(e));
+}
 function okx(path){ return new Promise((res, rej) => { q.push({path, res, rej}); pump(); }); }
 function pump(){
   while (q.length && running < 3){
@@ -24,8 +35,7 @@ function pump(){
     if (stamps.length >= 12){ if (!qTimer) qTimer = setTimeout(() => { qTimer = 0; pump(); }, 2000 - (now - stamps[0]) + 30); return; }
     const j = q.shift(); stamps.push(now); running++;
     const sig = window.AbortSignal && AbortSignal.timeout ? AbortSignal.timeout(9000) : undefined;
-    fetch(OKX + j.path, {cache: "no-store", signal: sig}).then(r => r.ok ? r.json() : Promise.reject(r.status))
-      .then(x => { if (!x || x.code !== "0") throw x && x.code; return x.data || []; }).then(j.res, j.rej)
+    okxGet(j.path, sig).then(j.res, j.rej)
       .finally(() => { running--; pump(); });
   }
 }
