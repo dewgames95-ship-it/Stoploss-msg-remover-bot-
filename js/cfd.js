@@ -617,6 +617,7 @@ function pairPage(sym){
   }
   function aiSync(){
     if (dead || !root) return; const b = q$("[data-aib]"); if (!b) return; const r = aiRead();
+    const pill = b.closest(".cf-ai"), lg = pill && pill.parentElement.querySelector(".legend"); if (lg){ const top = Math.round(lg.offsetTop + lg.offsetHeight + 4) + "px"; if (pill.style.top !== top) pill.style.top = top; }
     const t = r ? `${r.bias}${r.bias === "Long" ? " ▲" : r.bias === "Short" ? " ▼" : ""}` : "--";
     if (b.textContent !== t){ b.textContent = t; b.className = r ? (r.bias === "Long" ? "up" : r.bias === "Short" ? "dn" : "") : ""; }
   }
@@ -743,7 +744,7 @@ function pairPage(sym){
     offs.push(bus.on("list", () => { if (!chartOn) ensureChart(); }));
     renderStar(); markChips(); setView("chart"); renderBody(true); updEq(root); updQuote(); updOne(); ensureChart();
     const iv = setInterval(() => { sched(); if (!chartOn && ++retry < 40) ensureChart(); }, 1500); offs.push(() => clearInterval(iv));
-    aiT = setInterval(aiSync, 5000); offs.push(() => clearInterval(aiT));
+    aiT = setInterval(aiSync, 2500); offs.push(() => clearInterval(aiT));
   }
   function unmount(){
     dead = true; if (raf) cancelAnimationFrame(raf); raf = 0;

@@ -315,7 +315,7 @@ function calcLiq(bs, q){
     chg: (last - bs[Math.max(0, L - 50)].close) / bs[Math.max(0, L - 50)].close * 100};
 }
 const fmtUsd = v => "$" + (v >= 1e9 ? (v / 1e9).toFixed(2) + "B" : v >= 1e6 ? (v / 1e6).toFixed(1) + "M" : v >= 1e3 ? (v / 1e3).toFixed(1) + "K" : v.toFixed(0));
-const LQC = () => dark() ? {line:"252,213,53", lab:"rgba(24,28,36,.9)", txt:"#FCD535", brd:"rgba(252,213,53,.35)"} : {line:"201,148,0", lab:"rgba(255,255,255,.95)", txt:"#9A6B00", brd:"rgba(201,148,0,.45)"};
+const LQC = () => dark() ? {line:"252,213,53", blue:"46,107,255", lab:"rgba(18,22,30,.92)", txt:"#FCD535", btxt:"#DCE6FF", mut:"#B7BDC6", brd:"rgba(252,213,53,.35)"} : {line:"201,148,0", blue:"46,107,255", lab:"rgba(255,255,255,.96)", txt:"#8A5F00", btxt:"#1F4FD1", mut:"#474D57", brd:"rgba(201,148,0,.45)"};
 const LQ_UP = "#2EBD85", LQ_DN = "#F6465D";
 function drawLiq(occ){
   const cv = ui.liq; if (!cv) return;
@@ -330,23 +330,46 @@ function drawLiq(occ){
   if (liqData.none) return;
   const d = liqData, ts = chart.timeScale(), C = LQC(), px = bars[bars.length - 1].close;
   const X0 = i => { const x = ts.logicalToCoordinate(i); return x == null ? 0 : Math.max(0, Math.min(pw, x)); };
-  // 1) open levels: one thin line per (merged) cluster; drawn ONLY while its price is inside the visible price range — no edge pinning
-  const vis = [];
-  d.groups.forEach(g => { const y = S.main.priceToCoordinate(g.p); if (y == null || y < 4 || y > H - 4) return;
-    const x0 = X0(g.i0), t = Math.sqrt(g.usd / (d.gmx || 1)), th = g.m.length > 1 ? 2.5 : 1.25;
-    c.fillStyle = `rgba(${C.line},${(0.32 + 0.5 * t).toFixed(2)})`; c.fillRect(x0, Math.round(y) - th / 2, pw - x0, th);
-    hits.push({x0, x1:pw, y0:y - 7, y1:y + 7, g, pri:1}); vis.push({g, y}); });
-  // 2) amount labels sit ON their own line (right end); the smaller of two touching labels is skipped instead of being moved
-  c.font = "700 10px Manrope, system-ui, sans-serif"; c.textBaseline = "middle"; c.textAlign = "left";
-  const placed = [];
-  vis.sort((a, b) => b.g.usd - a.g.usd).forEach(({g, y}) => {
-    if (placed.some(q => Math.abs(q - y) < 15)) return; placed.push(y);
-    const tx = fmtUsd(g.usd), n = g.m.length, tw = c.measureText(tx).width + 18 + (n > 1 ? 15 : 0), x = pw - 4 - tw;
-    c.fillStyle = C.lab; c.strokeStyle = C.brd; c.lineWidth = 1; c.beginPath(); c.roundRect(x + .5, y - 7.5, tw, 15, 7.5); c.fill(); c.stroke();
-    c.fillStyle = g.side === "s" ? LQ_UP : LQ_DN; c.beginPath(); c.arc(x + 8, y, 2.6, 0, 6.3); c.fill();
-    c.fillStyle = C.txt; c.fillText(tx, x + 13, y + .5);
-    if (n > 1){ const bx = x + tw - 15; c.fillStyle = C.brd; c.beginPath(); c.roundRect(bx, y - 5.5, 11, 11, 3); c.fill(); c.fillStyle = C.txt; c.font = "800 8px Manrope, system-ui, sans-serif"; c.textAlign = "center"; c.fillText(String(n), bx + 5.5, y + .5); c.textAlign = "left"; c.font = "700 10px Manrope, system-ui, sans-serif"; }
-    hits.push({x0:x - 4, x1:x + tw + 4, y0:y - 11, y1:y + 11, g, pri:3});
+  // 1) open levels (v7.5): a level on its own = one thin line; 2-3 levels merged into one cluster = a shaded BAND over their price range
+  //    (edge lines + translucent fill). High-impact clusters (>= 55% of the biggest) are gold, the rest blue. Drawn only while inside the visible range.
+  const imp = g => g.usd >= (d.gmx || 1) * 0.55, vis = [];
+  d.groups.forEach(g => {
+    const hiP = g.m.length > 1 ? g.m[0].p : g.p, loP = g.m.length > 1 ? g.m[g.m.length - 1].p : g.p;
+    let ya = S.main.priceToCoordinate(hiP), yb = S.main.priceToCoordinate(loP); if (ya == null || yb == null) return;
+    const band = g.m.length > 1; let yc = (ya + yb) / 2;
+    if (band && yb - ya < 6){ ya = yc - 3; yb = yc + 3; }
+    if (yb < 4 || ya > H - 4) return;
+    const x0 = X0(g.i0), gold = imp(g), rgb = gold ? C.line : C.blue, t = Math.sqrt(g.usd / (d.gmx || 1));
+    if (band){
+      const a = Math.max(2, ya), b = Math.min(H - 2, yb);
+      c.fillStyle = `rgba(${rgb},${(dark() ? 0.13 : 0.11) + 0.1 * t})`; c.fillRect(x0, a, pw - x0, b - a);
+      c.fillStyle = `rgba(${rgb},${(0.55 + 0.35 * t).toFixed(2)})`; if (ya >= 2) c.fillRect(x0, Math.round(ya) - .5, pw - x0, 1); if (yb <= H - 2) c.fillRect(x0, Math.round(yb) - .5, pw - x0, 1);
+      yc = Math.max(10, Math.min(H - 10, (a + b) / 2));
+    } else {
+      if (yc < 4 || yc > H - 4) return;
+      c.fillStyle = `rgba(${rgb},${(0.4 + 0.45 * t).toFixed(2)})`; c.fillRect(x0, Math.round(yc) - .6, pw - x0, 1.2);
+    }
+    hits.push({x0, x1:pw, y0:Math.min(ya, yc - 7), y1:Math.max(yb, yc + 7), g, pri:1}); vis.push({g, y:yc, gold, rgb});
+  });
+  // 2) tags: pill at the right end of the plot (never on the price axis) + connector + ring (ring = cluster colour, dot inside = red long / green short).
+  //    Gold (impact) tags add the live distance to the price: "+1.25%" above, "-0.84%" below. Of two touching tags the smaller is skipped.
+  c.textBaseline = "middle"; c.textAlign = "left";
+  const placed = [], F1 = "700 10px Manrope, system-ui, sans-serif", F2 = "600 9.5px Manrope, system-ui, sans-serif";
+  vis.sort((a, b) => b.g.usd - a.g.usd).forEach(({g, y, gold, rgb}) => {
+    if (placed.some(q => Math.abs(q - y) < 17)) return; placed.push(y);
+    const tx = fmtUsd(g.usd), dist = gold && px ? (g.p - px) / px * 100 : null, ds = dist == null ? "" : `${dist >= 0 ? "+" : "-"}${Math.abs(dist).toFixed(2)}%`;
+    c.font = F1; const w1 = c.measureText(tx).width; c.font = F2; const w2 = ds ? c.measureText(" · " + ds).width : 0;
+    const tw = w1 + w2 + 14, x = pw - 3 - tw, col = `rgb(${rgb})`, rx = x - 15;
+    if (rx < 8) return;
+    // connector + ring
+    c.strokeStyle = `rgba(${rgb},.9)`; c.lineWidth = 1.2; c.beginPath(); c.moveTo(rx + 3.6, y); c.lineTo(x, y); c.stroke();
+    c.fillStyle = C.lab; c.beginPath(); c.arc(rx, y, 3.6, 0, 6.3); c.fill(); c.stroke();
+    c.fillStyle = g.side === "s" ? LQ_UP : LQ_DN; c.beginPath(); c.arc(rx, y, 1.7, 0, 6.3); c.fill();
+    // pill
+    c.fillStyle = C.lab; c.strokeStyle = col; c.lineWidth = 1.2; c.beginPath(); c.roundRect(x + .5, y - 8, tw, 16, 8); c.fill(); c.stroke();
+    c.font = F1; c.fillStyle = gold ? C.txt : C.btxt; c.fillText(tx, x + 7, y + .5);
+    if (ds){ c.font = F2; c.fillStyle = C.mut; c.fillText(" · " + ds, x + 7 + w1, y + .5); }
+    hits.push({x0:rx - 5, x1:x + tw + 4, y0:y - 11, y1:y + 11, g, pri:3});
   });
   // 3) liquidations that already happened: amount UNDER the candle that triggered them, arrow pointing up at it, below any B / BUY tag
   const vr = ts.getVisibleLogicalRange();
@@ -434,7 +457,7 @@ function liqSource(){
     <div class="lqp-kv"><span>Leverage tiers</span><b>${String(q.lev).split(",").join("x, ")}x</b></div>
     <div class="lqp-kv"><span>Candles used</span><b class="num">${Math.min(500, bars.length).toLocaleString("en-US")}</b></div>
     <p>These are <b>estimated</b> liquidation levels calculated from ${cr ? "Binance price and volume data" : "price and tick-volume data"} — not liquidation orders reported by an exchange. Positions are assumed to open at swing highs and lows; their liquidation price is worked out for each leverage tier and sized by the candle's ${cr ? "USDT volume" : "activity (relative units)"}.</p>
-    <p>Open levels are still ahead of the price. Once the price trades through a level it counts as liquidated and the amount is shown under that candle. Only the largest clusters are drawn; levels close to each other are merged into one thicker line (tap it for each level).</p>
+    <p>Open levels are still ahead of the price. Once the price trades through a level it counts as liquidated and the amount is shown under that candle. Only the largest clusters are drawn; levels close to each other are merged into one shaded band (tap it for each level). Gold = the biggest (high-impact) clusters, with the % the price must move to reach them; blue = smaller ones. The dot in each tag's ring is red for long and green for short liquidations.</p>
     <p class="lqp-mut">Impact % = a level's share of all open estimated liquidations on this chart. The map updates with every new candle.</p>`);
 }
 function liqTipFor(h, x, y){

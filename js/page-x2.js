@@ -577,7 +577,7 @@ const SETINFO = {
   mode:{ic:"layers", t:"Copy mode", g:"fixed", d:"Fixed amount copies every trade with the same USDT amount. Fixed ratio copies each trade in proportion to the model's own size.", eg:"Fixed 50 USDT: every trade uses 50 USDT. Ratio 0.5x: if the model uses 1,000 USDT you use 500."},
   per:{ic:"target", t:"Fixed amount", g:"fixed", d:"Every copied order uses the same USDT amount, whatever size the bot uses.", eg:"Fixed 50 USDT with 500 invested: up to 10 orders can be open at once."},
   ratio:{ic:"target", t:"Fixed ratio (default)", g:"ratio", d:"Each trade uses the same share of your amount as the bot uses of its own balance. 1x = same proportion, 0.5x = half, 2x = double.", eg:"The bot puts 5% of its balance into a trade. With 1,000 USDT at 1x you put 50 USDT into the same trade."},
-  max:{ic:"shield", t:"Max per order", g:"max", d:"A hard cap on the size of one copied order, even if the model suddenly trades big.", eg:"Cap 250 USDT: a 900 USDT model trade is copied as 250 USDT."},
+  max:{ic:"shield", t:"Max per order", g:"max", d:"Optional. A hard cap on the size of one copied order, even if the bot suddenly trades big.", eg:"Cap 250 USDT: a 900 USDT model trade is copied as 250 USDT."},
   sl:{ic:"shield", t:"Stop-loss", g:"sl", d:"Optional. If your total copy loses this percentage of your investment, the copy is closed automatically and the rest returns to your wallet.", eg:"Stop-loss 30% on 500 USDT: the copy stops after about 150 USDT loss."},
   tp:{ic:"zap", t:"Take-profit", g:"tp", d:"Optional. If your total copy gains this percentage, the copy is closed automatically and the profit is paid to your wallet.", eg:"Take-profit 50% on 500 USDT: the copy stops after about 250 USDT profit."}
 };
@@ -804,7 +804,7 @@ function myPosHtml(c, o){
   const trig = !o.bin && (o.utp || o.usl) ? `<div class="px-mut num tg">${o.utp ? "TP " + symPx(o.sym, o.utp) : ""}${o.utp && o.usl ? " · " : ""}${o.usl ? "SL " + symPx(o.sym, o.usl) : ""}</div>` : "";
   return `<div class="ax-mp" data-mp="${c.id}|${o.pid}"><div class="h">${symIcon(o.sym, 26)}<div class="grow"><b>${esc(symLabel(o.sym))}</b> <span class="px-tag ${o.long ? "up" : "dn"}">${tagc}</span> <span class="px-tag br">Copy</span><div class="px-mut num">${o.bin ? "Stake" : "Margin"} ${money(o.m)} · Entry ${symPx(o.sym, o.entry)}${L.bin ? ` · Payout ${L.pay}%` : ""}</div>${trig}</div>
     <div class="r"><b class="num ${cls(L.pnl)}" data-f="pnl">${sgn2(L.pnl)}</b><span class="num ${cls(L.roi)}" data-f="${L.bin ? "tl" : "roi"}">${L.bin ? (L.left != null ? clock(L.left) + " left" : (L.win ? "Winning" : "Losing")) : sgnPct(L.roi)}</span></div></div>
-    <div class="bt">${o.bin ? "" : `<button type="button" class="px-btn sm" data-mtp="${c.id}|${o.pid}">${ic("target", 13, 1.9)} TP/SL</button>`}<button type="button" class="px-btn dn sm" data-mcl="${c.id}|${o.pid}">${o.bin ? "Sell early" : "Close"}</button></div></div>`;
+    <div class="bt"><button type="button" class="px-btn sm" data-mtp="${c.id}|${o.pid}">${ic("target", 13, 1.9)} TP/SL</button><button type="button" class="px-btn dn sm" data-mcl="${c.id}|${o.pid}">Close</button></div></div>`;
 }
 function editPosSheet(c, o, after){
   const L = mirLive(c, o), lbl = symLabel(o.sym), up = o.long ? 1 : -1;
@@ -838,7 +838,7 @@ function editCopySheet(c, mk, after){
 
 /* ---- v7.5: strict bot rules, bot balance popup, FAQ + worked example, live chart for Up/Down copies ---- */
 function rulesHtml(l, mk){
-  const bin = mk === "binary" || l.bin, levs = l.risk === "aggressive" ? "10x, 20x or 30x (Aggressive)" : l.risk === "conservative" ? "3x, 5x or 10x" : "5x, 10x or 20x";
+  const bin = mk === "binary" || l.bin, levs = !l.id ? "3x to 20x" : l.risk === "aggressive" ? "10x, 20x or 30x (Aggressive)" : l.risk === "conservative" ? "3x, 5x or 10x" : "5x, 10x or 20x";
   const rows = bin ? [["clock", "5-minute trades only", "Every trade is a 5-minute Up / Down contract."], ["layers", "One trade at a time", "A new trade opens only after the last one expired, then a 5 to 20 minute pause."], ["shield", "Max 2% per trade", "The stake is never more than 2% of the bot's balance."], ["wallet", "Never above balance", "Stakes always come from the bot's own free balance."]]
     : [["shield", "Max 2% risk per trade", "Stop-loss distance x size is never more than 2% of the bot's balance."], ["layers", "Max 10 open positions", "The bot never holds more than 10 live positions."], ["zap", "Leverage " + levs, "Only 3x, 5x, 10x or 20x are allowed (30x only for Aggressive bots)."], ["wallet", "Never above balance", "Margin always comes from the bot's own free balance."], ["target", "Stop-loss on every trade", "Each position opens with a stop-loss and a take-profit."]];
   return `<div class="ax-rules"><div class="hd">${ic("shield", 16, 1.9)}<b>Strict rules</b><span class="px-mut">Applied to every trade</span></div>${rows.map(([i, t, d]) => `<div class="rw"><i>${ic(i, 14, 1.9)}</i><div><b>${t}</b><span>${d}</span></div></div>`).join("")}</div>`;
@@ -1105,7 +1105,7 @@ Pages.copy = (params) => {
       const tpb = T("[data-mtp]"); if (tpb){ const [cid, pid] = tpb.dataset.mtp.split("|"), c = cstate().active.find(x => x.id === cid), o = c && c.mir && c.mir.open.find(x => x.pid === pid); if (o) editPosSheet(c, o, () => renderMy()); return; }
       const mch = T("[data-mch]"); if (mch){ const [cid, pid] = mch.dataset.mch.split("|"), c = cstate().active.find(x => x.id === cid), o = c && c.mir && c.mir.open.find(x => x.pid === pid); if (o) liveChart(c, o); return; }
       const mc = T("[data-mcl]"); if (mc){ const [cid, pid] = mc.dataset.mcl.split("|"), c = cstate().active.find(x => x.id === cid), o = c && c.mir && c.mir.open.find(x => x.pid === pid); if (!o || o.bin) return; const L = mirLive(c, o);
-        const ok = await U.confirmBox(o.bin ? "Sell early?" : "Close position?", o.bin ? `${symLabel(o.sym)} ${o.long ? "Up" : "Down"}: selling early gives an estimated ${sgn2(L.est)} USDT instead of waiting for expiry.` : `Close ${symLabel(o.sym)} ${o.long ? "Long" : "Short"} ${o.lev}x at market now. Estimated PnL ${sgn2(L.est)} USDT.`, o.bin ? "Sell" : "Close", true);
+        const ok = await U.confirmBox("Close position?", `Close ${symLabel(o.sym)} ${o.long ? "Long" : "Short"} ${o.lev}x at market now. Estimated PnL ${sgn2(L.est)} USDT.`, "Close", true);
         if (!ok) return; const x = window.SIM && SIM.closeMirPos(cid, pid, "Manual"); if (!x){ toast("Position already closed", "info"); renderMy(); return; }
         U.fx("close"); toast(`Position closed: ${sgn2(x.pnl)} USDT`, x.pnl >= 0 ? "ok" : "bad"); renderMy(); return; }
       const sp = T("[data-stop]"); if (sp){ const c = cstate().active.find(x => x.id === sp.dataset.stop); if (!c) return;
