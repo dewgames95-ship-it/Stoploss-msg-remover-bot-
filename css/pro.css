@@ -50,7 +50,7 @@ html:root[data-theme] .btn-primary,html:root[data-theme] .px-btn.pri,html:root[d
 
 /* ===== v7.4 (lead) ===== */
 /* pull-to-refresh: no native rubber-band / colour flash, the page stays still */
-html,body{overscroll-behavior-y:none}
+html{overscroll-behavior-y:none}
 /* "?" help icons: clean 16px ring, glyph never touches the border (the 11px text floor does not apply to icon glyphs) */
 html:root[data-theme] :is(.hq,.fee-q,.lqb-q,.bx-q,.ax-q){display:inline-grid!important;place-items:center;box-sizing:border-box;width:16px!important;height:16px!important;min-width:16px;padding:0!important;border-radius:50%;border:1.3px solid currentColor!important;color:var(--muted);background:transparent!important;font:700 9.5px/1 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif!important;font-size:9.5px!important;letter-spacing:0;text-indent:0;vertical-align:-3px;opacity:.9}
 html:root[data-theme] :is(.hq,.fee-q,.lqb-q,.bx-q,.ax-q):active{color:var(--text)}
