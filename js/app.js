@@ -100,12 +100,12 @@ window.App = {route, setTheme, guardNav};
     const act = cur === "chart" ? "futures" : cur;
     const st = (links[0] && links[0].getAttribute("style")) || "font-size:16px";
     /* v7.2: 5 main tabs + "More" (the rest open in a sheet); the current page always shows as a tab */
-    const show = TABS.filter(([k]) => MAIN.includes(k) || k === act);
+    const show = TABS; /* v7.4.1: every tab in one swipeable row (no "More") */
     t.innerHTML = show.map(([k, n, hot, vt]) => {
       const href = hrefOf(k, sym);
       const cls = "tab" + (hot ? " tab-hot" : "") + (k === act ? " on" : "");
       return k === act ? `<button class="${cls}" style="${st}" aria-current="page">${n}${vt ? tick : ""}</button>` : `<a class="${cls}" href="${href}" style="${st}">${n}${vt ? tick : ""}</a>`;
-    }).join("") + `<button class="tab tab-more" style="${st}" data-tmore="${sym}" aria-haspopup="dialog">More<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>`;
+    }).join("");
     const on = t.querySelector(".on"); if (on && t.scrollWidth > t.clientWidth) t.scrollLeft = Math.max(0, on.offsetLeft - 16);
   }
   document.addEventListener("click", e => {
