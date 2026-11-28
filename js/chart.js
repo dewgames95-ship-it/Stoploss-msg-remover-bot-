@@ -321,7 +321,7 @@ const LQ_UP = "#2EBD85", LQ_DN = "#F6465D";
 function drawLiq(occ){
   const cv = ui.liq; if (!cv) return;
   if (!liqOn || !chart || !S.main || !bars.length){
-    if (cv._on){ cv._on = false; cv._hit = null; const c = cv.getContext("2d"); c.clearRect(0, 0, cv.width, cv.height); ui.liqTip?.classList.add("hide"); ui.lqBox?.classList.add("hide"); ui.lqPop?.classList.add("hide"); } return; }
+    if (cv._on){ cv._on = false; cv._hit = null; const c = cv.getContext("2d"); c.clearRect(0, 0, cv.width, cv.height); ui.liqTip?.classList.add("hide"); ui.lqBox?.classList.add("hide"); ui.lqPop?.classList.add("hide"); } if (liqLive.c) liqLiveOff(); return; }
   const key = sym + "|" + tf + "|" + bars.length + "|" + bars[bars.length-1].time + JSON.stringify(IS("LIQ"));
   if (!liqData || liqData._k !== key){ liqData = calcLiq(bars); if (liqData) liqData._k = key; else liqData = {none:true, _k:key}; }
   const dpr = Math.min(2, window.devicePixelRatio || 1), W = el.clientWidth, H = chart.panes()[0].getHeight(), pw = chart.timeScale().width();
@@ -374,17 +374,28 @@ function drawLiq(occ){
 }
 /* fixed data window (top-left): open long / short totals, suggestion with "?" (basis + other timeframes) and "i" (data source) */
 const ICN_I = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M12 11v6M12 7.5v.1"/></svg>`;
+/* v7.4 (J): real filled liquidation orders (OKX REST via js/liq.js) shown under the estimate; one watcher per chart coin */
+let liqLive = {c: "", stop: null, off: null};
+function liqLiveOff(){ liqLive.stop && liqLive.stop(); liqLive.off && liqLive.off(); liqLive = {c: "", stop: null, off: null}; }
+function liqLiveSync(c){
+  if (!window.LIQ || !liqOn) c = "";
+  if (c !== liqLive.c){ liqLiveOff(); if (c){ liqLive = {c, stop: LIQ.watch([c], {live: false}), off: LIQ.on(() => { if (liqOn) liqBoxSync(); })}; } }
+  if (!c) return null; const t = LIQ.coin(c); return t && t.ready ? t : null;
+}
 function liqBoxSync(){
   const bx = ui.lqBox; if (!bx) return;
   const d = liqData; if (!d || d.none){ bx.classList.add("hide"); return; }
   const top = (ui.legend && ui.legend.offsetHeight ? ui.legend.offsetTop + ui.legend.offsetHeight + 4 : 6) + (aiOn && aiSum ? 28 : 0);
   const cls = d.bias === "Long" ? "up" : d.bias === "Short" ? "down" : "";
   let small = false; try { small = chart.panes()[0].getHeight() < 230; } catch {}
+  const P = M.get(sym), cr = P && P.type === "crypto", rl = liqLiveSync(cr ? String(P.base || "").toUpperCase() : "");
+  const rh = rl && rl.ready ? `<div class="lqb-rl"><div class="lqb-src">Filled 24h · OKX</div><div class="lqb-r"><i style="background:${LQ_DN}"></i><b class="num">${fmtUsd(rl.win[24].l)}</b><i style="background:${LQ_UP};margin-left:4px"></i><b class="num">${fmtUsd(rl.win[24].s)}</b></div></div>` : "";
   const h = small ? `<div class="lqb-r"><i style="background:${LQ_DN}"></i><b class="num">${fmtUsd(d.totL)}</b><i style="background:${LQ_UP};margin-left:4px"></i><b class="num">${fmtUsd(d.totS)}</b></div>
-    <div class="lqb-s"><b class="${cls}">${d.bias}</b><span></span><button class="lqb-q" data-lqq aria-label="How the suggestion works">?</button><button class="lqb-i" data-lqi aria-label="Data source">${ICN_I}</button></div>` : `<div class="lqb-h"><b>Liquidation map</b><button class="lqb-i" data-lqi aria-label="Data source">${ICN_I}</button></div>
+    <div class="lqb-s"><b class="${cls}">${d.bias}</b><span>Est.</span><button class="lqb-q" data-lqq aria-label="How the suggestion works">?</button><button class="lqb-i" data-lqi aria-label="Data source">${ICN_I}</button></div>` : `<div class="lqb-h"><b>Liquidation map</b><button class="lqb-i" data-lqi aria-label="Data source">${ICN_I}</button></div>
+    <div class="lqb-src">Estimated from ${cr ? "Binance price &amp; volume" : "price &amp; tick volume"}</div>
     <div class="lqb-r"><i style="background:${LQ_DN}"></i><span>Long liq.</span><b class="num">${fmtUsd(d.totL)}</b></div>
     <div class="lqb-r"><i style="background:${LQ_UP}"></i><span>Short liq.</span><b class="num">${fmtUsd(d.totS)}</b></div>
-    <div class="lqb-s"><span>Suggestion</span><b class="${cls}">${d.bias}</b><button class="lqb-q" data-lqq aria-label="How the suggestion works">?</button></div>`;
+    <div class="lqb-s"><span>Suggestion</span><b class="${cls}">${d.bias}</b><button class="lqb-q" data-lqq aria-label="How the suggestion works">?</button></div>${rh}`;
   if (bx._h !== h){ bx._h = h; bx.innerHTML = h; }
   if (bx._t !== top){ bx._t = top; bx.style.top = top + "px"; } bx.classList.toggle("sm", small);
   bx.classList.remove("hide");
@@ -417,15 +428,20 @@ async function liqBasis(){
   ui.lqPop.querySelector(".lqp-b").innerHTML = body(tfs.map((t, i) => [t, got[i]]));
 }
 function liqSource(){
-  const P = M.get(sym), cr = P && P.type === "crypto", q = IS("LIQ");
-  liqPop("Data source", `<div class="lqp-kv"><span>Market data</span><b>${cr ? "Binance (spot klines)" : "NovaTrade market feed"}</b></div>
+  const P = M.get(sym), cr = P && P.type === "crypto", q = IS("LIQ"), c = cr ? String(P.base || "").toUpperCase() : "", rl = c && window.LIQ ? LIQ.coin(c) : null;
+  liqPop("Data source", `<div class="lqp-sec">Liquidation map (lines and amounts on the chart)</div>
+    <div class="lqp-kv"><span>Market data</span><b>${cr ? "Binance (klines)" : "NovaTrade market feed"}</b></div>
     <div class="lqp-kv"><span>Pair / interval</span><b>${U.esc(M.label ? M.label(P) : sym)} · ${tf}</b></div>
     <div class="lqp-kv"><span>Inputs</span><b>Open, high, low, close, ${cr ? "traded volume" : "tick volume"}</b></div>
     <div class="lqp-kv"><span>Leverage tiers</span><b>${String(q.lev).split(",").join("x, ")}x</b></div>
     <div class="lqp-kv"><span>Candles used</span><b class="num">${Math.min(500, bars.length).toLocaleString("en-US")}</b></div>
-    <p>These are <b>estimated</b> liquidation levels calculated from ${cr ? "Binance price and volume data" : "price and tick-volume data"} — not individual liquidation orders reported by an exchange. Positions are assumed to open at swing highs and lows; their liquidation price is worked out for each leverage tier and sized by the candle's ${cr ? "USDT volume" : "activity (relative units)"}.</p>
+    <p>These are <b>estimated</b> liquidation levels calculated from ${cr ? "Binance price and volume data" : "price and tick-volume data"} — not liquidation orders reported by an exchange. Positions are assumed to open at swing highs and lows; their liquidation price is worked out for each leverage tier and sized by the candle's ${cr ? "USDT volume" : "activity (relative units)"}.</p>
     <p>Open levels are still ahead of the price. Once the price trades through a level it counts as liquidated and the amount is shown under that candle. Only the largest clusters are drawn; levels close to each other are merged into one thicker line (tap it for each level).</p>
-    <p class="lqp-mut">Impact % = a level's share of all open estimated liquidations on this chart. Updates with every new candle. Positions on other exchanges are not included.</p>`);
+    ${cr ? `<div class="lqp-sec">Filled 24h (bottom of the window)</div>
+    <div class="lqp-kv"><span>Exchange</span><b>OKX (${U.esc(c)}-USDT perpetual)</b></div>
+    ${rl && rl.ready ? `<div class="lqp-kv"><span>Longs / Shorts</span><b class="num">${fmtUsd(rl.win[24].l)} / ${fmtUsd(rl.win[24].s)}</b></div><div class="lqp-kv"><span>Orders</span><b class="num">${rl.win[24].n.toLocaleString("en-US")}</b></div>` : `<div class="lqp-kv"><span>Status</span><b>${rl && rl.fail ? "Unavailable right now" : "Loading…"}</b></div>`}
+    <p>Real liquidation orders filled on OKX in the last 24 hours, from OKX's public data and refreshed every 20 seconds. Binance and Bybit publish no liquidation history, so their orders appear only in the live list on the pair's Info › Liquidation tab.</p>` : ""}
+    <p class="lqp-mut">Impact % = a level's share of all open estimated liquidations on this chart. The map updates with every new candle.</p>`);
 }
 function liqTipFor(h, x, y){
   const tip = ui.liqTip, P = M.get(sym), d = liqData; if (!tip || !d) return;
@@ -1011,7 +1027,7 @@ function setType(t){ type = t; store.s.settings.chartType = t; store.save(); bui
 function zoom(f){ if (!chart) return; const ts = chart.timeScale(), cur = ts.options().barSpacing; ts.applyOptions({barSpacing: U.clamp(cur * f, 1, 60)}); }
 function reset(){ chart?.timeScale().scrollToRealTime(); chart?.priceScale("right").applyOptions({autoScale:true}); checkAuto(); }
 function resize(){ if (chart && el) chart.applyOptions({width: el.clientWidth, height: el.clientHeight}); }
-function destroy(){ clearInterval(qvTm); qvTm = 0; closeMk(); aiOn = false; aiSt = null; aiSum = null; extraSpec = []; offs.forEach(f => f()); offs = []; ro?.disconnect(); cancelAnimationFrame(raf); if (chart) chart.remove(); chart = null; S = {}; lines.clear(); loadSeq++; bars = []; draw = {tool:null, temp:null}; ui.xlab?.remove(); }
+function destroy(){ liqLiveOff(); clearInterval(qvTm); qvTm = 0; closeMk(); aiOn = false; aiSt = null; aiSum = null; extraSpec = []; offs.forEach(f => f()); offs = []; ro?.disconnect(); cancelAnimationFrame(raf); if (chart) chart.remove(); chart = null; S = {}; lines.clear(); loadSeq++; bars = []; draw = {tool:null, temp:null}; ui.xlab?.remove(); }
 async function perfStats(s){
   const out = {}; try {
     const d = await M.candles(s, "1d"); if (!d.length) return out; const last = d[d.length-1].close;
