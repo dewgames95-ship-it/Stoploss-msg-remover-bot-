@@ -19,7 +19,7 @@ const amt = o => +(o && (o.amount ?? o.size ?? o.cost ?? o.margin ?? o.stake)) |
 const PRODS = [
   {k:"futures", l:"Futures", ic:"layers", w:"futures", tip:["Futures", "<p>Leveraged long / short positions. You can change TP / SL and leverage, or close a position at market (fully or partly). Limit orders can be cancelled and the margin is refunded.</p>"]},
   {k:"spot", l:"Spot", ic:"chart", w:"spot", tip:["Spot", "<p>Coins the user holds and open limit orders. Sell a holding at market, set TP / SL, or cancel an order.</p>"]},
-  {k:"binary", l:"Binary", ic:"clock", w:"binary", tip:["Binary", "<p>Up / Down trades with a fixed expiry. Close a trade now: refund the stake, or settle it at the current price.</p>"]},
+  {k:"binary", l:"Up / Down", ic:"clock", w:"binary", tip:["Up / Down", "<p>Up / Down trades with a fixed expiry. Close a trade now: refund the stake, or settle it at the current price.</p>"]},
   {k:"options", l:"Options", ic:"target", w:"options", tip:["Options", "<p>Call / put contracts. Closing pays the amount you enter (default = premium paid).</p>"]},
   {k:"earn", l:"Earn", ic:"earn", w:"earn", tip:["Earn", "<p>Flexible savings and locked subscriptions. Shown for review.</p>"]},
   {k:"game", l:"Money Game", ic:"car", w:"games", tip:["Money Game", "<p>Bets placed in the racing game, with its limits and win chance.</p>"]},
@@ -231,7 +231,7 @@ function timeline(u){
     (s.tx || []).forEach(x => { const k = x.kind; if (k === "deposit" && !/^Earn/.test(x.method || "")) out.push({t:x.t, k:"dep", a:`Deposit +${n2(x.amount)} USDT`, b:`${x.method || ""}${x.status ? " · " + x.status : ""}`, r:"+" + n2(x.amount), c:"up"});
       else if (k === "withdrawal") out.push({t:x.t, k:"wd", a:`Withdrawal ${n2(x.amount)} ${x.coin || "USDT"}`, b:`${x.method || ""} · ${x.status || ""}`, r:"-" + n2(x.amount), c:"down"});
       else if (k === "admin-credit" || k === "admin-debit") out.push({t:x.t, k:"adm", a:k === "admin-credit" ? "Balance added by admin" : "Balance deducted by admin", b:x.method || "", r:(k === "admin-credit" ? "+" : "-") + n2(x.amount), c:k === "admin-credit" ? "up" : "down"}); });
-    (s.history || []).slice(0, 25).forEach(h => out.push({t:h.closed || h.open, k:"trade", a:`Binary ${lbl(h.sym)} ${h.dir === "up" ? "Up" : "Down"} · ${h.result || ""}`, b:`${n2(h.amount)} USDT`, r:sgn(h.profit || 0), c:cls(h.profit)}));
+    (s.history || []).slice(0, 25).forEach(h => out.push({t:h.closed || h.open, k:"trade", a:`Up / Down ${lbl(h.sym)} ${h.dir === "up" ? "Up" : "Down"} · ${h.result || ""}`, b:`${n2(h.amount)} USDT`, r:sgn(h.profit || 0), c:cls(h.profit)}));
     ((s.fut && s.fut.history) || []).slice(0, 25).forEach(h => out.push({t:h.closed || h.open, k:"trade", a:`Futures ${lbl(h.sym)} ${h.side || ""} closed`, b:`${n2(h.margin)} USDT margin`, r:sgn(h.profit || 0), c:cls(h.profit)}));
     ((s.opt && s.opt.history) || []).slice(0, 15).forEach(h => out.push({t:h.closed, k:"trade", a:`Options ${h.base || ""} ${h.strike || ""} ${h.type || ""}`, b:h.result || "", r:sgn(h.pnl || 0), c:cls(h.pnl)}));
     ((s.spot && s.spot.history) || []).slice(0, 15).forEach(h => out.push({t:h.ts, k:"trade", a:`Spot ${h.side === "buy" ? "Buy" : "Sell"} ${lbl(h.sym)}`, b:`${fp(h.qty)} @ ${fp(h.price)}`}));
@@ -286,11 +286,11 @@ const predForm = () => { const a = A.adminSettings().predict; return tog("a3pe",
 const binForm = () => { const a = A.adminSettings(), pin = (g, l) => field(l + " payout %", "a3p_" + g, a.payout[g] ?? "", {min:0, step:1, ph:"Auto"}); return field("Max bet (USDT per trade)", "a3max", a.maxBet, {min:1, step:1}) + `<p class="a2-hint">Payout override per market type. Leave empty for automatic payout.</p><div class="a2-g3">${pin("crypto", "Crypto")}${pin("forex", "Forex")}${pin("stocks", "Stocks")}</div><button class="a2-b pri" id="a3sb">Save binary settings</button>`; };
 V.trading = tab => {
   if (tab && PRODS.some(p => p.k === tab)){ TAB = tab; SUB = "open"; }
-  const sets = {binary:["Binary settings", binForm], game:["Money Game settings", gameForm], predict:["Prediction settings", predForm]};
+  const sets = {binary:["Up / Down settings", binForm], game:["Money Game settings", gameForm], predict:["Prediction settings", predForm]};
   const html = `<section class="a2-card s2">${secH(I("trade", 18), "Positions and orders", "trading")}<div class="a3-kp" id="a3kp"></div><div id="a3p"></div></section><div id="a3set"></div>`;
   return {title:"Trading", html, mount(r){
     const q = x => r.querySelector(x);
-    const kp = () => { const s = readS(); q("#a3kp").innerHTML = `<div class="a2-kpis c4">${kpi("Futures open", n0(s.fut.positions.length), "layers")}${kpi("Binary open", n0((s.positions || []).length), "clock")}${kpi("Spot holdings", n0(Object.keys(s.spot.hold || {}).length), "chart")}${kpi("Options open", n0((s.opt.positions || []).length), "target")}</div>`; };
+    const kp = () => { const s = readS(); q("#a3kp").innerHTML = `<div class="a2-kpis c4">${kpi("Futures open", n0(s.fut.positions.length), "layers")}${kpi("Up / Down open", n0((s.positions || []).length), "clock")}${kpi("Spot holdings", n0(Object.keys(s.spot.hold || {}).length), "chart")}${kpi("Options open", n0((s.opt.positions || []).length), "target")}</div>`; };
     const drawSet = () => { const d = sets[TAB], box = q("#a3set"); if (!d){ box.innerHTML = ""; return; } box.innerHTML = `<section class="a2-card">${secH(I("cog", 18), d[0], null)}${d[1]()}</section>`; bindSettings(box); };
     mountPanel(r, () => { kp(); }); kp(); drawSet(); startLive();
     /* re-draw the settings card when the product tab changes */

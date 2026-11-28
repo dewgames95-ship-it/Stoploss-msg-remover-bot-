@@ -511,7 +511,7 @@ Pages.futures = (params) => {
         <div id="tpsl" class="hide"><div class="tsh" id="tsh"></div><div class="famt"><input id="tp" type="number" inputmode="decimal" placeholder="TP price"><em class="gh" id="tpg"></em><span>Mark</span></div><div class="famt"><input id="sl2" type="number" inputmode="decimal" placeholder="SL price"><em class="gh" id="slg"></em><span>Mark</span></div></div>
         <div class="fkv"><span data-info="liq"><u>Est. Liq.</u></span><b id="lqp2" class="num"></b></div>
         <div class="fkv"><span data-info="fee"><u>Est. Fee</u></span><b id="efee" class="num">-- USDT</b></div>
-        <div class="fkv"><span>Cost ${TX.hq("cost")}</span><b id="cst" class="num">-- USDT</b></div>
+        <div class="fkv"><span>Cost</span><b id="cst" class="num">-- USDT</b></div>
         <button class="fbtn2 l" data-go="long"><span>Open Long</span><small id="cl"></small></button>
         <button class="fbtn2 s" data-go="short" style="margin-top:8px"><span>Open Short</span><small id="cs"></small></button>
         <div class="fkv fx-meta"><span>Max Open ${TX.hq("maxopen")}</span><b id="mxl" class="num"></b></div><span id="mxs" hidden></span>

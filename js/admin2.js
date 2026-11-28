@@ -9,7 +9,7 @@ const A = window.Auth;
 /* ---------- data adapter: the Demo / Real stores of this device ---------- */
 const curMode = () => (window.ACCT ? ACCT.mode() : "demo");
 const WK = ["spot", "funding", "futures", "binary", "options", "earn", "games", "predict", "cfd"];
-const WN = {spot:"Spot", funding:"Funding", futures:"Futures", binary:"Binary", options:"Options", earn:"Earn", games:"Money Game", predict:"Prediction", cfd:"CFD Trade"};
+const WN = {spot:"Spot", funding:"Funding", futures:"Futures", binary:"Up / Down", options:"Options", earn:"Earn", games:"Money Game", predict:"Prediction", cfd:"CFD Trade"};
 const WI = {spot:"chart", funding:"wallet", futures:"layers", binary:"clock", options:"target", earn:"earn", games:"car", predict:"predict", cfd:"candle"};
 const wname = k => (window.UI && UI.walletName ? UI.walletName(k) : WN[k] || k);
 let VIEW = (() => { try { return sessionStorage.getItem("nt_admview") || "real"; } catch { return "real"; } })();
@@ -137,7 +137,7 @@ const TIPS = {
   overview:["Overview", "<p>Live numbers for the account you are viewing: users, balances, deposits, withdrawals and open positions.</p><p>Use the <b>Demo / Real</b> switch under the header to look at either account on this device.</p>"],
   users:["Users", "<p>Every registered account. Tap a user to open their dashboard: wallets, open positions, orders and history for every product. You can modify or close positions and add or deduct balance.</p>"],
   finance:["Wallets and finance", "<p>Money overview: totals per wallet, deposits and withdrawals, and the switches that decide whether deposits are credited automatically and withdrawals are paid automatically.</p>"],
-  trading:["Trading", "<p>Positions, orders and history for each product (Futures, Spot, Binary, Options, Earn, Money Game, Prediction, CFD) plus the product limits you can change.</p>"],
+  trading:["Trading", "<p>Positions, orders and history for each product (Futures, Spot, Up / Down, Options, Earn, Money Game, Prediction, CFD) plus the product limits you can change.</p>"],
   requests:["Requests", "<p>Real-account withdrawal requests and deposits waiting for approval. <b>Pay manually</b> after you send the funds and save the transaction hash. <b>Reject</b> refunds the user.</p>"],
   notifs:["Notifications", "<p>Activity on the Real account: deposits, withdrawals and withdrawal requests. The red badge counts items you have not opened yet.</p>"],
   brand:["Branding", "<p>Change the app name and logo. They are updated everywhere: header, login, browser title and icon, and all text that shows the app name.</p>"],
@@ -182,7 +182,7 @@ function events(){
     else if (isDep(x)) out.push({k:"dep", id:x.id, t:x.t, ic:"fin", a:`Deposit ${n2(x.amount)} USDT`, b:`${esc(x.method || "")}${x.status ? " · " + esc(x.status) : ""}`, st:x.status});
   });
   (s.fut.history || []).slice(0, 30).forEach(h => out.push({k:"trade", id:h.id, t:h.closed, ic:"trade", a:`Futures ${esc(h.sym || "")} ${esc(h.side || "")} closed`, b:`${n2(h.margin)} USDT margin`, r:sgn(h.profit || 0), up:(h.profit || 0) >= 0}));
-  (s.history || []).slice(0, 30).forEach(h => out.push({k:"trade", id:h.id, t:h.closed || h.open, ic:"clock", a:`Binary ${esc(h.sym || "")} ${esc(h.result || "")}`, b:`${n2(h.amount)} USDT`, r:sgn(h.profit || 0), up:(h.profit || 0) >= 0}));
+  (s.history || []).slice(0, 30).forEach(h => out.push({k:"trade", id:h.id, t:h.closed || h.open, ic:"clock", a:`Up / Down ${esc(h.sym || "")} ${esc(h.result || "")}`, b:`${n2(h.amount)} USDT`, r:sgn(h.profit || 0), up:(h.profit || 0) >= 0}));
   return out.filter(x => x.t).sort((a, b) => b.t - a.t).slice(0, 80);
 }
 const KSEEN = "nt_adm_seen";
@@ -197,7 +197,7 @@ function activity(){
   const s = readS(), out = [];
   A.logins().slice(0, 12).forEach(l => { const u = A.accounts().find(x => x.id === l.uid); out.push({t:l.t, ic:"users", a:`${esc(u ? u.name : "User")} logged in`, b:esc(l.dev || "")}); });
   (s.tx || []).slice(0, 12).forEach(x => out.push({t:x.t, ic:"fin", a:`${esc(x.kind || x.type || "tx")} ${n2(x.amount ?? x.amt)} USDT`, b:esc(x.method || (x.from ? x.from + " to " + x.to : ""))}));
-  (s.history || []).slice(0, 12).forEach(h => out.push({t:h.closed || h.open, ic:"trade", a:`Binary ${esc(h.sym || "")} ${esc(h.result || "")}`, b:`${n2(h.profit)} USDT`}));
+  (s.history || []).slice(0, 12).forEach(h => out.push({t:h.closed || h.open, ic:"trade", a:`Up / Down ${esc(h.sym || "")} ${esc(h.result || "")}`, b:`${n2(h.profit)} USDT`}));
   return out.filter(x => x.t).sort((a, b) => b.t - a.t).slice(0, 8);
 }
 function days7(){
@@ -385,7 +385,7 @@ const SECS = [
   {k:"", t:"Overview", i:"dash", d:"Key numbers and shortcuts", tip:"overview"},
   {k:"users", t:"Users", i:"users", d:"Accounts, wallets, positions", tip:"users"},
   {k:"finance", t:"Wallets and Finance", i:"wallet", d:"Balances, deposits, withdrawals", tip:"finance"},
-  {k:"trading", t:"Trading", i:"trade", d:"Futures, Spot, Binary, Options and more", tip:"trading"},
+  {k:"trading", t:"Trading", i:"trade", d:"Futures, Spot, Up / Down, Options and more", tip:"trading"},
   {k:"requests", t:"Requests", i:"inbox", d:"Pay withdrawals, approve deposits", tip:"requests"},
   {k:"notifs", t:"Notifications", i:"bell", d:"Real-account activity", tip:"notifs"},
   {k:"hdw", t:"HD Wallet", i:"key", d:"Deposit addresses from a seed", tip:"hdw"},

@@ -163,7 +163,7 @@ Pages.spot = (params) => {
   const kl = (s.settings.layout || {}).kline || "top";
   const chartHtml = kl === "none" ? "" : `<section class="sp-chart${kl === "top" ? " sp-top open" : ""}" id="spch"><button class="sp-cbar" data-cch><span>${esc(UI.fullName(M.get(sym)))} Chart</span><span class="ci">${ic("chevd",16)}</span></button><div class="sp-cbody">${UI.miniChartBlock(sym)}</div></section>`;
   const html = `<div class="sp k-${kl}">
-  <div class="tabs" style="gap:20px;margin:0 -16px;padding:4px 16px 0;border:0"><a class="tab" href="#/futures/${sym}" style="font-size:17px">USDⓈ-M</a><button class="tab on" style="font-size:17px">Spot</button><a class="tab" href="#/trade/${sym}" style="font-size:17px">Binary</a><a class="tab tab-hot" href="#/predict" style="font-size:17px">Prediction</a><a class="tab tab-hot" href="#/racer" style="font-size:17px">Money Game</a><a class="tab" href="#/options" style="font-size:17px">Options</a><a class="tab" href="#/copy" style="font-size:17px">Copy</a></div>
+  <div class="tabs" style="gap:20px;margin:0 -16px;padding:4px 16px 0;border:0"><a class="tab" href="#/futures/${sym}" style="font-size:17px">USDⓈ-M</a><button class="tab on" style="font-size:17px">Spot</button><a class="tab" href="#/trade/${sym}" style="font-size:17px">Up / Down</a><a class="tab tab-hot" href="#/predict" style="font-size:17px">Prediction</a><a class="tab tab-hot" href="#/racer" style="font-size:17px">Money Game</a><a class="tab" href="#/options" style="font-size:17px">Options</a><a class="tab" href="#/copy" style="font-size:17px">Copy</a></div>
   <header class="sp-head"><div class="grow"><button class="sp-nm" data-pick>${esc(label0)}${ic("chevd",16)}</button><div class="num" id="spchg" style="font-size:13px"></div></div>
     <a class="icon-btn" href="#/chart/${sym}?spot" aria-label="Chart">${ic("candle",22,1.6)}</a></header>
   ${isUC ? `<section class="uc-hd" id="ucHd" aria-label="USDC/USDT price"></section>` : ""}
@@ -176,12 +176,12 @@ Pages.spot = (params) => {
       <div class="sp-in hide" id="spm"><input id="spmk" disabled value="Market price"></div>
       <div class="sp-in" id="spa"><input id="spq" type="number" inputmode="decimal" placeholder="Amount"><button class="sp-un" data-unit type="button"><span id="spun">${esc(unit)}</span>${ic("chevd",11)}</button></div>
       <div class="sp-sl"><div class="tr"></div><div class="fl" id="spfl"></div>${[0,25,50,75,100].map(v => `<i class="nd" style="left:${v}%" data-nd="${v}"></i>`).join("")}<div class="th" id="spth"></div><div class="bub" id="spbub"></div><input type="range" min="0" max="100" step="1" value="0" id="spsl" aria-label="Amount percent"></div>
-      <div class="sp-kv"><span><span id="sptl">Total</span>${TX.hq("total")}</span><b id="sptot">-- ${Q}</b></div>
+      <div class="sp-kv"><span><span id="sptl">Total</span></span><b id="sptot">-- ${Q}</b></div>
       <div id="sptprow" class="sp-tprow"><label class="fchk" style="margin:0"><input type="checkbox" id="sptpc"> <u data-info="tpsl">TP/SL</u></label><button class="tsm hide" id="sptsm" type="button">⇄ <span>ROI %</span></button></div>
       <div id="sptpsl" class="hide"><div class="tsh" id="sptsh"></div>
         <div class="sp-in"><input id="sptp" type="number" inputmode="decimal" placeholder="TP price"><em class="gh" id="sptpg"></em><span class="tpu">${Q}</span></div>
         <div class="sp-in"><input id="spsl2" type="number" inputmode="decimal" placeholder="SL price"><em class="gh" id="spslg"></em><span class="tpu">${Q}</span></div></div>
-      <div class="sp-kv"><span>Avbl${TX.hq("avbl")}</span><b><span id="spav"></span> <button class="wl-plus" data-wlto="spot" aria-label="Transfer in">${ic("plus",13,3)}</button></b></div>
+      <div class="sp-kv"><span>Avbl</span><b><span id="spav"></span> <button class="wl-plus" data-wlto="spot" aria-label="Transfer in">${ic("plus",13,3)}</button></b></div>
       <div class="sp-kv"><span data-info="fee"><u>Est. Fee</u></span><b id="spef">-- USDT</b></div>
       <button class="sp-go b" id="spgo"></button>
       <div class="slip0" data-slip0 role="button" tabindex="0" aria-label="0% slippage. Tap for details"><span>0% slippage</span>${ic("info",12)}</div>
