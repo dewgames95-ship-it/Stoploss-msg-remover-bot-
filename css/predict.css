@@ -743,7 +743,8 @@ html body:has(#pdCats){overflow-x:clip;overflow-y:visible}
 .pd-ptg{position:absolute;right:20px;bottom:6px;z-index:7;width:24px;height:24px;display:grid;place-items:center;border-radius:50%;font:700 11px/1 inherit;font-family:inherit;color:var(--text-2);background:rgba(132,142,156,.16);border:1px solid rgba(132,142,156,.28);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);padding:0;cursor:pointer;-webkit-tap-highlight-color:transparent}
 .pd-ptg:active{background:rgba(132,142,156,.3)}
 .pd-ptg.on{color:var(--brand);border-color:color-mix(in srgb,var(--brand) 55%,transparent)}
-.pd-ptg.sec{right:14px;bottom:14px}
+.pd-ptg.sec{right:12px;top:10px;bottom:auto}
+.pd-prob .pd-pbh{padding-right:32px}
 .pd-prob{padding:12px 10px 8px}
 .pd-prob[hidden]{display:none}
 .pd-pbh{display:flex;align-items:center;gap:14px;margin:0 2px 6px;font-size:12.5px;font-weight:700}

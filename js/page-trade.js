@@ -1029,8 +1029,9 @@ Pages.trade = (params) => {
   /* v7.5 Invest box: the amount sits in the middle of its box; short amounts are big and the size steps down as digits are added */
   function fitAmt(){
     const i = $("#amt"), box = i && i.closest(".bb-in"); if (!box) return;
-    const n = Math.max(1, String(i.value || i.placeholder || "0").length), em = box.querySelector(".bb-v em"), room = Math.max(40, box.clientWidth - (em ? em.offsetWidth + 4 : 34) - 4);
-    const fs = Math.max(12, Math.min(24, Math.floor(room / ((n + 0.4) * 0.64)))), w = Math.ceil((n + 0.4) * fs * 0.64);
+    const txt = String(i.value || "0"), em = box.querySelector(".bb-v em"), room = Math.max(36, box.clientWidth - (em ? em.offsetWidth + 3 : 34) - 4), cs = getComputedStyle(i);
+    const cx = fitAmt.cx || (fitAmt.cx = document.createElement("canvas").getContext("2d")); cx.font = `${cs.fontWeight || 800} 100px ${cs.fontFamily}`;
+    const w100 = cx.measureText(txt).width + 22, fs = Math.max(11, Math.min(24, Math.floor(room * 100 / w100))), w = Math.ceil(w100 * fs / 100);
     const k = fs + "|" + w; if (i._fit === k) return; i._fit = k;
     i.style.fontSize = fs + "px"; i.style.width = Math.min(w, room) + "px"; box.style.setProperty("--amt-fs", fs + "px");
   }

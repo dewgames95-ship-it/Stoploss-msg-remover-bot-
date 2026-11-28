@@ -259,7 +259,7 @@ Pages.options = (params) => {
   function setPtab(k){ ptab = k; root.querySelectorAll("[data-pt]").forEach(b => b.classList.toggle("on", b.dataset.pt === k)); renderList(); }
   function renderList(){
     const o = st(), list = $("#opList"); if (!list) return; $("#opPc").textContent = o.positions.length; syncEntry();
-    if (ptab === "pos"){
+    if (ptab === "pos" || mode === "simple"){
       const cards = o.positions.length ? o.positions.slice().reverse().map(pos => `<div class="pc op-pc" data-id="${pos.id}">
         <div class="pc-h"><span class="sym op-sym">${esc(symName(pos))}</span><span class="perp op-${pos.type}">${pos.type === "call" ? "Call" : "Put"}</span><span class="grow"></span><b class="num brand-c" data-cd>Expiry in ${cdx(pos.exp - Date.now())}</b></div>
         <div class="op-hero"><div><span>Unrealized PNL (USDT)</span><b class="num" data-pnl>--</b></div><div class="op-r"><span>ROI</span><b class="num" data-roi>--</b></div></div>
