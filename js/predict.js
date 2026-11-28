@@ -1231,21 +1231,29 @@ function traderCard(a, i, m, kind){
     <div class="pd-hc-s">${chipHtml("wallet", "Invested", usd(a.invested))}${chipHtml("pie", "Avg odds", sides.map(k => `${esc(short(m.outs[k]))} ${cents(a.avg[k])}`).join(" · ") || "--")}${chipHtml("layers", "Bought", sides.map(k => `${shr(a.buy[k])} ${esc(short(m.outs[k]))}`).join(" · ") || "--")}</div></div>`;
 }
 /* bottom sheet with a trader's profile: photo, name, wallet, link to Polymarket, and their trades in this event */
-function traderSheet(w, name, img, m){
-  const rows = (((TCACHE[m.cid] || {}).rows || []).concat((TCACHE[m.cid + "_l"] || {}).rows || [])).filter((t, i, arr) => t.w === w && arr.findIndex(x => x.t === t.t && x.size === t.size && x.price === t.price && x.w === t.w) === i).sort((x, y) => y.t - x.t), a = aggTraders(rows, m).get(w), nm0 = name || (rows[0] && rows[0].name) || wShort(w), im = img || (rows[0] && rows[0].img) || "";
+function traderSheet(w, name, img, m, extra = []){
+  const mine = () => (((TCACHE[m.cid] || {}).rows || []).concat((TCACHE[m.cid + "_l"] || {}).rows || [], extra)).filter((t, i, arr) => t.w === w && arr.findIndex(x => x.t === t.t && x.size === t.size && x.price === t.price && x.w === t.w && x.side === t.side) === i).sort((x, y) => y.t - x.t);
   const stat = (l, v, c = "") => `<div><span>${l}</span><b class="num ${c}">${v}</b></div>`;
-  const html = `<div class="pd-pf"><div class="pd-pf-h">${avPic(nm0, im, 64)}<div><b>${esc(nm0)}</b><span class="num">${esc(wShort(w))}</span></div></div>
+  const body = (rows, wait) => {
+    const a = aggTraders(rows, m).get(w), nm0 = name || (rows[0] && rows[0].name) || wShort(w), im = img || (rows[0] && rows[0].img) || "";
+    return `<div class="pd-pf"><div class="pd-pf-h">${avPic(nm0, im, 64)}<div><b>${esc(nm0)}</b><span class="num">${esc(wShort(w))}</span></div></div>
     <a class="btn btn-primary pd-pf-l" href="https://polymarket.com/profile/${esc(w)}" target="_blank" rel="noopener noreferrer">View on Polymarket ${ic("share", 15)}</a>
     ${a ? `<div class="pd-pf-g">${stat("Invested", usd(a.invested))}${stat("Value now", usd(a.value))}${stat("PnL", usdS(a.pnl), sgn(a.pnl))}${stat("ROI", pctS(a.roi), sgn(a.roi))}</div>` : ""}
-    <h4 class="pd-pf-t">Trades in this event</h4>${rows.length ? `<div class="pd-pf-r">${rows.slice(0, 25).map(t => `<div><span>${t.side === "SELL" ? "Sold" : "Bought"} <em class="num ${t.oi ? "down" : "up"}">${shr(t.size)} ${esc(short(t.outcome))}</em> at <span class="num">${cents(t.price)}</span></span><small>${ago(t.t)}</small></div>`).join("")}</div>` : `<div class="pd-fine">No trades from this trader in the latest trades of this event.</div>`}
+    <h4 class="pd-pf-t">Trades in this event</h4>${rows.length ? `<div class="pd-pf-r">${rows.slice(0, 25).map(t => `<div><span>${t.side === "SELL" ? "Sold" : "Bought"} <em class="num ${t.oi ? "down" : "up"}">${shr(t.size)} ${esc(short(t.outcome))}</em> at <span class="num">${cents(t.price)}</span></span><small>${ago(t.t)}</small></div>`).join("")}</div>` : wait ? '<div class="pd-ch-empty" style="height:60px"><span class="pd-spin"></span></div>' : `<div class="pd-fine">No trades from this trader in this event.</div>`}
     <div class="pd-fine">Based on this event's trades.</div></div>`;
-  U.sheet(nm0, html);
+  };
+  const rows0 = mine();
+  U.sheet("Trader profile", body(rows0, !rows0.length), el => {
+    if (rows0.length || !m.cid) return;
+    getJ(`${DAPI}/trades?condition=${m.cid}&user=${w}&limit=500`, {}, 12000).then(d => { const r = (d.data || []).map(t => normTrade(t, m)).sort((x, y) => y.t - x.t), box = el.querySelector(".pd-pf"); if (box) box.outerHTML = body(r, false); })
+      .catch(() => { const box = el.querySelector(".pd-pf"); if (box) box.outerHTML = body([], false); });
+  });
 }
 
 function detailScreen(key, mid){
   let root, ev = EV.get(key) || null, sel = 0, tf = sessionStorage.getItem("pd_tf") || "1d", tab = "book", panel = null, closeWS = null, offs = [], timers = [], loadErr = null;
   let trades = [], holders = null, related = null, chartTok = "", series = [], cmtOff = null, cmtBox = null;
-  let deep = null, pmode = "price", probHist = [], probRec = [], probT = 0, tgEl = null, volT = 0;
+  let deep = null, deepX = [], deepXd = false, pmode = "price", probHist = [], probRec = [], probT = 0, tgEl = null, volT = 0;
   let rd = null, roundDone = false, startPx = null, slEl = null, svEl = null, rPoll = 0, shown = "", endPx = null, fsx = null, rollT = 0, rtry = 0;
   const keyRound = roundOf({slug: String(key)});
   const phase = () => !rd ? "" : now() < rd.t0 * 1000 ? "next" : now() < rd.t1 * 1000 ? "live" : "past";
@@ -1499,7 +1507,7 @@ function detailScreen(key, mid){
       <b class="num pd-out-c" data-och="${m.id}">${chancePct(chance(m))}</b><div class="pd-out-b"><button type="button" class="pd-mini yes" data-ob="${i}" data-oi="0"><span>${esc(short(m.outs[0]))}</span> <b class="num" data-oyb="${m.id}">${cents(buyPx(m, 0))}</b></button><button type="button" class="pd-mini no" data-ob="${i}" data-oi="1"><span>${esc(short(m.outs[1]))}</span> <b class="num" data-onb="${m.id}">${cents(buyPx(m, 1))}</b></button></div></div>`).join("");
   }
   function select(i, oi){
-    if (i !== sel){ sel = i; st.m = selM(); st.lp = null; trades = []; holders = null; deep = null; deepErr = false; hap(8);
+    if (i !== sel){ sel = i; st.m = selM(); st.lp = null; trades = []; holders = null; deep = null; deepX = []; deepXd = false; deepErr = false; hap(8);
       root.querySelectorAll("[data-sel]").forEach(x => x.classList.toggle("on", +x.dataset.sel === sel));
       const m = selM(); const cn = $(".pd-chname"); if (cn) cn.textContent = m.gt || m.q; loadBooks(m.tokens).catch(() => {}); loadTabData(); }
     if (oi != null) st.oi = oi;
@@ -1561,13 +1569,13 @@ function detailScreen(key, mid){
     } else if (tab === "comments"){
       if (!cmtOff && window.PSOC){ cmtBox = box; box.innerHTML = ""; cmtOff = PSOC.comments(box, ev); }
     } else if (tab === "holders"){
-      const byW = deep ? aggTraders(deep, m) : null;
+      const byW = deep ? aggTraders(deep.concat(deepX), m) : null;
       box.innerHTML = holders ? `<div class="pd-hold">${[0, 1].map(oi => `<div class="pd-hside"><h4 class="${oi ? "down" : "up"}">${esc(short(m.outs[oi]))} holders <small>Top 10</small></h4>${(holders[oi] || []).slice(0, 10).map((h, i) => holderCard(h, i, oi, m, byW)).join("") || '<div class="pd-fine">No holders</div>'}</div>`).join("")}</div><div class="pd-fine">Invested, value now and ROI are for this event only: shares held \u00d7 average buy price, and shares held \u00d7 current price (${cents(outPx(m, 0))} ${esc(short(m.outs[0]))} / ${cents(outPx(m, 1))} ${esc(short(m.outs[1]))}). Based on this event's trades.</div>${holders.sim ? '<div class="pd-fine">Sample holders (live data unavailable)</div>' : ""}` : `<div class="pd-ch-empty" style="height:100px"><span class="pd-spin"></span></div>`;
     } else if (tab === "makers" || tab === "losers"){
       const mk = tab === "makers";
       if (!deep) box.innerHTML = deepErr ? `<div class="pd-err"><b>Couldn't load trades</b><span>Check your connection and try again.</span><button type="button" class="btn btn-primary" data-deepretry>Retry</button></div>` : `<div class="pd-ch-empty" style="height:100px"><span class="pd-spin"></span></div>`;
       else {
-        const all = [...aggTraders(deep, m).values()].filter(a => a.invested > 0), list = all.filter(a => mk ? a.pnl > 0.004 : a.pnl < -0.004).sort((x, y) => mk ? y.pnl - x.pnl : x.pnl - y.pnl).slice(0, 10);
+        const all = [...aggTraders(deep.concat(deepX), m).values()].filter(a => a.invested > 0), list = all.filter(a => mk ? a.pnl > 0.004 : a.pnl < -0.004).sort((x, y) => mk ? y.pnl - x.pnl : x.pnl - y.pnl).slice(0, 10);
         box.innerHTML = `<div class="pd-tl-h"><b class="${mk ? "up" : "down"}">${mk ? "Top money makers" : "Top losers"} <small>Top 10</small></b></div>` + (list.length ? `<div class="pd-tl">${list.map((a, i) => traderCard(a, i, m, mk ? "mk" : "ls")).join("")}</div>` : `<div class="pd-err"><b>${mk ? "No profit yet" : "No losses yet"}</b><span>${mk ? "Nobody is in profit in this event so far." : "Nobody is at a loss in this event so far."}</span></div>`) + `<div class="pd-fine">Based on this event's trades${(TCACHE[m.cid] || {}).more ? " (the latest 2,000)" : ""}. PnL = money received from selling + value of shares still held \u2212 money paid.</div>`;
       }
     } else {
@@ -1584,13 +1592,21 @@ function detailScreen(key, mid){
   }
   function loadDeep(){
     const m = selM(); if (!m || !m.cid || deep) return; deepErr = false;
-    tradesFor(m, 4).then(rows => { if (selM() !== m || !root) return; deep = rows; if (rows.length && (!trades.length || trades[0].sim)) trades = rows.slice(0, 40); if (["holders", "makers", "losers", "activity"].includes(tab)) renderTab(); })
+    tradesFor(m, 4).then(rows => { if (selM() !== m || !root) return; deep = rows; if (rows.length && (!trades.length || trades[0].sim)) trades = rows.slice(0, 40); if (["holders", "makers", "losers", "activity"].includes(tab)) renderTab(); fillHolders(); })
       .catch(() => { if (selM() !== m || !root) return; deepErr = true; if (tab === "makers" || tab === "losers") renderTab(); });
+  }
+  /* top holders whose trades are not in the latest pages: read their own trades of this market so Invested / ROI are filled */
+  function fillHolders(){
+    const m = selM(); if (!deep || !holders || holders.sim || deepXd || !m || !m.cid) return; deepXd = true;
+    const have = new Set(deep.map(t => t.w)), need = [...new Set([].concat(...holders).map(h => h.addr).filter(a => a && !have.has(a)))].slice(0, 20);
+    if (!need.length) return;
+    Promise.all(need.map(a => getJ(`${DAPI}/trades?condition=${m.cid}&user=${a}&limit=500`, {}, 12000).then(d => (d.data || []).map(t => normTrade(t, m))).catch(() => []))).then(r => {
+      if (selM() !== m || !root) return; deepX = [].concat(...r); if (deepX.length && ["holders", "makers", "losers"].includes(tab)) renderTab(); });
   }
   async function loadTabData(){
     const m = selM(); if (!m || !m.cid) return;
     refreshTrades(); loadDeep();
-    if (!holders) getJ(`${DAPI}/holders?condition=${m.cid}&limit=10`).then(d => { if (selM() !== m) return; const rows = d.data || []; holders = [0, 1].map(oi => { const g = rows.find(r => r.token_id === m.tokens[oi]); return ((g && g.holders) || []).map(h => ({name: nm(h.name || h.pseudonym || h.proxy_wallet), img: h.profile_image_optimized || h.profile_image || "", amount: +h.amount, addr: h.proxy_wallet || ""})); }); if (!holders[0].length && !holders[1].length){ holders = simHolders(m); holders.sim = true; } if (tab === "holders") renderTab(); })
+    if (!holders) getJ(`${DAPI}/holders?condition=${m.cid}&limit=10`).then(d => { if (selM() !== m) return; const rows = d.data || []; holders = [0, 1].map(oi => { const g = rows.find(r => r.token_id === m.tokens[oi]); return ((g && g.holders) || []).map(h => ({name: nm(h.name || h.pseudonym || h.proxy_wallet), img: h.profile_image_optimized || h.profile_image || "", amount: +h.amount, addr: h.proxy_wallet || ""})); }); if (!holders[0].length && !holders[1].length){ holders = simHolders(m); holders.sim = true; } if (tab === "holders") renderTab(); fillHolders(); })
       .catch(() => { holders = simHolders(m); holders.sim = true; if (tab === "holders") renderTab(); });
   }
   async function renderRel(){
@@ -1641,7 +1657,7 @@ function detailScreen(key, mid){
       const ob = t.closest("[data-ob]"); if (ob){ select(+ob.dataset.ob, +ob.dataset.oi); st.side = "buy"; panel.render(); $("#pdTrade").scrollIntoView({behavior: "smooth", block: "center"}); return; }
       const so = t.closest("[data-sel]"); if (so){ select(+so.dataset.sel); return; }
       const sk = t.closest("[data-stk]"); if (sk){ st.oi = +sk.dataset.stk; st.side = "buy"; panel.render(); renderTab(); quickBuy(ev, selM(), st.oi); return; }
-      const pw = t.closest("[data-pw]"); if (pw && ev){ hap(6); traderSheet(pw.dataset.pw, pw.dataset.pwn, pw.dataset.pwi, selM()); return; }
+      const pw = t.closest("[data-pw]"); if (pw && ev){ hap(6); traderSheet(pw.dataset.pw, pw.dataset.pwn, pw.dataset.pwi, selM(), deepX); return; }
       if (t.closest("[data-deepretry]")){ deep = null; deepErr = false; TCACHE[selM().cid] = null; renderTab(); loadDeep(); return; }
       const tb = t.closest("[data-tab]"); if (tb){ tab = tb.dataset.tab; root.querySelectorAll("[data-tab]").forEach(x => x.classList.toggle("on", x === tb)); hap(6); renderTab(); return; }
       const bo = t.closest("[data-bkoi]"); if (bo){ st.oi = +bo.dataset.bkoi; st.lp = null; panel.render(); renderTab(); return; }

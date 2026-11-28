@@ -1112,6 +1112,7 @@ Pages.trade = (params) => {
     unChart = bindChart(root, sym, "tf_binary", "1m", candleDetail(sym, {html:`<button class="btn btn-up" data-q="up">Up</button><button class="btn btn-down" data-q="down">Down</button>`, bind: el => el.querySelectorAll("[data-q]").forEach(x => x.onclick = () => { U.closeLayer(); trade(x.dataset.q); })}));
     const amt = $("#amt");
     amt.addEventListener("input", () => { $("#err").textContent = ""; $("#af").classList.remove("err"); renderOrder(); });
+    ["input", "blur", "change"].forEach(ev => amt.addEventListener(ev, () => requestAnimationFrame(fitAmt)));   // after the en-US comma formatter
     if (window.ResizeObserver){ const fro = new ResizeObserver(() => { amt._fit = ""; fitAmt(); }); fro.observe($("#af")); timers.push(() => fro.disconnect()); }
     const stepOf = v => v < 1 ? 0.1 : v < 20 ? 1 : v < 100 ? 5 : v < 1000 ? 10 : 100;
     $("[data-minus]").onclick = () => { const v = parseFloat(amt.value) || 0; amt.value = Math.max(0.1, +(v - stepOf(v - 0.01)).toFixed(2)); renderOrder(); };

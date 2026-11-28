@@ -169,3 +169,5 @@ html body .aibox .ai-ic svg{width:12px;height:12px}
 /* ===== v7.5 Invest box: amount centred, font size set by fitAmt() (big for short values, smaller as digits grow) ===== */
 html body .bin-page .bb-v{justify-content:center;align-items:baseline;gap:3px}
 html body .bin-page .bb-v input{flex:0 0 auto;max-width:100%;text-align:center;padding:0;font-size:var(--amt-fs,20px);line-height:1.15;transition:font-size .12s}
+/* expiry labels sit at the foot of the price pane (above the volume pane / time axis), never at the top under the AI pill */
+html body .ovl2 .exp-line>span.lb{top:var(--lt)!important;bottom:auto!important}

@@ -807,3 +807,12 @@ html body:has(#pdCats){overflow-x:clip;overflow-y:visible}
 .pd-pf-r em{font-style:normal;font-weight:700}
 .pd-pf-r em.up{color:var(--up)}.pd-pf-r em.down{color:var(--down)}
 .pd-pf-r small{font-size:11px;color:var(--muted);white-space:nowrap}
+
+/* chips: label on top, value below (3 equal columns for holders; makers / losers use two columns) */
+.pd-hc-s{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.pd-chip{display:grid;grid-template-columns:auto minmax(0,1fr);grid-template-rows:auto auto;column-gap:5px;row-gap:2px;align-items:center;padding:7px 8px}
+.pd-chip i{grid-row:1;grid-column:1}
+.pd-chip small{grid-row:1;grid-column:2;overflow:hidden;text-overflow:ellipsis}
+.pd-chip b{grid-row:2;grid-column:1/-1;font-size:12.5px;line-height:1.25}
+.pd-tcd .pd-hc-s{grid-template-columns:repeat(2,minmax(0,1fr))}
+.pd-tcd .pd-hc-s .pd-chip:last-child{grid-column:1/-1}

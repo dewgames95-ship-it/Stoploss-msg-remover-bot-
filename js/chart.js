@@ -562,10 +562,10 @@ function aiDraw(now, axisX){
   const L = bars.length - 1, ts = chart.timeScale(), xl = ts.logicalToCoordinate(L); if (xl == null) return clear();
   const bw = Math.max(1, (ts.logicalToCoordinate(L + 1) ?? xl + 7) - xl), x0 = xl + Math.max(7, bw * 0.5 + 5);
   let x1;
-  if (ui.mode === "bin"){ const te = binExpFn ? binExpFn() : 0, xe = te ? timeToX(te / 1000) : null; x1 = xe == null ? axisX - 8 : xe - 10; }   // stops a little before the expiry line
-  else { const xe = timeToX(now / 1000 + st.span); x1 = xe == null ? axisX - 8 : xe; }
-  x1 = Math.min(x1, axisX - 8);
-  if (x1 - x0 < 44) x1 = Math.min(axisX - 8, x0 + 64);   // very wide candles (15m+) on a short period: still a readable line
+  if (ui.mode === "bin"){ const te = binExpFn ? binExpFn() : 0, xe = te ? timeToX(te / 1000) : null;   // stops a little before the expiry line
+    x1 = xe == null ? axisX - 8 : xe - Math.min(10, Math.max(4, (xe - x0) * 0.15)); x1 = Math.min(x1, axisX - 8);
+    if (x1 - x0 < 24) x1 = Math.min(axisX - 8, x0 + 32); }   // expiry inside a wide candle (15m chart, 30s period): still a readable line
+  else { const xe = timeToX(now / 1000 + st.span); x1 = Math.min(xe == null ? axisX - 8 : xe, axisX - 8); if (x1 - x0 < 44) x1 = Math.min(axisX - 8, x0 + 64); }
   if (x0 >= axisX - 20 || x1 - x0 < 16) return clear();
   let H = 0; try { H = chart.panes()[0].getHeight(); } catch {} const W = el.clientWidth;
   if (sv._w !== W || sv._h !== H){ sv._w = W; sv._h = H; sv.setAttribute("width", W); sv.setAttribute("height", H); sv.setAttribute("viewBox", `0 0 ${W} ${H}`); }
@@ -845,7 +845,8 @@ function overlay(){
   // v7.5: this line moves with the clock (a new trade always ends exactly one period after the tap), so its label is the period itself ("1m"),
   // steady, no ticking. The countdown lives on the line of each OPEN trade (below), which counts down to 00:00. With a trade open the label hides.
   if (ui.mode === "bin" && binExpFn){ const te = binExpFn(); if (te){ const xe = timeToX(te / 1000), open = cp.pos !== false && s.positions.some(x => x.sym === sym && x.exp > now);
-    if (xe != null && xe > 0 && xe < axisX){ h += `<div class="exp-line next${open ? " busy" : ""}" style="left:${xe}px">${open ? "" : `<span>${aiDur(Math.round((te - now) / 1000))}</span>`}</div>`; } } }
+    let ph = 0; try { ph = chart.panes()[0].getHeight(); } catch {}
+    if (xe != null && xe > 0 && xe < axisX){ h += `<div class="exp-line next${open ? " busy" : ""}" style="left:${xe}px">${open ? "" : `<span class="lb" style="--lt:${ph - 24}px">${aiDur(Math.round((te - now) / 1000))}</span>`}</div>`; } } }
   aiDraw(now, axisX);
   // binary: start/expiry lines + ONE-line trade window (direction icon in a fixed colour + live result text).
   // The window is placed beside the entry candle (left of the start line, or right of the expiry line) and nudged off the
@@ -858,7 +859,7 @@ function overlay(){
     const bi = lineM ? -1 : barAt(Math.floor(pos.open / 1000)), xs = bi >= 0 ? chart.timeScale().logicalToCoordinate(bi) : timeToX(pos.open / 1000), xe = timeToX(pos.exp / 1000);
     const cls = win == null ? "n" : win ? "g" : "r", up = pos.dir === "up";
     if (xs != null && xs > 0 && xs < axisX){ h += `<div class="start-line" style="left:${xs}px"></div><div class="bin-dot ${up ? "g" : "r"}" style="left:${xs}px;top:${ye0}px"></div>`; }
-    let xex = null; if (xe != null && okT){ xex = Math.min(Math.max(xe, 34), axisX - 38); h += `<div class="exp-line" style="left:${xex}px"><span class="cd" style="top:auto;bottom:${34 + used.length * 18}px">⏱ ${mmss(lft)}</span></div>`; }   // v7.5: countdown at the foot of the line, never under the AI pill
+    let xex = null; if (xe != null && okT){ xex = Math.min(Math.max(xe, 34), axisX - 38); h += `<div class="exp-line" style="left:${xex}px"><span class="cd lb" style="--lt:${HH - 24 - used.length * 18}px">⏱ ${mmss(lft)}</span></div>`; }   // v7.5: countdown at the foot of the line, never under the AI pill
     const amt = (win == null ? "+" + money(pos.amount) : win ? "+" + money(pnl) : "-" + money(pos.amount)) + " USDT", txt = amt, pw = Math.round((amt.length + (up ? 5 : 7)) * 6.7 + 34);
     let L;
     if (xs != null && xs > 0 && xs < axisX && xs - 8 - pw >= 4) L = xs - 8 - pw;                      // left of the start line
