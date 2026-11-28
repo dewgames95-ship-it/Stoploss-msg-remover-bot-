@@ -39,6 +39,7 @@ function place(el, st){
   if (p.pnl != null) rows.push(`<em class="${p.pnl >= 0 ? "up" : "down"}">${sUsd(+p.pnl, st.o.unit)}</em>`);
   tp.innerHTML = rows.join("");
   const tw = tp.offsetWidth || 110, th = tp.offsetHeight || 54, x = xf * w, left = x + 10 + tw > w ? x - 10 - tw : x + 10;
+  if (eh < 80){ tp.style.left = clampN(x - tw / 2, -Math.min(140, el.offsetLeft || 0), w - tw) + "px"; tp.style.top = (-th - 6) + "px"; return; }   /* small sparkline: tooltip above it */
   tp.style.left = clampN(left, 0, Math.max(0, w - tw)) + "px"; tp.style.top = clampN(yf * eh < eh / 2 ? yf * eh + 8 : yf * eh - th - 8, 0, Math.max(0, eh - th)) + "px";
 }
 function bind(el, st){

@@ -66,6 +66,7 @@ const tipFn = (t, h) => { try { return (UI.tip || UI.help)(t, h); } catch (e) { 
 const ni = (el, dp) => { const f = U.numInput || (window.TX && TX.numInput); if (f && el) f(el, {dp}); return el; };
 const unitsTxt = (d, lots) => { const u = +(lots * d.size).toFixed(4); const n = u >= 1000 ? fmt(u, 0) : String(+u.toFixed(4)); return d.cat === "indices" ? `${n} × ${d.sym}` : `${n} ${d.unit}`; };
 const lotTxt = v => fmt(v, 2);
+const sm = v => fmt(v, Math.abs(v) >= .01 || !v ? 2 : 4);
 const LK = () => { try { return JSON.parse(localStorage.getItem(LAST_KEY) || "{}") || {}; } catch { return {}; } };
 let LAST = null, lastSv = 0;
 const remember = (sym, v) => { if (!LAST) LAST = LK(); if (LAST[sym] === v) return; LAST[sym] = v; const t = Date.now(); if (t - lastSv > 5000){ lastSv = t; try { localStorage.setItem(LAST_KEY, JSON.stringify(LAST)); } catch {} } };
@@ -267,7 +268,7 @@ function learnHTML(k){
       <p>Same trade on gold: <b>0.01 lot = 1 oz ≈ ${u2(g.size)} USDT</b>. Total cost to open and close it:</p>
       <div class="cf-cmp">${rows.map(([n, m, v, b]) => `<div class="cf-cmp-r ${b}"><div class="cf-cmp-t"><b>${esc(n)}</b><span class="num">${u2(v)} USDT</span></div><div class="cf-cmp-bar"><i style="width:${Math.max(2, v / mx * 100).toFixed(1)}%"></i></div><small>${esc(m)}</small></div>`).join("")}</div>
       <h4>How it is worked out</h4>
-      <ul class="cf-ln-ul"><li><b>Perp:</b> a fee on the full position each side. ${u2(g.size)} × ${fmt(FEE * 100, 2)}% = ${u2(g.perp / 2)} to open + ${u2(g.perp / 2)} to close = <b>${u2(g.perp)} USDT</b>. Perps also pay or receive funding every 8 hours.</li>
+      <ul class="cf-ln-ul"><li><b>Perp:</b> a fee on the full position each side. ${u2(g.size)} × ${fmt(FEE * 100, 2)}% = ${g.P > 0 ? fmt(g.perp / 2, 3) : "--"} to open + ${g.P > 0 ? fmt(g.perp / 2, 3) : "--"} to close = <b>${u2(g.perp)} USDT</b>. Perps also pay or receive funding every 8 hours.</li>
       <li><b>CFD:</b> no fee. You only cross the spread once: 1 oz × $${trim(d.sp)} = <b>${u2(g.cfd)} USDT</b> for open + close together. No swap overnight.</li>
       <li>That makes gold on CFD about <b>${g.cfd > 0 ? fmt(g.perp / g.cfd, 0) : "--"}× cheaper</b> than our perp and about <b>${g.cfd > 0 ? fmt(g.bn / g.cfd, 0) : "--"}× cheaper</b> than a typical Binance perp.</li></ul>
       <h4>Size and margin</h4>
@@ -280,7 +281,7 @@ function learnHTML(k){
       <div class="cf-ln-tb"><div class="h"><span>Lots</span><span>Size</span><span>Value</span><span>Margin 1:1000</span></div>${LOTS.map(l => `<div><span class="num">${lotTxt(l)}</span><span class="num">${unitsTxt(d, l)}</span><span class="num">${g.P > 0 ? fmt(g.P * unitsOf(d, l), 2) : "--"}</span><span class="num">${g.P > 0 ? fmt(g.P * unitsOf(d, l) / 1000, 2) : "--"}</span></div>`).join("")}</div>
       <p><b>Margin = position value ÷ leverage.</b> It is locked while the trade is open and comes back when you close.</p><p>Every $1 gold move is worth <b>1 USDT per 0.01 lot</b> and <b>100 USDT per 1 lot</b>.</p>${note}</div>`;
   if (k === "lev") return `<div class="cf-ln"><p><b>Leverage</b> lets a small margin hold a big position. CFD Trade offers up to <b>1:1000</b> on forex, gold and indices.</p>
-      <div class="cf-ln-tb c3"><div class="h"><span>Leverage</span><span>Margin 0.01 lot</span><span>Margin 1 lot</span></div>${[100, 200, 500, 1000].map(l => `<div><span class="num">1:${fmt(l, 0)}</span><span class="num">${g.P > 0 ? fmt(g.size / l, 2) : "--"}</span><span class="num">${g.P > 0 ? fmt(g.lot1 / l, 2) : "--"}</span></div>`).join("")}</div>
+      <div class="cf-ln-tb c3"><div class="h"><span>Leverage</span><span>Margin 0.01 lot</span><span>Margin 1 lot</span></div>${[100, 200, 500, 1000].map(l => `<div><span class="num">1:${l}</span><span class="num">${g.P > 0 ? fmt(g.size / l, 2) : "--"}</span><span class="num">${g.P > 0 ? fmt(g.lot1 / l, 2) : "--"}</span></div>`).join("")}</div>
       <ul class="cf-ln-ul"><li>1 lot of gold is a position of about <b>${g.lot1 > 0 ? fmt(g.lot1, 0) : "--"} USDT</b>. At 1:1000 it needs only <b>${u2(g.m1000L)} USDT</b> margin.</li><li>Leverage does not change the profit per $1 move. It only changes how much margin is locked.</li><li>Higher leverage leaves less room before a stop-out. Use a stop loss and size your lots to your wallet.</li></ul>${note}</div>`;
   return "";
 }
@@ -324,14 +325,14 @@ function updList(root){
 const empty = (t, s) => `<div class="cf-empty"><div class="cf-empty-i">${ic("candle", 22, 1.6)}</div><b>${t}</b><span>${s}</span></div>`;
 function posHTML(p){
   const d = SP[p.sym], buy = p.side === "buy";
-  return `<article class="cf-pos" data-pid="${p.id}"><header><span class="cf-ic">${icon(p.sym, 26)}</span><div class="cf-pn"><b>${p.sym}</b><small><i class="cf-sd ${buy ? "buy" : "sell"}">${buy ? "BUY" : "SELL"}</i> ${fmt(p.lots, 2)} lot · 1:${fmt(p.lev, 0)}</small></div><div class="cf-pl"><b class="num" data-f="pnl">--</b><small class="num" data-f="roi">--</small></div></header>
+  return `<article class="cf-pos" data-pid="${p.id}"><header><span class="cf-ic">${icon(p.sym, 26)}</span><div class="cf-pn"><b>${p.sym}</b><small><i class="cf-sd ${buy ? "buy" : "sell"}">${buy ? "BUY" : "SELL"}</i> ${fmt(p.lots, 2)} lot · 1:${p.lev}</small></div><div class="cf-pl"><b class="num" data-f="pnl">--</b><small class="num" data-f="roi">--</small></div></header>
     <div class="cf-g"><div><span>Entry</span><b class="num">${px(p.entry, d.dp)}</b></div><div><span>Price</span><b class="num" data-f="now">--</b></div><div><span>Margin</span><b class="num">${fmt(p.margin, 2)}</b></div>
     <div><span>Take profit</span><b class="num">${p.tp ? px(p.tp, d.dp) : "--"}</b></div><div><span>Stop loss</span><b class="num">${p.sl ? px(p.sl, d.dp) : "--"}</b></div><div><span>Size</span><b class="num">${unitsTxt(d, p.lots)}</b></div></div>
     <footer><button type="button" class="cf-b2" data-edit>Modify TP/SL</button><button type="button" class="cf-b2 cl" data-close>Close</button></footer></article>`;
 }
 function hisHTML(h){
   const d = SP[h.sym] || {dp: 2}, buy = h.side === "buy";
-  return `<article class="cf-pos cf-h"><header><div class="cf-pn"><b>${h.sym}</b><small><i class="cf-sd ${buy ? "buy" : "sell"}">${buy ? "BUY" : "SELL"}</i> ${fmt(h.lots, 2)} lot · 1:${fmt(h.lev, 0)} · ${REASON[h.reason] || "Closed"}</small></div><div class="cf-pl"><b class="num ${cls(h.pnl)}">${sg(h.pnl)} USDT</b><small class="num ${cls(h.pnl)}">${sg(h.roi)}%</small></div></header>
+  return `<article class="cf-pos cf-h"><header><div class="cf-pn"><b>${h.sym}</b><small><i class="cf-sd ${buy ? "buy" : "sell"}">${buy ? "BUY" : "SELL"}</i> ${fmt(h.lots, 2)} lot · 1:${h.lev} · ${REASON[h.reason] || "Closed"}</small></div><div class="cf-pl"><b class="num ${cls(h.pnl)}">${sg(h.pnl)} USDT</b><small class="num ${cls(h.pnl)}">${sg(h.roi)}%</small></div></header>
     <div class="cf-g"><div><span>Entry</span><b class="num">${px(h.entry, d.dp)}</b></div><div><span>Close</span><b class="num">${px(h.close, d.dp)}</b></div><div><span>Margin</span><b class="num">${fmt(h.margin, 2)}</b></div></div>
     <div class="cf-tm">${U.dateStr(h.tc)}</div></article>`;
 }
@@ -484,13 +485,13 @@ function pairPage(sym){
         <div class="cf-lots"><button type="button" data-lm aria-label="Decrease lots">${MINUS}</button><label class="cf-lotin"><span>Lots</span><input id="cfLot" type="text" inputmode="decimal" autocomplete="off" aria-label="Lots" placeholder="0.01"></label><button type="button" data-lp aria-label="Increase lots">${PLUS}</button></div>
         <div class="cf-chips" id="cfLots">${LOTS.map(v => `<button type="button" data-lot="${v}">${v}</button>`).join("")}</div>
         <div class="cf-trade"><button type="button" class="cf-go sell" data-side="sell"><small>Sell</small><b class="num" data-px="bid">--</b></button><button type="button" class="cf-sprd" data-h="spread" aria-label="Spread"><b class="num">${esc(spTxt(d, d.sp).replace(/ pips?| pts/, ""))}</b></button><button type="button" class="cf-go buy" data-side="buy"><small>Buy</small><b class="num" data-px="ask">--</b></button></div>
-        <div class="cf-ft"><span class="cf-mg">Margin <b class="num" data-mg>--</b> <button type="button" class="cf-levb" data-golev aria-label="Change leverage">1:${fmt(st.lev, 0)}</button></span><button type="button" class="cf-fm" data-xf aria-label="Transfer to CFD wallet">Free margin <b class="num" data-fm>--</b> ${ic("plus", 12, 2.6)}</button></div>
+        <div class="cf-ft"><span class="cf-mg">Margin <b class="num" data-mg>--</b> <button type="button" class="cf-levb" data-golev aria-label="Change leverage">1:${st.lev}</button></span><button type="button" class="cf-fm" data-xf aria-label="Transfer to CFD wallet">Free margin <b class="num" data-fm>--</b> ${ic("plus", 12, 2.6)}</button></div>
         <button type="button" class="cf-tpt" data-tpt aria-expanded="false"><span>TP / SL</span><em data-tpst>Optional</em>${ic("chevd", 12, 2.2)}</button>
         <div class="cf-tpsl" id="cfTpBox" hidden><label class="cf-in"><span>TP</span><input id="cfTp" type="text" inputmode="decimal" autocomplete="off" placeholder="Price" aria-label="Take profit price"></label><label class="cf-in"><span>SL</span><input id="cfSl" type="text" inputmode="decimal" autocomplete="off" placeholder="Price" aria-label="Stop loss price"></label></div>
       </section>
       <section class="cf-card cf-set" id="cfSet">
         <h3>Trade settings</h3>
-        <div class="cf-fld"><div class="cf-lb"><span>Default leverage ${hq("lev")}</span><em>Max 1:${fmt(maxLev, 0)}</em></div><div class="cf-chips cf-lev" id="cfLev">${LEV[d.cat].map(v => `<button type="button" data-lev="${v}">1:${fmt(v, 0)}</button>`).join("")}</div></div>
+        <div class="cf-fld"><div class="cf-lb"><span>Default leverage ${hq("lev")}</span><em>Max 1:${maxLev}</em></div><div class="cf-chips cf-lev" id="cfLev">${LEV[d.cat].map(v => `<button type="button" data-lev="${v}">1:${v}</button>`).join("")}</div></div>
         <div class="cf-fld"><div class="cf-lb"><span>Default lot</span><em data-dlinfo></em></div>
           <div class="cf-stp"><button type="button" data-dm aria-label="Decrease default lot">${MINUS}</button><input id="cfDefLot" type="text" inputmode="decimal" autocomplete="off" aria-label="Default lot"><button type="button" data-dp aria-label="Increase default lot">${PLUS}</button></div>
           <div class="cf-chips" id="cfDefLots">${LOTS.map(v => `<button type="button" data-dlot="${v}">${v}</button>`).join("")}</div></div>
@@ -529,7 +530,7 @@ function pairPage(sym){
     const q = quote(sym), lots = lotVal(), a = acct();
     const mg = q$("[data-mg]"); if (mg) mg.textContent = q && lots ? fmt(notionalOf(d, lots, q.ask) / st.lev, 2) + " USDT" : "--";
     const fm = q$("[data-fm]"); if (fm){ fm.textContent = fmt(a.free, 2) + " USDT"; fm.className = "num" + (a.free < 0 ? " dn" : ""); }
-    const lb = q$("[data-golev]"); if (lb) lb.textContent = "1:" + fmt(st.lev, 0);
+    const lb = q$("[data-golev]"); if (lb) lb.textContent = "1:" + st.lev;
     const di = q$("[data-dlinfo]"), dv = defVal(); if (di) di.textContent = dv ? "= " + unitsTxt(d, dv) : "0.01 to 100 lots";
     const ts = q$("[data-tpst]"); if (ts){ const tp = +q$("#cfTp").value || 0, sl = +q$("#cfSl").value || 0; ts.textContent = tp || sl ? [tp ? "TP " + px(tp, d.dp) : "", sl ? "SL " + px(sl, d.dp) : ""].filter(Boolean).join(" · ") : "Optional"; ts.classList.toggle("on", !!(tp || sl)); }
   }
@@ -554,12 +555,12 @@ function pairPage(sym){
     const q = quote(sym), P = q ? q.ask : 0, l = .01, mx = maxLev;
     const rows = [["Instrument", `${sym} · ${esc(d.name)}`], ["Contract size", `1 lot = ${d.cat === "indices" ? "1 × index" : fmt(d.size, 0) + " " + d.unit}`], ["Lot size", "0.01 to 100 · step 0.01"],
       [`Spread ${hq("spread")}`, `${spTxt(d, d.sp)} <small class="up">80% tighter</small>`], ["Typical broker spread", typTxt(d)],
-      [`${d.cat === "forex" ? "Pip" : "Point"} value ${hq("pip")}`, P ? `${fmt(pipVal(d, l, P), 4)} USDT per 0.01 lot` : "--"],
-      [`Leverage ${hq("lev")}`, `Up to 1:${fmt(mx, 0)}`], [`Margin 0.01 lot ${hq("margin")}`, P ? `${fmt(notionalOf(d, l, P) / st.lev, 2)} USDT at 1:${fmt(st.lev, 0)}` : "--"],
+      [`${d.cat === "forex" ? "Pip" : "Point"} value ${hq("pip")}`, P ? `${sm(pipVal(d, l, P))} USDT per 0.01 lot` : "--"],
+      [`Leverage ${hq("lev")}`, `Up to 1:${mx}`], [`Margin 0.01 lot ${hq("margin")}`, P ? `${fmt(notionalOf(d, l, P) / st.lev, 2)} USDT at 1:${st.lev}` : "--"],
       ["Fee · Commission · Swap", `<span class="up">0.00 USDT</span>`], ["Stop-out", `${STOP_OUT}% margin level`], ["Trading hours", d.cat === "crypto" ? "24/7" : "Mon to Fri, market hours"], ["Order type", "Market · fills at Bid (Sell) or Ask (Buy)"]];
     return `<section class="cf-card"><h3>${sym} contract</h3><div class="cf-spec">${rows.map(([k, v]) => `<div><span>${k}</span><b class="num">${v}</b></div>`).join("")}</div></section>
       <section class="cf-card cf-sk"><h3>Spread: your only cost</h3><p>You Buy at the Ask and Sell at the Bid. The small gap is the spread. There is no fee, commission or swap, so a trade costs only the spread, paid once for open and close together.</p>${spreadSvg(d)}
-        <ul class="cf-ln-ul"><li><b>Benefit:</b> ${sym} spread ${spTxt(d, d.sp)} vs ${typTxt(d)} at typical brokers. You reach break-even sooner.</li><li>0.01 lot costs <b>${P ? fmt(unitsOf(d, l) * d.sp / (d.kind === "b" ? P : 1), 4) : "--"} USDT</b> in spread, 1 lot <b>${P ? fmt(unitsOf(d, 1) * d.sp / (d.kind === "b" ? P : 1), 2) : "--"} USDT</b>.</li></ul>
+        <ul class="cf-ln-ul"><li><b>Benefit:</b> ${sym} spread ${spTxt(d, d.sp)} vs ${typTxt(d)} at typical brokers. You reach break-even sooner.</li><li>0.01 lot costs <b>${P ? sm(unitsOf(d, l) * d.sp / (d.kind === "b" ? P : 1)) : "--"} USDT</b> in spread, 1 lot <b>${P ? fmt(unitsOf(d, 1) * d.sp / (d.kind === "b" ? P : 1), 2) : "--"} USDT</b>.</li></ul>
         <div class="cf-sk-b">${LEARN.map(L => `<button type="button" class="cf-b2" data-learn="${L.k}">${esc(L.t)}</button>`).join("")}</div></section>`;
   }
   function renderOther(force){
@@ -634,7 +635,7 @@ function pairPage(sym){
         .then(t => put(String(t).replace(/[*#_`]/g, "").trim().slice(0, 400))).catch(() => put(fb()));
     } else put(fb());
   }
-  function tick(){ raf = 0; if (dead || !root) return; updQuote(); updOne(); updEq(root); tabsTxt(); renderBody(false); renderOther(false); updPos(root); }
+  function tick(){ raf = 0; if (dead || !root) return; updQuote(); updOne(); updEq(root); tabsTxt(); renderBody(false); renderOther(false); updPos(root); syncTg(); }
   const sched = () => { if (!raf && !dead) raf = requestAnimationFrame(tick); };
 
   /* ----- actions ----- */
@@ -655,10 +656,10 @@ function pairPage(sym){
     buzz(8);
     const ok = await confirmSheet({kind: "cfdOpen", title: `${buy ? "Buy" : "Sell"} ${sym}`, ok: `${buy ? "Buy" : "Sell"} ${lotTxt(lots)} lot`, tone: buy ? "up" : "down",
       rows: [["Instrument", `${sym} · ${esc(d.name)}`], ["Side", `<span class="${buy ? "up" : "dn"}">${buy ? "Buy" : "Sell"}</span>`], ["Lots", `${lotTxt(lots)} (${unitsTxt(d, lots)})`],
-        ["Price", "--", "px"], ["Margin", "--", "mg"], ["Leverage", "1:" + fmt(lev, 0)]].concat(tp ? [["Take profit", px(tp, d.dp)]] : [], sl ? [["Stop loss", px(sl, d.dp)]] : []),
+        ["Price", "--", "px"], ["Margin", "--", "mg"], ["Leverage", "1:" + lev]].concat(tp ? [["Take profit", px(tp, d.dp)]] : [], sl ? [["Stop loss", px(sl, d.dp)]] : []),
       note: "Market order. It fills at the live price; the fill can differ by a point or two (slippage).",
       live: () => { const q = quote(sym); if (!q) return {}; const p = buy ? q.ask : q.bid; return {px: px(p, d.dp), mg: fmt(notionalOf(d, lots, p) / lev, 2) + " USDT"}; }});
-    if (!ok || dead) return;
+    if (!ok || dead) return; syncTg();
     const r = openPos(sym, side, lots, lev, tp, sl, slipPts());
     if (r.err){ buzz("err"); toast(r.err, "bad"); if (r.short) setTimeout(() => { try { UI.transferSheet({to: W, amount: r.short}); } catch {} }, 400); return; }
     tone("open"); buzz("open");
@@ -670,10 +671,10 @@ function pairPage(sym){
     const q0 = quote(p.sym); if (!q0 || !q0.live){ buzz("err"); toast(q0 && q0.closed ? "Market closed: You can close once it reopens" : "Price not live: Try again in a moment", "bad"); return; }
     buzz(8);
     const ok = await confirmSheet({kind: "cfdClose", title: `Close ${p.sym}`, ok: "Close position", tone: "primary",
-      rows: [["Position", `<span class="${buy ? "up" : "dn"}">${buy ? "Buy" : "Sell"}</span> ${lotTxt(p.lots)} lot · 1:${fmt(p.lev, 0)}`], ["Entry", px(p.entry, pd.dp)], ["Close price", "--", "px"], ["Margin", fmt(p.margin, 2) + " USDT"], ["PnL", "--", "pl"]],
+      rows: [["Position", `<span class="${buy ? "up" : "dn"}">${buy ? "Buy" : "Sell"}</span> ${lotTxt(p.lots)} lot · 1:${p.lev}`], ["Entry", px(p.entry, pd.dp)], ["Close price", "--", "px"], ["Margin", fmt(p.margin, 2) + " USDT"], ["PnL", "--", "pl"]],
       note: `Closes at the ${buy ? "Sell (Bid)" : "Buy (Ask)"} price; the fill can differ by a point or two (slippage).`,
       live: () => { const q = quote(p.sym); if (!q) return {}; const at = closePx(p, q), v = pnlAt(p, at); return {px: px(at, pd.dp), pl: `<span class="${cls(v)}">${sg(v)} USDT</span>`}; }});
-    if (!ok || dead) return;
+    if (!ok || dead) return; syncTg();
     const r = closePos(id, "manual", slipPts());
     if (r && r.err){ buzz("err"); toast(r.err, "bad"); return; }
     if (!r || !r.h) return; tone("close"); buzz("close");
@@ -692,14 +693,12 @@ function pairPage(sym){
   }
   const favSym = () => { const f = feed(sym); return (f && f.ms) || d.src[0]; };
   function renderStar(){ const s = store.s; const on = (s.favs || []).includes(favSym()); const b = q$("[data-star]"); if (!b) return; b.innerHTML = `<span style="color:${on ? "#F0B90B" : "var(--text)"}">${ic("star", 19)}</span>`; const sv = b.querySelector("svg"); if (sv) sv.setAttribute("fill", on ? "currentColor" : "none"); b.setAttribute("aria-pressed", on); }
-  function loadSettings(){
-    const g = CFG(); root.querySelectorAll("[data-tg]").forEach(i => { const k = i.dataset.tg; i.checked = k === "sound" ? g.sound !== false : confOn(k); });
-    q$("#cfDefLot").value = lotTxt(g.lot); st.defLot = g.lot;
-  }
+  function syncTg(){ const g = CFG(); root.querySelectorAll("[data-tg]").forEach(i => { const k = i.dataset.tg, v = k === "sound" ? g.sound !== false : confOn(k); if (i.checked !== v) i.checked = v; }); }
+  function loadSettings(){ syncTg(); q$("#cfDefLot").value = lotTxt(CFG().lot); st.defLot = CFG().lot; }
   function save(){
     const g = CFG(), dl = defVal(); if (!dl){ toast("Default lot: Enter 0.01 to 100 lots", "bad"); return; }
     g.lev[d.cat] = st.lev; g.lot = dl; store.save(); buzz(10);
-    setLots(dl); toast(`Saved: 1:${fmt(st.lev, 0)} for ${CAT_N[d.cat]} · ${lotTxt(dl)} lot default`, "ok");
+    setLots(dl); toast(`Saved: 1:${st.lev} for ${CAT_N[d.cat]} · ${lotTxt(dl)} lot default`, "ok");
   }
 
   function mount(view){

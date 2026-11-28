@@ -823,15 +823,15 @@ function editPosSheet(c, o, after){
 }
 function editCopySheet(c, mk, after){
   U.sheet("Modify copy settings", `<div class="ax-ep"><div class="row" style="gap:10px;margin-bottom:12px">${modelLogo(c.lid.slice(2), 40)}<div class="grow"><b>${esc(c.name)}</b><div class="px-mut">${mkName(c.mk)} · Invested ${money(c.amt)} USDT</div></div></div>
-    <div class="px-2c"><div class="px-fld"><label>${c.sizing === "ratio" ? setLbl("ratio") : setLbl("per", "", c.mk === "binary" ? "Stake per trade" : "")}</label><div class="px-inp"><input id="emv" type="number" inputmode="decimal" value="${c.modeVal}"><span>${c.sizing === "ratio" ? "x" : "USDT"}</span></div></div>
-      <div class="px-fld"><label>${setLbl("max")}</label><div class="px-inp"><input id="emo" type="number" inputmode="decimal" value="${c.maxOrder}"><span>USDT</span></div></div></div>
-    <div class="px-2c"><div class="px-fld"><label>${setLbl("sl")}</label><div class="px-inp"><input id="esl" type="number" inputmode="decimal" placeholder="Off" value="${c.sl || ""}"><span>%</span></div></div>
-      <div class="px-fld"><label>${setLbl("tp")}</label><div class="px-inp"><input id="etp" type="number" inputmode="decimal" placeholder="Off" value="${c.tp || ""}"><span>%</span></div></div></div>
+    <div class="px-2c"><div class="px-fld"><label>${c.sizing === "ratio" ? setLbl("ratio", "", "Copy ratio") : setLbl("per", "", c.mk === "binary" ? "Stake per trade" : "Margin per order")}</label><div class="px-inp"><input id="emv" type="number" inputmode="decimal" value="${c.modeVal}"><span>${c.sizing === "ratio" ? "x" : "USDT"}</span></div></div>
+      <div class="px-fld"><label>${setLbl("max", "", null, true)}</label><div class="px-inp"><input id="emo" type="number" inputmode="decimal" placeholder="No cap" value="${c.maxOrder || ""}"><span>USDT</span></div></div></div>
+    <div class="px-2c"><div class="px-fld"><label>${setLbl("sl", "", null, true)}</label><div class="px-inp"><input id="esl" type="number" inputmode="decimal" placeholder="Off" value="${c.sl || ""}"><span>%</span></div></div>
+      <div class="px-fld"><label>${setLbl("tp", "", null, true)}</label><div class="px-inp"><input id="etp" type="number" inputmode="decimal" placeholder="Off" value="${c.tp || ""}"><span>%</span></div></div></div>
     <div class="px-err" id="eer"></div><button class="px-btn pri blk lg" id="eok">Save</button></div>`, el => {
     const q = s => el.querySelector(s);
     el.addEventListener("click", e => { const t = e.target.closest("[data-st]"); if (t) setTip(t.dataset.st); });
-    q("#eok").onclick = () => { const mv = parseFloat(q("#emv").value), mo = parseFloat(q("#emo").value), sl = q("#esl").value === "" ? 0 : parseFloat(q("#esl").value), tp = q("#etp").value === "" ? 0 : parseFloat(q("#etp").value);
-      const err = !(mv > 0) ? "Enter a valid copy amount." : !(mo > 0) ? "Enter the maximum per order." : (q("#esl").value !== "" && !(sl >= 1 && sl <= 90)) ? "Stop-loss must be between 1% and 90%." : (q("#etp").value !== "" && !(tp >= 1)) ? "Take-profit must be at least 1%." : "";
+    q("#eok").onclick = () => { const mv = parseFloat(q("#emv").value), mo = q("#emo").value === "" ? 0 : parseFloat(q("#emo").value), sl = q("#esl").value === "" ? 0 : parseFloat(q("#esl").value), tp = q("#etp").value === "" ? 0 : parseFloat(q("#etp").value);
+      const err = !(mv > 0) ? "Enter a valid copy amount." : (q("#emo").value !== "" && !(mo > 0)) ? "Enter a valid maximum per order, or leave it empty." : (q("#esl").value !== "" && !(sl >= 1 && sl <= 90)) ? "Stop-loss must be between 1% and 90%." : (q("#etp").value !== "" && !(tp >= 1)) ? "Take-profit must be at least 1%." : "";
       q("#eer").textContent = err; if (err) return; c.modeVal = mv; c.maxOrder = mo; c.sl = sl; c.tp = tp; store.save(); U.fx("claim"); U.closeLayer(); toast("Copy settings updated", "ok"); after && after(); };
   });
 }
@@ -972,7 +972,7 @@ Pages.copy = (params) => {
           <div class="px-big" id="mpc"></div></div>
         <div class="px-sec-h" style="margin-top:16px"><h2>Active copies (${act.length})</h2></div>
         ${act.length ? act.map(c => { const pct = copyPct(c, now), pn = c.amt * pct / 100, ops = (c.mir && c.mir.open) || [], pts = [...Array(24)].map((_, i) => copyPct(c, c.since + (now - c.since) * i / 23));
-          return `<div class="ax-my" data-cid="${c.id}"><div class="h">${modelLogo(c.lid.slice(2), 40)}<div class="grow"><div class="nm"><span class="ellipsis">${esc(c.name)}</span>${qBtn(`data-mq="${c.lid.slice(2)}" data-mk="${c.mk}"`, "About " + c.name)}<span class="px-tag">${mkName(c.mk)}</span><span class="px-tag br">Copy</span></div><div class="px-mut mt">Running ${dur(now - c.since)} · ${c.sizing === "ratio" ? "Fixed ratio " + fmt(c.modeVal, 2) + "x" : "Fixed " + money(c.modeVal) + " USDT"}</div></div></div>
+          return `<div class="px-lc ax-my" data-cid="${c.id}"><div class="h">${modelLogo(c.lid.slice(2), 40)}<div class="grow"><div class="nm"><span class="ellipsis">${esc(c.name)}</span>${qBtn(`data-mq="${c.lid.slice(2)}" data-mk="${c.mk}"`, "About " + c.name)}<span class="px-tag">${mkName(c.mk)}</span><span class="px-tag br">Copy</span></div><div class="px-mut mt">Running ${dur(now - c.since)} · ${c.sizing === "ratio" ? "Fixed ratio " + fmt(c.modeVal, 2) + "x" : "Fixed " + money(c.modeVal) + " USDT"}</div></div></div>
             <div class="m"><div><div class="px-mut">PnL (USDT)</div><div class="roi num ${cls(pn)}" style="font-size:24px" data-cv="pn">${signed(pn)}</div><div class="num ${cls(pn)}" style="font-size:12px" data-cv="pc">${sgnPct(pct)}</div></div><div class="spk" data-cv="spk"></div></div>
             <div class="b four"><div><span>Invested</span><b class="num">${money(c.amt)}</b></div><div><span>Value</span><b class="num" data-cv="val">${money(c.amt + pn)}</b></div><div><span>Stop-loss</span><b class="num">${c.sl ? "-" + c.sl + "%" : "Off"}</b></div><div><span>Take-profit</span><b class="num">${c.tp ? "+" + c.tp + "%" : "Off"}</b></div></div>
             ${c.mk === "binary" ? `<div class="px-mut ax-rule1">${ic("clock", 13, 1.8)}<span>5-minute trades, one at a time, then a 5 to 20 minute pause.</span></div>` : ""}
