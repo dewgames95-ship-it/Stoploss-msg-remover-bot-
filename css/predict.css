@@ -735,3 +735,74 @@ html[data-theme="dark"]{--pd-g1:color-mix(in srgb,var(--brand) 8%,var(--pd-box))
 #pdCats.pd-chips-row{position:sticky;top:0;z-index:25;background:var(--bg);margin-bottom:0;padding-top:8px;padding-bottom:10px}
 /* body is an overflow container elsewhere (overflow-x:hidden), which breaks position:sticky: clip instead on the list screen */
 html body:has(#pdCats){overflow-x:clip;overflow-y:visible}
+
+/* ===== v7.5 (agent D): end-time line, probability chart toggle, real trader cards, profile sheet ===== */
+.pd-sv{border-left:1.5px dashed color-mix(in srgb,var(--warn) 85%,transparent)}
+.pd-sv span{position:absolute;top:3px;right:5px;padding:1px 5px;border-radius:4px;font-size:10px;font-weight:700;line-height:14px;white-space:nowrap;color:#fff;background:color-mix(in srgb,var(--warn) 90%,#000)}
+.pd-chc.pd-sec{position:relative}
+.pd-ptg{position:absolute;right:20px;bottom:6px;z-index:7;width:24px;height:24px;display:grid;place-items:center;border-radius:50%;font:700 11px/1 inherit;font-family:inherit;color:var(--text-2);background:rgba(132,142,156,.16);border:1px solid rgba(132,142,156,.28);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);padding:0;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.pd-ptg:active{background:rgba(132,142,156,.3)}
+.pd-ptg.on{color:var(--brand);border-color:color-mix(in srgb,var(--brand) 55%,transparent)}
+.pd-ptg.sec{right:14px;bottom:14px}
+.pd-prob{padding:12px 10px 8px}
+.pd-prob[hidden]{display:none}
+.pd-pbh{display:flex;align-items:center;gap:14px;margin:0 2px 6px;font-size:12.5px;font-weight:700}
+.pd-pbh span{display:inline-flex;align-items:center;gap:5px}
+.pd-pbh span i{width:8px;height:8px;border-radius:50%;background:currentColor}
+.pd-pbh .up{color:var(--up)}.pd-pbh .down{color:var(--down)}
+.pd-pbh b{font-size:15px}
+.pd-pbh small{margin-left:auto;font-size:11px;font-weight:500;color:var(--muted)}
+.pd-ch-ref{stroke:var(--muted);stroke-opacity:.55;stroke-dasharray:4 4}
+.pd-ch-end{stroke:var(--warn);stroke-dasharray:4 3;stroke-opacity:.9}
+.pd-pcbox{position:relative}
+.pd-soon{padding:26px 16px}
+.pd-soon b.num{display:inline}
+
+/* avatars with a coloured-initial fallback underneath the photo */
+.pd-avw{position:relative;display:inline-grid;flex:none;border-radius:50%;overflow:hidden}
+.pd-avw .pd-av{width:100%!important;height:100%!important}
+.pd-avw .pd-avi{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:50%;background:var(--card-g2,var(--input))}
+[data-pw]{cursor:pointer;-webkit-tap-highlight-color:transparent}
+.pd-act[data-pw]:active{background:color-mix(in srgb,var(--brand) 6%,transparent)}
+
+/* Top Holders / Top Money Makers / Top Losers: one card per trader */
+.pd-hold{grid-template-columns:1fr;gap:16px}
+.pd-hside h4{display:flex;align-items:baseline;gap:8px;font-size:14px;margin-bottom:8px}
+.pd-hside h4 small,.pd-tl-h small{font-size:11px;font-weight:600;color:var(--muted)}
+.pd-tl-h{margin-bottom:8px;font-size:14px}
+.pd-hc{display:flex;flex-direction:column;gap:10px;padding:12px;margin-bottom:8px;border-radius:var(--r-card,12px);background:linear-gradient(180deg,var(--card-g1),var(--card-g2));border:1px solid var(--card-bd)}
+.pd-hc:active{border-color:color-mix(in srgb,var(--brand) 40%,var(--card-bd))}
+.pd-hc-h{display:flex;align-items:center;gap:10px;min-width:0}
+.pd-hc-h .pd-hn{width:16px;font-size:12px;font-weight:700}
+.pd-hc-m{flex:1;min-width:0}
+.pd-hc-m b{display:block;font-size:14px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pd-hc-m small{display:block;margin-top:1px;font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums}
+.pd-hc-v{text-align:right;flex:none}
+.pd-hc-v b{display:block;font-size:15px;font-weight:800}
+.pd-hc-v small{display:block;margin-top:1px;font-size:11px;color:var(--muted)}
+.pd-hc-v small.up{color:var(--up)}.pd-hc-v small.down{color:var(--down)}
+.pd-hc-s{display:flex;flex-wrap:wrap;gap:6px}
+.pd-chip{display:inline-flex;align-items:center;gap:5px;min-width:0;max-width:100%;padding:5px 8px;border-radius:8px;background:color-mix(in srgb,var(--text) 5%,transparent);border:1px solid var(--line);font-size:11px;line-height:1.2}
+.pd-chip i{display:inline-flex;color:var(--muted)}
+.pd-chip small{font-size:10.5px;color:var(--muted);white-space:nowrap}
+.pd-chip b{font-size:12px;font-weight:700;color:var(--text);overflow-wrap:anywhere}
+.pd-chip b.up{color:var(--up)}.pd-chip b.down{color:var(--down)}
+.pd-top-b{display:inline-flex;align-items:center;gap:3px;padding:1px 6px;border-radius:999px;font-style:normal;font-size:10px;font-weight:700;color:var(--up);background:color-mix(in srgb,var(--up) 14%,transparent)}
+.pd-top-b.ls{color:var(--down);background:color-mix(in srgb,var(--down) 14%,transparent)}
+
+/* trader profile sheet */
+.pd-pf{display:flex;flex-direction:column;gap:12px;padding:2px 2px 8px}
+.pd-pf-h{display:flex;align-items:center;gap:12px}
+.pd-pf-h b{display:block;font-size:17px;font-weight:800;overflow-wrap:anywhere}
+.pd-pf-h span{font-size:12px;color:var(--muted)}
+.pd-pf-l{display:inline-flex;align-items:center;justify-content:center;gap:6px;text-decoration:none}
+.pd-pf-g{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.pd-pf-g>div{padding:10px 12px;border-radius:var(--r-card,12px);background:linear-gradient(180deg,var(--card-g1),var(--card-g2));border:1px solid var(--card-bd)}
+.pd-pf-g span{display:block;font-size:11px;color:var(--muted)}
+.pd-pf-g b{font-size:15px;font-weight:800}
+.pd-pf-g b.up{color:var(--up)}.pd-pf-g b.down{color:var(--down)}
+.pd-pf-t{font-size:13px;font-weight:800;margin-top:2px}
+.pd-pf-r>div{display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px solid var(--line);font-size:12.5px;color:var(--text-2)}
+.pd-pf-r em{font-style:normal;font-weight:700}
+.pd-pf-r em.up{color:var(--up)}.pd-pf-r em.down{color:var(--down)}
+.pd-pf-r small{font-size:11px;color:var(--muted);white-space:nowrap}

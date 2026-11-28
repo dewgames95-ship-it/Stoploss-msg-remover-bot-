@@ -24,7 +24,7 @@ function flagImg(cc, sz, extra=""){
 }
 function flagErr(img){ const L = LG(); if (L) img.outerHTML = L.flag(img.dataset.cc, +img.dataset.sz || 28, img.dataset.x || ""); else img.style.visibility = "hidden"; }
 /* stock logos: Financial Modeling Prep CDN -> jsDelivr ticker-icons -> crafted monogram. Names with no public logo skip the network. */
-const NOLOGO = new Set(["OPENAI","ANTHROPIC","QNTX","STXX","LYTE","OURA","MOONSHOT","USDEX"]);
+const NOLOGO = new Set(["OPENAI","ANTHROPIC","QNTX","STXX","LYTE","OURA","MOONSHOT","USDEX","SHAZ","EWZS","HK0700","HK1810","HK0992","HK1888","HK0625","CSOPSKHYNIX2L","CSOPSAMSUNG2L"]);
 const WHITE_LOGO = new Set("ABBV AMZN ANET APP CAT CEG DIS FLNC HIMS HUT IBM IREN MARA MRVL NIO NKE NOK QQQ SECZ SMCI SMH SOXL TMF TSLL UBER UNH V ZM".split(" "));   // logos drawn in white: shown on a dark disc
 function stockImg(base, size, p){
   const L = LG(), b = String(base).toUpperCase();

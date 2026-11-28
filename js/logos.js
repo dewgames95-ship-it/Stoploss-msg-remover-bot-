@@ -108,12 +108,13 @@ function flag(cc, size = 28, extra = ""){
 
 /* ---- Monogram (last resort for logo-less tickers): gradient disc + letters ---- */
 const BRAND = {SAMSUNG:"#1428A0", SAMSUNGEM:"#1428A0", SKHYNIX:"#EA002C", SKHY:"#EA002C", HYUNDAI:"#002C5F", LGELECTRONICS:"#A50034", NAVER:"#03C75A", HANMI:"#0B5FA5", KODEX200:"#2F5BEA", TENCENT:"#0F7BDC", MEITUAN:"#FFC300", KUAISHOU:"#FF5000", BYD:"#C8102E", POPMART:"#E60012", MINIMAX:"#F0436A", ZHIPU:"#2D5BFF", GIGADEV:"#6C4DFF", ZHONGJI:"#1F6FEB", CXMT:"#E60012", UNITREE:"#1B8CF2", OPENAI:"#10A37F", ANTHROPIC:"#D97757", MOONSHOT:"#6C5CE7", OURA:"#C9B38A", USDEX:"#2E6BFF", QNTX:"#3B82F6", STXX:"#0EA5E9", LYTE:"#7C3AED"};
-function mono(txt, size = 28, seed){
+function mono(txt, size = 28, seed, color){
   const t = String(txt || "?").toUpperCase(), h = hash(seed || t), id = nid("mo");
-  const c1 = BRAND[t] || `hsl(${h % 360} 62% 48%)`, c2 = BRAND[t] ? "rgba(0,0,0,.32)" : `hsl(${(h + 40) % 360} 62% 34%)`;
+  const bc = color || BRAND[t];
+  const c1 = bc || `hsl(${h % 360} 62% 48%)`, c2 = bc ? "rgba(0,0,0,.32)" : `hsl(${(h + 40) % 360} 62% 34%)`;
   const s = t.length <= 2 ? t : t.length === 3 ? t : t.slice(0, t.length <= 5 ? 3 : 2);
   const fs = s.length === 1 ? 20 : s.length === 2 ? 17 : 13.5;
-  return svg(size, `<defs><linearGradient id="${id}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${c1}"/><stop offset="1" stop-color="${BRAND[t] ? "#000" : c2}" stop-opacity="${BRAND[t] ? .38 : 1}"/></linearGradient></defs><circle cx="20" cy="20" r="20" fill="url(#${id})"/><text x="20" y="20.5" text-anchor="middle" dominant-baseline="central" font-family="-apple-system,Segoe UI,Roboto,Arial,sans-serif" font-weight="800" font-size="${fs}" fill="#fff" letter-spacing="-.4">${esc(s)}</text>`);
+  return svg(size, `<defs><linearGradient id="${id}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${c1}"/><stop offset="1" stop-color="${bc ? "#000" : c2}" stop-opacity="${bc ? .38 : 1}"/></linearGradient></defs><circle cx="20" cy="20" r="20" fill="url(#${id})"/><text x="20" y="20.5" text-anchor="middle" dominant-baseline="central" font-family="-apple-system,Segoe UI,Roboto,Arial,sans-serif" font-weight="800" font-size="${fs}" fill="#fff" letter-spacing="-.4">${esc(s)}</text>`);
 }
 /* a few crafted marks for names with no public logo */
 function special(base, size = 28){
@@ -123,7 +124,13 @@ function special(base, size = 28){
   if (b === "MOONSHOT") return svg(size, `${disc(id, "#241F4D", "#0F0C26")}<path d="M24.5 9a11.5 11.5 0 100 22 9.2 9.2 0 010-22z" fill="#F5F0D2"/>${dots([[27,14],[30,22],[26,28]], 1, "#fff")}`);
   return null;
 }
-function ticker(base, size = 28){ return special(base, size) || mono(base, size); }
+/* v7.5: nicer monograms for tickers with no public logo (HK codes, 2x ETFs): readable letters + brand colour */
+const ALIAS = {HK0700:["TC","#0F7BDC"], HK1810:["MI","#FF6900"], HK0992:["LE","#E2231A"], HK1888:["KB","#0B5FA5"], HK0625:["HK","#7C3AED"], CSOPSKHYNIX2L:["SK2","#EA002C"], CSOPSAMSUNG2L:["SS2","#1428A0"], SHAZ:["SZ","#2E6BFF"], EWZS:["BR","#009C3B"]};
+function ticker(base, size = 28){
+  const b = String(base).toUpperCase(), a = ALIAS[b];
+  if (a){ return mono(a[0], size, b, a[1]); }
+  return special(base, size) || mono(base, size);
+}
 
 /* ---- Index (circle flag + tiny chart tick so index != forex flag) ---- */
 function indexIcon(flagCc, size = 28){ return flag(flagCc || "us", size); }

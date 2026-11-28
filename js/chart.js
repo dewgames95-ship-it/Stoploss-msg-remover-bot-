@@ -81,7 +81,7 @@ const fmtVol = v => v >= 1e9 ? (v/1e9).toFixed(2)+"B" : v >= 1e6 ? (v/1e6).toFix
 function mount(container, parts, detailCb){
   destroy();
   el = container; ui = parts || {}; onDetail = detailCb;
-  inds = ui.noInd ? [] : (store.s.settings.inds || []).slice(); { let n = 0; inds = inds.filter(k => k !== "AI" && (k === "VOL" || ++n <= MAXI)); } if (ui.mode === "bin" && !ui.noInd && store.s.settings.aiFc !== false) inds.push("AI"); type = "candle";   // v7.4: the candle/line toggle was removed — the "Time" interval is the line view
+  inds = ui.noInd ? [] : (store.s.settings.inds || []).slice(); { let n = 0; inds = inds.filter(k => k !== "AI" && (k === "VOL" || ++n <= MAXI)); } if (!ui.noInd && (ui.mode === "bin" ? store.s.settings.aiFc !== false : store.s.settings.aiFc2 === true)) inds.push("AI");   // v7.5 AI Forecast on every chart: on by default on Up / Down, off elsewhere type = "candle";   // v7.4: the candle/line toggle was removed — the "Time" interval is the line view
   offs.push(bus.on("tick", onTick), bus.on("trade", onTrade), bus.on("theme", () => { if (chart){ build(); } }), bus.on("positions", syncLines), bus.on("history", syncLines), bus.on("chartprefs", applyPrefs), bus.on("settled", binFx));
   ro = new ResizeObserver(() => { if (chart) chart.applyOptions({width: el.clientWidth, height: el.clientHeight}); ui.liqTip?.classList.add("hide"); });
   ro.observe(el);
@@ -136,8 +136,7 @@ function build(){
   if (!lineMode && inds.includes("SAR")) S.sar = ln(COL.sar, 1, 0, {lineVisible:false, pointMarkersVisible:true, pointMarkersRadius:1.6});
   if (!lineMode && inds.includes("VWAP")) S.vw = ln(COL.vwap, 1.3);
   if (!lineMode && inds.includes("SUPER")) S.st = ln(UP, 1.5);
-  aiOn = !lineMode && ui.mode === "bin" && sec <= 86400 && inds.includes("AI"); aiKey = ""; aiSum = null; aiBoxSync();
-  if (aiOn) S.ai = chart.addSeries(LW.CandlestickSeries, {upColor:AI_UP, downColor:AI_DN, borderVisible:false, wickUpColor:AI_UP, wickDownColor:AI_DN, priceFormat:pf, lastValueVisible:false, priceLineVisible:false});
+  aiOn = !lineMode && sec <= 86400 && inds.includes("AI"); aiKey = ""; aiSum = null; aiBoxSync();   // v7.5: forecast LINE on its own SVG layer (aiDraw), every chart mode
   srOn = !lineMode && inds.includes("SR"); liqOn = !lineMode && inds.includes("LIQ"); srLines = []; liqKey = "";
   let pane = 1;
   // Volume in its own pane under the candles (Binance style): bars never overlap price, no averages on it
@@ -172,7 +171,7 @@ function build(){
     legend(); crossBox();
   });
   chart.subscribeClick(() => { if (hover == null) ui.cbox?.classList.add("hide"); });
-  chart.timeScale().subscribeVisibleLogicalRangeChange(() => { checkAuto(); });
+  chart.timeScale().subscribeVisibleLogicalRangeChange(() => { checkAuto(); moreCheck(); });
   setAll();
   syncLines();
 }
@@ -388,14 +387,13 @@ function liqBoxSync(){
   const top = (ui.legend && ui.legend.offsetHeight ? ui.legend.offsetTop + ui.legend.offsetHeight + 4 : 6) + (aiOn && aiSum ? 28 : 0);
   const cls = d.bias === "Long" ? "up" : d.bias === "Short" ? "down" : "";
   let small = false; try { small = chart.panes()[0].getHeight() < 230; } catch {}
-  const P = M.get(sym), cr = P && P.type === "crypto", rl = liqLiveSync(cr ? String(P.base || "").toUpperCase() : "");
-  const rh = rl && rl.ready ? `<div class="lqb-rl"><div class="lqb-src">Filled 24h · OKX</div><div class="lqb-r"><i style="background:${LQ_DN}"></i><b class="num">${fmtUsd(rl.win[24].l)}</b><i style="background:${LQ_UP};margin-left:4px"></i><b class="num">${fmtUsd(rl.win[24].s)}</b></div></div>` : "";
+  const P = M.get(sym), cr = P && P.type === "crypto"; liqLiveSync("");   // v7.5: the "Filled 24h · OKX" row is gone (user), so no OKX watcher here
   const h = small ? `<div class="lqb-r"><i style="background:${LQ_DN}"></i><b class="num">${fmtUsd(d.totL)}</b><i style="background:${LQ_UP};margin-left:4px"></i><b class="num">${fmtUsd(d.totS)}</b></div>
     <div class="lqb-s"><b class="${cls}">${d.bias}</b><span>Est.</span><button class="lqb-q" data-lqq aria-label="How the suggestion works">?</button><button class="lqb-i" data-lqi aria-label="Data source">${ICN_I}</button></div>` : `<div class="lqb-h"><b>Liquidation map</b><button class="lqb-i" data-lqi aria-label="Data source">${ICN_I}</button></div>
     <div class="lqb-src">Estimated from ${cr ? "Binance price &amp; volume" : "price &amp; tick volume"}</div>
     <div class="lqb-r"><i style="background:${LQ_DN}"></i><span>Long liq.</span><b class="num">${fmtUsd(d.totL)}</b></div>
     <div class="lqb-r"><i style="background:${LQ_UP}"></i><span>Short liq.</span><b class="num">${fmtUsd(d.totS)}</b></div>
-    <div class="lqb-s"><span>Suggestion</span><b class="${cls}">${d.bias}</b><button class="lqb-q" data-lqq aria-label="How the suggestion works">?</button></div>${rh}`;
+    <div class="lqb-s"><span>Suggestion</span><b class="${cls}">${d.bias}</b><button class="lqb-q" data-lqq aria-label="How the suggestion works">?</button></div>`;
   if (bx._h !== h){ bx._h = h; bx.innerHTML = h; }
   if (bx._t !== top){ bx._t = top; bx.style.top = top + "px"; } bx.classList.toggle("sm", small);
   bx.classList.remove("hide");
@@ -428,7 +426,7 @@ async function liqBasis(){
   ui.lqPop.querySelector(".lqp-b").innerHTML = body(tfs.map((t, i) => [t, got[i]]));
 }
 function liqSource(){
-  const P = M.get(sym), cr = P && P.type === "crypto", q = IS("LIQ"), c = cr ? String(P.base || "").toUpperCase() : "", rl = c && window.LIQ ? LIQ.coin(c) : null;
+  const P = M.get(sym), cr = P && P.type === "crypto", q = IS("LIQ");
   liqPop("Data source", `<div class="lqp-sec">Liquidation map (lines and amounts on the chart)</div>
     <div class="lqp-kv"><span>Market data</span><b>${cr ? "Binance (klines)" : "NovaTrade market feed"}</b></div>
     <div class="lqp-kv"><span>Pair / interval</span><b>${U.esc(M.label ? M.label(P) : sym)} · ${tf}</b></div>
@@ -437,10 +435,6 @@ function liqSource(){
     <div class="lqp-kv"><span>Candles used</span><b class="num">${Math.min(500, bars.length).toLocaleString("en-US")}</b></div>
     <p>These are <b>estimated</b> liquidation levels calculated from ${cr ? "Binance price and volume data" : "price and tick-volume data"} — not liquidation orders reported by an exchange. Positions are assumed to open at swing highs and lows; their liquidation price is worked out for each leverage tier and sized by the candle's ${cr ? "USDT volume" : "activity (relative units)"}.</p>
     <p>Open levels are still ahead of the price. Once the price trades through a level it counts as liquidated and the amount is shown under that candle. Only the largest clusters are drawn; levels close to each other are merged into one thicker line (tap it for each level).</p>
-    ${cr ? `<div class="lqp-sec">Filled 24h (bottom of the window)</div>
-    <div class="lqp-kv"><span>Exchange</span><b>OKX (${U.esc(c)}-USDT perpetual)</b></div>
-    ${rl && rl.ready ? `<div class="lqp-kv"><span>Longs / Shorts</span><b class="num">${fmtUsd(rl.win[24].l)} / ${fmtUsd(rl.win[24].s)}</b></div><div class="lqp-kv"><span>Orders</span><b class="num">${rl.win[24].n.toLocaleString("en-US")}</b></div>` : `<div class="lqp-kv"><span>Status</span><b>${rl && rl.fail ? "Unavailable right now" : "Loading…"}</b></div>`}
-    <p>Real liquidation orders filled on OKX in the last 24 hours, from OKX's public data and refreshed every 20 seconds. Binance and Bybit publish no liquidation history, so their orders appear only in the live list on the pair's Info › Liquidation tab.</p>` : ""}
     <p class="lqp-mut">Impact % = a level's share of all open estimated liquidations on this chart. The map updates with every new candle.</p>`);
 }
 function liqTipFor(h, x, y){
@@ -511,65 +505,98 @@ function renderLast(){
 }
 
 
-/* ===== AI Forecast (binary): faint ghost candles from the current candle to the expiry line, in the chart's own timeframe.
-   Seeded random walk shaped by the last ~30 real candles (body size, wick size, swing rhythm). Placeholder model: swap aiCandle() for a real feed later. ===== */
+/* ===== AI Forecast (v7.5): ONE forecast line ahead of the live candle — green = Long (ends higher), red = Short (ends lower), grey = Neutral.
+   Up / Down chart: from a small gap after the live candle to just before the expiry line. Other charts (perp, spot, options, CFD): about
+   2 minutes (or 20 candles, whichever is longer) ahead. The call is held for its horizon (min 2 min, so 1s / 5s / 30s charts do not flip
+   every tick): rebuilt only when the symbol, interval or time period changes, or the horizon is reached. Only the start follows the live price.
+   Shape = seeded random walk scaled by the last ~30 candles' range + slow up / down swings; direction leans on recent momentum.
+   Placeholder model: swap aiBuild() for a real feed later. ===== */
 const AI_TF = {"1s":"1s","5s":"5s","30s":"30s","1m":"1m","5m":"5m","15m":"15m","1h":"1H","4h":"4H","1d":"1D"};
-const AI_SPARK = `<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><defs><linearGradient id="aisg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4FC3F7"/><stop offset=".55" stop-color="#6C7BFF"/><stop offset="1" stop-color="#B15CFF"/></linearGradient></defs><path fill="url(#aisg)" d="M12 2C12.6 7.5 16.5 11.4 22 12C16.5 12.6 12.6 16.5 12 22C11.4 16.5 7.5 12.6 2 12C7.5 11.4 11.4 7.5 12 2Z"/></svg>`;
+const AI_SPARK = `<svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true"><defs><linearGradient id="aisg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4FC3F7"/><stop offset=".55" stop-color="#6C7BFF"/><stop offset="1" stop-color="#B15CFF"/></linearGradient></defs><path fill="url(#aisg)" d="M12 2C12.6 7.5 16.5 11.4 22 12C16.5 12.6 12.6 16.5 12 22C11.4 16.5 7.5 12.6 2 12C7.5 11.4 11.4 7.5 12 2Z"/></svg>`;
+const AI_MIN = 120, AI_N = 40;
+const aiDur = s => s < 60 ? Math.round(s) + "s" : s < 3600 ? Math.round(s / 60) + "m" : s < 86400 ? (Math.round(s / 360) / 10) + "h" : Math.round(s / 86400) + "d";
 function aiHash(str){ let h = 2166136261; for (let i = 0; i < str.length; i++){ h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
 function aiRng(seed){ let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ t >>> 15, t | 1); t ^= t + Math.imul(t ^ t >>> 7, t | 61); return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
-function aiStats(){   // relative body / wick sizes of the last ~30 candles
-  const L = bars.length - 1, body = [], up = [], lo = [], tr = [];
-  for (let i = Math.max(0, L - 30); i <= L; i++){ const b = bars[i], r = b.open || b.close; if (!r) continue; const hi = Math.max(b.open, b.close), lw = Math.min(b.open, b.close);
-    body.push(Math.abs(b.close - b.open) / r); up.push(Math.max(0, b.high - hi) / r); lo.push(Math.max(0, lw - b.low) / r); tr.push((b.high - b.low) / r); }
-  const med = a => { const c = a.slice().sort((x, y) => x - y); return c[c.length >> 1] || 0; }, fl = a => a.length ? a : [0.0001];
-  return {body:fl(body), up:fl(up), lo:fl(lo), mtr:Math.max(med(tr), 0.00004)};
+function aiMtr(){   // median relative range of the last ~30 candles
+  const L = bars.length - 1, tr = [];
+  for (let i = Math.max(0, L - 30); i <= L; i++){ const b = bars[i], r = b.open || b.close; if (r) tr.push((b.high - b.low) / r); }
+  tr.sort((x, y) => x - y); return Math.max(tr[tr.length >> 1] || 0, 0.00004);
 }
-function aiCandle(o, t, S0, stt){   // one ghost candle: deterministic for (symbol, timeframe, candle time)
-  const r = aiRng(aiHash(sym + "|" + tf + "|" + t)), pick = a => a[Math.floor(r() * a.length)];
-  if (stt.left <= 0){ stt.dir = -stt.dir; stt.left = 2 + Math.floor(r() * 3); }   // swing up, then down, then up ...
-  stt.left--;
-  const upC = (r() < 0.78 ? stt.dir : -stt.dir) > 0, body = Math.max(pick(S0.body), S0.mtr * 0.15) * (0.6 + r() * 0.9), uw = pick(S0.up) * (0.5 + r()), lw = pick(S0.lo) * (0.5 + r());
-  const c = o * (1 + (upC ? body : -body));
-  return {time:t, open:o, high:Math.max(o, c) + o * uw, low:Math.min(o, c) - o * lw, close:c};
+function aiSpan(now){   // seconds the line covers: Up / Down = up to the expiry line of the selected time period
+  if (ui.mode === "bin"){ const te = binExpFn ? binExpFn() : 0; return te ? Math.max(1, Math.round((te - now) / 1000)) : 0; }
+  return Math.max(AI_MIN, sec * 20);
 }
-function aiSync(force){
-  if (!aiOn || !chart || !S.ai || !bars.length){ if (aiSum){ aiSum = null; aiBoxSync(); } return; }
-  const L = bars.length - 1, last = bars[L], te = binExpFn ? binExpFn() : 0;
-  if (!te){ if (aiKey){ aiKey = ""; try { S.ai.setData([]); } catch {} aiSum = null; aiBoxSync(); } return; }
-  let spacing = 7; try { spacing = chart.timeScale().options().barSpacing || 7; } catch {}
-  const kmax = Math.floor((te / 1000 - last.time) / sec), cap = Math.max(2, Math.floor(0.7 * Math.max(120, el.clientWidth - 64) / spacing)), n = Math.max(1, Math.min(kmax, cap, 60));
+function aiBuild(span, now){
+  const L = bars.length - 1, last = bars[L], mtr = aiMtr(), hold = Math.max(AI_MIN, span);
+  const r = aiRng(aiHash(sym + "|" + tf + "|" + span + "|" + Math.floor(now / 1000)));
+  const k = Math.min(20, L), mom = k ? (last.close - bars[L - k].close) / (last.close || 1) / (mtr * Math.sqrt(k)) : 0;
+  const pUp = 0.5 + 0.16 * Math.tanh(mom * 1.5), dir = r() < 0.12 ? 0 : r() < pUp ? 1 : -1;
+  const move = Math.min(6, Math.max(0.7, Math.sqrt(span / sec))) * mtr;   // relative size of the whole projected move
+  const end = dir ? dir * move * (0.5 + 0.5 * r()) : (r() - 0.5) * move * 0.16;
+  const g = () => (r() + r() + r() - 1.5) * 2, w = [0];
+  for (let i = 1; i <= AI_N; i++) w.push(w[i - 1] + g());
+  const wN = w[AI_N], cyc = 1.5 + r() * 2, ph = r() * Math.PI * 2, sw = move * (0.16 + r() * 0.12), nz = move * 0.5 / Math.sqrt(AI_N);
+  const pts = w.map((v, i) => { const f = i / AI_N; return end * f + (v - f * wN) * nz + sw * Math.sin(2 * Math.PI * cyc * f + ph) * Math.sin(Math.PI * f); });
+  pts[0] = 0; pts[AI_N] = end;
+  return {sym, tf, mode: ui.mode, span, hold, until: now + hold * 1000, pts, bias: dir > 0 ? "Long" : dir < 0 ? "Short" : "Neutral"};
+}
+function aiSync(){
+  if (!aiOn || !chart || bars.length < 3){ if (aiSum){ aiSum = null; aiBoxSync(); } return; }
+  const now = Date.now(), span = aiSpan(now);
+  if (!span){ if (aiSum){ aiSum = null; aiBoxSync(); } return; }
   let st = aiSt;
-  if (!st || st.sym !== sym || st.tf !== tf || st.sec !== sec){ st = aiSt = {sym, tf, sec, slots:[], lastT:last.time, S0:aiStats(), stt:null, ver:0}; }
-  if (st.lastT !== last.time){   // a new real candle formed: its ghost twin is gone, the rest stays (re-based onto the real open) and extends
-    st.slots = st.slots.filter(g => g.time > last.time); st.lastT = last.time; st.S0 = aiStats(); st.ver++;
-    const f = st.slots[0];
-    if (f && f.time === last.time + sec && Math.abs(last.open - f.open) <= last.open * Math.max(8 * st.S0.mtr, 0.0005)){ const d = last.open - f.open; if (d) st.slots = st.slots.map(g => ({time:g.time, open:g.open + d, high:g.high + d, low:g.low + d, close:g.close + d})); }
-    else st.slots = [];
+  if (!st || st.sym !== sym || st.tf !== tf || st.mode !== ui.mode || st.span !== span || now >= st.until) st = aiSt = aiBuild(span, now);
+  const h = aiDur(st.hold);
+  if (!aiSum || aiSum.bias !== st.bias || aiSum.h !== h || aiSum.tf !== tf){ aiSum = {bias: st.bias, h, tf}; aiBoxSync(); }
+}
+/* the line itself: own SVG layer over the candles (works on every timeframe — a 2-minute path never needs future candle slots) */
+function aiDraw(now, axisX){
+  let sv = ui.aiSvg; const st = aiSt;
+  const clear = () => { if (sv && sv._d){ sv._d = ""; sv.innerHTML = ""; } };
+  if (!aiOn || !aiSum || !st || !chart || !S.main || !bars.length || !el || !el.parentElement) return clear();
+  if (!sv || !sv.isConnected){
+    sv = el.parentElement.querySelector(":scope > svg.ai-fc");
+    if (!sv){ sv = document.createElementNS("http://www.w3.org/2000/svg", "svg"); sv.setAttribute("class", "ai-fc"); sv.setAttribute("aria-hidden", "true"); el.after(sv); }
+    sv.style.cssText = "position:absolute;left:0;top:0;pointer-events:none;z-index:3;overflow:hidden"; sv._d = ""; ui.aiSvg = sv;
   }
-  if (!st.stt){ const r = aiRng(aiHash(sym + "|" + tf + "|" + last.time + "|d")); st.stt = {dir: r() < 0.5 ? 1 : -1, left: 1 + Math.floor(r() * 3)}; }
-  while (st.slots.length < n){ const pv = st.slots[st.slots.length - 1], g = aiCandle(pv ? pv.close : last.close, (pv ? pv.time : last.time) + sec, st.S0, st.stt); st.slots.push(g); st.ver++; }
-  const key = sym + "|" + tf + "|" + last.time + "|" + n + "|" + st.ver;
-  if (!force && key === aiKey) return;
-  aiKey = key; const show = st.slots.slice(0, n);
-  try { S.ai.setData(show.map(g => ({time:T(g.time), open:g.open, high:g.high, low:g.low, close:g.close}))); } catch(e){ console.warn(e); }
-  const end = show[show.length - 1].close, now = last.close, bias = end > now ? "Long" : end < now ? "Short" : "Neutral";
-  aiSum = {bias, n:show.length, tf};
-  aiBoxSync();
+  const L = bars.length - 1, ts = chart.timeScale(), xl = ts.logicalToCoordinate(L); if (xl == null) return clear();
+  const bw = Math.max(1, (ts.logicalToCoordinate(L + 1) ?? xl + 7) - xl), x0 = xl + Math.max(7, bw * 0.5 + 5);
+  let x1;
+  if (ui.mode === "bin"){ const te = binExpFn ? binExpFn() : 0, xe = te ? timeToX(te / 1000) : null; x1 = xe == null ? axisX - 8 : xe - 10; }   // stops a little before the expiry line
+  else { const xe = timeToX(now / 1000 + st.span); x1 = xe == null ? axisX - 8 : xe; }
+  x1 = Math.min(x1, axisX - 8);
+  if (x1 - x0 < 44) x1 = Math.min(axisX - 8, x0 + 64);   // very wide candles (15m+) on a short period: still a readable line
+  if (x0 >= axisX - 20 || x1 - x0 < 16) return clear();
+  let H = 0; try { H = chart.panes()[0].getHeight(); } catch {} const W = el.clientWidth;
+  if (sv._w !== W || sv._h !== H){ sv._w = W; sv._h = H; sv.setAttribute("width", W); sv.setAttribute("height", H); sv.setAttribute("viewBox", `0 0 ${W} ${H}`); }
+  const base = bars[L].close, P = [];
+  for (let i = 0; i <= AI_N; i++){ const y = S.main.priceToCoordinate(base * (1 + st.pts[i])); if (y == null) return clear(); P.push((x0 + (x1 - x0) * i / AI_N).toFixed(1) + "," + y.toFixed(1)); }
+  const c = st.bias === "Long" ? "u" : st.bias === "Short" ? "d" : "n", e = P[AI_N].split(",");
+  const d = `<path class="ai-ln ${c}" d="M${P.join("L")}" fill="none" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/><circle class="ai-dt ${c}" cx="${e[0]}" cy="${e[1]}" r="2.6"/>`;
+  if (sv._d !== d){ sv._d = d; sv.innerHTML = d; }
 }
 function aiBoxPos(){ const bx = ui.aiBox; if (!bx || bx.classList.contains("hide")) return; const top = ui.legend && ui.legend.offsetHeight ? ui.legend.offsetTop + ui.legend.offsetHeight + 4 : 6; if (bx._t !== top){ bx._t = top; bx.style.top = top + "px"; } }
 function aiBoxSync(){
   const bx = ui.aiBox; if (!bx) return;
   if (!aiOn || !aiSum){ bx.classList.add("hide"); return; }
   const cls = aiSum.bias === "Long" ? "up" : aiSum.bias === "Short" ? "down" : "", arr = aiSum.bias === "Long" ? " ▲" : aiSum.bias === "Short" ? " ▼" : "";
-  const h = `<span class="ai-pill"><i class="ai-ic">${AI_SPARK}</i><b>AI Suggestion</b><s></s><b class="${cls}">${aiSum.bias}${arr}</b><em>${AI_TF[tf] || tf}</em></span><button class="ai-q" data-aiq type="button" aria-label="How the AI forecast works">?</button>`;
+  const h = `<span class="ai-pill" title="AI Suggestion for the next ${aiSum.h}"><i class="ai-ic">${AI_SPARK}</i><b>AI</b><s></s><b class="${cls}">${aiSum.bias}${arr}</b><em>${aiSum.h}</em></span><button class="ai-q" data-aiq type="button" aria-label="How the AI forecast works">?</button>`;
   if (bx._h !== h){ bx._h = h; bx.innerHTML = h; }
   bx.classList.remove("hide"); aiBoxPos();
 }
 function aiInfo(){
-  const tn = AI_TF[tf] || tf, cd = (x, o, c, h, l, f) => { const up = c < o, col = up ? "var(--up)" : "var(--down)"; return `<g opacity="${f ? .32 : 1}"><line x1="${x}" y1="${h}" x2="${x}" y2="${l}" stroke="${col}" stroke-width="1.4"/><rect x="${x - 4}" y="${Math.min(o, c)}" width="8" height="${Math.max(3, Math.abs(c - o))}" rx="1" fill="${col}"/></g>`; };
-  const real = [[44,36,32,48],[36,28,24,40],[28,34,24,38],[34,26,22,38],[26,20,16,30],[20,26,16,30]], ghost = [[26,22,18,30],[22,30,18,34],[30,26,22,34],[26,18,14,30]];
-  const svg = `<svg viewBox="0 6 280 72" class="ai-svg" role="img" aria-label="Real candles followed by faint forecast candles up to the expiry line">${real.map((c, i) => cd(22 + i * 16, c[0], c[1], c[2], c[3], 0)).join("")}${ghost.map((c, i) => cd(22 + (6 + i) * 16, c[0], c[1], c[2], c[3], 1)).join("")}<line x1="214" y1="6" x2="214" y2="72" stroke="var(--muted)" stroke-dasharray="3 3"/><text x="52" y="72" class="bq-t" text-anchor="middle">Real candles</text><text x="170" y="72" class="bq-t" text-anchor="middle">Forecast</text><text x="214" y="12" class="bq-t" text-anchor="start" dx="4">Expiry</text></svg>`;
-  const html = `${svg}<ul class="bq-ul"><li><b>Faint candles</b> = a projected path for the <b>${tn}</b> chart, from the live candle up to your expiry line.</li><li><b>Built from</b> the last 30 ${tn} candles: usual body size, wick length and up / down swings. Change the interval and it is rebuilt.</li><li><b class="up">Long</b> if it ends above the current price, <b class="down">Short</b> if below.</li><li>A real candle replaces its faint twin. The rest stays and extends.</li></ul>
+  const tn = AI_TF[tf] || tf, bin = ui.mode === "bin", hz = aiSum ? aiSum.h : aiDur(Math.max(AI_MIN, bin ? AI_MIN : sec * 20));
+  const cd = (x, o, c, h, l) => { const col = c < o ? "var(--up)" : "var(--down)"; return `<line x1="${x}" y1="${h}" x2="${x}" y2="${l}" stroke="${col}" stroke-width="1.4"/><rect x="${x - 4}" y="${Math.min(o, c)}" width="8" height="${Math.max(3, Math.abs(c - o))}" rx="1" fill="${col}"/>`; };
+  const real = [[52,44,38,58],[44,36,30,48],[36,42,30,46],[42,34,28,46],[34,28,22,38],[28,34,24,40]];
+  const end = bin ? 202 : 250, fc = `M120 34 L132 30 L142 36 L152 27 L162 31 L172 22 L182 26 L192 18 L${end} 14`;
+  const svg = `<svg viewBox="0 0 280 86" class="ai-svg" role="img" aria-label="Real candles, then a green forecast line ending ${bin ? "just before the expiry line" : "ahead of the live candle"}">${real.map((c, i) => cd(22 + i * 16, c[0], c[1], c[2], c[3])).join("")}
+    <path d="${fc}" fill="none" stroke="var(--up)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/><circle cx="${end}" cy="14" r="2.6" fill="var(--up)"/>
+    ${bin ? `<line x1="214" y1="16" x2="214" y2="70" stroke="var(--muted)" stroke-dasharray="3 3"/><text x="214" y="11" class="bq-t" text-anchor="middle">Expiry</text>` : ""}
+    <text x="62" y="82" class="bq-t" text-anchor="middle">Real candles</text><text x="${bin ? 160 : 186}" y="82" class="bq-t" text-anchor="middle">Forecast · ${hz}</text></svg>`;
+  const html = `${svg}<ul class="bq-ul"><li><b>Forecast line</b> = the expected path of the price on the <b>${tn}</b> chart, starting just after the live candle and ${bin ? "ending a little before your expiry line" : `running about <b>${hz}</b> ahead`}.</li>
+    <li><b class="up">Green</b> = Long (ends higher), <b class="down">red</b> = Short (ends lower), grey = Neutral.</li>
+    <li>The call is kept for <b>${hz}</b> (at least 2 minutes, even on 1s / 5s / 30s charts). It is rebuilt only when that time is up or you change the interval${bin ? " or time period" : ""}.</li>
+    <li><b>Built from</b> the last 30 ${tn} candles: usual candle size, recent momentum and up / down swings.</li></ul>
     <p class="info-p" style="color:var(--muted)">A statistical projection, not advice. Turn it off with the AI button on the indicator bar.</p>`;
   (window.UI && UI.tip ? UI.tip : (t, b) => U.sheet(t, b))("AI Forecast", html);
 }
@@ -581,22 +608,35 @@ function bindAi(){ ui.aiBox?.addEventListener("click", e => { if (e.target.close
 let qvTm = 0;
 async function restJSON(hosts, path){ for (const h of hosts || []){ try { const r = await fetch(h + path, {cache:"no-store"}); if (r.ok) return await r.json(); } catch {} } throw new Error("rest"); }
 const kq = r => ({time: Math.floor(r[0]/1000), open:+r[1], high:+r[2], low:+r[3], close:+r[4], volume:+r[5], qv:+r[7]});
-function aggQ(rows, s){ const out = []; for (const b of rows){ const t = Math.floor(b.time / s) * s, l = out[out.length-1];
-  if (l && l.time === t){ l.high = Math.max(l.high, b.high); l.low = Math.min(l.low, b.low); l.close = b.close; l.volume += b.volume; l.qv += b.qv; } else out.push(Object.assign({}, b, {time:t})); } return out; }
 async function candlesQ(s, t){
-  const p = M.get(s), C0 = window.CONFIG || {}, sc = M.TF_SEC[t];
-  try {
-    if (p && p.type === "crypto"){
-      if (sc < 60){
-        const pages = t === "tick" || t === "1s" || t === "5s" ? 1 : t === "15s" ? 2 : 3; let end = null, all = [];
-        for (let i = 0; i < pages; i++){ const rows = await restJSON(C0.BINANCE_REST, `/api/v3/klines?symbol=${s}&interval=1s&limit=1000` + (end ? `&endTime=${end}` : "")); all = rows.map(kq).concat(all); if (!rows.length) break; end = rows[0][0] - 1; }
-        return aggQ(t === "tick" ? all.slice(-600) : t === "1s" ? all.slice(-900) : all, sc);
-      }
-      return (await restJSON(C0.BINANCE_REST, `/api/v3/klines?symbol=${s}&interval=${t}&limit=500`)).map(kq);
-    }
-    if (p && p.src === "bnf" && sc >= 60) return (await restJSON(C0.BINANCE_FAPI, `/fapi/v1/klines?symbol=${s}&interval=${t}&limit=500`)).map(kq).filter(b => b.open > 0);
-  } catch {}
+  try { const r = await M.history(s, t); if (r && r.length){ r.bn = true; return r; } } catch {}   // v7.5: Binance klines with USDT volume (1,000 candles; 5s / 15s / 30s built from 1s)
   return M.candles(s, t);
+}
+/* ---- v7.5: older candles while the user pans left (every timeframe 1s … 1M), like the exchange app. Binance klines are paged with endTime;
+   capped per timeframe so phones stay fast. Symbols without Binance history (FX, stocks) keep their own source and do not page. ---- */
+const MORE_CAP = {tick:3000, "1s":5000, "5s":3000, "15s":2000, "30s":1600};
+let more = {busy:false, end:false, src:false, wait:0};
+function moreCheck(){
+  if (!chart || !more.src || more.busy || more.end || bars.length < 2 || bars.length >= (MORE_CAP[tf] || 5000) || Date.now() < more.wait) return;
+  const r = chart.timeScale().getVisibleLogicalRange(); if (!r || r.from > 40) return;
+  loadOlder();
+}
+async function loadOlder(){
+  const seq = loadSeq, s0 = sym, t0 = tf, first = bars[0].time, subMin = sec < 60;
+  more.busy = true; let rows = null;
+  try { rows = await M.history(s0, t0, subMin ? first + sec : first); } catch {}   // sub-minute: re-read the first (maybe partial) bucket too
+  more.busy = false;
+  if (seq !== loadSeq || s0 !== sym || t0 !== tf || !chart || !bars.length) return;
+  if (!rows){ more.wait = Date.now() + 5000; return; }   // network hiccup: try again on the next pan after 5 s
+  const f0 = bars[0].time, old = rows.filter(b => b.time < f0), same = rows.find(b => b.time === f0);
+  if (!old.length){ more.end = true; return; }
+  if (same && bars.length > 1) bars[0] = same;
+  const room = (MORE_CAP[tf] || 5000) - bars.length, add = old.slice(-Math.max(0, room)); if (!add.length){ more.end = true; return; }
+  const ts = chart.timeScale(), vr = ts.getVisibleLogicalRange(), n = add.length;
+  bars = add.concat(bars); hover = null; lastHov = null;
+  setAll();
+  if (vr) ts.setVisibleLogicalRange({from: vr.from + n, to: vr.to + n});
+  if (rows.length < 50) more.end = true;
 }
 async function qvPoll(){
   if (document.hidden || !bars.length || sec < 60) return; const s0 = sym, t0 = tf, p = M.get(s0), C0 = window.CONFIG || {};
@@ -610,6 +650,7 @@ async function qvPoll(){
 async function load(s, timeframe){
   sym = s; tf = timeframe; sec = M.TF_SEC[tf];
   const seq = ++loadSeq;
+  more = {busy:false, end:false, src:false, wait:0};
   bars = []; aiSt = null; closeMk(); build(); msg("Loading…");
   let data = [];
   for (let i=0;i<5;i++){
@@ -617,6 +658,7 @@ async function load(s, timeframe){
     catch { if (seq !== loadSeq) return; msg("Reconnecting…"); await U.sleep(800 * 2**i); }
   }
   if (seq !== loadSeq) return;
+  more.src = !!data.bn;
   const p = M.get(sym);
   bars = []; for (const b of data){ const l = bars[bars.length-1]; if (l && b.time <= l.time){ if (b.time === l.time) bars[bars.length-1] = b; continue; } bars.push(b); }
   if (!bars.length && p?.price){ const t = Math.floor(Date.now()/1000/sec)*sec; bars = [{time:t, open:p.price, high:p.price, low:p.price, close:p.price, volume:0}]; }
@@ -800,7 +842,11 @@ function overlay(){
     const off = (n - 1) * 16;
     h += `<div class="bs ${m.s === "B" ? "b" : "s"}" data-mk="${marks.indexOf(m)}" style="left:${x}px;top:${m.s === "B" ? yy + off : yy - off}px">${m.s}</div>`; });
   // binary: upcoming expiry (aligned to the candle close) for the period the user selected
-  if (ui.mode === "bin" && binExpFn){ const te = binExpFn(); if (te){ const xe = timeToX(te / 1000); if (xe != null && xe > 0 && xe < axisX){ h += `<div class="exp-line next" style="left:${xe}px"><span>${mmss((te - now) / 1000)}</span></div>`; } } }
+  // v7.5: this line moves with the clock (a new trade always ends exactly one period after the tap), so its label is the period itself ("1m"),
+  // steady, no ticking. The countdown lives on the line of each OPEN trade (below), which counts down to 00:00. With a trade open the label hides.
+  if (ui.mode === "bin" && binExpFn){ const te = binExpFn(); if (te){ const xe = timeToX(te / 1000), open = cp.pos !== false && s.positions.some(x => x.sym === sym && x.exp > now);
+    if (xe != null && xe > 0 && xe < axisX){ h += `<div class="exp-line next${open ? " busy" : ""}" style="left:${xe}px">${open ? "" : `<span>${aiDur(Math.round((te - now) / 1000))}</span>`}</div>`; } } }
+  aiDraw(now, axisX);
   // binary: start/expiry lines + ONE-line trade window (direction icon in a fixed colour + live result text).
   // The window is placed beside the entry candle (left of the start line, or right of the expiry line) and nudged off the
   // live price line, so the current candle and the live price always stay visible. It is removed the moment the trade settles.
@@ -812,7 +858,7 @@ function overlay(){
     const bi = lineM ? -1 : barAt(Math.floor(pos.open / 1000)), xs = bi >= 0 ? chart.timeScale().logicalToCoordinate(bi) : timeToX(pos.open / 1000), xe = timeToX(pos.exp / 1000);
     const cls = win == null ? "n" : win ? "g" : "r", up = pos.dir === "up";
     if (xs != null && xs > 0 && xs < axisX){ h += `<div class="start-line" style="left:${xs}px"></div><div class="bin-dot ${up ? "g" : "r"}" style="left:${xs}px;top:${ye0}px"></div>`; }
-    let xex = null; if (xe != null && okT){ xex = Math.min(Math.max(xe, 34), axisX - 38); h += `<div class="exp-line" style="left:${xex}px"><span style="top:${4 + used.length * 18}px">⏱ ${mmss(lft)}</span></div>`; }
+    let xex = null; if (xe != null && okT){ xex = Math.min(Math.max(xe, 34), axisX - 38); h += `<div class="exp-line" style="left:${xex}px"><span class="cd" style="top:auto;bottom:${34 + used.length * 18}px">⏱ ${mmss(lft)}</span></div>`; }   // v7.5: countdown at the foot of the line, never under the AI pill
     const amt = (win == null ? "+" + money(pos.amount) : win ? "+" + money(pnl) : "-" + money(pos.amount)) + " USDT", txt = amt, pw = Math.round((amt.length + (up ? 5 : 7)) * 6.7 + 34);
     let L;
     if (xs != null && xs > 0 && xs < axisX && xs - 8 - pw >= 4) L = xs - 8 - pw;                      // left of the start line
@@ -1019,7 +1065,7 @@ function setInds(list){
   const added = list.filter(k => !inds.includes(k));
   if (added.some(k => k !== "VOL" && k !== "AI") && nonVol(list) > MAXI){ U.toast("Max 4 indicators", "info", 1600); return false; }
   const aiCh = added.includes("AI") || (inds.includes("AI") && !list.includes("AI"));
-  inds = list.slice(); if (ui.mode === "bin") store.s.settings.aiFc = inds.includes("AI"); store.s.settings.inds = inds.filter(k => k !== "AI"); store.save();   // AI Forecast (binary only) keeps its own on/off flag
+  inds = list.slice(); if (ui.mode === "bin") store.s.settings.aiFc = inds.includes("AI"); else store.s.settings.aiFc2 = inds.includes("AI"); store.s.settings.inds = inds.filter(k => k !== "AI"); store.save();   // AI Forecast (binary only) keeps its own on/off flag
   const keep = chart ? chart.timeScale().getVisibleLogicalRange() : null; build(); if (aiCh) chart.timeScale().scrollToRealTime(); else if (keep) chart.timeScale().setVisibleLogicalRange(keep); return true; }
 function applyPrefs(){ if (!S.main) return; try { S.main.applyOptions({priceLineVisible:(store.s.settings.chart || {}).pl !== false}); } catch {} syncLines(); if (ui.ovl2) ui.ovl2._h = null; }
 function refresh(){ if (!chart) return; const keep = chart.timeScale().getVisibleLogicalRange(); srKey = ""; liqData = null; build(); if (keep) chart.timeScale().setVisibleLogicalRange(keep); }
