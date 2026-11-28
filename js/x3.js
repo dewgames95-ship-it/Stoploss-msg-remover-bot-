@@ -1,10 +1,78 @@
+/* v7.5 SPARK: reusable interactive ROI / PnL area chart (used by Copy Trading; any page may use it).
+   SPARK.attach(el, points, opts) draws the chart into `el` and binds tap / drag: a dashed vertical line, a dot and a tooltip with
+   the date, ROI % and PnL USDT; a light haptic fires each time the touched point changes (throttled). Calling attach again on the
+   same element only redraws (listeners are bound once; an open tooltip stays). SPARK.svg(points, opts) returns static markup.
+   points: [{t, roi, pnl}] (t = ms timestamp, roi in %, pnl in USDT) or a plain number array (ROI only).
+   opts: {h: px height (else the element's CSS height), key: "roi"|"pnl" (value plotted, default roi when present),
+          color: css colour (default green/red by direction), tip: false = no interaction, unit: "USDT", date: t => string} */
+(function(){
+"use strict";
+const W = 320; let gidN = 0;
+const clampN = (v, a, b) => Math.max(a, Math.min(b, v));
+const norm = (pts, o) => { const key = o.key || "roi"; return (pts || []).map(p => typeof p === "number" ? {roi: p, v: p} : Object.assign({}, p, {v: +(p[key] != null ? p[key] : (p.roi != null ? p.roi : p.pnl)) || 0})); };
+const money = v => (window.U && U.money) ? U.money(v) : (+v).toLocaleString("en-US", {minimumFractionDigits: 2, maximumFractionDigits: 2});
+const sPct = v => (v >= 0 ? "+" : "") + v.toFixed(2) + "%";
+const sUsd = (v, u) => (v >= 0 ? "+" : "-") + money(Math.abs(v)) + " " + (u || "USDT");
+const dflDate = t => { const d = new Date(t); return d.toLocaleDateString("en-US", {month: "short", day: "numeric"}) + ", " + d.toLocaleTimeString("en-US", {hour: "2-digit", minute: "2-digit", hour12: false}); };
+function geom(P, h){
+  const vs = P.map(p => p.v); let mn = Math.min(...vs), mx = Math.max(...vs); if (!isFinite(mn)){ mn = -1; mx = 1; } if (mx - mn < 1e-9){ mn -= 1; mx += 1; }
+  const pad = (mx - mn) * .1; mn -= pad; mx += pad * .6;
+  return {mn, mx, x: i => P.length < 2 ? 0 : i / (P.length - 1) * W, y: v => 2 + (1 - (v - mn) / (mx - mn)) * (h - 4)};
+}
+function svg(pts, o){
+  o = o || {}; const P = norm(pts, o); if (P.length < 2) while (P.length < 2) P.push({v: 0, roi: 0});
+  const h = o.h || 100, g = geom(P, h), up = P[P.length - 1].v >= P[0].v, c = o.color || (up ? "var(--up)" : "var(--down)"), id = "spg" + (++gidN);
+  const d = P.map((p, i) => (i ? "L" : "M") + g.x(i).toFixed(1) + " " + g.y(p.v).toFixed(1)).join("");
+  const z = g.mn < 0 && g.mx > 0 && o.zero !== false ? `<path d="M0 ${g.y(0).toFixed(1)}H${W}" stroke="var(--line-2,#888)" stroke-width="1" stroke-dasharray="3 4" vector-effect="non-scaling-stroke" opacity=".7"/>` : "";
+  return `<svg class="spk-s" viewBox="0 0 ${W} ${h}" preserveAspectRatio="none" width="100%" height="100%" aria-hidden="true"><defs><linearGradient id="${id}" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="${c}" stop-opacity=".3"/><stop offset="1" stop-color="${c}" stop-opacity="0"/></linearGradient></defs>${z}<path d="${d}L${W} ${h}L0 ${h}Z" fill="url(#${id})"/><path d="${d}" fill="none" stroke="${c}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/></svg>`;
+}
+const OVL = `<i class="spk-v" aria-hidden="true"></i><i class="spk-d" aria-hidden="true"></i><div class="spk-t" role="status" aria-live="polite"></div>`;
+function place(el, st){
+  const P = st.P, i = clampN(st.idx, 0, P.length - 1), p = P[i]; if (!p) return;
+  const h = st.h, g = geom(P, h), xf = P.length < 2 ? 0 : i / (P.length - 1), yf = g.y(p.v) / h, w = el.clientWidth || 300, eh = el.clientHeight || h;
+  const v = el.querySelector(".spk-v"), dt = el.querySelector(".spk-d"), tp = el.querySelector(".spk-t"); if (!v || !dt || !tp) return;
+  const c = st.o.color || (P[P.length - 1].v >= P[0].v ? "var(--up)" : "var(--down)");
+  v.style.left = (xf * 100) + "%"; dt.style.left = (xf * 100) + "%"; dt.style.top = (yf * 100) + "%"; dt.style.background = c;
+  const rows = [];
+  if (p.t) rows.push(`<span>${(st.o.date || dflDate)(p.t)}</span>`);
+  if (p.roi != null) rows.push(`<b class="${p.roi >= 0 ? "up" : "down"}">${sPct(+p.roi)}</b>`);
+  if (p.pnl != null) rows.push(`<em class="${p.pnl >= 0 ? "up" : "down"}">${sUsd(+p.pnl, st.o.unit)}</em>`);
+  tp.innerHTML = rows.join("");
+  const tw = tp.offsetWidth || 110, th = tp.offsetHeight || 54, x = xf * w, left = x + 10 + tw > w ? x - 10 - tw : x + 10;
+  tp.style.left = clampN(left, 0, Math.max(0, w - tw)) + "px"; tp.style.top = clampN(yf * eh < eh / 2 ? yf * eh + 8 : yf * eh - th - 8, 0, Math.max(0, eh - th)) + "px";
+}
+function bind(el, st){
+  let down = null, hideT = 0, lastBuzz = 0;
+  const idxAt = cx => { const r = el.getBoundingClientRect(); return Math.round(clampN((cx - r.left) / Math.max(1, r.width), 0, 1) * (st.P.length - 1)); };
+  const show = (cx, touch) => { const i = idxAt(cx), now = Date.now();
+    if (i !== st.idx && st.on && touch && st.o.haptic !== false && now - lastBuzz > 45 && window.U && U.buzz){ lastBuzz = now; U.buzz(6); }
+    st.idx = i; st.on = true; el.classList.add("on"); place(el, st); };
+  const hide = () => { st.on = false; el.classList.remove("on"); };
+  el.addEventListener("pointerdown", e => { if (st.o.tip === false) return; down = {x: e.clientX, m: 0}; clearTimeout(hideT); show(e.clientX, false); }, {passive: true});
+  el.addEventListener("pointermove", e => { if (st.o.tip === false) return; if (down){ if (Math.abs(e.clientX - down.x) > 6) down.m = 1; show(e.clientX, e.pointerType !== "mouse"); } else if (e.pointerType === "mouse"){ clearTimeout(hideT); show(e.clientX, false); } }, {passive: true});
+  const end = e => { const wasDrag = down && down.m; st.drag = !!wasDrag; down = null; clearTimeout(hideT); hideT = setTimeout(hide, e.type === "pointerleave" && e.pointerType === "mouse" ? 0 : e.type === "pointercancel" ? 0 : 1800); };
+  ["pointerup", "pointercancel", "pointerleave"].forEach(k => el.addEventListener(k, end, {passive: true}));
+  el.addEventListener("click", e => { if (st.drag){ st.drag = false; e.stopPropagation(); e.preventDefault(); } }, true);   /* a drag on a card's chart does not open the card */
+}
+function attach(el, pts, o){
+  if (!el) return null; o = o || {}; const st = el.__spk || (el.__spk = {idx: 0, on: false});
+  st.P = norm(pts, o); while (st.P.length < 2) st.P.push({v: 0, roi: 0}); st.o = o; st.h = o.h || el.clientHeight || 100;
+  el.classList.add("spk-w"); if (o.h && !el.style.height) el.style.height = o.h + "px";
+  const html = svg(pts, Object.assign({}, o, {h: st.h})), cur = el.querySelector(":scope > .spk-s");
+  if (cur && el.querySelector(":scope > .spk-t")){ cur.outerHTML = html; if (st.on) place(el, st); }
+  else el.innerHTML = html + OVL;
+  if (!st.bound){ bind(el, st); st.bound = 1; }
+  return el;
+}
+window.SPARK = {attach, svg};
+})();
 /* v6.7 — Copy trading: generated trader avatars (ART.avatar) + live trader simulation engine (SIM) + copy mirroring.
    Real copy-trading data has no public Binance API (private / CORS-blocked), so traders are simulated on top of REAL live prices
    (entry/mark = live price, history backfilled from real klines when reachable, else a seeded walk). Persisted in localStorage. */
 (function(){
 "use strict";
 if (!window.U || !window.ART) return;
-const DAY = 864e5, HR = 36e5, MIN = 6e4, EQS = 2 * HR, CLOSED_CAP = 60, FEED_CAP = 40;
+const DAY = 864e5, HR = 36e5, MIN = 6e4, EQS = 2 * HR, CLOSED_CAP = 140, FEED_CAP = 40;
 const hash = s => { let h = 2166136261; for (const c of String(s)){ h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; };
 const hash01 = s => hash(s) / 4294967296;
 const rngFor = seed => { let a = hash(seed); return () => { a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; };
@@ -54,30 +122,39 @@ function avatar(seed, size){
 ART.avatar = avatar;
 window.TRADER_AVATAR = avatar;
 
+
 /* ============================ SIMULATION ============================ */
-const KEY = "nt_sim_v2", FEE = .0001;
+/* v7.5 rules (shown to users as "Strict rules"): every bot started with START (10,000) USDT of its own balance; max 2% of its
+   balance is risked per trade (stop-loss distance x size); max 10 open positions; leverage only 3x/5x/10x/20x (30x for
+   Aggressive bots); margin never exceeds the free balance. Up/Down bots: 5-minute contracts, one at a time, 5-20 min pause. */
+const KEY = "nt_sim_v3", FEE = .0001, START = 10000, MAXOPEN = 10, MAXRISK = .02, BIN_HOLD = 5 * MIN, ANCHOR = Date.UTC(2026, 10, 27);
 const PFB = {BTC:67000, ETH:3300, SOL:160, BNB:600, XRP:.55, DOGE:.15, AVAX:35, LINK:15, XAU:2350, EUR:1.08};
 const VOLH = {BTC:.0045, ETH:.006, SOL:.009, BNB:.005, XRP:.008, DOGE:.011, AVAX:.009, LINK:.009, XAU:.0018, EUR:.0006};
 const baseOf = sym => sym.replace(/USDT$/, "").replace(/USD$/, "");
-const TYPE = {l1:"trend", l2:"scalper", l3:"swing", l4:"scalper", l5:"scalper", l6:"trend", l7:"swing", l8:"scalper", l9:"swing", l10:"swing", l11:"trend", l12:"swing", l13:"swing", l14:"scalper", l15:"swing", l16:"scalper", l17:"swing", l18:"scalper", l19:"scalper", l20:"trend", b1:"scalper", b2:"scalper", b3:"swing", b4:"swing", b5:"scalper", b6:"scalper", b7:"swing"};
 const TP = {
-  scalper:{hold:[3 * MIN, 40 * MIN], gap:[2 * MIN, 8 * MIN], bgap:40 * MIN, levs:[10, 20, 25, 50], alloc:.045, sl:.0032, spd:.3, cap:5},
-  swing:{hold:[4 * HR, 36 * HR], gap:[25 * MIN, 90 * MIN], bgap:7 * HR, levs:[3, 5, 8, 10], alloc:.1, sl:.014, spd:.06, cap:4},
-  trend:{hold:[12 * HR, 72 * HR], gap:[60 * MIN, 180 * MIN], bgap:14 * HR, levs:[3, 5, 10, 15], alloc:.12, sl:.03, spd:.04, cap:3}
+  scalper:{hold:[3 * MIN, 40 * MIN], gap:[2 * MIN, 8 * MIN], bgap:40 * MIN, sl:.0045, spd:.3, cap:6, mcap:.1},
+  swing:{hold:[4 * HR, 36 * HR], gap:[25 * MIN, 90 * MIN], bgap:7 * HR, sl:.014, spd:.06, cap:5, mcap:.14},
+  trend:{hold:[12 * HR, 72 * HR], gap:[60 * MIN, 180 * MIN], bgap:14 * HR, sl:.025, spd:.04, cap:4, mcap:.16}
 };
-const LEV_OV = {l1:[3, 5, 8], l9:[1, 2, 3], l12:[2, 3, 5], l5:[10, 20, 30], l2:[10, 20, 25], l14:[10, 20, 30], l17:[3, 5], l15:[3, 5, 8], l4:[10, 20, 25]};
-const profOf = l => { const t = TYPE[l.id] || l.sty || "swing"; return Object.assign({type:t}, TP[t], {levs: LEV_OV[l.id] || l.levs || TP[t].levs}); };
+const LEVS = {conservative:[3, 5, 10], balanced:[5, 10, 20], aggressive:[10, 20, 30]};
+const ALLOWED = (l) => l.risk === "aggressive" ? [3, 5, 10, 20, 30] : [3, 5, 10, 20];
+const profOf = l => { const t = l.sty || "swing", lv = (l.levs && l.levs.length ? l.levs : LEVS[l.risk] || LEVS.balanced).filter(x => ALLOWED(l).includes(x));
+  return Object.assign({type:t}, TP[t] || TP.swing, {levs: lv.length ? lv : [5, 10]}); };
 const MAJ = ["BTCUSDT", "ETHUSDT", "SOLUSDT", "BNBUSDT", "XRPUSDT"];
 const pickSym = (l, rng) => { const k = rng(); if (l.bin) return k < .75 ? l.sym : ["BTCUSDT", "ETHUSDT"][Math.floor(rng() * 2)];
   if (!/USDT$/.test(l.sym)) return l.sym;
   if (k < .6) return l.sym; const ex = MAJ.filter(s => s !== l.sym); return ex[Math.floor(rng() * ex.length)]; };
+const startT = l => Math.min(ANCHOR - ((l.o && l.o.days) || l.days || 90) * DAY, Date.now() - DAY);
+/* growth of the bot's balance before the simulated 90-day window (deterministic) */
+const priorPct = l => { const days = (l.o && l.o.days) || l.days || 0; if (days <= 92) return 0;
+  return clamp(((l.o && l.o.roi[1]) || 10) * (.22 + hash01(l.id + "pr") * .18) * (days - 92) / 30, 8, 420); };
 
-let ST = null, LD = [], BYID = {}, SER = {}, FB = {}, FBT = {}, PH = {}, dirty = false, lastSave = 0, booted = false, ready = false, readyCbs = [], watched = {}, lastCurve = 0;
-const lsGet = () => { try { const v = JSON.parse(localStorage.getItem(KEY)); return v && v.v === 2 ? v : null; } catch { return null; } };
+let ST = null, LD = [], BYID = {}, SER = {}, FB = {}, FBT = {}, PH = {}, dirty = false, lastSave = 0, booted = false, ready = false, readyCbs = [], watched = {}, lastCurve = 0, fresh = false;
+const lsGet = () => { try { const v = JSON.parse(localStorage.getItem(KEY)); return v && v.v === 3 ? v : null; } catch { return null; } };
 function save(force){
   if (!ST || (!dirty && !force)) return; const now = Date.now(); if (!force && now - lastSave < 15000) return; lastSave = now; dirty = false;
   const put = () => { try { localStorage.setItem(KEY, JSON.stringify(ST)); return true; } catch { return false; } };
-  if (!put()){ Object.values(ST.T).forEach(t => { t.closed = t.closed.slice(0, 25); t.feed = t.feed.slice(0, 15); }); put(); }
+  if (!put()){ Object.values(ST.T).forEach(t => { t.closed = t.closed.slice(0, 60); t.feed = t.feed.slice(0, 15); }); put(); }
 }
 addEventListener("pagehide", () => save(true)); document.addEventListener("visibilitychange", () => { if (document.hidden) save(true); });
 
@@ -133,36 +210,57 @@ function pxAt(sym, t){
 
 /* ---- per-trader state ---- */
 function newTr(l, now){
-  const o = l.o, e0 = Math.max(2000, o.pnl30 / Math.max(1, o.roi[1]) * 100), d0 = Math.floor((now - 92 * DAY) / DAY) * DAY;
-  return {id:l.id, e0, k:1, t0: now - Math.min(90, o.days) * DAY, d0, dn:[], dw:[], dp:[], eq0:d0, eq:[], cum:0, open:[], closed:[], feed:[], nextAt:0, f:o.f, lastT:now, fa:0};
+  const days = Math.min(90, l.o.days), e0 = r2(START * (1 + priorPct(l) / 100)), d0 = Math.floor((now - 92 * DAY) / DAY) * DAY;
+  return {id:l.id, e0, k:1, t0: now - days * DAY, d0, dn:[], dw:[], dp:[], eq0:d0, eq:[], cum:0, open:[], closed:[], feed:[], nextAt:0, f:o_f(l), lastT:now, fa:0, lc:0};
 }
+const o_f = l => (l.o && l.o.f) || 0;
+const eqOf = tr => tr.e0 + tr.cum;
+const usedM = tr => tr.open.reduce((a, p) => a + p.margin, 0);
 const dIdx = (tr, t) => Math.max(0, Math.floor((t - tr.d0) / DAY));
 function addAgg(tr, t, pnl){ const i = dIdx(tr, t); while (tr.dn.length <= i){ tr.dn.push(0); tr.dw.push(0); tr.dp.push(0); } tr.dn[i]++; if (pnl > 0) tr.dw[i]++; tr.dp[i] = r2(tr.dp[i] + pnl); }
 function trim(tr){ if (tr.dn.length > 130){ tr.dn.splice(0, 30); tr.dw.splice(0, 30); tr.dp.splice(0, 30); tr.eq.splice(0, 360); tr.d0 += 30 * DAY; tr.eq0 += 30 * DAY; } }
 const sideTxt = p => p.bin ? (p.long ? "UP" : "DOWN") : (p.long ? "Long" : "Short");
-function feedOpen(p){ return {t:p.t, tp:"o", sym:p.sym, txt: p.bin ? `Bought ${sideTxt(p)} ${p.sym}, ${r2(p.margin)} USDT, ${Math.max(1, Math.round((p.maxT - p.t) / MIN))}m` : `Opened ${sideTxt(p)} ${p.sym} ${p.lev}x at ${fmtPx(p.sym, p.entry)}`}; }
+function feedOpen(p){ return {t:p.t, tp:"o", sym:p.sym, txt: p.bin ? `Bought ${sideTxt(p)} ${p.sym}, ${r2(p.margin)} USDT, 5m` : `Opened ${sideTxt(p)} ${p.sym} ${p.lev}x at ${fmtPx(p.sym, p.entry)}`}; }
 function feedClose(c){ return {t:c.ct, tp:"c", sym:c.sym, pnl:c.pnl, txt: c.bin ? `${c.sym} ${sideTxt(c)} ${c.pnl > 0 ? "won" : "lost"} ${c.pnl >= 0 ? "+" : "-"}${Math.abs(c.pnl).toFixed(2)} USDT` : `Closed ${sideTxt(c)} ${c.sym} ${c.lev}x at ${fmtPx(c.sym, c.exit)}, ${c.pnl >= 0 ? "+" : "-"}${Math.abs(c.roi).toFixed(Math.abs(c.roi) < 1 ? 2 : 1)}% ROI`}; }
 const mkClosed = e => { const roi = e.margin ? e.pnl / e.margin * 100 : 0; return {id:e.id, sym:e.sym, long:e.long, lev:e.lev, entry:r6(e.entry), exit:r6(e.exit), margin:r2(e.margin), t:e.t, ct:e.ct, pnl:r2(e.pnl), roi:r2(roi), bin:e.bin || 0, pay:e.pay || 0}; };
+/* margin of a new perp position: risk (stop distance x size) <= 2% of balance, <= mcap of balance, <= free balance */
+function marginFor(l, tr, eq, lev, slP, rn, k){
+  const pr = profOf(l), risk = Math.min(MAXRISK, (.008 + .012 * rn) * clamp(k || 1, .3, 2.5));
+  let m = risk * eq / (lev * slP); m = Math.min(m, eq * pr.mcap * (.75 + .5 * ((rn * 53) % 1)));
+  return Math.max(0, Math.min(m, (eq - usedM(tr)) * .95));
+}
+const binStake = (eq, rn, k) => { const st = [5, 10, 15, 20, 25, 30, 40, 50, 75, 100, 150, 200, 250, 300, 400, 500], tgt = Math.min(eq * MAXRISK, eq * .0012 * (.5 + rn) * clamp(k || 1, .2, 6));
+  let s = st[0]; st.forEach(x => { if (x <= eq * MAXRISK && Math.abs(x - tgt) < Math.abs(s - tgt)) s = x; }); return s; };
+const binGap = r => (5 + 15 * r) * MIN;
 
-/* hindsight generator over a real price path: sides are chosen so the win rate matches the trader's profile */
-function genRange(l, tr, from, to, k){
-  const pr = profOf(l), o = l.o, bin = l.bin, rng = rngFor("g" + l.id + Math.floor(from / MIN)), wr = clamp(o.wr / 100, .4, .9);
-  const rr = wr >= .7 ? 1 : wr >= .62 ? 1.12 : wr >= .55 ? 1.35 : 1.8;
-  const gm = bin ? DAY / Math.max(4, l.tpd) : pr.bgap, hr = bin ? (pr.type === "scalper" ? [MIN, 6 * MIN] : [10 * MIN, 45 * MIN]) : pr.hold, ev = [], tail = [];
-  let t = from + rng() * gm;
+/* hindsight generator over a real price path: sides are chosen so the win rate matches the trader's profile; exits respect SL/TP */
+function genRange(l, tr, from, to){
+  const pr = profOf(l), o = l.o, bin = l.bin, rng = rngFor("g" + l.id + Math.floor(from / MIN)), wr = clamp(o.wr / 100, .4, .9), eq = tr.e0;
+  const rr = wr >= .7 ? 1 : wr >= .62 ? 1.12 : wr >= .55 ? 1.35 : 1.8, ev = [], tail = [];
+  let t = from + rng() * (bin ? binGap(1) : pr.bgap);
   while (t < to){
-    const hold = hr[0] + rng() * (hr[1] - hr[0]), ct = t + hold, sym = pickSym(l, rng), p0 = pxAt(sym, t);
-    if (ct > to){ if (tail.length < pr.cap) tail.push({t, hold, sym, p0, rn: rng()}); }
+    const hold = bin ? BIN_HOLD : pr.hold[0] + rng() * (pr.hold[1] - pr.hold[0]), ct = t + hold, sym = pickSym(l, rng), p0 = pxAt(sym, t);
+    if (ct > to){ if (tail.length < (bin ? 1 : pr.cap)) tail.push({t, hold, sym, p0, rn: rng()}); if (bin) break; }
     else {
       const p1 = pxAt(sym, ct), r = p1 / p0 - 1, win = rng() < wr, long = r === 0 ? rng() > .5 : (r > 0) === win, lev = bin ? 1 : pr.levs[Math.floor(rng() * pr.levs.length)];
-      let margin, pnl;
-      if (bin){ const st = [10, 20, 25, 50, 100, 150, 200], tgt = tr.e0 * .001 * (.5 + rng()); let stake = st[0]; st.forEach(s => { if (Math.abs(s - tgt) < Math.abs(stake - tgt)) stake = s; }); margin = stake * k; pnl = win ? margin * l.pay / 100 : -margin; }
-      else { margin = tr.e0 * pr.alloc * k * (.6 + .8 * rng()); pnl = margin * lev * (Math.abs(r) * (win ? rr : -1)) - margin * lev * FEE; }
-      ev.push({id:"h" + ev.length + t, sym, long, lev, entry:p0, exit:p1, margin, t, ct, pnl, bin:bin ? 1 : 0, pay:l.pay});
+      if (bin){ const margin = binStake(eq, rng(), 1), pnl = win ? margin * l.pay / 100 : -margin;
+        ev.push({id:"h" + ev.length + t, sym, long, lev, entry:p0, exit:p1, margin, t, ct, pnl, bin:1, pay:l.pay}); }
+      else {
+        const slP = pr.sl * (.7 + .6 * rng()), margin = marginFor(l, {open:[]}, eq, lev, slP, rng(), 1), dir = long ? 1 : -1;
+        let ret = Math.abs(r) * (win ? rr : -1); ret = win ? Math.min(ret, slP * rr * 1.6) : Math.max(ret, -slP);
+        if (Math.abs(ret) < .0004) ret = win ? .0004 + rng() * .0012 : -(.0004 + rng() * .0012);
+        const pnl = margin * lev * ret - margin * lev * FEE;
+        ev.push({id:"h" + ev.length + t, sym, long, lev, entry:p0, exit:p0 * (1 + dir * ret), margin, t, ct, pnl, bin:0, slP});
+      }
     }
-    t += Math.max(2 * MIN, -Math.log(1 - rng()) * gm);
+    t = bin ? ct + binGap(rng()) : t + Math.max(2 * MIN, -Math.log(1 - rng()) * pr.bgap);
   }
   return {ev, tail};
+}
+/* scale a backfilled trade (k = how hard the bot pushes its risk), still capped by the 2% / margin rules */
+function scaleEv(l, tr, e, k){
+  if (e.bin){ const m = binStake(tr.e0, hash01(e.id), k), f = m / e.margin; e.margin = m; e.pnl *= f; return; }
+  const pr = profOf(l), cap = Math.min(tr.e0 * pr.mcap * 1.2, MAXRISK * tr.e0 / (e.lev * (e.slP || pr.sl))), m = Math.min(e.margin * k, cap), f = m / e.margin; e.margin = m; e.pnl *= f;
 }
 function applyEvs(tr, evs, now){
   evs.sort((a, b) => a.ct - b.ct); let cum = tr.cum, p = 0, bt = tr.eq0 + tr.eq.length * EQS;
@@ -170,19 +268,21 @@ function applyEvs(tr, evs, now){
   while (p < evs.length) cum += evs[p++].pnl; tr.cum = cum;
   evs.forEach(e => addAgg(tr, e.ct, e.pnl));
   tr.closed = evs.slice(-CLOSED_CAP).reverse().map(mkClosed).concat(tr.closed).slice(0, CLOSED_CAP);
+  if (evs.length) tr.lc = Math.max(tr.lc || 0, evs[evs.length - 1].ct);
   const fd = []; evs.slice(-8).forEach(e => { const c = mkClosed(e); fd.push(feedClose(c), feedOpen({t:e.t, bin:e.bin, long:e.long, sym:e.sym, lev:e.lev, entry:e.entry, margin:e.margin, maxT:e.ct})); });
   tr.feed = fd.concat(tr.feed).sort((a, b) => b.t - a.t).slice(0, FEED_CAP);
 }
 function mkOpen(l, tr, t, hold, sym, p0, rn, k){
-  const pr = profOf(l), bin = l.bin, lev = bin ? 1 : pr.levs[Math.floor(rn * pr.levs.length)], long = rn > .42;
-  let margin; if (bin){ const st = [10, 20, 25, 50, 100]; margin = st[Math.floor(rn * 4999) % st.length]; } else margin = tr.e0 * pr.alloc * (tr.k || k || 1) * (.6 + .8 * ((rn * 97) % 1));
-  const wr = clamp(l.o.wr / 100, .45, .85), slP = pr.sl * (.7 + .6 * ((rn * 31) % 1)), tpP = Math.max(slP * .15, slP * (1 - wr) / wr), dir = long ? 1 : -1;
-  return {id:U.uid(), sym, long, lev, entry:p0, margin:r2(margin), t, maxT:t + hold, bin:bin ? 1 : 0, pay:l.pay, tp: r6(p0 * (1 + dir * tpP)), sl: r6(p0 * (1 - dir * slP))};
+  const pr = profOf(l), bin = l.bin, lev = bin ? 1 : pr.levs[Math.floor(rn * pr.levs.length)], long = rn > .42, eq = eqOf(tr);
+  const wr = clamp(l.o.wr / 100, .45, .85), slP = pr.sl * (.7 + .6 * ((rn * 31) % 1)), tpP = Math.max(slP * .3, slP * (1 - wr) / wr * 1.15), dir = long ? 1 : -1;
+  const margin = bin ? binStake(eq, rn, tr.k || k) : marginFor(l, tr, eq, lev, slP, (rn * 7) % 1, tr.k || k);
+  return {id:U.uid(), sym, long, lev, entry:p0, margin:r2(margin), t, maxT:t + (bin ? BIN_HOLD : hold), bin:bin ? 1 : 0, pay:l.pay, tp: r6(p0 * (1 + dir * tpP)), sl: r6(p0 * (1 - dir * slP))};
 }
 async function boot(){
   if (booted) return; booted = true;
   LD = window.SIMLEADS || []; LD.forEach(l => { if (!l.o) l.o = {roi:l.roi.slice(), pnl30:l.pnl30, wr:l.wr, mdd:l.mdd, aum:l.aum, f:l.f, days:l.days}; BYID[l.id] = l; });
-  ST = lsGet() || {v:2, T:{}};
+  const saved = lsGet(); fresh = !saved; ST = saved || {v:3, T:{}};
+  try { localStorage.removeItem("nt_sim_v2"); } catch {}
   const now = Date.now(); for (let i = 0; i < 30 && !(window.M && M.get("BTCUSDT") && M.get("BTCUSDT").price > 0); i++) await new Promise(r => setTimeout(r, 300));
   const missing = LD.filter(l => !ST.T[l.id]), catchup = LD.filter(l => ST.T[l.id] && now - ST.T[l.id].lastT > 10 * MIN);
   if (missing.length || catchup.length){
@@ -192,22 +292,28 @@ async function boot(){
   }
   const t1 = Date.now();
   missing.forEach(l => { try {
-    const tr = newTr(l, t1), from = t1 - Math.min(90, l.o.days) * DAY, g = genRange(l, tr, from, t1, 1), wd = Math.min(30, l.o.days);
+    const tr = newTr(l, t1), from = t1 - Math.min(90, l.o.days) * DAY, g = genRange(l, tr, from, t1), wd = Math.min(30, l.o.days);
     const raw = g.ev.filter(e => e.ct > t1 - wd * DAY).reduce((a, e) => a + e.pnl, 0) / tr.e0 * 100, tgt = l.o.roi[1] * wd / 30;
-    tr.k = raw > .05 && tgt > 0 ? clamp(tgt / raw, .2, 3) : 1; g.ev.forEach(e => { e.margin *= tr.k; e.pnl *= tr.k; });
-    applyEvs(tr, g.ev, t1); g.tail.forEach(x => tr.open.push(mkOpen(l, tr, x.t, x.hold, x.sym, x.p0, x.rn))); tr.nextAt = t1 + 20e3 + Math.random() * 120e3; ST.T[l.id] = tr;
+    tr.k = raw > .05 && tgt > 0 ? clamp(tgt / raw, .2, l.bin ? 6 : 2.5) : 1; g.ev.forEach(e => scaleEv(l, tr, e, tr.k));
+    applyEvs(tr, g.ev, t1); g.tail.forEach(x => tr.open.push(mkOpen(l, tr, x.t, x.hold, x.sym, x.p0, x.rn)));
+    tr.nextAt = l.bin ? Math.max(t1 + 20e3, (tr.lc || t1) + binGap(Math.random())) : t1 + 20e3 + Math.random() * 120e3; ST.T[l.id] = tr;
   } catch (e) { console.warn("sim backfill", l.id, e); } });
   catchup.forEach(l => { try {
-    const tr = ST.T[l.id]; l.bin; const stale = tr.open.filter(p => p.maxT <= t1); tr.open = tr.open.filter(p => p.maxT > t1);
-    const evs = stale.map(p => { const ex = pxAt(p.sym, p.maxT), s = p.long ? 1 : -1, ret = p.bin ? 0 : (ex / p.entry - 1) * s, win = p.bin ? (ex - p.entry) * s > 0 : ret > 0; return {id:p.id, sym:p.sym, long:p.long, lev:p.lev, entry:p.entry, exit:ex, margin:p.margin, t:p.t, ct:p.maxT, bin:p.bin, pay:p.pay, pnl: p.bin ? (win ? p.margin * p.pay / 100 : -p.margin) : p.margin * p.lev * ret - p.margin * p.lev * FEE}; });
-    const g = genRange(l, tr, tr.lastT, t1, tr.k); applyEvs(tr, evs.concat(g.ev), t1); g.tail.forEach(x => { if (tr.open.length < 3) tr.open.push(mkOpen(l, tr, x.t, x.hold, x.sym, x.p0, x.rn)); }); tr.lastT = t1; tr.nextAt = t1 + 15e3 + Math.random() * 90e3; trim(tr);
+    const tr = ST.T[l.id]; const stale = tr.open.filter(p => p.maxT <= t1); tr.open = tr.open.filter(p => p.maxT > t1);
+    const evs = stale.map(p => { const ex = pxAt(p.sym, p.maxT), s = p.long ? 1 : -1, ret = p.bin ? 0 : clamp((ex / p.entry - 1) * s, -Math.abs(p.sl / p.entry - 1), Math.abs(p.tp / p.entry - 1)), win = p.bin ? (ex - p.entry) * s > 0 : ret > 0;
+      return {id:p.id, sym:p.sym, long:p.long, lev:p.lev, entry:p.entry, exit: p.bin ? ex : p.entry * (1 + s * ret), margin:p.margin, t:p.t, ct:p.maxT, bin:p.bin, pay:p.pay, pnl: p.bin ? (win ? p.margin * p.pay / 100 : -p.margin) : p.margin * p.lev * ret - p.margin * p.lev * FEE}; });
+    const lastC = evs.reduce((a, e) => Math.max(a, e.ct), tr.lc || 0), g = genRange(l, tr, l.bin ? Math.max(tr.lastT, lastC) : tr.lastT, t1); g.ev.forEach(e => scaleEv(l, tr, e, tr.k));
+    applyEvs(tr, evs.concat(g.ev), t1); const cap = l.bin ? 1 : Math.min(MAXOPEN, profOf(l).cap); g.tail.forEach(x => { if (tr.open.length < cap) tr.open.push(mkOpen(l, tr, x.t, x.hold, x.sym, x.p0, x.rn)); });
+    tr.lastT = t1; tr.nextAt = l.bin ? Math.max(t1 + 15e3, (tr.lc || t1) + binGap(Math.random())) : t1 + 15e3 + Math.random() * 90e3; trim(tr);
   } catch (e) { console.warn("sim catchup", l.id, e); } });
+  /* a fresh simulation replaces every bot position, so mirrored copies start clean (their realized PnL stays) */
+  if (fresh && window.COPYX){ try { const st = COPYX.cstate(); st.active.forEach(c => { if (c.mir) c.mir.open = []; }); COPYX.save(); } catch {} }
   dirty = true; save(true); SER = {};
   ready = true; refresh(); readyCbs.splice(0).forEach(f => { try { f(); } catch {} }); emit("ready");
 }
 
 /* ---- stats ---- */
-const PERD = [7, 30, 90];
+const PERD = [7, 30, 90, 180, 0];
 const markOf = p => price(p.sym);
 function pnlOf(p, mark){
   mark = mark || markOf(p); const s = p.long ? 1 : -1, d = (mark / p.entry - 1) * s;
@@ -215,22 +321,40 @@ function pnlOf(p, mark){
   return {pnl: p.margin * p.lev * d - p.margin * p.lev * FEE, roi: p.lev * d * 100};
 }
 const unreal = tr => tr.open.reduce((a, p) => a + pnlOf(p).pnl, 0);
+/* smooth, deterministic intraday wobble of the balance (open positions moving with the market), in USDT */
+function wob(id, t, amp){
+  const vn = (sc, k) => { const x = t / sc, i = Math.floor(x), f = x - i, s = f * f * (3 - 2 * f), a = hash01(id + k + i) - .5, b = hash01(id + k + (i + 1)) - .5; return a + (b - a) * s; };
+  return amp * (vn(95 * MIN, "w1") * 1.1 + vn(7 * HR, "w2") * .8 + vn(31 * MIN, "w3") * .45);
+}
+const wobAmp = (l, eq) => eq * (l.bin ? .0035 : l.risk === "aggressive" ? .0075 : l.risk === "conservative" ? .0032 : .005);
+/* balance (USDT) of a bot at time t: before the simulated window it grows from START along a gentle path */
+function eqAt(l, tr, t, now){
+  const st = startT(l), s0 = Math.max(tr.t0, tr.eq0), e0x = tr.e0 + (tr.eq0 > tr.t0 && tr.eq.length ? tr.eq[0] : 0);
+  if (t <= st) return START;
+  if (t < s0){ const f = (t - st) / Math.max(1, s0 - st), base = START + (e0x - START) * (f * .7 + .3 * f * f), dip = Math.sin(f * Math.PI) * (e0x - START) * .08 * (hash01(l.id + "dp") - .3);
+    return base + dip + wob(l.id, t, wobAmp(l, base) * 1.6) * Math.min(1, f * 20); }
+  const len = tr.eq.length; if (!len || t >= now - 1000) return eqOf(tr) + unreal(tr);
+  const x = (t - tr.eq0) / EQS, i = clamp(Math.floor(x), 0, len - 1), f = clamp(x - i, 0, 1), a = tr.eq[i], b = i + 1 < len ? tr.eq[i + 1] : tr.cum + unreal(tr);
+  const v = tr.e0 + a + (b - a) * f, taper = Math.min(1, (now - t) / (3 * HR));
+  return v + wob(l.id, t, wobAmp(l, v)) * taper;
+}
 function stats(id, per){
   const tr = ST && ST.T[id], l = BYID[id]; if (!tr || !l) return null; per = per == null ? 1 : per;
   const now = Date.now(), len = tr.eq.length; if (!len) return null;
-  const st = Math.max(now - PERD[per] * DAY, tr.t0), i0 = clamp(Math.floor((st - tr.eq0) / EQS), 0, len - 1), eq0 = tr.eq[i0], end = tr.cum + unreal(tr), base = tr.e0 + eq0;
-  let peak = base, mdd = 0; for (let i = i0; i <= len; i++){ const v = tr.e0 + (i === len ? end : tr.eq[i]); if (v > peak) peak = v; mdd = Math.max(mdd, (peak - v) / peak * 100); }
-  let n = 0, w = 0; for (let d = dIdx(tr, st); d < tr.dn.length; d++){ n += tr.dn[d]; w += tr.dw[d]; }
-  const days = Math.max(1, Math.min(PERD[per], (now - tr.t0) / DAY)), roi30 = per === 1 ? (end - eq0) / base * 100 : null;
-  const aumK = 1 + clamp((l.roi[1] || 0) / 100, -.4, .8) * .15;
-  return {roi: (end - eq0) / base * 100, pnl: end - eq0, wr: n ? w / n * 100 : l.o.wr, mdd: Math.min(99, mdd), n, tpd: n / days, f: tr.f, aum: l.o.aum * (tr.f / l.o.f) * aumK, e0: tr.e0, roi30};
+  const end = eqOf(tr) + unreal(tr), st = per === 4 ? startT(l) : Math.max(now - PERD[per] * DAY, startT(l)), base = per === 4 ? START : eqAt(l, tr, st, now);
+  const N = 72; let peak = base, mdd = 0; for (let i = 0; i <= N; i++){ const v = i === N ? end : eqAt(l, tr, st + (now - st) * i / N, now); if (v > peak) peak = v; mdd = Math.max(mdd, (peak - v) / peak * 100); }
+  let n = 0, w = 0; for (let d = dIdx(tr, Math.max(st, tr.t0)); d < tr.dn.length; d++){ n += tr.dn[d]; w += tr.dw[d]; }
+  const spanD = Math.max(1, (now - Math.max(st, tr.t0)) / DAY);
+  return {roi: (end - base) / base * 100, pnl: end - base, wr: n ? w / n * 100 : l.o.wr, mdd: Math.min(99, mdd), n, tpd: n / spanD, f: tr.f, aum: l.o.aum, e0: tr.e0, eq: end, base, start: st};
 }
-function curve(id, per, n){
-  const tr = ST && ST.T[id]; if (!tr || !tr.eq.length) return null; n = n || 36;
-  const now = Date.now(), len = tr.eq.length, st = Math.max(now - PERD[per] * DAY, tr.t0), i0 = clamp(Math.floor((st - tr.eq0) / EQS), 0, len - 1), a = tr.eq.slice(i0).concat([tr.cum + unreal(tr)]), base = tr.e0 + a[0], out = [];
-  for (let i = 0; i < n; i++){ const x = i / (n - 1) * (a.length - 1), j = Math.floor(x), f = x - j, v = a[j] + ((a[Math.min(j + 1, a.length - 1)] - a[j]) * f); out.push((v - a[0]) / base * 100); }
+/* ROI curve points {t, roi, pnl, eq} over a period; small realistic ups and downs between trades */
+function series(id, per, n){
+  const tr = ST && ST.T[id], l = BYID[id]; if (!tr || !l || !tr.eq.length) return null; n = n || 36;
+  const now = Date.now(), st = per === 4 ? startT(l) : Math.max(now - PERD[per] * DAY, startT(l)), base = per === 4 ? START : eqAt(l, tr, st, now), out = [];
+  for (let i = 0; i < n; i++){ const t = st + (now - st) * i / (n - 1), e = i === 0 ? base : eqAt(l, tr, t, now); out.push({t, eq: e, pnl: e - base, roi: (e - base) / base * 100}); }
   return out;
 }
+function curve(id, per, n){ const s = series(id, per, n); return s ? s.map(x => x.roi) : null; }
 function refresh(){
   if (!ST) return;
   LD.forEach(l => { const s = [0, 1, 2].map(p => stats(l.id, p)); if (!s[0]) return;
@@ -245,7 +369,8 @@ function emit(ev, a, b){ (L_[ev] || []).slice().forEach(f => { try { f(a, b); } 
 function closeLive(l, tr, p, mark, why, now){
   const bin = !!p.bin, s = p.long ? 1 : -1; let pnl;
   if (bin){ const win = (mark - p.entry) * s > 0; pnl = win ? p.margin * p.pay / 100 : -p.margin; } else pnl = pnlOf(p, mark).pnl;
-  tr.open = tr.open.filter(x => x.id !== p.id); tr.cum += pnl; addAgg(tr, now, pnl);
+  tr.open = tr.open.filter(x => x.id !== p.id); tr.cum += pnl; addAgg(tr, now, pnl); tr.lc = now;
+  if (bin) tr.nextAt = now + binGap(Math.random());
   const c = mkClosed({id:p.id, sym:p.sym, long:p.long, lev:p.lev, entry:p.entry, exit:mark, margin:p.margin, t:p.t, ct:now, pnl, bin:p.bin, pay:p.pay}); c.why = why;
   tr.closed.unshift(c); tr.closed.length = Math.min(tr.closed.length, CLOSED_CAP); tr.feed.unshift(feedClose(c)); tr.feed.length = Math.min(tr.feed.length, FEED_CAP);
   dirty = true; emit("close", l.id, Object.assign({}, p, {exit: mark, ct: now, pnl, roi: c.roi, why}));
@@ -254,10 +379,10 @@ function openLive(l, tr, now, hot){
   const pr = profOf(l), sym = pickSym(l, Math.random), px = price(sym); if (!(px > 0)) return;
   const m = mom(sym), t = pr.type; let long;
   if (t === "trend") long = Math.random() < .65 ? m >= 0 : m < 0; else if (t === "scalper") long = Math.random() < .55 ? m < 0 : m >= 0; else long = Math.random() < .55;
-  const lev = l.bin ? 1 : pr.levs[Math.floor(Math.random() * pr.levs.length)];
-  const hr = l.bin ? (t === "scalper" ? [MIN, 6 * MIN] : [10 * MIN, 45 * MIN]) : pr.hold, spd = hot ? (l.bin ? .25 : pr.spd) : 1, hold = Math.max(hot ? 45e3 : 60e3, (hr[0] + Math.random() * (hr[1] - hr[0])) * spd);
-  const p = mkOpen(l, tr, now, hold, sym, px, Math.random(), tr.k); p.long = long; p.lev = lev;
-  if (!l.bin){ const dir = long ? 1 : -1, wr = clamp(l.o.wr / 100, .45, .85), slP = pr.sl * (.7 + .6 * Math.random()); p.sl = r6(px * (1 - dir * slP)); p.tp = r6(px * (1 + dir * Math.max(slP * .15, slP * (1 - wr) / wr))); }
+  const hold = l.bin ? BIN_HOLD : Math.max(hot ? 45e3 : 60e3, (pr.hold[0] + Math.random() * (pr.hold[1] - pr.hold[0])) * (hot ? pr.spd : 1));
+  const p = mkOpen(l, tr, now, hold, sym, px, Math.random(), tr.k); p.long = long;
+  if (!l.bin){ const eq = eqOf(tr), dir = long ? 1 : -1, wr = clamp(l.o.wr / 100, .45, .85), slP = pr.sl * (.7 + .6 * Math.random()); p.sl = r6(px * (1 - dir * slP)); p.tp = r6(px * (1 + dir * Math.max(slP * .3, slP * (1 - wr) / wr * 1.15)));
+    p.margin = r2(marginFor(l, tr, eq, p.lev, slP, Math.random(), tr.k)); if (!(p.margin >= eq * .004)) return; }   /* not enough free balance: skip this signal */
   tr.open.push(p); tr.feed.unshift(feedOpen(p)); tr.feed.length = Math.min(tr.feed.length, FEED_CAP); dirty = true; emit("open", l.id, p);
 }
 let tickN = 0;
@@ -268,9 +393,9 @@ function tick(){
     tr.open.slice().forEach(p => { const mark = markOf(p); if (!(mark > 0)) return; const s = p.long ? 1 : -1;
       if (now >= p.maxT) return closeLive(l, tr, p, mark, p.bin ? "Expired" : "Time", now);
       if (!p.bin){ if ((mark - p.tp) * s >= 0) return closeLive(l, tr, p, mark, "Take profit", now); if ((mark - p.sl) * s <= 0) return closeLive(l, tr, p, mark, "Stop loss", now); } });
-    const cap = (l.bin ? 8 : pr.cap) + (hot ? 2 : 0);
-    if (now >= tr.nextAt){ if (tr.open.length < cap) openLive(l, tr, now, hot);
-      const g = hot ? [20e3, 90e3] : l.bin ? [Math.max(MIN, DAY / Math.max(4, l.tpd) * .5), DAY / Math.max(4, l.tpd) * 1.5] : pr.gap; tr.nextAt = now + g[0] + Math.random() * (g[1] - g[0]); }
+    if (l.bin){ if (!tr.open.length && now >= tr.nextAt){ openLive(l, tr, now, hot); tr.nextAt = now + BIN_HOLD + 10 * MIN; } }
+    else { const cap = Math.min(MAXOPEN, pr.cap + (hot ? 2 : 0));
+      if (now >= tr.nextAt){ if (tr.open.length < cap) openLive(l, tr, now, hot); const g = hot ? [20e3, 90e3] : pr.gap; tr.nextAt = now + g[0] + Math.random() * (g[1] - g[0]); } }
     if (now - tr.fa > 25e3){ tr.fa = now + Math.random() * 20e3; const r30 = (l.roi[1] || 0); if (Math.random() < .6) tr.f = clamp(tr.f + (Math.random() < .52 + clamp(r30 / 300, -.1, .15) ? 1 : -1), 20, 1e7); dirty = true; }
     tr.lastT = now; });
   try { userTriggers(); } catch (e) { console.warn(e); }
@@ -280,26 +405,27 @@ function tick(){
 U.bus.on("sec", tick);
 
 /* ============================ COPY MIRRORING ============================ */
-const mirrorOf = c => c.mir || null;
+/* the copier gets the same trade, sized to their amount: fixed ratio (default 1x) = bot margin x (your amount / bot balance) */
 function userMargin(c, tr, p){
-  let um = c.sizing === "ratio" ? p.margin * c.modeVal * (c.amt / Math.max(1, tr.e0 + tr.cum)) : c.modeVal;
+  let um = c.sizing === "ratio" ? p.margin * c.modeVal * (c.amt / Math.max(1, eqOf(tr))) : c.modeVal;
   if (c.maxOrder > 0) um = Math.min(um, c.maxOrder);
   const m = c.mir, used = m.open.reduce((a, x) => a + x.m, 0), free = c.amt + m.realized - used;
+  if (um < 1 && free >= 1) um = 1;   /* minimum order 1 USDT */
   return Math.min(um, free);
 }
-on("open", (tid, p) => { const X = window.COPYX; if (!X) return; const l = BYID[tid], tr = ST.T[tid];
-  X.cstate().active.forEach(c => { if (c.lid !== tid || !c.mir) return; const um = userMargin(c, tr, p); if (!(um >= 1)) return;
+on("open", (tid, p) => { const X = window.COPYX; if (!X) return; const tr = ST.T[tid];
+  X.cstate().active.forEach(c => { if (c.lid !== tid || !c.mir) return; if (c.mir.open.length >= MAXOPEN) return; const um = userMargin(c, tr, p); if (!(um >= 1)) return;
     c.mir.open.push({pid:p.id, m:r2(um), sym:p.sym, long:p.long, lev:p.lev, entry:p.entry, t:p.t, bin:p.bin}); dirty = true; X.save(); }); });
 on("close", (tid, p) => { const X = window.COPYX; if (!X) return;
   X.cstate().active.forEach(c => { if (c.lid !== tid || !c.mir) return; const i = c.mir.open.findIndex(x => x.pid === p.id); if (i < 0) return; const o = c.mir.open.splice(i, 1)[0], pnl = o.m * (p.pnl / p.margin);
     c.mir.realized += pnl; c.mir.closed.unshift({sym:o.sym, long:o.long, lev:o.lev, entry:o.entry, exit:p.exit, m:o.m, pnl:r2(pnl), t:o.t, ct:p.ct, bin:o.bin}); c.mir.closed.length = Math.min(c.mir.closed.length, 40); X.save(); }); });
-/* manual close / user TP-SL of a mirrored position (v7.1). Binary "sell early": winning keeps 60% of the payout, losing refunds 40% of the stake. */
+/* manual close / user TP-SL of a mirrored Perp position (v7.1). Up/Down copies always run to expiry (no early sell). */
 function mirEst(cid, pid){ const X = window.COPYX; if (!X) return 0; const c = X.cstate().active.find(x => x.id === cid), o = c && c.mir && c.mir.open.find(x => x.pid === pid); if (!o) return 0;
   const mark = price(o.sym), s = o.long ? 1 : -1, tp = ST && ST.T[c.lid] && ST.T[c.lid].open.find(x => x.id === pid);
-  if (o.bin){ const win = (mark - o.entry) * s > 0, pay = tp ? tp.pay : 85; return win ? o.m * pay / 100 * .6 : -o.m * .6; }
+  if (o.bin){ const win = (mark - o.entry) * s > 0, pay = tp ? tp.pay : 85; return win ? o.m * pay / 100 : -o.m; }
   return o.m * o.lev * ((mark / o.entry - 1) * s) - o.m * o.lev * FEE; }
 function closeMirPos(cid, pid, why){ const X = window.COPYX; if (!X) return null; const c = X.cstate().active.find(x => x.id === cid), i = c && c.mir ? c.mir.open.findIndex(x => x.pid === pid) : -1; if (i < 0) return null;
-  const o = c.mir.open[i], pnl = r2(mirEst(cid, pid)), mark = price(o.sym); c.mir.open.splice(i, 1); c.mir.realized += pnl;
+  const o = c.mir.open[i]; if (o.bin) return null; const pnl = r2(mirEst(cid, pid)), mark = price(o.sym); c.mir.open.splice(i, 1); c.mir.realized += pnl;
   c.mir.closed.unshift({sym:o.sym, long:o.long, lev:o.lev, entry:o.entry, exit:mark, m:o.m, pnl, t:o.t, ct:Date.now(), bin:o.bin, why:why || "Manual"}); c.mir.closed.length = Math.min(c.mir.closed.length, 40); dirty = true; X.save(); return {pnl}; }
 function userTriggers(){ const X = window.COPYX; if (!X) return; X.cstate().active.forEach(c => { if (!c.mir) return; c.mir.open.slice().forEach(o => { if (o.bin || !(o.utp || o.usl)) return; const mark = price(o.sym), s = o.long ? 1 : -1;
   const hitTp = o.utp && (mark - o.utp) * s >= 0, hitSl = o.usl && (mark - o.usl) * s <= 0; if (!hitTp && !hitSl) return; const r = closeMirPos(c.id, o.pid, hitTp ? "Take profit" : "Stop loss");
@@ -317,16 +443,23 @@ function copyPct(c, t){
   return a[lo][1] + (a[hi][1] - a[lo][1]) * (t - a[lo][0]) / Math.max(1, a[hi][0] - a[lo][0]);
 }
 const newMir = () => ({open:[], closed:[], realized:0, curve:[]});
+/* the copy has a live Up/Down trade (stop copying waits for it to expire) */
+const liveBin = c => !!(c && c.mir && c.mir.open.some(o => o.bin));
 
 /* ============================ PUBLIC API ============================ */
 window.SIM = {
-  boot, on, stats, curve, refresh, copyPct, newMir, price, pnlOf, fmtPx, closeMirPos, mirEst,
+  boot, on, stats, curve, series, refresh, copyPct, newMir, price, pnlOf, fmtPx, closeMirPos, mirEst, liveBin,
+  START, RULES: {maxRisk: MAXRISK * 100, maxOpen: MAXOPEN, levs: [3, 5, 10, 20], aggrLev: 30, binHold: 5, binGap: [5, 20]},
+  equity(id){ const tr = ST && ST.T[id]; return tr ? eqOf(tr) + unreal(tr) : null; },
+  freeBal(id){ const tr = ST && ST.T[id]; return tr ? Math.max(0, eqOf(tr) - usedM(tr)) : null; },
   get ready(){ return ready; }, get started(){ return booted; },
   whenReady(cb, ms){ if (ready) return cb(); let done = false; const f = () => { if (!done){ done = true; cb(); } }; readyCbs.push(f); setTimeout(f, ms || 4500); boot(); },
-  open(id){ const tr = ST && ST.T[id]; return tr ? tr.open.map(p => Object.assign({mark: markOf(p), size: p.margin * p.lev / p.entry}, p)).sort((a, b) => b.t - a.t) : null; },
+  open(id){ const tr = ST && ST.T[id]; return tr ? tr.open.map(p => Object.assign({mark: markOf(p), size: p.margin * p.lev / p.entry, notional: p.bin ? p.margin : p.margin * p.lev}, p)).sort((a, b) => b.t - a.t) : null; },
   closed(id, n){ const tr = ST && ST.T[id]; return tr ? tr.closed.slice(0, n || 30) : null; },
   feed(id, n){ const tr = ST && ST.T[id]; return tr ? tr.feed.slice(0, n || 20) : null; },
-  watch(id){ const now = Date.now(); const was = (watched[id] || 0) > now; watched[id] = now + 3 * MIN; const tr = ST && ST.T[id]; if (!was && tr) tr.nextAt = Math.min(tr.nextAt, now + 6e3 + Math.random() * 14e3); },
+  watch(id){ const now = Date.now(); const was = (watched[id] || 0) > now; watched[id] = now + 3 * MIN; const tr = ST && ST.T[id], l = BYID[id]; if (was || !tr) return;
+    if (l && l.bin){ if (!tr.open.length) tr.nextAt = Math.max((tr.lc || 0) + 5 * MIN, Math.min(tr.nextAt, now + 6e3 + Math.random() * 14e3)); }
+    else tr.nextAt = Math.min(tr.nextAt, now + 6e3 + Math.random() * 14e3); },
   mirror(c){ return c.mir || null; }, _st(){ return ST; },
   reset(){ try { localStorage.removeItem(KEY); } catch {} }
 };

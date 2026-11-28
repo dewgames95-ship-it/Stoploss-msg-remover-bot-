@@ -1031,7 +1031,7 @@ Pages.trade = (params) => {
     const i = $("#amt"), box = i && i.closest(".bb-in"); if (!box) return;
     const txt = String(i.value || "0"), em = box.querySelector(".bb-v em"), room = Math.max(36, box.clientWidth - (em ? em.offsetWidth + 3 : 34) - 4), cs = getComputedStyle(i);
     const cx = fitAmt.cx || (fitAmt.cx = document.createElement("canvas").getContext("2d")); cx.font = `${cs.fontWeight || 800} 100px ${cs.fontFamily}`;
-    const w100 = cx.measureText(txt).width + 22, fs = Math.max(11, Math.min(24, Math.floor(room * 100 / w100))), w = Math.ceil(w100 * fs / 100);
+    const w100 = cx.measureText(txt).width + 22, fs = Math.max(11, Math.min(24, Math.floor(room * 100 / w100))), w = Math.ceil(w100 * fs / 100) + 2;
     const k = fs + "|" + w; if (i._fit === k) return; i._fit = k;
     i.style.fontSize = fs + "px"; i.style.width = Math.min(w, room) + "px"; box.style.setProperty("--amt-fs", fs + "px");
   }

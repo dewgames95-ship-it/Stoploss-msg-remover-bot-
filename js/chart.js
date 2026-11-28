@@ -531,7 +531,7 @@ function aiBuild(span, now){
   const r = aiRng(aiHash(sym + "|" + tf + "|" + span + "|" + Math.floor(now / 1000)));
   const k = Math.min(20, L), mom = k ? (last.close - bars[L - k].close) / (last.close || 1) / (mtr * Math.sqrt(k)) : 0;
   const pUp = 0.5 + 0.16 * Math.tanh(mom * 1.5), dir = r() < 0.12 ? 0 : r() < pUp ? 1 : -1;
-  const move = Math.min(6, Math.max(0.7, Math.sqrt(span / sec))) * mtr;   // relative size of the whole projected move
+  const move = Math.min(4, Math.max(0.7, Math.sqrt(span / sec) * 0.75)) * mtr;   // relative size of the whole projected move
   const end = dir ? dir * move * (0.5 + 0.5 * r()) : (r() - 0.5) * move * 0.16;
   const g = () => (r() + r() + r() - 1.5) * 2, w = [0];
   for (let i = 1; i <= AI_N; i++) w.push(w[i - 1] + g());
@@ -915,7 +915,7 @@ function markPop(m, cx, cy){
   let title, rows;
   if (m.k === "bo" || m.k === "bh"){
     const up = r.dir === "up", live = m.k === "bo" ? E.livePnl(r) : null, pnl = r.profit != null ? r.profit : live && live.win != null ? (live.win ? live.pnl : -r.amount) : null;
-    title = `<i class="mk-s ${up ? "b" : "s"}">${up ? "B" : "S"}</i><b>${up ? "Up" : "Down"}</b><em>Binary</em>`;
+    title = `<i class="mk-s ${up ? "b" : "s"}">${up ? "B" : "S"}</i><b>${up ? "Up" : "Down"}</b><em>Up / Down</em>`;
     rows = [["Amount", money(r.amount) + " USDT"], ["Entry price", f(r.entry)], ["Exit price", r.exit != null && m.k === "bh" ? f(r.exit) : "--"],
       ["PnL", pnl == null ? "--" : `<span class="${cl(pnl)}">${signed(pnl)} USDT</span>`], ["ROI", pnl == null ? "--" : `<span class="${cl(pnl)}">${pc(pnl / (r.amount || 1) * 100)}</span>`]];
   } else {
