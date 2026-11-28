@@ -310,7 +310,7 @@ function flash(el, v){
 }
 const CAT_N = Object.fromEntries(CATS);
 function rowHTML(s, cur){ const d = SP[s];
-  return `<button type="button" class="cf-row ${s === cur ? "on" : ""}" data-sym="${s}" aria-pressed="${s === cur}"><span class="cf-ic">${icon(s, 30)}</span><span class="cf-nm"><b>${s}</b><small>${esc(d.name)}</small></span><span class="cf-p dn"><span data-lb="${s}">--</span></span><span class="cf-p up"><span data-la="${s}">--</span></span></button>`; }
+  return `<button type="button" class="cf-row ${s === cur ? "on" : ""}" data-sym="${s}" aria-pressed="${s === cur}"><span class="cf-ic">${icon(s, 30)}</span><span class="cf-nm"><b>${s}</b><small><i class="cf-sp">Spread ${spTxt(d, d.sp)}</i></small></span><span class="cf-p dn"><span data-lb="${s}">--</span></span><span class="cf-p up"><span data-la="${s}">--</span></span></button>`; }
 function listHTML(cat, cur){
   const head = `<div class="cf-lh"><span>Market</span><span>Sell (Bid)</span><span>Buy (Ask)</span></div>`;
   if (cat === "all") return head + CATS.map(([k, n]) => `<div class="cf-sec">${n}</div>` + ORDER[k].map(s => rowHTML(s, cur)).join("")).join("");
