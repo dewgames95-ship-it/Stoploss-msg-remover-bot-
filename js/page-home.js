@@ -460,8 +460,8 @@ Pages.markets = () => {
         case "btc": return [btc ? M.fmtPx(btc) : "--", dir(btc), pc(btc)];
         case "eth": return [eth ? M.fmtPx(eth) : "--", dir(eth), pc(eth)];
         case "gold": return [g ? M.fmtPx(g) : "--", dir(g), pc(g)];
-        case "liql": return [cv(st && st.liqL), "up", "est."];
-        case "liqs": return [cv(st && st.liqS), "down", "est."];
+        case "liql": case "liqs": { const q = window.LIQ ? LIQ.market() : {st:"fail"};   // v7.4 (J): real OKX liquidation orders, last 24h
+          return q.st === "ok" ? [cv(k === "liql" ? q.l : q.s), k === "liql" ? "up" : "down", q.label] : ["--", "", q.st === "load" ? "Loading…" : "Unavailable"]; }
       }
       return ["--", "", ""];
     };
@@ -477,8 +477,11 @@ Pages.markets = () => {
     };
     const loadSt = () => { if (stBusy) return; stBusy = true; M.stats().then(x => { st = x; stBusy = false; ov(); }).catch(() => { stBusy = false; }); };
     ov(); loadSt(); const iv = setInterval(ov, 3000), iv2 = setInterval(loadSt, 60000); const off = bus.on("list", ov);
+    const lqStop = window.LIQ ? LIQ.watch(LIQ.TOP, {live:false}) : null, lqOff = window.LIQ ? LIQ.on(ov) : null;
+    ovBox.addEventListener("click", e => { const c = e.target.closest('[data-k="liql"],[data-k="liqs"]'); if (c && window.LIQ){ U.buzz && U.buzz(); LIQ.openMarket(); } });
+    ovBox.querySelectorAll('[data-k="liql"],[data-k="liqs"]').forEach(c => { c.setAttribute("role", "button"); c.tabIndex = 0; c.setAttribute("aria-label", "Open liquidations"); });
     const offFit = () => { alive = false; clearInterval(iv2); };
-    this.unmount = () => { ml.destroy(); clearInterval(iv); off(); offFit(); };
+    this.unmount = () => { ml.destroy(); clearInterval(iv); off(); offFit(); lqStop && lqStop(); lqOff && lqOff(); };
   }};
 };
 })();

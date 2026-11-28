@@ -299,6 +299,7 @@ const CDI = {
     paintHead(); hist(); live(); ti = setInterval(paintHead, 1000); t2 = setInterval(() => { live(); hist(); }, 30000);
     return () => { dead = true; clearInterval(ti); clearInterval(t2); };
   },
+  liq(p, box){ return window.LIQ ? LIQ.pair(p, box) : cdFail(box, "Liquidation data unavailable right now"); },
   async index(p, box){
     box.innerHTML = `<div class="cd-fh"></div><div class="cd-fl"></div>`; let dead = false, t1;
     const head = box.querySelector(".cd-fh"), lst = box.querySelector(".cd-fl");
@@ -386,6 +387,7 @@ Pages.chart = (params) => {
   function renderInfo(){
     const box = root.querySelector("#cpOther"), p = M.get(sym); stopInfo();
     const subs = spotMode ? [["overview","Overview"],["params","Trading parameters"]] : [["overview","Overview"],["params","Trading parameters"],["tiers","Leverage & margin"],["funding","Funding history"],["index","Index info"]];
+    if (!spotMode && p && p.type === "crypto" && window.LIQ) subs.push(["liq","Liquidation"]);   // v7.4 (J): real OKX/Binance/Bybit liquidation data
     if (!subs.some(x => x[0] === infoSub)) infoSub = "overview";
     box.innerHTML = `<div class="cd-subs" role="tablist">${subs.map(([k, n]) => `<button role="tab" data-cds="${k}" class="${k === infoSub ? "on" : ""}">${n}</button>`).join("")}</div><div id="cdBody"></div>`;
     const body = box.querySelector("#cdBody");

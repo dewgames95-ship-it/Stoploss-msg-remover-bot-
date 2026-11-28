@@ -429,9 +429,7 @@ async function stats(){
     try { const all = await fapi("/fapi/v1/ticker/24hr"); let v = 0, up = 0, dn = 0, ab = 0; all.forEach(x => { const q = +x.quoteVolume; if (!(q > 0) || !/(USDT|USDC)$/.test(x.symbol)) return; v += q; const c = +x.priceChangePercent; if (c > 0) up++; else if (c < 0) dn++; ab += Math.min(15, Math.abs(c)); }); if (v > 0) fut = {vol:v, up, dn, vola:ab / Math.max(1, up + dn)}; } catch {}
     const sp = spotStats || {vol:0, up:0, dn:0, vola:2}, btc = pairs.get("BTCUSDT");
     const fvol = fut ? fut.vol : sp.vol * 2.6, vola = fut ? fut.vola : sp.vola;
-    /* Binance exposes no public 24h liquidation total: estimate = futures volume x (0.10% - 0.35% by volatility); long share follows BTC's direction */
-    const liq = fvol * (0.001 + 0.0025 * Math.min(1, vola / 6)), bc = btc && btc.chg != null ? btc.chg : 0, ls = Math.max(0.2, Math.min(0.8, 0.5 - bc * 0.045));
-    statsCache = {spotVol:sp.vol, futVol:fut ? fut.vol : null, up:sp.up, dn:sp.dn, futUp:fut ? fut.up : null, futDn:fut ? fut.dn : null, liqL:liq * ls, liqS:liq * (1 - ls), liqEst:true, futLive:!!fut};
+    statsCache = {spotVol:sp.vol, futVol:fut ? fut.vol : null, up:sp.up, dn:sp.dn, futUp:fut ? fut.up : null, futDn:fut ? fut.dn : null, futLive:!!fut};
     statsAt = Date.now(); statsBusy = null; return statsCache;
   })();
 }
