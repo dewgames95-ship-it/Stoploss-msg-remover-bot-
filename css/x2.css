@@ -520,3 +520,5 @@ html:root[data-theme] body .ax-perf{margin-top:14px}
 .spk-t .up{color:var(--up)}.spk-t .down{color:var(--down)}
 .spk-w.on .spk-v,.spk-w.on .spk-d,.spk-w.on .spk-t{opacity:1}
 .px-lc .spk.spk-w{overflow:visible}
+html:root[data-theme] body .ax-lc .nm{flex-wrap:wrap;row-gap:3px}
+html:root[data-theme] body .ax-lc .nm>.ellipsis{flex:0 1 auto;max-width:100%}
