@@ -345,7 +345,7 @@ Pages.home = () => {
     </div>
     <a class="hm-dep" href="#/deposit">Deposit</a>
   </section>
-  <nav class="hm-sc" aria-label="Shortcuts">${SHORT.map(([n,i,h]) => `<a href="${h}"${/racer|predict/.test(h) ? ' class="hm-hot"' : ""}>${ic(i,22,1.7)}<span>${esc(n)}${n === "AI Copy Trading" ? VTICK : ""}</span></a>`).join("")}<button type="button" class="hm-scm" data-scmore aria-label="More shortcuts">${ic("grid",22,1.7)}<span>More</span></button></nav>
+  <nav class="hm-sc" aria-label="Shortcuts">${SHORT.map(([n,i,h]) => `<a href="${h}"${/racer|predict/.test(h) ? ' class="hm-hot"' : ""}>${ic(i,22,1.7)}<span>${n === "AI Copy Trading" ? `AI Copy <em class="hm-nw">Trading${VTICK}</em>` : esc(n)}</span></a>`).join("")}<button type="button" class="hm-scm" data-scmore aria-label="More shortcuts">${ic("grid",22,1.7)}<span>More</span></button></nav>
   <section class="hm-ban" aria-label="Featured"><div class="hm-bs" id="bs">${SLIDES.map(([h,p,l,a]) => `<a class="hm-sl" href="${l}"><div class="g"><h3>${esc(h)}</h3><p>${esc(p)}</p></div>${art(a)}</a>`).join("")}</div><span class="hm-cnt" id="cnt">1/${SLIDES.length}</span></section>
   <section aria-label="Markets">${chipsHtml()}<div id="mlist"></div></section>
   <section class="hm-sec" id="cpsec" aria-label="AI Copy Trading"></section>
