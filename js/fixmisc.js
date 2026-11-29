@@ -99,7 +99,7 @@ Object.assign(window.UI, {pairPopup, pairField, pairFieldSet});
         const roi = parseFloat(q(".pn-croi").replace(/[+,%\s]/g, "")), pnlTxt = (d.querySelector(".pn-croi").nextElementSibling || {}).textContent || "0";
         const pnl = parseFloat(pnlTxt.replace(/[+,\sA-Za-z]/g, "")) || 0, cg = [...d.querySelectorAll(".pn-cg b")].map(x => x.textContent);
         const meta = q(".pn-ch-h span");
-        return UI.sharePnl({summary: true, label: "Trading summary", mode: meta, roi: isFinite(roi) ? roi : 0, pnl, stats: [["Trades", cg[0] || "--"], ["Win rate", cg[1] || "--"], ["Profit factor", cg[2] || "--"]], product: "Demo trading", time: Date.now()});
+        return UI.sharePnl({summary: true, label: "Trading summary", mode: meta, roi: isFinite(roi) ? roi : 0, pnl, stats: [["Trades", cg[0] || "--"], ["Win rate", cg[1] || "--"], ["Profit factor", cg[2] || "--"]], product: "", time: Date.now()});
       } catch (e) { /* fall through to the original sheet */ }
     }
     return orig.apply(this, arguments);
