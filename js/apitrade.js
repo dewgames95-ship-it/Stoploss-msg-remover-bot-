@@ -381,7 +381,7 @@ function chScreen(c){
   const A = () => S(), F = () => A().follow[c.id];
   const stats = `<div class="at-card at-hero"><div class="at-hero-h">${avatar(c, 56)}<div class="at-ch-n"><b class="big">${esc(c.name)}${c.verified ? VT(17) : ""}</b><small>${esc(c.style)}</small></div></div>
     <div class="at-stat4"><div><span>Win rate</span><b class="num">${c.wr}%</b></div><div><span>30D ROI</span><b class="num up">+${fmt(c.roi, 1)}%</b></div><div><span>Followers</span><b class="num">${fmt(followersOf(c), 0)}</b></div><div><span>Avg R:R</span><b class="num">1 : ${fmt((c.tp[0] + c.tp[1]) / (c.sl[0] + c.sl[1]), 1)}</b></div></div>
-    <div class="at-roi"><span>30-day ROI</span>${spark(c, 300, 54)}</div></div>`;
+    <div class="at-roi"><span>30-day ROI</span><div data-atspk>${spark(c, 300, 54)}</div></div></div>`;
   const val = () => Object.assign({}, DEF, F() || {});
   function settings(){
     const f = val(), on = followOn(c.id), cn = conn(), bal = store.wb("futures");
@@ -432,6 +432,8 @@ function chScreen(c){
   function renderFeed(){ const b = root && root.querySelector("[data-feed]"); if (b) b.innerHTML = feedHtml(); }
   const html = `${head(c.name)}${stats}<div data-set></div><div data-feed></div><p class="at-fine">Signals are shared for information and are not financial advice.</p>`;
   return {html, title: c.name, mount(r){ root = r; bindCommon(r, offs);
+    { const se = r.querySelector("[data-atspk]"); if (se && window.SPARK){ const sr = roiSeries(c), t1 = now(), st = 1000;   // v7.5 (PnL per 1,000 USDT followed): tap / drag tooltip with date, ROI and PnL
+      SPARK.attach(se, sr.map((v, i) => ({t: t1 - (sr.length - 1 - i) * 864e5, roi: v, pnl: st * v / 100})), {h: 54, color: c.roi >= 0 ? "var(--up)" : "var(--down)"}); } }
     renderSet(); renderFeed();
     let k = 0; const f = () => { if (++k % 5 === 0) renderFeed(); }; uiCbs.add(f); arm(); offs.push(() => { uiCbs.delete(f); arm(); });
     offs.push(bus.on("balance", () => r.querySelectorAll("[data-bal2]").forEach(b => b.textContent = usd(store.wb("futures")))));

@@ -434,6 +434,15 @@ const START_BAL = 10000;
 const RISKS = {conservative:["Conservative", "lo"], balanced:["Balanced", "md"], aggressive:["Aggressive", "hi"]};
 const riskOf = l => RISKS[l.risk] || RISKS.balanced;
 const riskTag = l => { const r = riskOf(l); return `<em class="ax-risk ${r[1]}">${r[0]}</em>`; };
+/* interactive ROI / PnL chart: the shared helper window.SPARK (js/spark.js, lead); a static sparkline if it is not loaded */
+function chartInto(el, pts, o){
+  if (!el || !pts) return; o = o || {};
+  if (window.SPARK && SPARK.attach){
+    if (el.__sp && el.__sp.update && el.__spC === o.color){ el.__sp.update(pts); return; }
+    if (el.__sp && el.__sp.destroy){ try { el.__sp.destroy(); } catch {} }
+    el.__sp = SPARK.attach(el, pts, o); el.__spC = o.color; return; }
+  const key = o.key || "roi"; el.innerHTML = spark(pts.map(p => +p[key] || 0), 320, o.h || 52, o.color);
+}
 /* ROI curve with time / PnL for the interactive chart (SPARK) */
 function curvePts(l, per, mk, n){
   const sp = window.SIM && SIM.series(l.id, per, n); if (sp) return sp;
@@ -914,15 +923,15 @@ Pages.copy = (params) => {
       carIv = setInterval(() => { if (!t.isConnected || document.hidden || Date.now() < hold) return; t.scrollTo({left: ((idx() + 1) % SLIDES.length) * step(), behavior: "smooth"}); }, 4500);
     }
     const carHtml = () => `<div class="ax-car"><div class="ax-track" id="axt">${SLIDES.map(s => `<button type="button" class="ax-slide" data-sl="${s.k}" style="--a:${s.a};--b:${s.b}"><div class="tx"><b>${s.t}</b><span>${s.s}</span><i>Learn more ${ic("chev", 12, 2.2)}</i></div><div class="ar">${SLART[s.k]}</div></button>`).join("")}</div><div class="ax-dots">${SLIDES.map((_, i) => `<i class="${i ? "" : "on"}"></i>`).join("")}</div></div>`;
-    const spkOf = (el, l, mk) => { if (el && window.SPARK) SPARK.attach(el, curvePts(l, lp, mk, 48), {h: 52, color: lstats(l, lp, mk).roi >= 0 ? "var(--up)" : "var(--down)"}); };
+    const spkOf = (el, l, mk) => { if (el) chartInto(el, curvePts(l, lp, mk, 48), {h: 52, color: lstats(l, lp, mk).roi >= 0 ? "var(--up)" : "var(--down)"}); };
     function renderList(){ const a = pool(), mk = mkOf(); $("#lst").innerHTML = a.length ? a.map(ldCard).join("") : empty("users", "No AI traders match"); $("#cnt").textContent = a.length + " AI traders";
       r.querySelectorAll(".ax-lc").forEach(el => { const l = leadById(el.dataset.ld); if (l) spkOf(el.querySelector('[data-k="spk"]'), l, mk); }); }
     /* My copying charts (My performance + each active copy) with the tap / drag tooltip */
-    function drawMyCharts(perf){ if (!window.SPARK) return; const inv = perf.inv || 0, mc = $("#mpc");
-      if (mc) SPARK.attach(mc, perf.pts.map((v, i) => ({t: perf.ts[i], pnl: v, roi: inv > 0 ? v / inv * 100 : 0})), {h: 110, key: "pnl", color: perf.pnl >= 0 ? "var(--up)" : "var(--down)"});
+    function drawMyCharts(perf){ const inv = perf.inv || 0, mc = $("#mpc");
+      if (mc) chartInto(mc, perf.pts.map((v, i) => ({t: perf.ts[i], pnl: v, roi: inv > 0 ? v / inv * 100 : 0})), {h: 110, key: "pnl", color: perf.pnl >= 0 ? "var(--up)" : "var(--down)"});
       const now = Date.now(); cstate().active.forEach(c => { const el = r.querySelector(`.ax-my[data-cid="${c.id}"] [data-cv="spk"]`); if (!el) return;
         const pts = [...Array(30)].map((_, i) => { const t = c.since + (now - c.since) * i / 29, p = copyPct(c, t); return {t, roi: p, pnl: c.amt * p / 100}; });
-        SPARK.attach(el, pts, {h: 52, color: pts[29].pnl >= 0 ? "var(--up)" : "var(--down)"}); }); }
+        chartInto(el, pts, {h: 52, color: pts[29].pnl >= 0 ? "var(--up)" : "var(--down)"}); }); }
     function renderPlaza(){
       body.innerHTML = carHtml() + `<div class="px-sg" id="seg">${[["perp", "Perp"], ["binary", "Up / Down"]].map(([k, n]) => `<button data-s="${k}" class="${seg === k ? "on" : ""}">${n}</button>`).join("")}</div>
         <div class="ax-hd"><h2>AI traders ${qBtn("data-how", "How copy bots work")}</h2><span class="px-mut" id="cnt"></span></div>
@@ -1052,20 +1061,21 @@ Pages.copy = (params) => {
           ${ps.length ? rows : empty("clock", mk === "binary" ? "No live trade right now. The bot waits 5 to 20 minutes between trades." : "No open positions right now")}
           <div class="ax-tot ${tot >= 0 ? "up" : "down"}"><div><span>${mk === "binary" ? "Total PnL (if it expired now)" : "Total PnL of open positions"}</span><b class="num">${sgn2(tot)} <small>USDT</small></b></div><div class="r"><span>${!ps.length ? "No open trades" : tot >= 0 ? "In profit" : "In loss"}</span><b class="num">${sgnPct(tr)}</b></div></div>`; };
       const roiPts = () => curvePts(l, dp, mk, 72);
-      const drawRoi = () => { const c = document.getElementById("droi"); if (c && window.SPARK) SPARK.attach(c, roiPts(), {h: 110}); };
-      let dtab = "ov", liv = null, lsn = 0; const stopLive = () => { if (liv){ clearInterval(liv); liv = null; } };
+      const drawRoi = () => { const c = document.getElementById("droi"); if (c) chartInto(c, roiPts(), {h: 110}); };
+      let dtab = "ov", liv = null, lsn = 0, touchT = 0; const stopLive = () => { if (liv){ clearInterval(liv); liv = null; } };
       if (window.SIM) SIM.watch(l.id);
       U.sheet(l.name, `<div class="px-tabs" id="dtabs" style="margin-bottom:12px">${[["ov", "Overview"], ["pos", "Positions"], ["hist", "History"], ["rec", "Records"]].map(([k, n]) => `<button data-t="${k}" class="${k === "ov" ? "on" : ""}">${n}</button>`).join("")}</div>
         <div id="t-ov"><div id="dbody">${ovTop()}</div>${form}</div><div id="t-pos" hidden></div><div id="t-hist" hidden></div><div id="t-rec" hidden></div>`, el => {
         const qs = s => el.querySelector(s);
         const paint = k => { const t = qs("#t-" + k); if (t) t.innerHTML = k === "pos" ? livePos() : k === "hist" ? histHtml() : recHtml(); };
-        const refresh = () => { if (!qs("#t-pos") || !qs("#t-pos").isConnected) return stopLive(); lsn++; if (window.SIM) SIM.watch(l.id); if (dtab === "ov"){ if (lsn % 4 === 0 && !el.querySelector("#inv:focus") && !el.querySelector(".spk-w.on")) redraw(); } else if (dtab !== "hist" || lsn % 5 === 0) paint(dtab); };
+        const refresh = () => { if (!qs("#t-pos") || !qs("#t-pos").isConnected) return stopLive(); lsn++; if (window.SIM) SIM.watch(l.id); if (dtab === "ov"){ if (lsn % 4 === 0 && !el.querySelector("#inv:focus") && Date.now() - touchT > 3500) redraw(); } else if (dtab !== "hist" || lsn % 5 === 0) paint(dtab); };
         qs("#dtabs").onclick = e => { const b = e.target.closest("[data-t]"); if (!b) return; dtab = b.dataset.t; qs("#dtabs").querySelectorAll("button").forEach(x => x.classList.toggle("on", x === b));
           ["ov", "pos", "hist", "rec"].forEach(k => qs("#t-" + k).hidden = k !== dtab); if (dtab !== "ov") paint(dtab); };
         liv = setInterval(refresh, 1000);
         const redraw = () => { qs("#dbody").innerHTML = ovTop(); qs("#dseg").onclick = segClick; drawRoi(); };
         const segClick = e => { const b = e.target.closest("[data-p]"); if (b){ dp = +b.dataset.p; redraw(); } };
         qs("#dseg").onclick = segClick; drawRoi();
+        ["pointerdown", "pointermove"].forEach(k => el.addEventListener(k, e => { if (e.target.closest && e.target.closest("#droi")) touchT = Date.now(); }, {passive: true}));   /* no redraw while the ROI chart is being touched */
         el.addEventListener("click", e => { const t = e.target.closest("[data-st]"); if (t){ setTip(t.dataset.st); return; } if (e.target.closest("[data-htc]")){ howToCopy(mk); return; } if (e.target.closest("[data-bhow]")){ balanceTip(l, mk, beq()); return; } const m = e.target.closest("[data-mq]"); if (m) modelTip(m.dataset.mq, mk); });
         const sync = () => { qs("#mvl").innerHTML = mode === "fixed" ? setLbl("per", "", mk === "binary" ? "Stake per trade" : "Margin per order") : setLbl("ratio", "", "Copy ratio"); qs("#mvu").textContent = mode === "fixed" ? "USDT" : "x"; };
         qs("#advt").onclick = () => { const a = qs("#adv"), open = a.hidden; a.hidden = !open; qs("#advt").setAttribute("aria-expanded", open); qs("#advt").classList.toggle("on", open); };
@@ -1093,6 +1103,7 @@ Pages.copy = (params) => {
     }
 
     r.addEventListener("click", async e => {
+      if (!body.isConnected) return;   /* the router reuses the root element: a previous mount's listener must stay silent */
       const T = s => e.target.closest(s);
       const mq = T("[data-mq]"); if (mq){ e.stopPropagation(); modelTip(mq.dataset.mq, mq.dataset.mk || mkOf()); return; }
       const st = T("[data-st]"); if (st){ setTip(st.dataset.st); return; }

@@ -584,16 +584,20 @@ function aiDraw(now, axisX){
   }
   const L = bars.length - 1, ts = chart.timeScale(), xl = ts.logicalToCoordinate(L); if (xl == null) return clear();
   const bw = Math.max(1, (ts.logicalToCoordinate(L + 1) ?? xl + 7) - xl), x0 = xl + Math.max(7, bw * 0.5 + 5);
-  let x1;
+  let x1, frac = 1;
   if (ui.mode === "bin"){ const te = binExpFn ? binExpFn() : 0, xe = te ? timeToX(te / 1000) : null;   // stops a little before the expiry line
     x1 = xe == null ? axisX - 8 : xe - Math.min(10, Math.max(4, (xe - x0) * 0.15)); x1 = Math.min(x1, axisX - 8);
     if (x1 - x0 < 24) x1 = Math.min(axisX - 8, x0 + 32); }   // expiry inside a wide candle (15m chart, 30s period): still a readable line
-  else { const xe = timeToX(now / 1000 + st.span); x1 = Math.min(xe == null ? axisX - 8 : xe, axisX - 8); if (x1 - x0 < 44) x1 = Math.min(axisX - 8, x0 + 64); }
+  else { const xe = timeToX(now / 1000 + st.span); x1 = Math.min(xe == null ? axisX - 8 : xe, axisX - 8); if (x1 - x0 < 44) x1 = Math.min(axisX - 8, x0 + 64);
+    /* v7.5 lead: never squeeze a long horizon into the few pixels before the price axis (it looked spiky) — draw the path at its
+       real time scale and show only the part that fits on screen */
+    frac = xe == null || xe <= x1 ? 1 : Math.max(0.2, Math.min(1, (x1 - x0) / Math.max(1, xe - x0))); }
   if (x0 >= axisX - 20 || x1 - x0 < 16) return clear();
   let H = 0; try { H = chart.panes()[0].getHeight(); } catch {} const W = el.clientWidth;
   if (sv._w !== W || sv._h !== H){ sv._w = W; sv._h = H; sv.setAttribute("width", W); sv.setAttribute("height", H); sv.setAttribute("viewBox", `0 0 ${W} ${H}`); }
   const base = bars[L].close, P = [];
-  for (let i = 0; i <= AI_N; i++){ const y = S.main.priceToCoordinate(base * (1 + st.pts[i])); if (y == null) return clear(); P.push((x0 + (x1 - x0) * i / AI_N).toFixed(1) + "," + y.toFixed(1)); }
+  const at = q => { const j = Math.min(AI_N, q * AI_N), k = Math.floor(j), t = j - k; return k >= AI_N ? st.pts[AI_N] : st.pts[k] * (1 - t) + st.pts[k + 1] * t; };
+  for (let i = 0; i <= AI_N; i++){ const y = S.main.priceToCoordinate(base * (1 + at(i / AI_N * frac))); if (y == null) return clear(); P.push((x0 + (x1 - x0) * i / AI_N).toFixed(1) + "," + y.toFixed(1)); }
   const c = st.bias === "Long" ? "u" : st.bias === "Short" ? "d" : "n", e = P[AI_N].split(",");
   const d = `<path class="ai-ln ${c}" d="M${P.join("L")}" fill="none" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/><circle class="ai-dt ${c}" cx="${e[0]}" cy="${e[1]}" r="2.6"/>`;
   if (sv._d !== d){ sv._d = d; sv.innerHTML = d; }

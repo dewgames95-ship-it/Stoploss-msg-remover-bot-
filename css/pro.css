@@ -64,3 +64,16 @@ html:root[data-theme] .pc-addm{width:16px;height:16px;border:1.2px solid var(--m
 html:root[data-theme] .pc-addm svg{width:9px;height:9px;stroke-width:2.6}
 /* position cards: a little wider so less page background shows at the sides */
 html:root[data-theme] .fxr .pc,html:root[data-theme] .bin-page .pc{margin-left:-10px;margin-right:-10px;padding-left:14px;padding-right:14px}
+
+/* ===== v7.5 SPARK interactive ROI / PnL chart (js/spark.js) ===== */
+.spk-w{position:relative;display:block;width:100%;touch-action:pan-y;-webkit-tap-highlight-color:transparent;cursor:crosshair;user-select:none;-webkit-user-select:none}
+.spk-svg{position:absolute;inset:0;display:block;overflow:visible}
+.spk-l{stroke-width:1.8;stroke-linejoin:round;stroke-linecap:round;vector-effect:non-scaling-stroke}
+.spk-v,.spk-d,.spk-tt{position:absolute;opacity:0;pointer-events:none;transition:opacity .12s}
+.spk-v{left:0;top:0;bottom:0;width:0;border-left:1px dashed color-mix(in srgb,var(--text) 55%,transparent)}
+.spk-d{left:-4px;top:-4px;width:8px;height:8px;border-radius:50%;background:var(--c);box-shadow:0 0 0 2px var(--card,#fff)}
+.spk-tt{left:0;top:0;z-index:3;display:flex;flex-direction:column;gap:1px;padding:5px 8px;border-radius:8px;white-space:nowrap;font-size:11px;line-height:1.3;background:var(--card-2,#222);border:1px solid var(--card-bd,var(--line));box-shadow:0 4px 14px rgba(0,0,0,.25)}
+.spk-tt span{color:var(--muted);font-size:10.5px}.spk-tt b{font-weight:700;color:var(--text)}.spk-tt b.up{color:var(--up)}.spk-tt b.down{color:var(--down)}
+.spk-on .spk-v,.spk-on .spk-d,.spk-on .spk-tt{opacity:1}
+.spk-sm .spk-tt{flex-direction:row;gap:6px;padding:3px 7px;top:-2px}
+.spk-lo .spk-tt{top:auto;bottom:0}.spk-sm.spk-lo .spk-tt{bottom:-2px}

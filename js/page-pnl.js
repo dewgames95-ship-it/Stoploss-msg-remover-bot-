@@ -125,6 +125,11 @@ Pages.pnl = (params) => {
           const dot = svg.querySelector(".pn-dot"); if (dot){ const f = svg.viewBox.baseVal; dot.setAttribute("cx", bx.x + bx.width / 2); const ys = svg.querySelectorAll("path")[1]; const len = ys.getTotalLength(), n = d.days.length; const pt = ys.getPointAtLength(n > 1 ? len * i / (n - 1) : 0); dot.setAttribute("cx", pt.x); dot.setAttribute("cy", pt.y); }
         }));
       });
+      /* v7.5: drag across the chart moves the tooltip, with a light haptic per point */
+      el.querySelectorAll(".pn-ch svg").forEach(svg => { let li = -1; svg.style.touchAction = "pan-y";
+        const drag = e => { if (e.pointerType === "mouse" && !e.buttons) return; const t = document.elementFromPoint(e.clientX, e.clientY); if (!t || !svg.contains(t) || t.dataset.i == null || +t.dataset.i === li) return;
+          li = +t.dataset.i; t.dispatchEvent(new Event("click")); try { if (navigator.vibrate && S().settings.haptic !== false) navigator.vibrate(4); } catch {} };
+        svg.addEventListener("pointerdown", e => { li = -1; drag(e); }); svg.addEventListener("pointermove", drag); });
       el.querySelectorAll("[data-cm]").forEach(b => b.onclick = () => { calOff += +b.dataset.cm; if (calOff > 0) calOff = 0; render(); });
       root._pnl = {d, st, pctv};
     }

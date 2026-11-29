@@ -289,3 +289,5 @@
   .cf-ln-tb>div{padding:7px 8px;font-size:11.5px}
 }
 @media (min-width:900px){ .cf-chartbox,.cf-mkt{margin-left:0;margin-right:0} }
+/* v7.5 lead: one AI pill at a time — when the chart's AI Forecast indicator is on, it replaces the CFD quick-read pill */
+.chart-wrap:has(#aiBox:not(.hide)) .cf-ai{display:none}
