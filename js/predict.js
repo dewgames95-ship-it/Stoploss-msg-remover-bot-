@@ -572,7 +572,7 @@ function hiwBody(kind){
     `<rect x="40" y="6" width="220" height="64" rx="6" class="hw-up"/><rect x="40" y="76" width="220" height="64" rx="6" class="hw-dn"/><line x1="40" y1="73" x2="260" y2="73" class="hw-st"/><line x1="40" y1="4" x2="40" y2="142" class="hw-vl"/><line x1="260" y1="4" x2="260" y2="142" class="hw-vl"/>
     <path d="M40 73C62 78 76 92 100 86S134 62 160 66S206 50 232 42S250 34 260 30" class="hw-ln"/><path d="M232 42C240 54 250 66 260 100" class="hw-ln hw-alt"/><circle cx="40" cy="73" r="4.5" class="hw-dot"/><circle cx="260" cy="30" r="5" class="hw-dot up"/><circle cx="260" cy="100" r="4.5" class="hw-dot dn"/>
     <text x="40" y="148" text-anchor="middle" class="hw-s">Start</text><text x="260" y="148" text-anchor="middle" class="hw-s">End</text>
-    <text x="50" y="20" class="hw-t up">End above: UP wins</text><text x="50" y="132" class="hw-t down">End below: DOWN wins</text><text x="262" y="68" text-anchor="end" class="hw-s2">Start price</text>`)}</div>`
+    <text x="50" y="20" class="hw-t up">End above: UP wins</text><text x="50" y="132" class="hw-t down">End below: DOWN wins</text>`)}</div>`
     : `<div class="pd-hx-card"><div class="pd-hx-h"><b>One answer pays</b><span>Yes or No</span></div><div class="pd-hx-two"><div class="up"><i>${ic("check", 18, 2.6)}</i><b>Yes</b><small>pays $1</small></div><div class="down"><i>${ic("close", 18, 2.6)}</i><b>No</b><small>pays $1</small></div></div><p class="pd-hx-n">Only the answer that happens pays. The other is worth $0.</p></div>`;
   const gauge = `<div class="pd-hx-card"><div class="pd-hx-h"><b>Price = chance</b><span>1¢ to 99¢</span></div>${SV("0 0 300 84", "Gauge: a price of 47 cents means a 47 percent chance",
     `<rect x="10" y="40" width="280" height="14" rx="7" class="hw-gt"/><rect x="10" y="40" width="131.6" height="14" rx="7" class="hw-fup"/><path d="M141.6 24l-7-9h14z" class="hw-mk"/><rect x="118" y="2" width="47" height="18" rx="9" class="hw-fst"/><text x="141.6" y="15" text-anchor="middle" class="hw-w s">47¢</text><circle cx="141.6" cy="47" r="9" class="hw-knob"/>
@@ -2039,7 +2039,52 @@ Pages.predict = (params = []) => {
   if (a === "perps") setTimeout(() => { if (/^#\/predict\/perps/.test(location.hash)) location.replace("#/predict"); }, 0);   // Perps removed (duplicated USDⓈ-M futures)
   /* the router reuses #view, so every screen gets its own root element (listeners die with it on navigation) */
   return {html: `<div class="pd-root">${scr.html}</div>`, title: scr.title,
-    mount(view){ const r = view.querySelector(".pd-root") || view; document.body.classList.add("pd-pm"); return scr.mount(r); },
+    mount(view){ const r = view.querySelector(".pd-root") || view; document.body.classList.add("pd-pm"); const sn = r.querySelector(".pd-sub"), on = sn && sn.querySelector("a.on"); if (on) sn.scrollLeft = Math.max(0, on.offsetLeft - (sn.clientWidth - on.offsetWidth) / 2); return scr.mount(r); },
     unmount(){ document.body.classList.remove("pd-pm"); return scr.unmount && scr.unmount(); }};
 };
+/* PDX bridge: v7.6.3 internals for js/predict-pro.js (leaderboard, copy trading, full trader profile) as window.PDB.
+   Copied trades go through the same API.call("predict.order" / "predict.sell") as manual ones (live CLOB book, same balance,
+   positions, history, PnL); they are tagged {cp: trader name, cpw: wallet} and the rows show "Copied from <name>". */
+try {
+  KIND.skip = "Skipped";
+  const cpTag = (n, w) => `<small class="pdx-tag" title="${esc(w || "")}">${ic("copy", 11, 2.2)}Copied from ${esc(n || "trader")}</small>`;
+  if (typeof histRow === "function"){ const hr0 = histRow; histRow = h => {
+    if (h && h.kind === "skip") return `<a class="pd-hrow" ${h.slug ? `href="#/predict/m/${encodeURIComponent(h.slug)}"` : ""}><span class="pd-hk skip">${esc(KIND.skip)}</span><div class="pd-hrow-m"><b>${esc(h.q || "")}</b><span>${esc(h.note || "")}</span>${h.cp ? cpTag(h.cp, h.cpw) : ""}</div><div class="pd-hrow-r"><b class="num">${usd(h.amount || 0)}</b><small>${ago(h.t)}</small></div></a>`;
+    const s = hr0(h); return h && h.cp ? s.replace('</div><div class="pd-hrow-r">', cpTag(h.cp, h.cpw) + '</div><div class="pd-hrow-r">') : s; }; }
+  if (typeof posRow === "function"){ const pr0 = posRow; posRow = p => { const s = pr0(p); return p && p.cp ? s.replace('<div class="pd-pg">', `<div class="pdx-ptag">${cpTag(p.cp, p.cpw)}</div><div class="pd-pg">`) : s; }; }
+  const tagLast = (token, kind, cp, extra) => { const d = data(), h = d.history.find(x => x.token === token && x.kind === kind); if (h && cp){ h.cp = cp.name; h.cpw = cp.w; } if (h && extra) Object.assign(h, extra); const p = findPos(token); if (p && cp && kind === "buy"){ p.cp = cp.name; p.cpw = cp.w; } save(); emit(); return h; };
+  async function pdbMarket(o){
+    let ev = o.eslug ? EV.get(o.eslug) : null; if (o.eslug && (!ev || !ev.full)) ev = await fetchEvent(o.eslug).catch(() => null);
+    let m = ev && ev.markets.find(x => (o.cid && x.cid === o.cid) || x.tokens.includes(String(o.token)));
+    if (!m){ const ms = await getJ(`${GAMMA}/markets?condition_ids=${encodeURIComponent(o.cid || "")}`).catch(() => []); if (ms && ms[0]){ m = normM(ms[0]); const e0 = ms[0].events && ms[0].events[0]; if (!ev) ev = {id: String(e0 ? e0.id : m.id), slug: e0 ? e0.slug : m.slug, title: e0 ? e0.title : m.q, img: m.img, end: m.end, markets: [m]}; } }
+    if (!m || m.tokens.length !== 2) throw new Error("Market not found");
+    return {ev, m};
+  }
+  window.PDB = {
+    W, DAPI, GAMMA, CLOB, getJ, esc, ic, fmt, toast, bus, store, usd, usdS, hUsd, cmp, cents, shr, ago, dShort, pctS, sgn, nm, wShort, isW, avPic, nameAv, img, hap, notif, raf,
+    drawChart, pdPop, closeOvl, bal, cfg, seed, data: () => data(), positions: () => data().positions, findPos, posValue, loadBooks, openWS,
+    onPx: fn => { pxListeners.add(fn); return () => pxListeners.delete(fn); }, onChange: fn => bus.on("predict", fn),
+    transfer: () => UI.transferSheet({to: W}), traderSheet,
+    /* market BUY of `amount` USDT of the outcome token at the live CLOB book: {eslug, cid, token, oi, amount, cp:{name, w}} */
+    async buy(o){
+      if (!cfg().enabled) throw new Error("Prediction market is under maintenance");
+      const {ev, m} = await pdbMarket(o); if (m.closed || !m.accepting) throw new Error("This market is closed");
+      let oi = m.tokens.indexOf(String(o.token)); if (oi < 0) oi = +o.oi === 1 ? 1 : 0;
+      await loadBooks(m.tokens).catch(() => {});
+      const req = Object.assign(reqMeta(ev, m, oi), {side: "buy", type: "market", amount: r2(+o.amount || 0), levels: levels(m, oi, "ask").slice(0, 60), price: buyPx(m, oi)});
+      const r = await API.call("predict.order", req); tagLast(req.token, "buy", o.cp);
+      return Object.assign({}, r, {token: req.token, outcome: m.outs[oi], q: req.q, price: req.price, slug: ev.slug});
+    },
+    /* market SELL of `shares` of a held token (capped by the free shares): {token, shares, cp:{name, w}} */
+    async sell(o){
+      const p = findPos(String(o.token)); if (!p) throw new Error("You have no shares to sell");
+      const free = r4(p.shares - (p.locked || 0)), sh = r4(Math.min(+o.shares || 0, free)); if (!(sh > 0)) throw new Error("Shares are locked in open sell orders");
+      const {m} = posMarket(p); await loadBooks(m.tokens).catch(() => {});
+      const r = await API.call("predict.sell", {token: p.token, shares: sh, levels: levels(m, p.oi, "bid").slice(0, 60), price: sellPx(m, p.oi)}); tagLast(p.token, "sell", o.cp);
+      return Object.assign({}, r, {token: p.token, outcome: p.outcome, q: p.q});
+    },
+    /* a "Skipped" line in the prediction history (e.g. a copied trade that could not be placed) */
+    note(h){ hist(Object.assign({kind: "skip", amount: 0}, h)); save(); emit(); }
+  };
+} catch (e){ console.error(e); }
 })();

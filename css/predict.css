@@ -856,7 +856,7 @@ body.pd-pm .tabs.pd-strip{border-bottom:1px solid var(--line)}
 .pd-hc.pd-hcc{padding:8px;margin-bottom:6px;gap:4px;min-width:0}
 .pd-hcc-h{display:flex;align-items:center;gap:5px;min-width:0}
 .pd-hcc-h .pd-hn{width:12px;font-size:10.5px;font-weight:700}
-.pd-hcc-h b{flex:1;min-width:0;font-size:12px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pd-hcc-h b{color:var(--text);flex:1;min-width:0;font-size:12px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pd-hcc-b{padding-left:17px;display:flex;flex-direction:column;gap:1px;min-width:0}
 .pd-hcc-b small{font-size:10.5px;color:var(--muted);line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .pd-hcc-b small .num{color:var(--text-2);font-weight:600}
@@ -930,3 +930,4 @@ body.pd-pm .tabs.pd-strip{border-bottom:1px solid var(--line)}
 .pd-hx-chips{list-style:none;display:flex;flex-wrap:wrap;gap:6px;margin:0;padding:0}
 .pd-hx-chips li{display:inline-flex;align-items:center;gap:6px;padding:6px 10px 6px 8px;border-radius:999px;border:1px solid var(--line);background:var(--card-2);font-size:11.5px;line-height:1.3;color:var(--text-2);max-width:100%}
 .pd-hx-chips li i{display:grid;flex:none;color:var(--brand)}
+@media (max-width:380px){.pd-sub{gap:13px}.pd-sub a{font-size:13.5px}}
