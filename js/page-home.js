@@ -157,7 +157,7 @@ const SHORT = [
 ];
 /* "More" sheet: every shortcut, grouped (Binance style) */
 const ALLSC = [
-  ["Trade", [["Markets","chart","#/markets"],["Futures","layers","#/futures"],["Spot","swap","#/spot"],["Binary","clock","#/trade"],["Prediction","predict","#/predict"],["Money Game","car","#/racer"],["Options","target","#/options"],["Copy Trading","users","#/copy"],["Trading Bots","bot","#/bots"]]],
+  ["Trade", [["Markets","chart","#/markets"],["Futures","layers","#/futures"],["Spot","swap","#/spot"],["Up / Down","clock","#/trade"],["Prediction","predict","#/predict"],["Money Game","car","#/racer"],["Options","target","#/options"],["Copy Trading","users","#/copy"],["Trading Bots","bot","#/bots"]]],
   ["Funds", [["Assets","wallet","#/assets"],["Deposit","down","#/deposit"],["Withdraw","up","#/withdraw"],["Earn","earn","#/earn"],["PnL Analysis","pie","#/pnl"],["Trade History","history","#/history"]]],
   ["Rewards & Tools", [["Rewards Hub","trophy","#/rewards"],["Referral","share","#/referral"],["Price Alerts","ring","#/alerts"],["Tutorial","book","#/academy"],["Vouchers","gift","#/rewards"]]],
   ["Account", [["Profile","users","#/profile"],["Security","shield","#/security"],["Settings","gear","#/settings"],["Support","headset","#/support"],["Community","chat","#/community"],["About","info","#/about"]]]
@@ -195,8 +195,11 @@ const cmp = v => { const a = Math.abs(v); return "$" + (a >= 1e6 ? (v/1e6).toFix
 /* risk badge from max drawdown / leverage of the leader (Low / Medium / High) */
 function riskTag(id){
   const l = (window.SIMLEADS || []).find(x => x.id === id); if (!l) return "";
-  const mdd = +l.mdd || 0, lev = Math.max(...(l.levs || [1]));
-  const k = mdd >= 20 || lev >= 20 ? ["hi", "High"] : mdd < 10 && lev <= 5 ? ["lo", "Low"] : ["md", "Medium"];
+  /* v7.5: same labels as Copy Trading (Conservative / Balanced / Aggressive) */
+  const RK = {conservative:["lo", "Conservative"], balanced:["md", "Balanced"], aggressive:["hi", "Aggressive"]};
+  let r = l.risk; if (!RK[r]){ const id0 = String(id).toLowerCase(); r = /claude/.test(id0) ? "conservative" : /grok|deepseek/.test(id0) ? "aggressive" : /gpt|gemini/.test(id0) ? "balanced" : ""; }
+  if (!RK[r]){ const mdd = +l.mdd || 0, lev = Math.max(...(l.levs || [1])); r = mdd >= 20 || lev >= 20 ? "aggressive" : mdd < 10 && lev <= 5 ? "conservative" : "balanced"; }
+  const k = RK[r];
   return `<em class="hm-rk ${k[0]}">${k[1]}</em>`;
 }
 function drawCopy(root){

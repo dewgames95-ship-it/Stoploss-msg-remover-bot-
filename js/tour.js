@@ -12,7 +12,7 @@ const TOURS = {
   trade: [
     {sel:"[data-pick]", title:"Pick a pair", text:"Tap the pair name to switch to another market."},
     {sel:"#chart", title:"Live chart", text:"Watch the price move in real time. Pinch and drag to explore history."},
-    {sel:"#af", title:"Bet amount", text:"Choose how much USDT to stake on this trade."},
+    {sel:"#af", title:"Invest", text:"Choose how much USDT to invest in this trade."},
     {sel:"#exps", title:"Time period", text:"Pick how long the trade runs. It settles automatically when time is up."},
     {sel:'[data-dir="up"]', title:"Up or Down", text:"Predict where the price will be at expiry. Tap Up if you expect a rise, Down if a fall."}
   ],
@@ -46,7 +46,7 @@ const TOURS = {
   ],
   copy: [
     {sel:".px-hero", title:"Copy trading", text:"Follow top traders and mirror their trades automatically."},
-    {sel:"#seg", title:"Perp or Binary", text:"Choose which kind of traders to browse."},
+    {sel:"#seg", title:"Perp or Up / Down", text:"Choose which kind of traders to browse."},
     {sel:".px-tabs", title:"Find traders", text:"Browse the leaderboard, smart rankings and more."},
     {sel:".px-lc .cpy", title:"Copy", text:"Tap Copy to follow a trader. Check ROI and max drawdown first."}
   ]

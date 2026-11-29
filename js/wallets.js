@@ -1,8 +1,8 @@
 /* ===== Wallets: Binance-style Transfer sheet + insufficient-balance helper (v6.3) ===== */
 (function(){
 const {esc, ic, store, money, toast} = U;
-const NAMES = {spot:"Spot", funding:"Funding", futures:"Futures", binary:"Binary", options:"Options", earn:"Earn", games:"Money Game", predict:"Prediction", cfd:"CFD Trade"};
-const LONG = {spot:"Spot Wallet", funding:"Funding Wallet", futures:"Futures", binary:"Binary", options:"Options", earn:"Earn", games:"Money Game", predict:"Prediction", cfd:"CFD Trade"};
+const NAMES = {spot:"Spot", funding:"Funding", futures:"Futures", binary:"Up / Down", options:"Options", earn:"Earn", games:"Money Game", predict:"Prediction", cfd:"CFD Trade"};
+const LONG = {spot:"Spot Wallet", funding:"Funding Wallet", futures:"Futures", binary:"Up / Down", options:"Options", earn:"Earn", games:"Money Game", predict:"Prediction", cfd:"CFD Trade"};
 const ORDER = ["spot","funding","futures","binary","options","earn","games","predict","cfd"];
 const nm = k => NAMES[k] || k;
 /* same icon names the Home screen uses for each product (Spot "chart", Futures "layers", Options "target", Earn "earn", Money Game "car", Prediction "predict"; Binary "clock", Funding "wallet" from the all-shortcuts sheet) */
@@ -78,9 +78,9 @@ function transferSheet(o = {}){
 }
 /* "Insufficient Futures balance" -> offer the transfer sheet prefilled to that wallet. Returns true when handled. */
 function walletErr(msg){
-  const m = /^Insufficient (Spot|Funding|Futures|Binary|Options|Earn) balance/i.exec(String(msg || ""));
+  const m = /^Insufficient (Spot|Funding|Futures|Binary|Up \/ Down|Options|Earn) balance/i.exec(String(msg || ""));
   if (!m) return false;
-  setTimeout(() => transferSheet({to: m[1].toLowerCase()}), 250);
+  setTimeout(() => transferSheet({to: /^up/i.test(m[1]) ? "binary" : m[1].toLowerCase()}), 250);
   return true;
 }
 window.UI.transferSheet = transferSheet; window.UI.walletErr = walletErr; window.UI.walletName = nm;

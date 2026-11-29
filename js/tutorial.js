@@ -47,7 +47,7 @@ const FEATURES = [
     S("Set the amount", "Use the slider for a share of your balance.", [["field", ["Amount", "250 USDT"]], ["slider", [0.25, 1]]]),
     S("Tap Buy", "The coin lands in your Spot wallet at once.", [["btns", [[["Buy ETH", "up"]], 0]], ["note", ["Fees are shown before you confirm"]]]),
     S("See Holdings", "Your coins and PnL are listed under Holdings.", [["tabs", [["Orders", "Holdings", "History"], 1]], ["rows", [2, 0, [["ETH", "0.082", "tm-up"], ["USDT", "750.00"]]]]])]},
-  {k:"binary", n:"Binary", s:"Up or Down in 30s to 5m", i:"clock", h:200, go:"#/trade", steps:[
+  {k:"binary", n:"Up / Down", s:"Up or Down in 30s to 5m", i:"clock", h:200, go:"#/trade", steps:[
     S("Pick a pair", "Choose crypto, forex or gold.", [["bar", ["BTCUSDT", 1]], ["chart", ["up"]]]),
     S("Set your stake", "Choose how much USDT to risk.", [["field", ["Amount", "10 USDT", 1]], ["chips", [["10", "50", "100", "Max"], 0]]]),
     S("Choose the time", "The trade settles when the timer ends.", [["chips", [["30s", "1m", "5m"], 0]], ["note", ["Payout up to 1.92x"]]]),

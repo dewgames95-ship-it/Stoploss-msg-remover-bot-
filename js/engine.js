@@ -14,13 +14,13 @@ function payoutOf(sym, expiry=30){
 function validate(sym, amount){
   const p = M.get(sym);
   if (!p) return "Unknown pair.";
-  if (!p.tradable) return "Binary options are not available for this pair. Switch to Futures or pick a popular crypto, forex or metal pair.";
+  if (!p.tradable) return "Up / Down is not available for this pair. Switch to Futures or pick a popular crypto, forex or metal pair.";
   if (p.closed) return "Market closed for " + M.label(p) + ". Trading resumes when the market opens.";
   if (M.isStale(p)) return "Market data offline. Reconnecting… please try again in a moment.";
   if (!(amount > 0) || isNaN(amount)) return "Enter a valid amount.";
   if (amount < 0.1) return "Minimum trade amount is 0.1 USDT.";
   if (amount > 5000) return "Maximum trade amount is 5,000 USDT.";
-  if (amount > store.wb("binary") + 1e-9) return "Insufficient Binary balance";
+  if (amount > store.wb("binary") + 1e-9) return "Insufficient Up / Down balance";
   if (S().positions.length >= C.MAX_OPEN) return `Maximum ${C.MAX_OPEN} open positions reached.`;
   return null;
 }
@@ -165,7 +165,7 @@ setInterval(() => {
    One trade at a time per bot: a new trade is only opened after the previous one has closed AND the cooldown ("interval", seconds) has passed. */
 const BIN_KINDS = {
   auto: {name:"Auto Trade", strategy:"trend", expiry:30, desc:"Places binary trades for you from momentum signals."},
-  bmart: {name:"Binary Martingale", strategy:"reversal", expiry:60, martingale:true, desc:"Counter-trend entries; the stake doubles (up to 3 steps) after a loss to recover it."},
+  bmart: {name:"Up / Down Martingale", strategy:"reversal", expiry:60, martingale:true, desc:"Counter-trend entries; the stake doubles (up to 3 steps) after a loss to recover it."},
   trend: {name:"Trend Follower", strategy:"trend", expiry:30, desc:"Follows momentum and trades in the direction of the trend."}
 };
 const binTimers = {};

@@ -287,7 +287,7 @@ const STRATS = [
   {k:"fmart", g:"perp", name:"Futures Martingale", def:"combo", hot:true, desc:"Scale into dips to lower your average entry price"},
   {k:"dcap", g:"perp", name:"DCA Perp", def:"dca", hot:false, desc:"Average into a perpetual position at regular intervals with safety orders"},
   {k:"auto", g:"binary", bin:true, name:"Auto Trade", hot:true, desc:"Signal bot: places binary Up / Down trades for you automatically, one at a time"},
-  {k:"bmart", g:"binary", bin:true, name:"Binary Martingale", hot:false, desc:"Counter-trend entries on 60s expiries, stake doubles after a loss to recover it"},
+  {k:"bmart", g:"binary", bin:true, name:"Up / Down Martingale", hot:false, desc:"Counter-trend entries on 60s expiries, stake doubles after a loss to recover it"},
   {k:"trend", g:"binary", bin:true, name:"Trend Follower", hot:false, desc:"Follows momentum and opens trades in the direction of the trend"},
   {k:"sgrid", g:"spot", name:"Spot Grid", def:"grid", hot:true, desc:"Buys low and sells high inside a price range, 24/7"},
   {k:"sdca", g:"spot", name:"Smart DCA", def:"dca", hot:false, desc:"Dollar-cost averages into dips with safety orders"},
@@ -321,7 +321,7 @@ Pages.bots = (params) => {
         <div class="bt-ti"><span>Total Investment</span><b class="num">${demoInv(s.k)} USDT</b></div>${s.g === "perp" || s.k === "ugrid" ? `<div class="bt-roi" data-roi="${s.k}"></div>` : ""}
         <div class="bt-cf"><div><span>Users</span><div class="bt-us">${avs(s.k)}<b class="num">${demoUsers(s.k)}</b></div></div>${s.soon ? `<button class="bt-cb" disabled aria-disabled="true">Coming soon</button>` : on ? `<span class="bt-run">Running</span>` : `<button class="bt-cb" data-create="${s.k}">${s.bin && E.binCfg(s.k)?.created ? "Edit" : "Create"}</button>`}</div></div>`; };
     const drawBots = () => {
-      $("#btBody").innerHTML = `<div class="bt-tabs"><button data-t="spot" class="${tab === "spot" ? "on" : ""}">Spot</button><button data-t="perp" class="${tab === "perp" ? "on" : ""}">Perp</button><button data-t="binary" class="${tab === "binary" ? "on" : ""}">Binary</button></div>
+      $("#btBody").innerHTML = `<div class="bt-tabs"><button data-t="spot" class="${tab === "spot" ? "on" : ""}">Spot</button><button data-t="perp" class="${tab === "perp" ? "on" : ""}">Perp</button><button data-t="binary" class="${tab === "binary" ? "on" : ""}">Up / Down</button></div>
         <div class="bt-list">${STRATS.filter(s => s.g === tab).map(card).join("")}</div>
         <p class="pm-risk" style="margin-top:12px">Bots trade on live prices. Past performance does not guarantee future results.</p>`;
       if (window.BOTX) setTimeout(() => $("#btBody") && BOTX.fill($("#btBody")), 60);
@@ -330,7 +330,7 @@ Pages.bots = (params) => {
       const run = E.BOTS.filter(d => S().bots[d.id]?.running), hist = E.BOTS.filter(d => { const b = S().bots[d.id]; return b && !b.running && b.stopped; }).sort((a,b) => S().bots[b.id].stopped - S().bots[a.id].stopped);
       const bins = E.binBots(), binRun = bins.filter(x => x.cfg.on);
       const binCard = x => { const a = x.cfg, p = M.get(a.pair), wr = (a.wins || 0) + (a.losses || 0) ? Math.round((a.wins || 0) / ((a.wins || 0) + (a.losses || 0)) * 100) + "%" : "--";
-        return `<div class="bt-card" data-binbot="${x.id}"><div class="bt-ch">${UI.pairIcon(p, 26)}<b>${esc(a.name || x.kind.name)}</b><span class="bt-pill">Binary</span><span class="bt-sp"><span class="bt-st ${a.on ? "on" : ""}">${a.on ? "Running" : "Stopped"}</span></span></div>
+        return `<div class="bt-card" data-binbot="${x.id}"><div class="bt-ch">${UI.pairIcon(p, 26)}<b>${esc(a.name || x.kind.name)}</b><span class="bt-pill">Up / Down</span><span class="bt-sp"><span class="bt-st ${a.on ? "on" : ""}">${a.on ? "Running" : "Stopped"}</span></span></div>
           <div class="bt-g"><div><span>Trades</span><b class="num">${a.count || 0}</b></div><div><span>PnL (USDT)</span><b class="num ${pnlCls(a.pnl || 0)}">${signed(a.pnl || 0)}</b></div><div><span>Win rate</span><b class="num">${wr}</b></div></div>
           <div class="bt-sub">${esc(p ? M.label(p) : a.pair)} · ${money(a.amount)} USDT · ${UI.expLabel(a.expiry)} · wait ${a.interval}s</div>
           <div class="bt-btns"><button class="bt-edit" data-binedit="${x.id}">Edit</button>${a.on ? `<button class="bt-stop" data-binstop="${x.id}">Stop</button>` : `<button class="bt-start" data-binstart="${x.id}">Start</button>`}</div></div>`; };
@@ -391,7 +391,7 @@ Pages.auto = () => ({html: `<div style="padding:40px 16px;text-align:center" cla
 const BCOOL = [5, 10, 30, 60, 120, 300], cdLabel = x => x < 60 ? x + "s" : x / 60 + "m";
 /* validation shared by the Start buttons (Bots page and the Bots tab of the Binary page) */
 UI.binBotCheck = a => { const p = M.get(a.pair);
-  return !(a.amount >= 1) ? "Minimum amount is 1 USDT." : a.amount > store.wb("binary") + 1e-9 ? "Insufficient Binary balance" : !(a.max >= 1 && a.max <= 500) ? "Stop after must be between 1 and 500." : !p ? "Choose a pair." : p.closed ? "Market closed for this pair. Choose a crypto pair." : M.isStale(p) ? "Market data offline for this pair. Try again shortly." : ""; };
+  return !(a.amount >= 1) ? "Minimum amount is 1 USDT." : a.amount > store.wb("binary") + 1e-9 ? "Insufficient Up / Down balance" : !(a.max >= 1 && a.max <= 500) ? "Stop after must be between 1 and 500." : !p ? "Choose a pair." : p.closed ? "Market closed for this pair. Choose a crypto pair." : M.isStale(p) ? "Market data offline for this pair. Try again shortly." : ""; };
 /* create / edit sheet for a binary bot. Editing a running bot applies the new values from its next trade. */
 UI.binBotEdit = (id, done) => {
   const kind = E.BIN_KINDS[id] || E.BIN_KINDS.auto, a0 = E.binCfg(id) || {}, running = !!a0.on;
@@ -405,7 +405,7 @@ UI.binBotEdit = (id, done) => {
     <span class="pm-lbl">Strategy</span>${seg("strategy", [["trend", "Trend follow"], ["reversal", "Reversal"], ["random", "Random"]], cfg.strategy)}
     <span class="pm-lbl">Wait after each trade <button type="button" class="bx-q" data-info="bwait" aria-label="Why wait?">?</button></span>${seg("interval", BCOOL.map(x => [x, cdLabel(x)]), cfg.interval)}
     <span class="pm-lbl">Stop after (trades)</span><div class="pm-fld"><input id="bbMax" type="number" inputmode="numeric" min="1" max="500" value="${cfg.max}" aria-label="Stop after trades"></div>
-    <div class="pm-kv" style="margin-top:8px"><span>Avbl (Binary)</span><b class="num">${money(store.wb("binary"))} USDT <button class="wl-plus" data-wlto="binary" aria-label="Transfer in">${ic("plus", 13, 3)}</button></b></div>
+    <div class="pm-kv" style="margin-top:8px"><span>Avbl (Up / Down)</span><b class="num">${money(store.wb("binary"))} USDT <button class="wl-plus" data-wlto="binary" aria-label="Transfer in">${ic("plus", 13, 3)}</button></b></div>
     <div class="pm-err" id="bbErr"></div>
     <button class="btn btn-primary pm-cta" data-ok>${running ? "Save changes" : "Start bot"}</button>${running ? `<button class="btn btn-block bb-stop" data-stop style="margin-top:8px">Stop bot</button>` : a0.created ? `<button class="btn btn-block" data-save style="margin-top:8px">Save without starting</button>` : ""}</div>`, el => {
     const $ = q => el.querySelector(q);
@@ -580,7 +580,7 @@ Pages.profile = () => {
       <div class="row pf-r2" style="gap:6px 8px;margin-top:6px"><button class="pf-uid" data-uid>UID:<span id="pu"></span> ${ic("copy",13)}</button><span class="pf-main">Main Account</span></div></div><a class="pf-go" href="#/profileedit" aria-label="Open profile">${ic("chev",22,2)}</a></section>
     <div class="pf-tiles">${tile("share","Refer",'href="#/referral"')}${tile("gift","Vouchers",'data-vou')}${tile("cal","Events",'href="#/rewards"')}</div>
     <section class="pf-card"><h3 class="pf-h">Trade</h3>
-    ${G([["chart","Markets","#/markets"],["swap","Spot","#/spot"],["candle","Futures","#/futures"],["clock","Binary","#/trade"],["layers","Options","#/options"],["users","Copy Trading","#/copy"],["bot","Trading Bots","#/bots"]])}</section>
+    ${G([["chart","Markets","#/markets"],["swap","Spot","#/spot"],["candle","Futures","#/futures"],["clock","Up / Down","#/trade"],["layers","Options","#/options"],["users","Copy Trading","#/copy"],["bot","Trading Bots","#/bots"]])}</section>
     <section class="pf-card"><h3 class="pf-h">Earn &amp; Rewards</h3>
     ${G([["earn","Earn","#/earn"],["wallet","Assets","#/assets"],["pie","PnL Analysis","#/pnl"],["trophy","Rewards Hub","#/rewards"],["ring","Price Alerts","#/alerts"],["book","Tutorial","#/academy"]])}</section>
     <h3 class="pf-h">Account</h3>
@@ -622,7 +622,7 @@ Pages.settings = () => {
   if (st0.hideSmall == null) st0.hideSmall = false;
   if (st0.tips == null) st0.tips = true;
   const SND_EV = [["open", "Order opened"], ["close", "Position closed"], ["win", "Trade won"], ["loss", "Trade lost"], ["alert", "Price alert"], ["notify", "Notification"], ["err", "Error"]];
-  const CONF = [["market", "Market order", "Ask before placing a market order"], ["limit", "Limit order", "Ask before placing a limit order"], ["close", "Close position", "Ask before closing a position"], ["binary", "Binary trade", "Ask before opening a binary trade"], ["option", "Option trade", "Ask before opening an option trade"]];
+  const CONF = [["market", "Market order", "Ask before placing a market order"], ["limit", "Limit order", "Ask before placing a limit order"], ["close", "Close position", "Ask before closing a position"], ["binary", "Up / Down trade", "Ask before opening a binary trade"], ["option", "Option trade", "Ask before opening an option trade"]];
   const CHART = [["bs", "Buy / Sell markers", "Show your fills on the chart"], ["pos", "Position lines", "Entry price and liquidation lines"], ["ord", "Order lines", "Open limit orders on the chart"], ["hilo", "High / Low labels", "Highest and lowest visible price"], ["cd", "Candle countdown", "Time left on the current candle"]];
   const sg = (attr, val, items) => `<div class="pm-seg">${items.map(([k, n]) => `<button ${attr}="${k}" class="${String(val) === String(k) ? "on" : ""}">${n}</button>`).join("")}</div>`;
   const html = pwrap("Settings", `
@@ -664,7 +664,7 @@ Pages.settings = () => {
       const pv = e.target.closest("[data-pv]");
       if (pv){ if (!st().sound) return toast("Turn on Sounds to preview", "info"); if (st().snd[pv.dataset.pv] === false) return toast("Turn this sound on to preview it", "info"); return U.beep(pv.dataset.pv); }
       if (e.target.closest("[data-guides]")){
-        U.sheet("Guides", [["home", "Home"], ["trade", "Binary"], ["futures", "Futures"], ["spot", "Spot"], ["options", "Options"], ["copy", "Copy trading"]].map(([k, n]) => `<button class="pm-row tap" data-guide="${k}"><span class="pm-main"><span class="pm-t">${n}</span><span class="pm-s" style="display:block">Replay the ${n} walkthrough</span></span><span class="chev">${ic("chev", 16)}</span></button>`).join(""), el => {
+        U.sheet("Guides", [["home", "Home"], ["trade", "Up / Down"], ["futures", "Futures"], ["spot", "Spot"], ["options", "Options"], ["copy", "Copy trading"]].map(([k, n]) => `<button class="pm-row tap" data-guide="${k}"><span class="pm-main"><span class="pm-t">${n}</span><span class="pm-s" style="display:block">Replay the ${n} walkthrough</span></span><span class="chev">${ic("chev", 16)}</span></button>`).join(""), el => {
           el.querySelectorAll("[data-guide]").forEach(g => g.onclick = () => { const k = g.dataset.guide, rt = {home:"#/home", trade:"#/trade/BTCUSDT", futures:"#/futures/BTCUSDT", spot:"#/spot/BTCUSDT", options:"#/options", copy:"#/copy"}[k]; U.closeLayer(); location.hash = rt; setTimeout(() => window.TOUR?.run(k, true), 700); });
         });
         return;
@@ -691,11 +691,11 @@ Pages.about = () => {
   const html = pwrap("About Us", `
     <section class="pm-sec"><div class="pm-pad"><div class="row" style="gap:10px"><img src="favicon.svg" alt="" width="32" height="32"><div><div class="pm-t" style="font-size:16px;font-weight:600">${esc(C.APP_NAME)}</div><div class="pm-s">Version ${esc(C.APP_VERSION)}</div></div></div>
       <p class="sub" style="margin-top:12px;font-size:14px;line-height:1.55">A mobile-first trading platform for binary options, futures, spot, options and prediction markets, with real-time prices, pro charts, indicators, bots and risk tools in one app.</p></div></section>
-    <div class="pm-stats">${pstat("Markets", "120+")}${pstat("Tradable pairs", "20")}${pstat("Max leverage", "125x")}${pstat("Binary payout", "+92%")}</div>
-    ${psec("What you can do", [["chart", "Live charts", "Tick line and candles from 5s to 4h on real Binance and biquote.io data."], ["zap", "Binary trades", "Predict Up or Down over 30s, 1m or 5m and earn +92% on a win."], ["bot", "Bots and auto trading", "Run strategy bots and an automatic trade engine."], ["shield", "Secure account", "Your data is stored on your device and protected by your security settings."]].map(([i, a, b]) => `<div class="pm-row" style="align-items:flex-start;padding:12px 0"><span class="pm-ico" style="margin-top:1px">${ic(i, 18)}</span><div class="pm-main"><div class="pm-t">${a}</div><div class="pm-s" style="font-size:13px">${b}</div></div></div>`).join(""))}
+    <div class="pm-stats">${pstat("Markets", "120+")}${pstat("Tradable pairs", "20")}${pstat("Max leverage", "125x")}${pstat("Up / Down payout", "+92%")}</div>
+    ${psec("What you can do", [["chart", "Live charts", "Tick line and candles from 5s to 4h on real Binance and biquote.io data."], ["zap", "Up / Down trades", "Predict Up or Down over 30s, 1m or 5m and earn +92% on a win."], ["bot", "Bots and auto trading", "Run strategy bots and an automatic trade engine."], ["shield", "Secure account", "Your data is stored on your device and protected by your security settings."]].map(([i, a, b]) => `<div class="pm-row" style="align-items:flex-start;padding:12px 0"><span class="pm-ico" style="margin-top:1px">${ic(i, 18)}</span><div class="pm-main"><div class="pm-t">${a}</div><div class="pm-s" style="font-size:13px">${b}</div></div></div>`).join(""))}
     ${psec("Market data sources", [["chart", "Crypto spot and perpetuals", "Live prices, order flow and candles come from the Binance public market data API (REST and WebSocket)."], ["layers", "TradFi 24/7 perpetuals", "Round-the-clock perpetual contracts on traditional assets use Binance Futures TradFi market data."], ["globe", "Stocks, forex, metals, indices and commodities", "Quotes and charts for these markets are provided by biquote.io."], ["target", "Prediction markets", "Event markets, odds and order books come from Polymarket (Gamma and CLOB APIs)."], ["clock", "Update and fallback", "Prices refresh in real time. If a feed is unavailable the app shows the last known quote and marks the market as offline instead of guessing."]].map(([i, a, b]) => `<div class="pm-row" style="align-items:flex-start;padding:12px 0"><span class="pm-ico" style="margin-top:1px">${ic(i, 18)}</span><div class="pm-main"><div class="pm-t">${a}</div><div class="pm-s" style="font-size:13px">${b}</div></div></div>`).join(""))}
-    ${psec("FAQ", faq([["How does my balance work?", "Your balance is held in USDT across separate wallets for Funding, Spot, Futures, Binary, Options and Earn. Move funds between them any time with Transfer."], ["Where do prices come from?", "Crypto prices stream from Binance public market data. Forex, gold and silver stream from biquote.io."], ["Why is a forex pair closed?", "Forex and metals markets close on weekends. Those pairs show Market closed until they reopen."], ["How is a trade settled?", "At expiry the live price is compared with your entry. Up wins if the price is higher, Down wins if it is lower. Equal price is a refund."], ["Can I reset my balance?", "Yes. Go to Settings, Data, Reset demo account to restore " + money(C.START_BALANCE) + " USDT."]]))}
-    <p class="pm-risk">Trading involves risk. Binary options can lose 100% of the stake. This app is educational and is not financial advice.</p>`);
+    ${psec("FAQ", faq([["How does my balance work?", "Your balance is held in USDT across separate wallets for Funding, Spot, Futures, Up / Down, Options and Earn. Move funds between them any time with Transfer."], ["Where do prices come from?", "Crypto prices stream from Binance public market data. Forex, gold and silver stream from biquote.io."], ["Why is a forex pair closed?", "Forex and metals markets close on weekends. Those pairs show Market closed until they reopen."], ["How is a trade settled?", "At expiry the live price is compared with your entry. Up wins if the price is higher, Down wins if it is lower. Equal price is a refund."], ["Can I reset my balance?", "Yes. Go to Settings, Data, Reset demo account to restore " + money(C.START_BALANCE) + " USDT."]]))}
+    <p class="pm-risk">Trading involves risk. Up / Down trades can lose 100% of the stake. This app is educational and is not financial advice.</p>`);
   return {html, title:"About Us"};
 };
 
@@ -889,7 +889,7 @@ Pages.preferences = Pages.prefs = () => {
   };
 
   const bodyNotif = () => {
-    const N = [["fill", "Order filled", "When a limit or conditional order is filled"], ["tpsl", "TP/SL triggered", "When take profit or stop loss closes a position"], ["liq", "Liquidation warning", "When a position gets close to liquidation"], ["funding", "Funding fee", "When a funding fee is charged or received"], ["binary", "Binary result", "When a binary trade settles"], ["news", "Announcements", "Product news and platform updates"]];
+    const N = [["fill", "Order filled", "When a limit or conditional order is filled"], ["tpsl", "TP/SL triggered", "When take profit or stop loss closes a position"], ["liq", "Liquidation warning", "When a position gets close to liquidation"], ["funding", "Funding fee", "When a funding fee is charged or received"], ["binary", "Up / Down result", "When an Up / Down trade settles"], ["news", "Announcements", "Product news and platform updates"]];
     const SND = [["open", "Order opened"], ["close", "Position closed"], ["win", "Trade won"], ["loss", "Trade lost"], ["alert", "Price alert"], ["notify", "Notification"], ["err", "Error"]];
     return `<div class="pr-sec">${N.map(([k, n, s]) => trow(n, s, "notif." + k, st().notif[k] !== false)).join("")}</div>
       <div class="pr-h">Sounds</div><div class="pr-sec">${trow("Sounds", "Master switch for all event sounds", "sound", st().sound !== false)}

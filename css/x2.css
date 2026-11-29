@@ -436,3 +436,79 @@ a.px-row:active,button.px-row:active{background:var(--hover)}
 :root[data-theme] .ax-lc:last-child,:root[data-theme] .ax-my:last-child{border-bottom:1px solid var(--card-bd,var(--line))}
 :root[data-theme] .ax-lc .b,:root[data-theme] .ax-my .b{border-top:1px solid var(--line);padding-top:10px}
 .ax-slide{min-width:0;width:100%;max-width:100%}
+
+/* ===== v7.5 copy trading (agent B) ===== */
+/* cards: rounded, gap between cards, inner padding (beats the flat list layer) */
+html:root[data-theme] body .ax-lc,html:root[data-theme] body .px-lc.ax-my,html:root[data-theme] body .ax-perf{padding:14px 14px 12px;margin:0 0 12px;border:1px solid var(--card-bd,var(--line));border-radius:16px;background:linear-gradient(180deg,var(--card-g1,var(--card-2)),var(--card-g2,var(--card-2)));box-shadow:none}
+html:root[data-theme] body .ax-lc:last-child,html:root[data-theme] body .px-lc.ax-my:last-child{border-bottom:1px solid var(--card-bd,var(--line))}
+html:root[data-theme] body .ax-lc .b,html:root[data-theme] body .px-lc.ax-my .b{border-top:1px solid var(--line);padding-top:10px}
+html:root[data-theme] body .px-lc.ax-my:active{background:linear-gradient(180deg,var(--card-g1,var(--card-2)),var(--card-g2,var(--card-2)))}
+html:root[data-theme] body .ax-perf{margin-top:14px}
+.ax-my .ax-ph{margin-top:12px}
+.ax-rule1{display:flex!important;align-items:center;gap:6px;font-size:11.5px;margin-top:10px}
+/* hide the app header on the How-it-works view: the in-page "< Copy Trading" is the only back */
+.ax-how-on .px-cp-pg>.px-hd{display:none}
+.ax-how-on .px-cp-pg>#cbody{padding-top:6px}
+/* list */
+.ax-start{display:flex;gap:8px;align-items:flex-start;margin:-2px 0 10px;padding:9px 12px;border-radius:12px;background:var(--grad-brand-soft,var(--card-2));font-size:12px;line-height:1.45;color:var(--text-2)}
+.ax-start svg{flex:none;margin-top:1px;color:var(--brand)}.ax-start b{color:var(--text)}
+.ax-lc .mt{flex-wrap:wrap;row-gap:2px}
+/* "Optional" label + help link */
+.ax-opt{font-style:normal;font-size:10px;font-weight:600;line-height:15px;padding:0 5px;border-radius:4px;background:var(--card-2);color:var(--muted);margin-left:2px}
+.ax-hiw{display:inline-flex;align-items:center;gap:4px;height:28px;padding:0 10px;border-radius:999px;font-size:12px;font-weight:600;color:var(--brand);background:var(--grad-brand-soft,var(--card-2));flex:none;white-space:nowrap}
+.ax-hiw:active{filter:brightness(.92)}
+.ax-ph2{display:inline-flex;align-items:center;gap:10px}
+.ax-hint{font-size:11.5px;line-height:1.45;margin:0 0 10px}
+.ax-adv{display:flex;align-items:center;justify-content:space-between;width:100%;height:42px;padding:0 12px;border-radius:10px;background:var(--card-2);font-size:13px;font-weight:600;color:var(--text)}
+.ax-adv span{display:inline-flex;align-items:center;gap:6px}.ax-adv i{display:grid;transition:transform .2s;color:var(--muted)}
+.ax-adv.on i{transform:rotate(180deg)}
+.ax-advb{padding:12px 0 0}.ax-advb[hidden]{display:none}
+.ax-hsteps{display:flex;flex-direction:column;gap:6px;margin:0 0 10px}
+.ax-hsteps div{display:flex;gap:8px;align-items:flex-start;font-size:12.5px;line-height:1.45;color:var(--text-2)}
+.ax-hsteps i{flex:none;display:grid;place-items:center;width:18px;height:18px;border-radius:50%;background:var(--brand);color:#fff;font-style:normal;font-size:10.5px;font-weight:800;margin-top:1px}
+.ax-teg{display:block;margin-top:3px;font-size:11.5px;color:var(--muted)}
+/* real AI logos in the how-it-works graphic */
+.ax-lgs{display:flex;justify-content:center;gap:12px;flex-wrap:wrap;padding:4px 0 2px}
+.ax-lgs span{display:flex;flex-direction:column;align-items:center;gap:4px}.ax-lgs small{font-size:10px;font-weight:700;color:var(--muted)}
+/* bot balance + strict rules + positions total */
+.ax-dn{flex-wrap:wrap;row-gap:4px}
+.ax-bal{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 14px;margin:0 0 12px;border-radius:12px;border:1px solid var(--card-bd,var(--line));background:linear-gradient(180deg,var(--card-g1,var(--card-2)),var(--card-g2,var(--card-2)))}
+.ax-bal>div{min-width:0}.ax-bal span{display:block;font-size:11.5px;color:var(--muted)}.ax-bal b{display:block;font-size:18px;font-weight:800;margin:2px 0}.ax-bal b small{font-size:11px;font-weight:600;color:var(--muted)}
+.ax-bal em{font-style:normal;font-size:11.5px}.ax-bal em b{display:inline;font-size:11.5px;margin:0}
+.ax-rules{margin:14px 0 4px;padding:12px 14px;border-radius:12px;border:1px solid var(--card-bd,var(--line));background:linear-gradient(180deg,var(--card-g1,var(--card-2)),var(--card-g2,var(--card-2)))}
+.ax-rules .hd{display:flex;align-items:center;gap:6px;margin-bottom:8px;color:var(--brand)}.ax-rules .hd b{color:var(--text);font-size:14px}.ax-rules .hd .px-mut{margin-left:auto;font-size:11px}
+.ax-rules .rw{display:flex;gap:10px;align-items:flex-start;padding:7px 0;border-top:1px solid var(--line)}
+.ax-rules .rw i{flex:none;display:grid;place-items:center;width:26px;height:26px;border-radius:8px;background:var(--grad-brand-soft,var(--card-2));color:var(--brand);font-style:normal}
+.ax-rules .rw b{display:block;font-size:12.5px}.ax-rules .rw span{display:block;font-size:11.5px;color:var(--muted);line-height:1.4;margin-top:1px}
+.ax-h24{display:flex!important;align-items:center;gap:6px;font-size:11.5px;margin:-2px 0 8px;flex-wrap:wrap}.ax-h24 svg{flex:none}
+.ax-tot{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:10px 0 4px;padding:12px 14px;border-radius:12px;border:1px solid var(--card-bd,var(--line));background:linear-gradient(180deg,var(--card-g1,var(--card-2)),var(--card-g2,var(--card-2)))}
+.ax-tot span{display:block;font-size:11.5px;color:var(--muted)}.ax-tot b{display:block;font-size:18px;font-weight:800;margin-top:2px}.ax-tot b small{font-size:11px;font-weight:600;color:var(--muted)}
+.ax-tot .r{text-align:right}.ax-tot .r b{font-size:14px}
+.ax-tot.up b{color:var(--up)}.ax-tot.down b{color:var(--down)}.ax-tot.up{border-color:color-mix(in srgb,var(--up) 35%,var(--card-bd,var(--line)))}.ax-tot.down{border-color:color-mix(in srgb,var(--down) 35%,var(--card-bd,var(--line)))}
+/* how it works: example + FAQ */
+.ax-ex2{padding:12px 14px;border-radius:14px;border:1px solid var(--card-bd,var(--line));background:linear-gradient(180deg,var(--card-g1,var(--card-2)),var(--card-g2,var(--card-2)))}
+.ax-ex2 .hd{display:flex;align-items:center;gap:8px;margin-bottom:6px}.ax-ex2 .hd b{font-size:14px}.ax-ex2 .hd .px-mut{margin-left:auto;font-size:11px}
+.ax-ex2 .st{display:flex;gap:9px;align-items:flex-start;padding:7px 0;border-top:1px solid var(--line)}
+.ax-ex2 .st i{flex:none;display:grid;place-items:center;width:20px;height:20px;border-radius:50%;background:var(--brand);color:#fff;font-style:normal;font-size:11px;font-weight:800;margin-top:1px}
+.ax-ex2 .st p{margin:0;font-size:12.5px;line-height:1.5;color:var(--text-2)}.ax-ex2 .st b{color:var(--text)}.ax-ex2 .st b.up{color:var(--up)}
+.ax-ex2 .ft{display:flex;gap:6px;align-items:flex-start;margin-top:6px;padding-top:8px;border-top:1px solid var(--line);font-size:11.5px;color:var(--muted);line-height:1.45}.ax-ex2 .ft svg{flex:none;margin-top:1px}
+.ax-faq details{border:1px solid var(--card-bd,var(--line));border-radius:12px;margin-bottom:8px;background:linear-gradient(180deg,var(--card-g1,var(--card-2)),var(--card-g2,var(--card-2)));overflow:hidden}
+.ax-faq summary{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 14px;font-size:13.5px;font-weight:700;cursor:pointer;list-style:none}
+.ax-faq summary::-webkit-details-marker{display:none}.ax-faq summary svg{flex:none;color:var(--muted);transition:transform .2s}
+.ax-faq details[open] summary svg{transform:rotate(180deg)}
+.ax-faq p{margin:0;padding:0 14px 12px;font-size:12.5px;line-height:1.55;color:var(--text-2)}
+.ax-ex .q{border:0!important;width:auto!important;color:var(--muted)}
+/* mini live chart panel for Up / Down copies (slides up from the bottom, closes with X) */
+.ax-lch{position:fixed;inset:0;z-index:900;background:rgba(0,0,0,0);transition:background .2s}
+.ax-lch.on{background:rgba(0,0,0,.45)}
+.ax-lch-p{position:absolute;left:0;right:0;bottom:0;max-width:640px;margin:0 auto;padding:12px 14px calc(14px + env(safe-area-inset-bottom));border-radius:16px 16px 0 0;border:1px solid var(--card-bd,var(--line));border-bottom:0;background:var(--bg-2,var(--card));transform:translateY(100%);transition:transform .22s ease}
+.ax-lch.on .ax-lch-p{transform:none}
+.ax-lch-h{display:flex;align-items:center;gap:10px}.ax-lch-h b{font-size:15px}.ax-lch-h .grow{min-width:0}
+.ax-lch-x{width:36px;height:36px;display:grid;place-items:center;border-radius:50%;color:var(--muted);flex:none;background:var(--card-2)}
+.ax-lch-x:active{background:var(--hover)}
+.ax-lch-s{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:12px 0 8px;padding:10px 12px;border-radius:12px;background:var(--card-2)}
+.ax-lch-s span{display:block;font-size:10.5px;color:var(--muted);line-height:1.25}.ax-lch-s b{display:block;font-size:12.5px;font-weight:700;margin-top:3px;word-break:break-word}
+.ax-lch-c .cp-chart{height:300px}.ax-lch-c .chart-wrap{height:100%}
+@media (max-width:380px){.ax-lch-s{grid-template-columns:repeat(2,minmax(0,1fr))}.ax-lch-c .cp-chart{height:260px}}
+html:root[data-theme] body .ax-lc .nm{flex-wrap:wrap;row-gap:3px}
+html:root[data-theme] body .ax-lc .nm>.ellipsis{flex:0 1 auto;max-width:100%}

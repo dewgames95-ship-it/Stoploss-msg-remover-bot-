@@ -24,7 +24,7 @@ function flagImg(cc, sz, extra=""){
 }
 function flagErr(img){ const L = LG(); if (L) img.outerHTML = L.flag(img.dataset.cc, +img.dataset.sz || 28, img.dataset.x || ""); else img.style.visibility = "hidden"; }
 /* stock logos: Financial Modeling Prep CDN -> jsDelivr ticker-icons -> crafted monogram. Names with no public logo skip the network. */
-const NOLOGO = new Set(["OPENAI","ANTHROPIC","QNTX","STXX","LYTE","OURA","MOONSHOT","USDEX"]);
+const NOLOGO = new Set(["OPENAI","ANTHROPIC","QNTX","STXX","LYTE","OURA","MOONSHOT","USDEX","SHAZ","EWZS","HK0700","HK1810","HK0992","HK1888","HK0625","CSOPSKHYNIX2L","CSOPSAMSUNG2L"]);
 const WHITE_LOGO = new Set("ABBV AMZN ANET APP CAT CEG DIS FLNC HIMS HUT IBM IREN MARA MRVL NIO NKE NOK QQQ SECZ SMCI SMH SOXL TMF TSLL UBER UNH V ZM".split(" "));   // logos drawn in white: shown on a dark disc
 function stockImg(base, size, p){
   const L = LG(), b = String(base).toUpperCase();
@@ -106,7 +106,7 @@ function endcap(){
       <div><span>${ic("shield",20)}</span>Risk controls</div>
       <div><span>${ic("headset",20)}</span>24/7 support</div>
     </div>
-    <div class="stats-row"><div><b>120+</b><span>Markets</span></div><div><b>125x</b><span>Max leverage</span></div><div><b>+92%</b><span>Binary payout</span></div></div>
+    <div class="stats-row"><div><b>120+</b><span>Markets</span></div><div><b>125x</b><span>Max leverage</span></div><div><b>+92%</b><span>Up / Down payout</span></div></div>
     <div class="row" style="justify-content:center;gap:6px;margin-bottom:4px">${logo(18)}<b style="font-size:13px">${esc(C.APP_NAME)}</b></div>
     <div class="ver">v3.0 · Data: Binance · biquote.io</div>
   </section>`;
@@ -154,7 +154,7 @@ function openNotifs(){
 }
 function openLang(){ U.toast("English is the only language", "info"); }
 function openMenu(){
-  const links = [["home","Home","#/home"],["chart","Markets","#/markets"],["candle","Binary Options","#/trade"],["layers","Futures","#/futures"],["swap","Spot","#/spot"],["target","Options","#/options"],["users","Copy Trading","#/copy"],["wallet","Assets","#/assets"],["gift","Rewards Hub","#/rewards"],["book","Tutorial","#/academy"],["ring","Price Alerts","#/alerts"],["bot","Trading Bots","#/bots"],["users","Referral","#/referral"],["chat","Community","#/community"],["user","Profile","#/profile"],["gear","Settings","#/settings"],["info","About Us","#/about"],["headset","Contact Support","#/support"]];
+  const links = [["home","Home","#/home"],["chart","Markets","#/markets"],["candle","Up / Down","#/trade"],["layers","Futures","#/futures"],["swap","Spot","#/spot"],["target","Options","#/options"],["users","Copy Trading","#/copy"],["wallet","Assets","#/assets"],["gift","Rewards Hub","#/rewards"],["book","Tutorial","#/academy"],["ring","Price Alerts","#/alerts"],["bot","Trading Bots","#/bots"],["users","Referral","#/referral"],["chat","Community","#/community"],["user","Profile","#/profile"],["gear","Settings","#/settings"],["info","About Us","#/about"],["headset","Contact Support","#/support"]];
   const cur = location.hash.split("?")[0], p = store.s.profile, lv = E.level();
   U.drawer(`<div style="padding:20px">
       <a href="#/home" class="logo" style="margin-bottom:16px">${logo(26)}${esc(C.APP_NAME)}</a>

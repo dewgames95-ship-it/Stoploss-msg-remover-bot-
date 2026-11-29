@@ -67,10 +67,15 @@ function signalsOf(c, n = 14, t = now()){
 /* ---------- exchange connection (this device only) ---------- */
 const EXS = [
   {id:"binance", name:"Binance", site:"binance.com", pass:false},
-  {id:"bybit",   name:"Bybit",   site:"bybit.com",   pass:false},
+  {id:"bybit",   name:"Bybit",   site:"bybit.com",   pass:false, file:"bybit.svg"},
   {id:"okx",     name:"OKX",     site:"okx.com",     pass:true},
   {id:"bitget",  name:"Bitget",  site:"bitget.com",  pass:true},
   {id:"kucoin",  name:"KuCoin",  site:"kucoin.com",  pass:true},
+  {id:"bingx",   name:"BingX",   site:"bingx.com",   pass:false, file:"bingx.svg"},
+  {id:"gate",    name:"Gate",    site:"gate.io",     pass:false, file:"gate.svg"},
+  {id:"mexc",    name:"MEXC",    site:"mexc.com",    pass:false, file:"mexc.svg"},
+  {id:"htx",     name:"HTX",     site:"htx.com",     pass:false, file:"htx.svg"},
+  {id:"hyperliquid", name:"Hyperliquid", site:"hyperliquid.xyz", pass:false, file:"hyperliquid.svg"},
 ];
 const EXB = Object.fromEntries(EXS.map(x => [x.id, x]));
 const conn = () => { try { const c = JSON.parse(localStorage.getItem(CK) || "null"); return c && c.ex && c.key && c.secret ? c : null; } catch { return null; } };
@@ -78,7 +83,7 @@ const connSave = c => { try { localStorage.setItem(CK, JSON.stringify(c)); retur
 const connDrop = () => { try { localStorage.removeItem(CK); } catch {} };
 const maskKey = k => k.length <= 8 ? "••••••••" : k.slice(0, 4) + "••••••••" + k.slice(-4);
 const STATUS = "Connected · Live connection coming soon — trades run on your NovaTrade Futures wallet for now";
-const exLogo = (ex, size = 36) => `<span class="at-lg" style="width:${size}px;height:${size}px;font-size:${Math.round(size * .44)}px"><b>${esc(ex.name[0])}</b><img src="assets/logos/${ex.site}.png" alt="" loading="lazy" decoding="async" onerror="this.remove()"></span>`;
+const exLogo = (ex, size = 36) => `<span class="at-lg" style="width:${size}px;height:${size}px;font-size:${Math.round(size * .44)}px;border-radius:${ex.file || ex.id === "bitget" || ex.id === "okx" || ex.id === "kucoin" ? "24%" : "50%"}"><b>${esc(ex.name[0])}</b><img src="assets/logos/${ex.file || ex.site + ".png"}" alt="" loading="lazy" decoding="async" onerror="this.remove()"></span>`;
 
 /* ---------- formatting ---------- */
 const usd = (v, d = 2) => (v < 0 ? "-" : "") + fmt(Math.abs(v || 0), d);
@@ -232,6 +237,36 @@ function hiwPop(){
     <ol class="at-hws">${HIW.map((h, i) => `<li><div class="at-hws-h"><em>${i + 1}</em><b>${esc(h[0])}</b></div><p>${esc(h[1])}</p>${SVG_STEPS[i]}</li>`).join("")}</ol>
     <p class="at-fine">For now trades run on your NovaTrade Futures wallet. Live trading on your own exchange account is coming soon. Signals are not financial advice and you can lose the money you put in a trade.</p>`);
 }
+
+/* ---------- v7.5 sliding info banners under the balance card ---------- */
+const BN = [
+  {k:"benefits", t:"Benefits of API trading", s:"Trades open on their own, 24/7", c1:"#2E6BFF", c2:"#1B3FE0",
+   art:`<rect x="8" y="30" width="26" height="40" rx="5" fill="#fff" opacity=".22"/><rect x="42" y="16" width="26" height="54" rx="5" fill="#fff" opacity=".4"/><rect x="76" y="4" width="26" height="66" rx="5" fill="#fff" opacity=".85"/><path d="M14 22l28-12 22 6 30-14" fill="none" stroke="#fff" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/><circle cx="94" cy="2" r="4.500" fill="#fff"/>`,
+   tip:["Benefits of API trading", `<p>Once you follow a channel, its trades open for you automatically, day and night, with no taps.</p><p>You choose the amount per trade, the leverage limit and a daily loss limit, so the risk stays yours.</p>`]},
+  {k:"safe", t:"Connect safely", s:"Read + Trade only. Never Withdraw", c1:"#0E9F6E", c2:"#0B6B54",
+   art:`<path d="M55 2l36 13v26c0 17-14 27-36 33C33 68 19 58 19 41V15z" fill="#fff" opacity=".9"/><path d="M38 38l11 11 21-24" fill="none" stroke="#0B6B54" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/><rect x="2" y="52" width="26" height="18" rx="4" fill="#fff" opacity=".35"/><rect x="84" y="50" width="22" height="20" rx="4" fill="#fff" opacity=".35"/>`,
+   tip:["Connect your exchange safely", `<ol style="margin:0;padding-left:18px;display:flex;flex-direction:column;gap:6px"><li>Create a new API key on your exchange.</li><li>Tick <b>Read</b> and <b>Trade</b> only.</li><li><b>Never</b> enable Withdraw.</li><li>Add an IP whitelist if the exchange offers one.</li><li>Paste the key here. It stays on this device.</li></ol>`]},
+  {k:"tutorial", t:"Tutorial: 3 steps", s:"Connect, pick a channel, relax", c1:"#7C4DFF", c2:"#4527C9",
+   art:`<g fill="#fff"><circle cx="16" cy="40" r="12" opacity=".95"/><circle cx="55" cy="40" r="12" opacity=".7"/><circle cx="94" cy="40" r="12" opacity=".45"/></g><path d="M30 40h12M69 40h12" stroke="#fff" stroke-width="3.500" stroke-linecap="round" stroke-dasharray="1 7"/><g fill="#4527C9" font-family="sans-serif" font-weight="800" font-size="14" text-anchor="middle"><text x="16" y="45">1</text><text x="55" y="45">2</text><text x="94" y="45">3</text></g>`,
+   tip:["Tutorial", `<ol style="margin:0;padding-left:18px;display:flex;flex-direction:column;gap:6px"><li><b>Exchange</b> tab: choose your exchange and paste a Read + Trade key.</li><li><b>Channels</b> tab: open a channel and switch Follow on.</li><li>Set amount, leverage and loss limit. New signals open automatically.</li></ol><p>Watch every trade in <b>My API trades</b>.</p>`]},
+  {k:"risk", t:"Risk tips", s:"Small size, stop loss, daily limit", c1:"#F59E0B", c2:"#D9480F",
+   art:`<path d="M55 4l46 64H9z" fill="#fff" opacity=".92" stroke="#fff" stroke-width="6" stroke-linejoin="round"/><rect x="51.500" y="26" width="7" height="22" rx="3.500" fill="#D9480F"/><circle cx="55" cy="58" r="4.200" fill="#D9480F"/>`,
+   tip:["Risk tips", `<ul style="margin:0;padding-left:18px;display:flex;flex-direction:column;gap:6px"><li>Start with a small amount per trade.</li><li>Keep leverage low. High leverage can wipe a trade out quickly.</li><li>Use the daily loss limit.</li><li>Signals are not financial advice and past results do not guarantee future results.</li></ul>`]},
+];
+const bannerHtml = () => `<section class="at-bn" aria-roledescription="carousel" aria-label="API Trade tips"><div class="at-bn-tr" data-bn>${BN.map((b, i) => `<button type="button" class="at-bn-s" data-bs="${i}" style="background:linear-gradient(135deg,${b.c1},${b.c2})" aria-label="${esc(b.t)}"><span class="at-bn-x"><b>${esc(b.t)}</b><small>${esc(b.s)}</small><em>Learn more</em></span><svg viewBox="0 0 110 74" width="108" height="72" aria-hidden="true">${b.art}</svg></button>`).join("")}</div><div class="at-bn-d" role="tablist">${BN.map((b, i) => `<i class="${i ? "" : "on"}" data-bd="${i}"></i>`).join("")}</div></section>`;
+function bannerMount(root, offs){
+  const tr = root.querySelector("[data-bn]"); if (!tr) return;
+  const dots = [...root.querySelectorAll("[data-bd]")]; let cur = 0, hold = 0, tm = null;
+  const w = () => tr.clientWidth || 1;
+  const setDot = i => { cur = i; dots.forEach((d, j) => d.classList.toggle("on", j === i)); };
+  const go = i => { i = (i + BN.length) % BN.length; tr.scrollTo({left: i * w(), behavior: "smooth"}); setDot(i); };
+  tr.addEventListener("scroll", () => { const i = Math.round(tr.scrollLeft / w()); if (i !== cur && i >= 0 && i < BN.length) setDot(i); }, {passive: true});
+  ["touchstart", "pointerdown", "mouseenter"].forEach(ev => tr.addEventListener(ev, () => { hold = Date.now() + 8000; }, {passive: true}));
+  tr.addEventListener("click", e => { const b = e.target.closest("[data-bs]"); if (!b) return; hap(5); const t = BN[+b.dataset.bs].tip; tip(t[0], t[1]); });
+  dots.forEach(d => d.onclick = () => { hap(4); hold = Date.now() + 8000; go(+d.dataset.bd); });
+  tm = setInterval(() => { if (Date.now() < hold || document.hidden || !tr.isConnected) return; go(cur + 1); }, 4500);
+  offs.push(() => { clearInterval(tm); tm = null; });
+}
 const TIPS = {
   amount: ["Amount per trade", () => `<p>The margin (in USDT) used for every copied trade. A larger amount means bigger profits and bigger losses.</p><p>Position size = amount × leverage. For example 50 USDT at 10x opens a 500 USDT position.</p>`],
   lev: ["Max leverage", () => `<p>The highest leverage a copied trade may use. If a signal asks for more, your trade uses this limit instead.</p>${sv("0 0 260 70", "Leverage multiplies the position size", `<rect class="bx" x="10" y="26" width="50" height="30" rx="6"/><text x="35" y="46" text-anchor="middle" class="tb">50</text><path class="ln" d="M66 41h40"/><path class="fb" d="M106 41l-7-5v10z"/><text x="86" y="32" text-anchor="middle" class="ts">10x</text><rect class="bx on" x="114" y="10" width="136" height="48" rx="8"/><text x="182" y="40" text-anchor="middle" class="tb">500 position</text>`)}<p>Higher leverage moves your profit and loss faster.</p>`],
@@ -277,8 +312,8 @@ function chCard(c){
 }
 function listScreen(){
   const offs = []; let root;
-  const html = `${head("API Trade")}${balBar()}${tabs("")}${hiwBtn}${connCard()}<div class="at-h3">Signal channels<small>${anyFollow() ? Object.values(S().follow).filter(f => f.on).length + " followed" : "pick one to follow"}</small></div><div class="at-list" data-list>${CHANNELS.map(chCard).join("")}</div><p class="at-fine">Signals are shared for information and are not financial advice. Past results do not guarantee future results.</p>`;
-  return {html, title: "API Trade", mount(r){ root = r; bindCommon(r, offs);
+  const html = `${head("API Trade")}${balBar()}${bannerHtml()}${tabs("")}${hiwBtn}${connCard()}<div class="at-h3">Signal channels<small>${anyFollow() ? Object.values(S().follow).filter(f => f.on).length + " followed" : "pick one to follow"}</small></div><div class="at-list" data-list>${CHANNELS.map(chCard).join("")}</div><p class="at-fine">Signals are shared for information and are not financial advice. Past results do not guarantee future results.</p>`;
+  return {html, title: "API Trade", mount(r){ root = r; bindCommon(r, offs); bannerMount(r, offs);
     const cb = () => { const l = r.querySelector("[data-list]"); if (l) l.innerHTML = CHANNELS.map(chCard).join(""); };
     let k = 0; const slow = () => { if (++k % 15 === 0) cb(); }; uiCbs.add(slow); arm(); offs.push(() => { uiCbs.delete(slow); arm(); });
     offs.push(bus.on("apitrade", () => { const d = r.querySelector("[data-list]"); if (d && !d.matches(":active")) cb(); }));
@@ -346,7 +381,7 @@ function chScreen(c){
   const A = () => S(), F = () => A().follow[c.id];
   const stats = `<div class="at-card at-hero"><div class="at-hero-h">${avatar(c, 56)}<div class="at-ch-n"><b class="big">${esc(c.name)}${c.verified ? VT(17) : ""}</b><small>${esc(c.style)}</small></div></div>
     <div class="at-stat4"><div><span>Win rate</span><b class="num">${c.wr}%</b></div><div><span>30D ROI</span><b class="num up">+${fmt(c.roi, 1)}%</b></div><div><span>Followers</span><b class="num">${fmt(followersOf(c), 0)}</b></div><div><span>Avg R:R</span><b class="num">1 : ${fmt((c.tp[0] + c.tp[1]) / (c.sl[0] + c.sl[1]), 1)}</b></div></div>
-    <div class="at-roi"><span>30-day ROI</span>${spark(c, 300, 54)}</div></div>`;
+    <div class="at-roi"><span>30-day ROI</span><div data-atspk>${spark(c, 300, 54)}</div></div></div>`;
   const val = () => Object.assign({}, DEF, F() || {});
   function settings(){
     const f = val(), on = followOn(c.id), cn = conn(), bal = store.wb("futures");
@@ -397,6 +432,8 @@ function chScreen(c){
   function renderFeed(){ const b = root && root.querySelector("[data-feed]"); if (b) b.innerHTML = feedHtml(); }
   const html = `${head(c.name)}${stats}<div data-set></div><div data-feed></div><p class="at-fine">Signals are shared for information and are not financial advice.</p>`;
   return {html, title: c.name, mount(r){ root = r; bindCommon(r, offs);
+    { const se = r.querySelector("[data-atspk]"); if (se && window.SPARK){ const sr = roiSeries(c), t1 = now(), st = 1000;   // v7.5 (PnL per 1,000 USDT followed): tap / drag tooltip with date, ROI and PnL
+      SPARK.attach(se, sr.map((v, i) => ({t: t1 - (sr.length - 1 - i) * 864e5, roi: v, pnl: st * v / 100})), {h: 54, color: c.roi >= 0 ? "var(--up)" : "var(--down)"}); } }
     renderSet(); renderFeed();
     let k = 0; const f = () => { if (++k % 5 === 0) renderFeed(); }; uiCbs.add(f); arm(); offs.push(() => { uiCbs.delete(f); arm(); });
     offs.push(bus.on("balance", () => r.querySelectorAll("[data-bal2]").forEach(b => b.textContent = usd(store.wb("futures")))));

@@ -30,7 +30,7 @@ const SCH = [
   {k:"VWAP", n:"VWAP", main:1, f:[C("c","Colour")]},
   {k:"SR", n:"Support/Resistance", main:1, f:[N("lv","Zones per side (1-3)"), N("k","Pivot strength")]},
   {k:"LIQ", n:"Liquidation", main:1, f:[["lev","Leverages (comma list)","t"], N("bins","Resolution (bins)")]},
-  {k:"AI", n:"AI Forecast", main:1, bin:1, f:[]},
+  {k:"AI", n:"AI Forecast", main:1, f:[]},   // v7.5: every chart (Up / Down on by default, others off)
   {k:"VOL", n:"VOL", f:[]},
   {k:"RSI", n:"RSI", f:[N("n","Period"), C("c","Colour")]},
   {k:"MACD", n:"MACD", f:[N("f","Fast"), N("s","Slow"), N("g","Signal"), C("c","MACD colour"), C("cs","Signal colour")]}
@@ -145,7 +145,7 @@ CH.mount = function(container, parts, cb){
         const html = `<button data-ind="SR">S/R</button><button data-ind="LIQ">LIQ</button>`;
         su ? su.insertAdjacentHTML("afterend", html) : row.insertAdjacentHTML("afterbegin", html);
       }
-      if (parts.mode === "bin" && !parts.noInd && !row.querySelector('[data-ind="AI"]')){   // v7.1 AI Forecast: last in the main-chart group, after Support/Resistance, SuperTrend, Liquidation
+      if (!parts.noInd && !row.querySelector('[data-ind="AI"]')){   // v7.1 AI Forecast (v7.5: on perp, spot, options, CFD too): last in the main-chart group, after Support/Resistance, SuperTrend, Liquidation
         const anchor = row.querySelector('[data-ind="LIQ"]') || row.querySelector('[data-ind="SR"]'); if (anchor) anchor.insertAdjacentHTML("afterend", `<button data-ind="AI">AI</button>`);
       }
       const ib = root.querySelector("[data-indinfo]"); if (ib){ ib.innerHTML = ICON; ib.classList.add("ind-set"); ib.setAttribute("aria-label", "Indicator settings"); }
@@ -326,15 +326,18 @@ function stylePop(btn){
 }
 
 /* ================= v7.4 measure tool (TradingView-style) =================
-   ruler icon → tap the start point → drag / move to the end point (live box + dashed crosshair) → tap again = final box →
+   ruler icon → (v7.5: no toast) a dashed crosshair + dot appears in the middle of the chart with a "0.00 (0.00%) 0 / 0 bars / Vol …" box
+   (a mouse moves it) → tap the start point → drag / move to the end point (live box + dashed crosshair) → tap again = final box →
    the next tap anywhere on the chart removes it. Box: Δprice (Δ%) ticks / N bars, duration / Vol (USDT quote volume). */
-const MS = {phase:0, a:null, b:null, layer:null, st:null, key:""};   // phase 0 off · 1 armed (no start yet) · 2 drawing · 3 final
+const MS = {phase:0, a:null, b:null, c:null, layer:null, st:null, key:""};   // phase 0 off · 1 armed (crosshair c, no start yet) · 2 drawing · 3 final
 function msBtns(){ document.querySelectorAll("[data-measure]").forEach(b => b.classList.toggle("on", MS.phase > 0)); }
-function msClear(){ MS.phase = 0; MS.a = MS.b = null; MS.st = null; MS.key = ""; if (MS.layer){ MS.layer.classList.remove("armed"); MS.layer.innerHTML = ""; } msBtns(); }
+function msClear(){ MS.phase = 0; MS.a = MS.b = MS.c = null; MS.st = null; MS.key = ""; if (MS.layer){ MS.layer.classList.remove("armed"); MS.layer.innerHTML = ""; } msBtns(); }
 function armMeasure(){
   if (!MS.layer || !CH.geo()) return; if (MS.phase){ msClear(); return; }
   if (cur){ setTool(null); select(null); if (!cur.bar.classList.contains("hide")) showBar(false); }
-  MS.phase = 1; MS.layer.classList.add("armed"); msBtns(); U.toast("Tap the start point, then the end point", "info", 1500);
+  const g = CH.geo(), bs = CH.bars || [], lb = bs[bs.length - 1], t = g.x2t(g.pw / 2), p = g.y2p(g.h / 2);
+  MS.c = t != null && p != null ? {t:snapT(t), p} : lb ? {t:lb.time, p:lb.close} : null;
+  MS.key = ""; MS.phase = 1; MS.layer.classList.add("armed"); msBtns();
 }
 function snapT(t){ const bs = CH.bars, sc = CH.sec || 60; if (!bs || !bs.length) return t; const L = bs.length - 1, lt = bs[L].time;
   if (t >= lt) return lt + Math.round((t - lt) / sc) * sc; let lo = 0, hi = L; while (lo < hi){ const m = (lo + hi) >> 1; if (bs[m].time < t) lo = m + 1; else hi = m; }
@@ -348,7 +351,7 @@ function initMeasure(wrap){
     try { L.setPointerCapture(e.pointerId); } catch {}
     MS.st = {x:e.clientX, y:e.clientY, moved:false};
     if (MS.phase === 1){ MS.a = q; MS.b = q; MS.phase = 2; MS.st.start = true; U.buzz(10); } else MS.b = q; });
-  L.addEventListener("pointermove", e => { if (MS.phase !== 2) return; if (MS.st && Math.hypot(e.clientX - MS.st.x, e.clientY - MS.st.y) > 8) MS.st.moved = true;
+  L.addEventListener("pointermove", e => { if (MS.phase === 1){ if (e.pointerType === "mouse"){ const q = msPt(e); if (q) MS.c = q; } return; } if (MS.phase !== 2) return; if (MS.st && Math.hypot(e.clientX - MS.st.x, e.clientY - MS.st.y) > 8) MS.st.moved = true;
     if (MS.st || e.pointerType === "mouse"){ const q = msPt(e); if (q) MS.b = q; } });
   L.addEventListener("pointerup", e => { if (MS.phase !== 2 || !MS.st) return; e.stopPropagation(); const s0 = MS.st; MS.st = null; const q = msPt(e); if (q) MS.b = q;
     if (s0.start && !s0.moved) return;   // first tap only set the start point: wait for the end point
@@ -364,8 +367,28 @@ const DUR = s => { s = Math.abs(Math.round(s)); const d = Math.floor(s / 86400),
   return d ? (h ? `${d}d ${h}h` : `${d}d`) : h ? (m ? `${h}h ${m}m` : `${h}h`) : m ? (x ? `${m}m ${x}s` : `${m}m`) : `${x}s`; };
 const msT = t => { const d = new Date(t * 1000), z = n => String(n).padStart(2, "0"), MO = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"], WD = ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"], sc = CH.sec || 60;
   return sc >= 86400 ? `${WD[d.getDay()]} ${z(d.getDate())} ${MO[d.getMonth()]} '${String(d.getFullYear()).slice(2)}` : `${z(d.getDate())} ${MO[d.getMonth()]} ${z(d.getHours())}:${z(d.getMinutes())}${sc < 60 ? ":" + z(d.getSeconds()) : ""}`; };
+/* quote volume (USDT; tick volume when the source has none) of the candles between t0 and t1 */
+function msVol(t0, t1){ let v = 0; (CH.bars || []).forEach(b => { if (b.time >= t0 && b.time <= t1) v += b.qv != null ? b.qv : b.volume || 0; }); return CH.fmtVol ? CH.fmtVol(v) : v.toFixed(2); }
+/* v7.5 armed state: dashed crosshair + dot (centre of the chart at first) + its price / time on the axes + a zero box with the candle's volume */
+function msArmed(L){
+  const g = CH.geo(), c = MS.c; if (!g || !c){ if (MS.key){ MS.key = ""; L.innerHTML = ""; } return; }
+  const x = g.t2x(c.t), y = g.p2y(c.p); if (x == null || y == null){ if (MS.key){ MS.key = ""; L.innerHTML = ""; } return; }
+  const W = g.el.clientWidth, Hc = g.el.clientHeight, pw = g.pw, H = g.h, P = M.get(g.sym), col = "#2E6BFF";
+  const key = ["c", x, y, W, Hc, document.documentElement.dataset.theme].map(v => typeof v === "number" ? Math.round(v * 2) / 2 : v).join("|");
+  if (key === MS.key) return; MS.key = key;
+  const fx = v => M.fmtPx(P, v), ax = Hc - 24;
+  let html = `<svg class="msr-svg" width="${W}" height="${Hc}" viewBox="0 0 ${W} ${Hc}" aria-hidden="true"><path d="M${x} 0V${Hc}M0 ${y}H${pw}" stroke="${col}" stroke-width="1" stroke-dasharray="4 4" fill="none"/><circle cx="${x}" cy="${y}" r="4.5" fill="${col}" stroke="var(--cbg,#fff)" stroke-width="1.5"/></svg>`;
+  html += `<div class="msr-pl" style="top:${y}px;left:${pw}px;background:${col}">${fx(c.p)}</div>`;
+  if (ax > H) html += `<div class="msr-tl" style="left:${x}px;top:${ax + 12}px;background:${col}">${msT(c.t)}</div>`;
+  html += `<div class="msr-info" style="background:${col}" data-up="1"><div class="num">${fx(0)} (0.00%) 0</div><div class="num">0 bars</div><div class="num">Vol ${msVol(c.t, c.t)}</div></div>`;
+  L.innerHTML = html;
+  const info = L.querySelector(".msr-info"), iw = info.offsetWidth, ih = info.offsetHeight;
+  let top = y + 14; if (top + ih > H - 2) top = y - ih - 14;
+  info.style.left = Math.max(4, Math.min(x - iw / 2, pw - iw - 4)) + "px"; info.style.top = Math.max(2, Math.min(top, H - ih - 2)) + "px";
+}
 function renderMeasure(){
   const L = MS.layer; if (!L || !L.isConnected) return;
+  if (MS.phase === 1){ msArmed(L); return; }
   if (MS.phase < 2 || !MS.a || !MS.b){ if (MS.key){ MS.key = ""; L.innerHTML = ""; } return; }
   const g = CH.geo(); if (!g){ return; }
   const xa = g.t2x(MS.a.t), xb = g.t2x(MS.b.t), ya = g.p2y(MS.a.p), yb = g.p2y(MS.b.p);
@@ -376,8 +399,7 @@ function renderMeasure(){
   const up = MS.b.p >= MS.a.p, col = up ? "#2E6BFF" : "#F6465D", fill = up ? "rgba(46,107,255,.17)" : "rgba(246,70,93,.15)";
   const dP = MS.b.p - MS.a.p, pc = MS.a.p ? dP / MS.a.p * 100 : 0, ticks = Math.round(dP * Math.pow(10, dp));
   const sc = CH.sec || 60, t0 = Math.min(MS.a.t, MS.b.t), t1 = Math.max(MS.a.t, MS.b.t), nb = Math.round((MS.b.t - MS.a.t) / sc);
-  let vol = 0, usd = false; (CH.bars || []).forEach(b => { if (b.time >= t0 && b.time <= t1){ if (b.qv != null){ vol += b.qv; usd = true; } else vol += b.volume || 0; } });
-  const fv = CH.fmtVol ? CH.fmtVol(vol) : vol.toFixed(2);
+  const fv = msVol(t0, t1);
   const x0 = Math.min(xa, xb), x1 = Math.max(xa, xb), y0 = Math.min(ya, yb), y1 = Math.max(ya, yb), xm = (xa + xb) / 2, ym = (ya + yb) / 2;
   const hd = 5, vy = yb, vdir = yb < ya ? 1 : -1, hdir = xb >= xa ? -1 : 1;
   let svg = `<rect x="${x0}" y="${y0}" width="${Math.max(1, x1 - x0)}" height="${Math.max(1, y1 - y0)}" fill="${fill}"/>`;
@@ -388,7 +410,7 @@ function renderMeasure(){
   svg += `<rect x="${pw}" y="${y0}" width="${W - pw}" height="${Math.max(1, y1 - y0)}" fill="${fill}"/>`;
   const ax = Hc - 24; if (ax > H) svg += `<rect x="${x0}" y="${ax}" width="${Math.max(1, x1 - x0)}" height="24" fill="${fill}"/>`;
   const fx = v => M.fmtPx(P, v), sg = v => v > 0 ? "+" : v < 0 ? "-" : "";
-  const l1 = `${sg(dP)}${fx(Math.abs(dP))} (${sg(pc)}${Math.abs(pc).toFixed(2)}%) ${sg(ticks)}${Math.abs(ticks).toLocaleString("en-US")}`, l2 = `${Math.abs(nb).toLocaleString("en-US")} bar${Math.abs(nb) === 1 ? "" : "s"}, ${DUR(MS.b.t - MS.a.t)}`, l3 = `Vol ${fv}${usd ? " USDT" : ""}`;
+  const l1 = `${sg(dP)}${fx(Math.abs(dP))} (${sg(pc)}${Math.abs(pc).toFixed(2)}%) ${sg(ticks)}${Math.abs(ticks).toLocaleString("en-US")}`, l2 = `${Math.abs(nb).toLocaleString("en-US")} bar${Math.abs(nb) === 1 ? "" : "s"}, ${DUR(MS.b.t - MS.a.t)}`, l3 = `Vol ${fv}`;
   let html = `<svg class="msr-svg" width="${W}" height="${Hc}" viewBox="0 0 ${W} ${Hc}" aria-hidden="true">${svg}</svg>`;
   const plab = (y, v) => `<div class="msr-pl" style="top:${y}px;left:${pw}px;background:${col}">${fx(v)}</div>`;
   html += plab(yb, MS.b.p); if (Math.abs(yb - ya) >= 17) html += plab(ya, MS.a.p);

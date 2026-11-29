@@ -64,7 +64,7 @@ const IND = [
    `<svg viewBox="0 0 160 70" aria-hidden="true"><path d="M4 52 L22 44 L40 48 L60 30 L78 36 L92 24" class="wi-l"/><path d="M92 24 L156 6 L156 40 Z" class="wi-f"/><path d="M92 24 L156 20" class="wi-d2"/><circle cx="92" cy="24" r="3.5" class="wi-dot"/><text x="100" y="60" class="wi-t">Forecast</text></svg>`]
 ];
 const PRODS = [
-  ["Binary", "Up or Down in 30s to 5m", `<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>`],
+  ["Up / Down", "Up or Down in 30s to 5m", `<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>`],
   ["CFD", "Forex, gold, stocks, indices", `<path d="M7 4v16M7 8h-2v6h2M17 3v14M17 6h-2v8h2"/><path d="M12 8v10M12 11h-2v4h2"/>`],
   ["Perp", "Long or short with leverage", `<path d="M12 3l9 5-9 5-9-5z"/><path d="M3 13l9 5 9-5"/>`],
   ["Spot", "Buy and hold real coins", `<path d="M4 20V4M4 20h16"/><path d="M8 15l4-4 3 3 5-6"/>`],

@@ -418,6 +418,37 @@ async function candles(sym, tf){
   }
   return bars;
 }
+/* ---- v7.5: paged Binance history WITH quote volume (kline [7]) for the chart: first load + older pages while the user pans left.
+   crypto → spot /api/v3/klines (1s is native; 5s / 15s / 30s are built from 1s klines), Binance-futures-only pairs → /fapi/v1/klines (1m and up).
+   endSec = only candles that open before this time (null = up to now). Returns null when the symbol has no Binance kline history
+   (FX / stocks / futures-only sub-minute keep their own source via candles()). ---- */
+const KQ = r => ({time: Math.floor(r[0]/1000), open:+r[1], high:+r[2], low:+r[3], close:+r[4], volume:+r[5], qv:+r[7]});
+const SUB_PAGES = {tick:1, "1s":1, "5s":2, "15s":3, "30s":6};   // 1,000 one-second klines per page → 1,000 / 200 / 200 / 200 candles
+function aggQv(rows, sec){
+  const out = [];
+  for (const b of rows){ const t = Math.floor(b.time / sec) * sec, l = out[out.length-1];
+    if (l && l.time === t){ l.high = Math.max(l.high, b.high); l.low = Math.min(l.low, b.low); l.close = b.close; l.volume += b.volume; l.qv += b.qv; }
+    else out.push(Object.assign({}, b, {time:t})); }
+  return out;
+}
+async function history(sym, tf, endSec){
+  const p = pairs.get(sym), sec = TF_SEC[tf]; if (!p || !sec) return null;
+  const endMs = endSec ? endSec * 1000 - 1 : 0, eq = endMs ? `&endTime=${endMs}` : "";
+  if (p.type === "crypto"){
+    if (sec < 60){
+      // pages are contiguous (Binance returns a 1s kline for every second, trades or not) → fetch them in parallel
+      const n = SUB_PAGES[tf] || 2, top = endMs || Date.now(), got = await Promise.allSettled(Array.from({length:n}, (_, i) =>
+        binance(`/api/v3/klines?symbol=${sym}&interval=1s&limit=1000&endTime=${top - i * 1000000}`)));
+      const seen = new Map();
+      for (const g of got){ if (g.status !== "fulfilled") break; g.value.forEach(r => seen.set(r[0], r)); }   // stop at the first failed page: no holes
+      if (!seen.size){ if (got[0].status === "rejected") throw got[0].reason; return []; }
+      return aggQv([...seen.values()].sort((a, b) => a[0] - b[0]).map(KQ), sec);
+    }
+    return (await binance(`/api/v3/klines?symbol=${sym}&interval=${tf}&limit=1000${eq}`)).map(KQ);
+  }
+  if (p.src === "bnf" && sec >= 60) return (await fapi(`/fapi/v1/klines?symbol=${sym}&interval=${tf}&limit=1000${eq}`)).map(KQ).filter(b => b.open > 0);
+  return null;
+}
 
 /* ---- v7.4: Binance market-wide stats for the Markets page (spot + futures 24h volume, up/down, liquidation estimate) ---- */
 let spotStats = null, statsCache = null, statsAt = 0, statsBusy = null;
@@ -516,5 +547,5 @@ function addSynthetic(){
 function start(){ loadUsdt(); setInterval(loadUsdt, 120e3); loadInr(); setInterval(loadInr, 30 * 60e3); setInterval(tickInr, 2500); loadCrypto(); pollFx(); startHub(); loadCatalog(); setTimeout(loadTradfi, 1200); setTimeout(addSynthetic, 9000); }
 window.addEventListener("online", () => { loadCrypto(); pollFx(); });
 
-window.M = {loadTradfi, usdtUsd, stats, get spotStats(){ return spotStats; }, addSynthetic, pairs, hist, status, book, trades, get cryptoOrder(){ return cryptoOrder; }, start, candles, watchTrades, unwatchTrades, momentum, isStale, label, fmtPx, TF_SEC, get: s => pairs.get(s)};
+window.M = {loadTradfi, usdtUsd, stats, get spotStats(){ return spotStats; }, addSynthetic, pairs, hist, status, book, trades, get cryptoOrder(){ return cryptoOrder; }, start, candles, history, watchTrades, unwatchTrades, momentum, isStale, label, fmtPx, TF_SEC, get: s => pairs.get(s)};
 })();
