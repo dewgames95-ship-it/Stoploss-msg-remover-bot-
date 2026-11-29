@@ -9,7 +9,7 @@ flag(); addEventListener("hashchange", flag);
 
 /* ---------- Assets banner carousel ---------- */
 const SLIDES = [
-  {href:"#/earn", t:"Earn up to 12% APR on USDT", s:"Flexible and locked plans, redeem anytime", art:() => (window.ART && ART.coins ? ART.coins(84) : "")},
+  {href:"#/earn", t:"Earn up to 43% APR on USDT", s:"Flexible and locked plans, redeem anytime", art:() => (window.ART && ART.coins ? ART.coins(84) : "")},
   {href:"#/copy", t:"Copy top traders", s:"Mirror verified leaders with one tap", ico:"users", c:"#2E6BFF"},
   {href:"#/rewards", t:"Daily rewards", s:"Check in, collect XP and claim vouchers", ico:"gift", c:"#12B886"},
   {href:"#/referral", t:"Invite friends, earn together", s:"Share your code for a welcome bonus", ico:"share", c:"#7C5CFF"}

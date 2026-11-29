@@ -265,3 +265,38 @@ a.pf-av{color:inherit}
 .ey-t{font-size:10.5px;fill:var(--text-2);font-family:inherit}.ey-h{font-weight:700;fill:var(--text)}.ey-s{font-size:10px}.ey-g{fill:var(--up)}
 .ey-a{stroke:var(--brand);stroke-width:1.8;fill:none}.ey-ah{fill:var(--brand)}.ey-i{stroke:var(--up);fill:var(--up)}.ey-a.ey-i{fill:none}
 .ey-l{margin:8px 0;padding-left:18px}.ey-l li{margin:6px 0}
+
+/* Earn: info section, auto-invest, payouts, yield help (v7.6.5) */
+.ea-ph{font-size:13px;font-weight:600;color:var(--text-2);margin:16px 0 2px}
+.ea-ah{margin-top:18px}
+.ea-np{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:10px;padding:8px 10px;border-radius:8px;background:var(--input);font-size:12px;color:var(--muted)}
+.ea-np b{color:var(--text);font-weight:600;font-variant-numeric:tabular-nums}
+.ea-auto{display:flex;align-items:center;gap:12px;padding:10px 0 2px}.ea-auto .grow{min-width:0}.ea-auto b{display:block;font-size:14px;font-weight:600}.ea-auto span{display:block;font-size:12px;color:var(--muted);margin-top:2px;line-height:1.4}
+.ea-info{margin-top:22px}
+.ea-hero{position:relative;border-radius:var(--r-card,12px);background:var(--card);border:1px solid var(--line);overflow:hidden;padding:16px 16px 0}
+.ea-hero svg{display:block;width:100%;height:auto;margin-top:6px}.ea-ht b{display:block;font-size:16px}.ea-ht span{display:block;font-size:13px;color:var(--text-2);margin-top:3px;line-height:1.4}
+.ea-info .pm-st{margin-top:22px}
+.ea-g{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:8px}.ea-g.c1{grid-template-columns:1fr;margin-top:10px}
+.ea-c{padding:12px;border-radius:var(--r-card,12px);background:var(--card);border:1px solid var(--line);min-width:0}
+.ea-c b{display:block;font-size:14px;font-weight:600;margin-top:8px}.ea-c p{margin:3px 0 0;font-size:12px;line-height:1.45;color:var(--text-2)}
+.ea-g.c1 .ea-c{display:grid;grid-template-columns:36px 1fr;column-gap:12px}.ea-g.c1 .ea-c .ea-ic{grid-row:span 2}.ea-g.c1 .ea-c b{margin-top:0}
+.ea-ic,.ey-ic{display:inline-grid;place-items:center;width:36px;height:36px;border-radius:10px;background:var(--brand-soft);color:var(--brand);flex:none}
+.ey-ic{width:32px;height:32px}
+.ea-steps{list-style:none;margin:8px 0 0;padding:0;position:relative}
+.ea-steps li{display:flex;align-items:flex-start;gap:12px;padding:0 0 14px;position:relative}
+.ea-steps li:not(:last-child)::before{content:"";position:absolute;left:17px;top:38px;bottom:2px;width:2px;background:var(--line)}
+.ea-steps .ea-n{display:none}.ea-steps b{display:block;font-size:14px;font-weight:600}.ea-steps p{margin:2px 0 0;font-size:12px;color:var(--text-2);line-height:1.45}
+.ea-flow{margin:8px 0 0}
+.ey-cards{display:grid;gap:8px;margin:10px 0}.ey-cards>div{display:grid;grid-template-columns:32px 1fr;column-gap:10px;padding:10px;border-radius:12px;background:var(--input)}
+.ey-cards .ey-ic{grid-row:span 2}.ey-cards b{font-size:13.5px}.ey-cards p{margin:2px 0 0;font-size:12.5px;line-height:1.45;color:var(--text-2)}
+.ey-h4{font-size:14px;margin:16px 0 8px}
+.ey-st{display:flex;align-items:stretch;gap:4px;margin:4px 0 10px}.ey-st>div{flex:1;min-width:0;padding:10px 6px;border-radius:12px;background:var(--input);text-align:center}
+.ey-st>div.g b{color:var(--up)}.ey-st em{display:inline-grid;place-items:center;width:18px;height:18px;border-radius:50%;background:var(--brand);color:#fff;font:700 11px/1 inherit;font-style:normal}
+.ey-st b{display:block;font-size:13px;margin-top:4px}.ey-st span{display:block;font-size:11px;color:var(--text-2);margin-top:2px;line-height:1.3}
+.ey-st>i{display:grid;place-items:center;color:var(--muted);flex:none}
+.ey-n{font-size:12.5px;color:var(--text-2);line-height:1.5;margin:8px 0}
+.ey-bars{display:grid;gap:7px}.ey-br{display:grid;grid-template-columns:52px 1fr 58px;align-items:center;gap:8px;font-size:12px;color:var(--text-2)}
+.ey-br i{display:block;height:10px;border-radius:5px;background:var(--brand);width:var(--w);transform-origin:left;animation:eyb .6s ease both;animation-delay:calc(var(--i) * 70ms)}
+.ey-br:first-child i{background:var(--muted);opacity:.6}.ey-br b{text-align:right;color:var(--text);font-weight:600}
+@keyframes eyb{from{transform:scaleX(0)}}
+@media (prefers-reduced-motion:reduce){.ey-br i{animation:none}}

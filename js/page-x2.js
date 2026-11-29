@@ -205,7 +205,7 @@ Pages.assets = (params) => {
     const pnl = PI ? PI.pnl : {overview:t.tp, fund:null, spot:t.hp, futures:t.up, copy:t.cpn, earn:null}[tab];
     const pc = pnl == null ? 0 : pnl / Math.max(1, val - pnl) * 100;
     const acts = `<div class="px-acts"><a href="#/deposit" class="pri"><span>${ic("down",24,1.8)}</span>Deposit</a><a href="#/withdraw"><span>${ic("up",24,1.8)}</span>Withdraw</a><button data-xfer><span>${ic("swap",24,1.8)}</span>Transfer</button><button data-conv><span>${ic("reset",24,1.8)}</span>Convert</button><a href="#/ai"><span>${UI.aiIcon ? UI.aiIcon(24) : ""}</span>AI</a></div>`;
-    const promo = `<a class="px-promo" href="#/earn"><div class="tx"><b>Earn up to 12% APR on USDT</b><span>Flexible and locked plans, redeem anytime</span></div>${ART.coins(84)}<i class="arr">${ic("chev",14,2)}</i></a>`;
+    const promo = `<a class="px-promo" href="#/earn"><div class="tx"><b>Earn up to 43% APR on USDT</b><span>Flexible and locked plans, redeem anytime</span></div>${ART.coins(84)}<i class="arr">${ic("chev",14,2)}</i></a>`;
     let body = "";
     if (PI){ body = UI.assetsProd(tab, H); }
     else if (tab === "overview" && view === "account"){
@@ -224,7 +224,7 @@ Pages.assets = (params) => {
       if (tab === "spot") body += `<a class="px-btn blk" style="margin-top:12px" href="#/trade">Trade</a>`;
       if (tab === "futures") body += `<div class="px-sec"><div class="px-sec-h"><h2>Position history</h2><a href="#/history">All</a></div>${s.fut.history.length ? UI.historyHtml(s.fut.history.slice(0, 5)) : empty("file","No closed positions")}</div>`;
       if (tab === "copy"){ const act = cstate().active; body += `<div class="px-sec-h" style="margin-top:14px"><h2>Active copies (${act.length})</h2><a href="#/copy/my">My copying</a></div>` + (act.length ? act.map(c => { const p = copyPct(c), pn = c.amt * p / 100; return `<a class="px-row" href="#/copy/my">${ART.avatar(c.lid, 36)}<div class="grow"><b>${esc(c.name)}</b><div class="px-mut">Invested ${H(money(c.amt))} USDT</div></div><div class="r"><b class="num ${cls(pn)}">${H(signed(pn))}</b><span class="px-mut num">${H(sgnPct(p))}</span></div></a>`; }).join("") : empty("users","No active copies")) + `<a class="px-btn pri blk" style="margin-top:12px" href="#/copy">Find traders</a>`; }
-      if (tab === "earn") body += `<a class="px-btn pri blk" style="margin-top:12px" href="#/earn">Go to Earn</a>`;
+      if (tab === "earn") body += `<a class="px-btn pri blk" style="margin-top:12px" href="#/earn">Go to Earn</a><div class="px-sec-h ea-ah"><h2>Earn products</h2></div><div id="eaProds">${window.EarnUI ? window.EarnUI.productsHtml() : ""}</div>`;
       if (tab === "fund" || tab === "overview") body += `<div class="px-sec"><div class="px-sec-h"><h2>Recent transactions</h2><a href="#/history">Trade history</a></div>${txList(s.tx.slice(0, tab === "fund" ? 20 : 5))}</div>`;
     }
     box.innerHTML = `<div class="px-ah"><div class="top"><div class="lb">${label}<button data-eye aria-label="${hide ? "Show" : "Hide"} balance">${ic(hide?"eyeoff":"eye",16)}</button></div><span class="sp"></span><button class="icon-btn" data-pnl aria-label="PnL analysis">${ic("chart",20,1.7)}</button><a class="icon-btn" href="#/history" aria-label="History">${ic("clockh",20,1.7)}</a></div>
@@ -233,6 +233,7 @@ Pages.assets = (params) => {
     try { UI.assetsCarousel && UI.assetsCarousel(box); } catch (e) {}
     if (PI) try { UI.assetsProdBind(box, tab, () => render(r)); } catch (e) {}
     box.querySelectorAll("[data-dust]").forEach(b => b.onclick = () => UI.dustSheet(() => render(r)));
+    box.querySelectorAll("#eaProds .pm-prod[data-p]").forEach(el => el.onclick = () => { const [c, d] = el.dataset.p.split(":"); window.EarnUI && window.EarnUI.subscribe(c, +d, () => render(r)); });
     box.querySelectorAll("[data-coin]").forEach(b => { const go = () => UI.coinSheet && UI.coinSheet(b.dataset.coin, t, () => render(r)); b.onclick = go; b.onkeydown = e => { if (e.key === "Enter") go(); }; });
     box.querySelectorAll("[data-xfer]").forEach(b => b.onclick = () => UI.transferSheet({done: () => render(r)}));
     box.querySelectorAll("[data-wl]").forEach(b => b.onclick = () => UI.transferSheet({to: b.dataset.wl}));
@@ -1281,4 +1282,24 @@ Pages.copy = (params) => {
     this.unmount = () => { clearInterval(iv); stopCar(); closeLiveChart(); closeProfile(); OPEN_DETAIL = null; sayTok++; document.querySelectorAll(".ax-ovl").forEach(x => x.remove()); };
   }};
 };
+/* v7.6.5 (agent C): copy trading API for the AI assistant. Same rules, wallets and records as the Copy Trading page. */
+Object.assign(window.COPYX, {
+  leads: () => LEADS.map(l => ({id: l.id, name: l.name, bin: !!l.bin, style: l.style})),
+  lead: leadById, pct: c => copyPct(c),
+  start(lid, inv){
+    const l = leadById(lid); if (!l) return {err: "Trader not found"};
+    const mk = l.bin ? "binary" : "futures", wname = l.bin ? "Up / Down" : "Futures"; inv = Math.round(+inv * 100) / 100;
+    if (!(inv >= 10)) return {err: "Minimum investment is 10 USDT."};
+    if (inv > 100000) return {err: "Maximum investment is 100,000 USDT."};
+    if (inv > store.wb(mk) + 1e-9) return {err: "Insufficient " + wname + " balance"};
+    const c = newCopy(l, {mk, amt: inv, mode: mk === "binary" ? "binary" : "ratio", sizing: "ratio", modeVal: 1, maxOrder: 0, sl: 0, tp: 0});
+    cstate().active.unshift(c); store.addWallet(mk, -inv, "copy"); store.save();
+    store.notify("Copy trading started", `Copying ${l.name} with ${money(inv)} USDT`, "ok"); U.fx("open"); return {copy: c};
+  },
+  stop(id){
+    const c = cstate().active.find(x => x.id === id); if (!c) return {err: "This copy is no longer active"};
+    if (window.SIM && SIM.liveBin && SIM.liveBin(c)) return {err: "Wait for the live Up / Down trade to close, then stop copying."};
+    return stopCopy(c);
+  }
+});
 })();

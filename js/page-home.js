@@ -171,7 +171,7 @@ function moreSheet(){
 }
 const SLIDES = [
   ["Join the Rewards Hub and claim up to 500 USDT","Daily check-in, tasks and badges","#/rewards","trophy"],
-  ["Earn up to 12% APR on idle USDT","Flexible and locked Earn products","#/earn","coins"],
+  ["Earn up to 43% APR on idle USDT","Flexible and locked Earn products","#/earn","coins"],
   ["Futures Trading Competition: share 100,000 USDT","Trade perpetuals and climb the board","#/futures","podium"],
   ["Copy top traders with a single tap","Follow verified strategies","#/copy","rocket"],
   ["Options are live: calls and puts on BTC, ETH and more","Max loss is limited to the premium","#/options","shield"],
@@ -214,7 +214,7 @@ function drawCopy(root){
   box.onkeydown = e => { const c = e.target.closest("[data-ld]"); if (c && e.key === "Enter") c.click(); };
 }
 const HOT = ["BTC","SOL","ETH","XRP","DOGE","BNB"];
-const EVENTS = [["Futures Trading Competition","Share a 100,000 USDT prize pool","#/futures","Live","podium"],["Rewards Hub","Daily check-in, tasks and badges","#/rewards","Daily","trophy"],["AI Copy Trading Carnival","Follow top traders and share profit bonuses","#/copy","Hot","rocket"],["Invite Friends","Earn up to 40% commission","#/referral","Ongoing","gift"],["Earn Boost","Up to 12% APR on idle USDT","#/earn","New","coins"],["Options Launch","Calls and puts with capped risk","#/options","New","shield"]];
+const EVENTS = [["Futures Trading Competition","Share a 100,000 USDT prize pool","#/futures","Live","podium"],["Rewards Hub","Daily check-in, tasks and badges","#/rewards","Daily","trophy"],["AI Copy Trading Carnival","Follow top traders and share profit bonuses","#/copy","Hot","rocket"],["Invite Friends","Earn up to 40% commission","#/referral","Ongoing","gift"],["Earn Boost","Up to 43% APR on idle USDT","#/earn","New","coins"],["Options Launch","Calls and puts with capped risk","#/options","New","shield"]];
 const LG = {up:"#12B886", dn:"#F0435A", b:"#2E6BFF", l:"#5AA9FF"};
 const candles = (n = 5) => [[8,22,14,LG.up],[22,18,12,LG.dn],[36,14,16,LG.up],[50,20,10,LG.dn],[64,8,20,LG.up]].slice(0, n).map(([x,y,h,c]) => `<line x1="${x+3}" x2="${x+3}" y1="${y-5}" y2="${y+h+5}" stroke="${c}" stroke-width="1.5"/><rect x="${x}" y="${y}" width="6" height="${h}" rx="1.5" fill="${c}"/>`).join("");
 const LGX = {

@@ -667,4 +667,38 @@ Pages.options = (params) => {
       bus.on("sec", () => { const cur = EXPS.map(([k]) => expOf(k)).join(); if (cur !== lastExp){ lastExp = cur; renderExps(); renderSExps(); renderChain(); renderSDyn(); } else tickExps(); if (mode === "simple"){ renderSLive(); tickQE(); } tickList(); }));
   }, unmount(){ hctx = null; offs.forEach(f => f()); offs = []; if (chartLive){ try { CH.destroy(); } catch {} } chartLive = false; chartEl = null; clearTimeout(tTimer); tTimer = 0; refresh = null; root = null; }};
 };
+/* v7.6.5 (agent C): read / trade API for the AI assistant. Same pricing, wallet, history and notifications as the page. */
+window.OPTX = {
+  UNDERS, EXPS: EXPS.map(e => e[0]), name: symName, expLabel,
+  value(pos){ const S = spotOf(pos.base); if (S == null) return null; const mark = markNow(pos, S) * pos.qty, payout = mark * CLOSE_HAIRCUT, pnl = payout - pos.cost;
+    return {spot: S, mark, payout, pnl, roi: pos.cost > 0 ? pnl / pos.cost * 100 : 0}; },
+  quote(base, type, expKey, amount, strike){
+    base = String(base || "").toUpperCase().replace(/USDT$/, ""); if (!UNDERS.includes(base) || (type !== "call" && type !== "put") || !STEP_PCT[expKey]) return null;
+    const S = spotOf(base); if (S == null) return null;
+    const exp = nextExp(expKey, Date.now()), K = strike > 0 ? +(+strike).toPrecision(10) : +(S * (1 + (type === "call" ? 1 : -1) * (DIST[expKey] || DIST.d)[0])).toPrecision(4);
+    const g = bs(base, type, S, K, exp, Date.now()), costOf = q => { const prem = g.price * q * SPREAD; return prem + Math.min(q * S * FEE, prem * .1); };
+    const min = MINQ[base]; let qty = Math.floor((amount || 0) / costOf(1) / min + 1e-9) * min; qty = +qty.toPrecision(8);
+    const cost = qty > 0 ? costOf(qty) : 0;
+    return {base, type, expKey, exp, K, S, qty, min, cost, minCost: costOf(min), be: qty > 0 ? (type === "call" ? K + cost / qty : K - cost / qty) : null, g};
+  },
+  buy(q){
+    if (!q || !(q.qty > 0)) return {err: "Amount is below the minimum for this option."};
+    if (q.exp - Date.now() < 30000) return {err: "This expiry is about to close. Pick another."};
+    const cost = Math.round(q.cost * 100) / 100; if (cost > store.wb("options") + 1e-9) return {err: "Insufficient Options balance"};
+    store.addWallet("options", -cost, "option");
+    const pos = {id: U.uid(), base: q.base, type: q.type, strike: q.K, exp: q.exp, qty: q.qty, cost, entryMark: q.g.price, entrySpot: q.S, iv: q.g.iv, open: Date.now()};
+    st().positions.push(pos); store.save(); U.fx("open");
+    store.notify("Option bought", `${q.qty} ${q.base} ${q.type} ${px(q.base, q.K)} for ${money(cost)} USDT`, "ok");
+    refresh && refresh(); return {pos};
+  },
+  close(id){
+    const o = st(), pos = o.positions.find(x => x.id === id); if (!pos) return {err: "Position already closed"};
+    const v = this.value(pos); if (!v) return {err: "Waiting for the live price"};
+    o.positions = o.positions.filter(x => x.id !== id);
+    o.history.unshift({...pos, result: "Closed", payout: v.payout, pnl: v.pnl, settle: v.spot, closed: Date.now()}); o.history = o.history.slice(0, 100);
+    store.addWallet("options", v.payout, "option"); U.fx("close");
+    store.notify("Option closed", `${symName(pos)} sold for ${money(v.payout)} USDT (${signed(v.pnl)})`, "info");
+    refresh && refresh(); return {payout: v.payout, pnl: v.pnl};
+  }
+};
 })();
