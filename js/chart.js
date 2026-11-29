@@ -678,7 +678,7 @@ function kfStop(){ clearTimeout(kf.tm); clearInterval(kf.poll); if (kf.ws){ kf.w
 function kfApply(k, E){   // k = {time, open, high, low, close, volume, qv} of interval kf.iv · E = exchange time of this update (ms)
   if (!bars.length) return; const L = bars.length - 1, last = bars[L];
   if (kf.iv === "1s" && sec > 1){   // build the 5s / 15s / 30s bucket from its 1s klines
-    const t = Math.floor(k.time / sec) * sec; if (t < last.time) return;
+    const t = Math.floor(k.time / sec) * sec; if (t < last.time) return; if (kf.k1 && k.time > kf.k1 + 1) kfFill(); kf.k1 = Math.max(kf.k1 || 0, k.time);
     let b = t === last.time ? last : null;
     if (!b){ b = {time:t, open:k.open, high:k.high, low:k.low, close:k.close, volume:0, qv:0}; bars.push(b); kf.m1 = null; }
     if (!kf.m1 || kf.m1.t !== k.time || kf.m1.b !== b) kf.m1 = {t:k.time, b, h:b.time === k.time ? -Infinity : b.high, l:b.time === k.time ? Infinity : b.low, v:b.time === k.time ? 0 : b.volume || 0, q:b.time === k.time ? 0 : b.qv || 0};
@@ -686,10 +686,22 @@ function kfApply(k, E){   // k = {time, open, high, low, close, volume, qv} of i
     b.close = tc != null ? tc : k.close; b.high = Math.max(m.h, k.high, b.close); b.low = Math.min(m.l, k.low, b.close); b.volume = m.v + k.volume; if (b.qv != null || k.qv != null) b.qv = m.q + (k.qv || 0);
     dirty = true; return;
   }
-  if (k.time > last.time){ bars.push(Object.assign({}, k)); dirty = true; return; }
+  if (k.time > last.time){ if (sec === 1 && k.time > last.time + 1) kfFill(); bars.push(Object.assign({}, k)); dirty = true; return; }
   if (k.time === last.time){ const tc = kfTc(last, E); Object.assign(last, k); if (tc != null){ last.close = tc; last.high = Math.max(last.high, tc); last.low = Math.min(last.low, tc); } dirty = true; return; }
   const i = findIdx(k.time); if (i < 0) return; const b = bars[i];
   if (b.open !== k.open || b.high !== k.high || b.low !== k.low || b.close !== k.close || b.volume !== k.volume){ Object.assign(b, k); kf.all = true; dirty = true; }
+}
+/* a 1s kline the socket skipped (it pushes about once a second) → re-read the last minute of 1s klines over REST and repair those candles */
+function kfFill(){
+  if (kf.filling) return; kf.filling = true; const s0 = sym, t0 = tf, key = kf.key, C0 = window.CONFIG || {};
+  setTimeout(async () => { try { const rows = (await restJSON(C0.BINANCE_REST, `/api/v3/klines?symbol=${s0}&interval=1s&limit=60`)).map(kq);
+      if (kf.key !== key || sym !== s0 || tf !== t0 || !bars.length) return; const lastT = rows.length ? rows[rows.length - 1].time : 0;
+      const bk = new Map(); rows.forEach(r => { const t = Math.floor(r.time / sec) * sec, a = bk.get(t); if (!a) bk.set(t, Object.assign({}, r, {time:t})); else { a.high = Math.max(a.high, r.high); a.low = Math.min(a.low, r.low); a.close = r.close; a.volume += r.volume; a.qv += r.qv; } });
+      [...bk.values()].forEach(a => { if (a.time + sec > lastT || a.time < bars[0].time) return;   // closed candles only (the forming one stays on the socket)
+        const i = findIdx(a.time); if (i >= 0){ if (sec > 1 && bk.size && a.time === Math.floor(rows[0].time / sec) * sec) return; Object.assign(bars[i], a); }
+        else { let j = bars.length; while (j > 0 && bars[j - 1].time > a.time) j--; bars.splice(j, 0, a); }
+        kf.all = true; dirty = true; });
+    } catch {} finally { kf.filling = false; } }, 1200);
 }
 /* the latest real trade (spot aggTrade of this chart's pair) when it is NEWER than the kline update and inside this candle: the live close
    never steps back to the ~1-2 s older kline close; otherwise null (= the kline's own close) */
