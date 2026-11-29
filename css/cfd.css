@@ -97,10 +97,11 @@
 /* ---------- pair screen ---------- */
 .cf-pair .cf-ph .nm{border:0;background:transparent;padding:0;cursor:pointer}
 .cf-pair .cf-ph .nm .cf-ic{width:20px;height:20px}
-.cf-mkt{display:flex;align-items:center;justify-content:center;gap:6px;margin:0 -16px;padding:7px 16px;font-size:12.5px;font-weight:600;color:var(--text-2);background:color-mix(in srgb,var(--brand) 5%,var(--input));border-bottom:1px solid color-mix(in srgb,var(--line) 70%,transparent)}
+.cf-mkt{display:flex;align-items:center;gap:5px;margin-top:3px;font-size:11.5px;font-weight:600;color:var(--text-2);white-space:nowrap;min-width:0}
 .cf-mkt.on{color:var(--up)}
 .cf-mkt.off{color:var(--text-2)}
-.cf-dot{width:7px;height:7px;border-radius:50%;background:var(--up);box-shadow:0 0 0 3px color-mix(in srgb,var(--up) 22%,transparent)}
+.cf-dot{flex:none;width:6px;height:6px;border-radius:50%;background:var(--up);box-shadow:0 0 0 3px color-mix(in srgb,var(--up) 22%,transparent)}
+.cf-px-l .cf-mkt span,.cf-px-l .cf-mkt svg{flex:none}
 .cf-px{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:12px 0 8px}
 .cf-px-l{display:flex;flex-direction:column;gap:3px;min-width:0}
 .cf-px-l b{font-size:27px;font-weight:800;letter-spacing:-.01em;line-height:1.1;white-space:nowrap}
@@ -113,23 +114,28 @@
 .cf-chartbox .indbar.x3{margin:0}
 .cf-chartbox .cp-chart{margin:0}
 .cf-chartbox .chart-wrap{background:var(--chart-bg,var(--bg))}
-.cf-ai{position:absolute;left:8px;top:28px;z-index:6;display:inline-flex;align-items:center;gap:5px;height:24px;padding:0 9px 0 7px;border-radius:999px;font-size:11.5px;font-weight:700;color:var(--text)!important;background:color-mix(in srgb,var(--card) 88%,transparent);border:1px solid var(--cf-bd)}
-.cf-ai i{display:grid;place-items:center}
-.cf-ai span.up{color:var(--up)}.cf-ai span.dn{color:var(--down)}
-.cf-ai:active{transform:scale(.96)}
+/* position line on the chart: dashed entry line + "Sell 0.01 lot  -76.87" label (positioned with CH.geo) */
+.cf-pl-lb{position:absolute;left:0;top:0;height:0;z-index:4;pointer-events:none;will-change:transform}
+.cf-pl-lb>i{position:absolute;left:0;right:0;top:0;border-top:1.5px dashed var(--up)}
+.cf-pl-lb.sell>i{border-top-color:var(--down)}
+.cf-pl-lb>span{position:absolute;right:4px;top:-10px;display:inline-flex;align-items:center;gap:6px;height:20px;padding:0 7px;border-radius:5px;font-size:11px;font-weight:700;color:#fff;background:var(--up);white-space:nowrap}
+.cf-pl-lb.sell>span{background:var(--down)}
+.cf-pl-lb em{font-style:normal;opacity:.92}
+.cf-pl-lb b{font-weight:800;color:#fff!important}
 .cf-ai-note{display:flex;gap:6px;align-items:flex-start;margin:10px 0 4px;padding:10px 12px;border-radius:var(--r-ctl,8px);font-size:12.5px;line-height:1.45;background:color-mix(in srgb,var(--brand) 7%,var(--input))}
 .cf-ai-note svg{flex:none;margin-top:2px}
 
 /* one-tap panel */
-.cf-one{padding:12px}
-.cf-lots{display:flex;align-items:stretch;height:52px;border-radius:var(--r-ctl,8px);background:var(--input);border:1px solid transparent;overflow:hidden}
+.cf-one{padding:10px 12px 12px}
+.cf-lots{display:flex;align-items:stretch;height:42px;border-radius:var(--r-ctl,8px);background:var(--input);border:1px solid transparent;overflow:hidden}
 .cf-lots:focus-within{border-color:color-mix(in srgb,var(--line-2) 45%,var(--brand))}
-.cf-lots>button{width:52px;display:grid;place-items:center;color:var(--text-2);flex:none;border:0;background:transparent}
+.cf-lots>button{width:46px;display:grid;place-items:center;color:var(--text-2);flex:none;border:0;background:transparent}
 .cf-lots>button:active{background:var(--hover)}
 .cf-lotin{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0}
-.cf-lotin span{font-size:11px;color:var(--muted);line-height:1.1}
-.cf-lotin input,.cf-stp input{width:100%;min-width:0;text-align:center;border:0!important;outline:0;background:transparent!important;box-shadow:none!important;color:var(--text);font-size:18px;font-weight:800;padding:0;font-variant-numeric:tabular-nums}
-.cf-chips{display:flex;gap:6px;margin-top:8px}
+.cf-lotin span{font-size:10px;color:var(--muted);line-height:1.05}
+.cf-lotin input,.cf-stp input{width:100%;min-width:0;text-align:center;border:0!important;outline:0;background:transparent!important;box-shadow:none!important;color:var(--text);font-size:16px;line-height:1.15;font-weight:800;padding:0;font-variant-numeric:tabular-nums}
+.cf-chips{display:flex;gap:6px;margin-top:6px}
+.cf-one .cf-chips button{height:28px}
 .cf-chips.cf-lev{margin-top:0;flex-wrap:nowrap}
 .cf-chips button{flex:1;min-width:0;height:32px;padding:0 2px;border-radius:var(--r-ctl,8px);font-size:12.5px;font-weight:600;color:var(--text-2);background:linear-gradient(180deg,color-mix(in srgb,var(--brand) 5%,var(--input)),var(--input));border:1px solid transparent;white-space:nowrap;font-variant-numeric:tabular-nums}
 .cf-chips button.on{color:var(--text);background:var(--cf-card);border-color:color-mix(in srgb,var(--line-2) 45%,var(--brand))}
@@ -155,8 +161,16 @@
 .cf-tpt em.on{color:var(--brand)}
 .cf-tpt svg{flex:none;color:var(--muted);transition:transform .2s}
 .cf-tpt.open svg{transform:rotate(180deg)}
-.cf-tpsl{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
-.cf-tpsl[hidden]{display:none}
+.cf-tpw[hidden]{display:none}
+.cf-tpm{display:inline-flex;margin-top:8px;padding:2px;border-radius:var(--r-ctl,8px);background:var(--input)}
+.cf-tpm button{height:26px;min-width:52px;padding:0 10px;border:0;border-radius:6px;background:transparent;font-size:12px;font-weight:700;color:var(--muted)!important}
+.cf-tpm button.on{background:var(--cf-card);color:var(--text)!important;box-shadow:inset 0 0 0 1px var(--cf-bd)}
+.cf-tpsl{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:6px}
+.cf-tpc{min-width:0;display:flex;flex-direction:column;gap:3px}
+.cf-tpc>em{font-style:normal;font-size:11.5px;font-weight:700;min-height:15px;text-align:right;color:var(--muted)}
+.cf-tpu{display:none;flex:none;font-style:normal;font-size:9.5px;line-height:1.2;font-weight:600;color:var(--text-2);opacity:.55;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.cf-tpw.cf-pct .cf-tpu{display:block}
+.cf-tpw.cf-pct .cf-in input{text-align:left}
 .cf-in{display:flex;align-items:center;gap:6px;height:42px;padding:0 10px;border-radius:var(--r-ctl,8px);background:var(--input);border:1px solid transparent;min-width:0}
 .cf-in:focus-within{border-color:color-mix(in srgb,var(--line-2) 45%,var(--brand))}
 .cf-in span{font-size:12px;font-weight:700;color:var(--muted);flex:none}
@@ -197,7 +211,10 @@
 .cf-tabs button{position:relative;padding:11px 0;font-size:14px;font-weight:600;color:var(--muted);white-space:nowrap;border:0;background:transparent}
 .cf-tabs button.on{color:var(--text)}
 .cf-tabs button.on::after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:2.5px;border-radius:2px;background:var(--brand)}
-.cf-pos{margin-top:12px;padding:12px;border-radius:var(--r-ctl,8px);background:color-mix(in srgb,var(--brand) 3%,var(--input));border:1px solid color-mix(in srgb,var(--line) 80%,transparent)}
+.cf-pos{margin-top:12px;padding:14px;border-radius:var(--r-card,12px);background:var(--cf-card);border:1px solid var(--cf-bd)}
+.cf-acc .cf-pos{margin:0;padding:12px 0;border:0;border-radius:0;background:transparent}
+.cf-acc .cf-pos+.cf-pos{border-top:1px solid var(--cf-bd)}
+.cf-card>.cf-eq:only-child{padding-bottom:0}
 .cf-pos.off{opacity:.8}
 .cf-pos header{display:flex;align-items:center;gap:9px}
 .cf-pn{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
@@ -208,7 +225,7 @@
 .cf-pl{display:flex;flex-direction:column;align-items:flex-end;gap:2px;flex:none;max-width:48%}
 .cf-pl b{font-size:15px;font-weight:800;white-space:nowrap}
 .cf-pl small{font-size:11.5px;font-weight:600;white-space:nowrap}
-.cf-g{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px 8px;margin-top:11px;padding-top:11px;border-top:1px dashed color-mix(in srgb,var(--line-2) 70%,transparent)}
+.cf-g{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px 8px;margin-top:11px;padding-top:11px;border-top:1px solid var(--cf-bd)}
 .cf-g>div{display:flex;flex-direction:column;gap:2px;min-width:0}
 .cf-g span{font-size:11px;color:var(--muted);white-space:nowrap}
 .cf-g b{font-size:12.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -218,6 +235,7 @@
 .cf-b2:active{transform:scale(.97)}
 .cf-more{display:block;width:100%;margin-top:10px;height:38px;border:0;background:transparent;color:var(--brand)!important;font-size:13px;font-weight:700}
 .cf-h .cf-tm{margin-top:8px;font-size:11px;color:var(--muted)}
+.cf-h .cf-g{grid-template-columns:repeat(3,minmax(0,1fr))}
 .cf-empty{display:flex;flex-direction:column;align-items:center;gap:6px;padding:26px 12px 14px;text-align:center}
 .cf-empty-i{display:grid;place-items:center;width:44px;height:44px;border-radius:50%;background:var(--brand-soft);color:var(--brand)}
 .cf-empty b{font-size:14px}
@@ -233,6 +251,20 @@
 .cf-sk p{margin:6px 0 10px;font-size:13px;line-height:1.5;color:var(--text-2)}
 .cf-sk-b{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
 .cf-sk-b .cf-b2{height:auto;min-height:38px;padding:6px 8px;font-size:12.5px;line-height:1.25}
+
+/* modify sheet: ROI sliders */
+.cf-ts-sl{margin:12px 8px 2px}
+.cf-ts-tk{display:flex;justify-content:space-between;margin:0 4px;font-size:10.5px;color:var(--muted)}
+.cf-ts-n{margin:6px 0 0;font-size:12px;color:var(--muted);line-height:1.4}
+.cf-ts-n b{font-weight:700}
+/* partial close sheet */
+.cf-pc{padding:2px 0 6px}
+.cf-pc-top{display:flex;justify-content:space-between;align-items:baseline;margin-top:16px;font-size:13px;color:var(--text-2)}
+.cf-pc-top b{font-size:17px;font-weight:800;color:var(--text)}
+.cf-pc-sl{margin:12px 8px 2px}
+.cf-pc-tk{display:flex;justify-content:space-between;margin:0 4px 4px;font-size:10.5px;color:var(--muted)}
+.cf-pc .cf-chips{margin:6px 0 4px}
+.cf-pc .cf-cfm{margin-top:10px}
 
 /* modify sheet */
 .cf-sh{padding:2px 0 6px}
@@ -289,5 +321,33 @@
   .cf-ln-tb>div{padding:7px 8px;font-size:11.5px}
 }
 @media (min-width:900px){ .cf-chartbox,.cf-mkt{margin-left:0;margin-right:0} }
-/* v7.5 lead: one AI pill at a time — when the chart's AI Forecast indicator is on, it replaces the CFD quick-read pill */
-.chart-wrap:has(#aiBox:not(.hide)) .cf-ai{display:none}
+
+/* ---------- home: how to trade guide ---------- */
+.cf-gd ol{list-style:none;margin:8px 0 0;padding:0}
+.cf-gd-s{display:flex;gap:10px;padding:12px 0}
+.cf-gd-s+.cf-gd-s{border-top:1px solid var(--cf-bd)}
+.cf-gd-n{flex:none;display:grid;place-items:center;width:24px;height:24px;border-radius:50%;background:var(--brand-soft);color:var(--brand);font-size:12px;font-weight:800}
+.cf-gd-b{flex:1;min-width:0}
+.cf-gd-b>b{display:block;font-size:14px;font-weight:700;margin-top:2px}
+.cf-gd-b>p{margin:3px 0 8px;font-size:12.5px;line-height:1.45;color:var(--text-2)}
+.cf-gd-m{padding:8px;border-radius:var(--r-ctl,8px);background:var(--input);font-size:11px}
+.cf-gd-row{display:grid;grid-template-columns:22px minmax(0,1fr) auto auto;gap:8px;align-items:center}
+.cf-gd-ic{display:grid;place-items:center;width:22px;height:22px;border-radius:50%;background:#F5B83D;color:#3A2A00;font-size:9px;font-weight:800}
+.cf-gd-nm{display:flex;flex-direction:column;min-width:0}.cf-gd-nm b{font-size:12px}.cf-gd-nm small{font-size:10px;color:var(--muted)}
+.cf-gd-row>span.num{font-size:11.5px;font-weight:700}
+.cf-gd-lot{display:flex;align-items:center;justify-content:space-between;height:32px;padding:0 8px;border-radius:6px;background:var(--cf-card);border:1px solid var(--cf-bd)}
+.cf-gd-lot i{display:grid;place-items:center;color:var(--text-2)}.cf-gd-lot i svg{width:14px;height:14px}
+.cf-gd-lot span{display:flex;flex-direction:column;align-items:center;line-height:1.1}.cf-gd-lot small{font-size:9px;color:var(--muted)}.cf-gd-lot b{font-size:13px;font-weight:800}
+.cf-gd-chips{display:flex;gap:5px;margin-top:6px}
+.cf-gd-chips span{flex:1;display:grid;place-items:center;height:22px;border-radius:6px;background:var(--cf-card);color:var(--text-2);font-weight:600;border:1px solid transparent}
+.cf-gd-chips span.on{color:var(--text);border-color:color-mix(in srgb,var(--line-2) 45%,var(--brand))}
+.cf-gd-go{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.cf-gd-go span{display:flex;flex-direction:column;align-items:center;justify-content:center;height:38px;border-radius:6px;color:#fff;line-height:1.15}
+.cf-gd-go small{font-size:9.5px;opacity:.92}.cf-gd-go b{font-size:12.5px;font-weight:800}
+.cf-gd-go .sell{background:var(--down)}.cf-gd-go .buy{background:var(--up)}
+.cf-gd-ch{position:relative;color:var(--text-2)}
+.cf-gd-ch svg{display:block}
+.cf-gd-lb{position:absolute;right:2px;top:31px;display:inline-flex;gap:5px;height:17px;align-items:center;padding:0 6px;border-radius:4px;background:var(--up);color:#fff;font-size:9.5px;font-weight:700}
+.cf-gd-lb em{font-style:normal}
+.cf-gd-pos{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:8px;padding-top:8px;border-top:1px solid var(--cf-bd);font-size:11px;color:var(--muted)}
+.cf-gd-pos b{color:var(--text)}.cf-gd-pos b.up{color:var(--up)}

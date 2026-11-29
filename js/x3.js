@@ -60,8 +60,13 @@ window.TRADER_AVATAR = avatar;
    balance is risked per trade (stop-loss distance x size); max 10 open positions; leverage only 3x/5x/10x/20x (30x for
    Aggressive bots); margin never exceeds the free balance. Up/Down bots: 5-minute contracts, one at a time, 5-20 min pause. */
 const KEY = "nt_sim_v3", FEE = .0001, START = 10000, MAXOPEN = 10, MAXRISK = .02, BIN_HOLD = 5 * MIN, ANCHOR = Date.UTC(2026, 10, 27);
-const PFB = {BTC:67000, ETH:3300, SOL:160, BNB:600, XRP:.55, DOGE:.15, AVAX:35, LINK:15, XAU:2350, EUR:1.08};
-const VOLH = {BTC:.0045, ETH:.006, SOL:.009, BNB:.005, XRP:.008, DOGE:.011, AVAX:.009, LINK:.009, XAU:.0018, EUR:.0006};
+const PFB = {BTC:67000, ETH:3300, SOL:160, BNB:600, XRP:.55, DOGE:.15, AVAX:35, LINK:15, XAU:2350, EUR:1.08, ASTER:1.2};
+const VOLH = {BTC:.0045, ETH:.006, SOL:.009, BNB:.005, XRP:.008, DOGE:.011, AVAX:.009, LINK:.009, XAU:.0018, EUR:.0006, ASTER:.014};
+/* v7.6: every AI model gets the same instructions and may only trade SOL, BNB, ASTER, ETH, BTC and the top 50 coins by market cap (no stablecoins) */
+const CORE5 = ["SOL", "BNB", "ASTER", "ETH", "BTC"];
+const TOP50 = ["BTC","ETH","XRP","BNB","SOL","TRX","DOGE","ADA","HYPE","LINK","BCH","XLM","SUI","AVAX","LTC","HBAR","TON","SHIB","DOT","UNI","XMR","CRO","MNT","AAVE","NEAR","PEPE","ENA","APT","ICP","ETC","ONDO","POL","WLD","ARB","ALGO","KAS","ATOM","VET","FIL","RENDER","SEI","TAO","BONK","TRUMP","JUP","INJ","QNT","FET","OP","ASTER"];
+const ALLOW_SET = new Set(CORE5.concat(TOP50));
+const allowedSym = sym => /USDT$/.test(sym) && ALLOW_SET.has(baseOf(sym));
 const baseOf = sym => sym.replace(/USDT$/, "").replace(/USD$/, "");
 const TP = {
   scalper:{hold:[3 * MIN, 40 * MIN], gap:[2 * MIN, 8 * MIN], bgap:40 * MIN, sl:.0045, spd:.3, cap:6, mcap:.1},
@@ -72,10 +77,11 @@ const LEVS = {conservative:[3, 5, 10], balanced:[5, 10, 20], aggressive:[10, 20,
 const ALLOWED = (l) => l.risk === "aggressive" ? [3, 5, 10, 20, 30] : [3, 5, 10, 20];
 const profOf = l => { const t = l.sty || "swing", lv = (l.levs && l.levs.length ? l.levs : LEVS[l.risk] || LEVS.balanced).filter(x => ALLOWED(l).includes(x));
   return Object.assign({type:t}, TP[t] || TP.swing, {levs: lv.length ? lv : [5, 10]}); };
-const MAJ = ["BTCUSDT", "ETHUSDT", "SOLUSDT", "BNBUSDT", "XRPUSDT"];
-const pickSym = (l, rng) => { const k = rng(); if (l.bin) return k < .75 ? l.sym : ["BTCUSDT", "ETHUSDT"][Math.floor(rng() * 2)];
+const MAJ = ["BTCUSDT", "ETHUSDT", "SOLUSDT", "BNBUSDT", "XRPUSDT", "ASTERUSDT"];
+const pickSym0 = (l, rng) => { const k = rng(); if (l.bin) return k < .75 ? l.sym : ["BTCUSDT", "ETHUSDT"][Math.floor(rng() * 2)];
   if (!/USDT$/.test(l.sym)) return l.sym;
   if (k < .6) return l.sym; const ex = MAJ.filter(s => s !== l.sym); return ex[Math.floor(rng() * ex.length)]; };
+const pickSym = (l, rng) => { const s = pickSym0(l, rng); return allowedSym(s) ? s : "BTCUSDT"; };   /* allowed coins only */
 const startT = l => Math.min(ANCHOR - ((l.o && l.o.days) || l.days || 90) * DAY, Date.now() - DAY);
 /* growth of the bot's balance before the simulated 90-day window (deterministic) */
 const priorPct = l => { const days = (l.o && l.o.days) || l.days || 0; if (days <= 92) return 0;
@@ -308,7 +314,7 @@ function closeLive(l, tr, p, mark, why, now){
   dirty = true; emit("close", l.id, Object.assign({}, p, {exit: mark, ct: now, pnl, roi: c.roi, why}));
 }
 function openLive(l, tr, now, hot){
-  const pr = profOf(l), sym = pickSym(l, Math.random), px = price(sym); if (!(px > 0)) return;
+  const pr = profOf(l), sym = pickSym(l, Math.random), px = price(sym); if (!(px > 0) || !allowedSym(sym)) return;
   const m = mom(sym), t = pr.type; let long;
   if (t === "trend") long = Math.random() < .65 ? m >= 0 : m < 0; else if (t === "scalper") long = Math.random() < .55 ? m < 0 : m >= 0; else long = Math.random() < .55;
   const hold = l.bin ? BIN_HOLD : Math.max(hot ? 45e3 : 60e3, (pr.hold[0] + Math.random() * (pr.hold[1] - pr.hold[0])) * (hot ? pr.spd : 1));
@@ -331,6 +337,7 @@ function tick(){
     if (now - tr.fa > 25e3){ tr.fa = now + Math.random() * 20e3; const r30 = (l.roi[1] || 0); if (Math.random() < .6) tr.f = clamp(tr.f + (Math.random() < .52 + clamp(r30 / 300, -.1, .15) ? 1 : -1), 20, 1e7); dirty = true; }
     tr.lastT = now; });
   try { userTriggers(); } catch (e) { console.warn(e); }
+  if (tickN % 5 === 0){ try { weeklyFees(now); } catch (e) { console.warn(e); } }
   if (now - lastCurve > 5000){ lastCurve = now; try { mirrorCurve(now); } catch (e) { console.warn(e); } if (tickN % 3 === 0){ refresh(); emit("refresh"); } }
   save();
 }
@@ -375,12 +382,28 @@ function copyPct(c, t){
   return a[lo][1] + (a[hi][1] - a[lo][1]) * (t - a[lo][0]) / Math.max(1, a[hi][0] - a[lo][0]);
 }
 const newMir = () => ({open:[], closed:[], realized:0, curve:[]});
+/* v7.6 profit share: 10% of the NEW profit (above the last high-water mark) is deducted once a week, every Monday 00:00 UTC.
+   The fee is taken from the copy's realized balance, so PnL / value already show it. When the copy stops, the rest is settled the same way. */
+const PSHARE = .1, WEEK = 7 * DAY, WEEK0 = Date.UTC(2026, 0, 5);
+const weekStart = t => WEEK0 + Math.floor((t - WEEK0) / WEEK) * WEEK;
+const copyProfit = c => c.amt * mirrorPct(c) / 100;
+function feeInit(c){ const m = c.mir; if (m.fw == null){ m.fw = weekStart(c.since || Date.now()); m.hwm = m.hwm || 0; m.fees = m.fees || 0; m.fl = m.fl || []; return true; } return false; }
+function weeklyFees(now){ const X = window.COPYX; if (!X || !ST) return; let ch = false;
+  X.cstate().active.forEach(c => { if (!c.mir) return; if (feeInit(c)) ch = true; const m = c.mir, ws = weekStart(now); if (ws <= m.fw) return;
+    m.fw = ws; ch = true; const P = copyProfit(c), gain = P - (m.hwm || 0); if (!(gain > .005)) return;
+    const fee = r2(gain * PSHARE); m.realized -= fee; m.fees = r2((m.fees || 0) + fee); m.hwm = P - fee; (m.fl ||= []).unshift({t: ws, fee, profit: r2(gain)}); m.fl.length = Math.min(m.fl.length, 26);
+    if (U.store && U.store.notify) U.store.notify("Weekly profit share", `${c.name}: ${fee.toFixed(2)} USDT (10% of ${gain.toFixed(2)} USDT new profit) was deducted`, "info"); });
+  if (ch){ dirty = true; X.save(); } }
+/* fee info of a copy: paid so far, next deduction time, fee that would be due now */
+function feeInfo(c){ if (!c || !c.mir) return null; feeInit(c); const m = c.mir, P = copyProfit(c), due = Math.max(0, P - (m.hwm || 0)) * PSHARE;
+  return {paid: m.fees || 0, next: m.fw + WEEK, due: r2(due), list: (m.fl || []).slice()}; }
 /* the copy has a live Up/Down trade (stop copying waits for it to expire) */
 const liveBin = c => !!(c && c.mir && c.mir.open.some(o => o.bin));
 
 /* ============================ PUBLIC API ============================ */
 window.SIM = {
-  boot, on, stats, curve, series, refresh, copyPct, newMir, price, pnlOf, fmtPx, closeMirPos, mirEst, liveBin,
+  boot, on, stats, curve, series, refresh, copyPct, newMir, price, pnlOf, fmtPx, closeMirPos, mirEst, liveBin, feeInfo,
+  CORE5, TOP50, allowed: allowedSym,
   START, RULES: {maxRisk: MAXRISK * 100, maxOpen: MAXOPEN, levs: [3, 5, 10, 20], aggrLev: 30, binHold: 5, binGap: [5, 20]},
   equity(id){ const tr = ST && ST.T[id]; return tr ? eqOf(tr) + unreal(tr) : null; },
   freeBal(id){ const tr = ST && ST.T[id]; return tr ? Math.max(0, eqOf(tr) - usedM(tr)) : null; },
