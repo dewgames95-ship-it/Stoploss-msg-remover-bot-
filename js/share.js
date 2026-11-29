@@ -5,11 +5,11 @@ const W = 760, H = 940;   // ratio 0.81 (same as the reference card)
 const SETS = {
   up: {
     bg: ["#04120D", "#06231A", "#050D0B"], glow: "46,230,166", G: "#2EE6A6",
-    designs: [{src: "assets/share/p1.webp", ah: 420, dx: 40, fade: .5, top: .06}, {src: "assets/share/p2.webp", ah: 410, dx: 15, fade: .55, top: .06}, {src: "assets/share/p3.webp", ah: 480, dx: 30, fade: .5, top: .05}]
+    designs: [{src: "assets/share/p1.webp", ah: 300, dx: 30, fade: .5, top: .06}, {src: "assets/share/p2.webp", ah: 295, dx: 10, fade: .55, top: .06}, {src: "assets/share/p3.webp", ah: 310, dx: 20, fade: .5, top: .05}]
   },
   down: {
     bg: ["#150506", "#2A090C", "#0D0506"], glow: "255,92,112", G: "#FF5C70",
-    designs: [{src: "assets/share/l1.webp", ah: 420, dx: 95, fade: .5, top: .06}, {src: "assets/share/l2.webp", ah: 410, dx: 15, fade: .55, top: .06}, {src: "assets/share/l3.webp", ah: 480, dx: 30, fade: .5, top: .05}]
+    designs: [{src: "assets/share/l1.webp", ah: 300, dx: 80, fade: .5, top: .06}, {src: "assets/share/l2.webp", ah: 295, dx: 10, fade: .55, top: .06}, {src: "assets/share/l3.webp", ah: 310, dx: 20, fade: .5, top: .05}]
   }
 };
 const IMGS = {};
@@ -51,33 +51,33 @@ function scene(c, up, di, set){
   let seed = (up ? 7 : 19) + di * 31; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   const bg = c.createLinearGradient(0, 0, W * .4, H); bg.addColorStop(0, set.bg[0]); bg.addColorStop(.55, set.bg[1]); bg.addColorStop(1, set.bg[2]);
   c.fillStyle = bg; c.fillRect(0, 0, W, H);
-  const gl = c.createRadialGradient(W * .8, up ? H * .3 : H * .62, 10, W * .8, up ? H * .3 : H * .62, 560); gl.addColorStop(0, `rgba(${set.glow},.30)`); gl.addColorStop(1, `rgba(${set.glow},0)`); c.fillStyle = gl; c.fillRect(0, 0, W, H);
+  const gl = c.createRadialGradient(W * .8, up ? H * .3 : H * .62, 10, W * .8, up ? H * .3 : H * .62, 560); gl.addColorStop(0, `rgba(${set.glow},.45)`); gl.addColorStop(1, `rgba(${set.glow},0)`); c.fillStyle = gl; c.fillRect(0, 0, W, H);
   c.strokeStyle = "rgba(255,255,255,.04)"; c.lineWidth = 1;
   for (let x = 0; x <= W; x += 64){ c.beginPath(); c.moveTo(x, 0); c.lineTo(x, H); c.stroke(); }
   for (let y = 0; y <= H; y += 64){ c.beginPath(); c.moveTo(0, y); c.lineTo(W, y); c.stroke(); }
-  const col = up ? "46,230,166" : "255,70,90", n = 22, cw = W / n, mid = H * .56, dir = up ? -1 : 1;
+  const col = up ? "46,230,166" : "255,70,90", n = 14, cw = W / n, mid = H * .54, dir = up ? -1 : 1;
   let price = up ? H * .92 : H * .1; const cand = [];
   for (let i = 0; i < n; i++){
-    const t = i / (n - 1), drift = (up ? -1 : 1) * (H * .8) / n * (0.55 + (up ? t : 1 - t) * .9), o = price, cl = o + drift + (rnd() - .5) * 60 * (rnd() < .22 ? -1.6 : 1);
+    const t = i / (n - 1), drift = (up ? -1 : 1) * (H * 1.0) / n * (0.6 + (up ? t : 1 - t) * .9), o = price, cl = o + drift + (rnd() - .5) * 70 * (rnd() < .2 ? -1.8 : 1);
     const hi = Math.min(o, cl) - rnd() * 46 - 8, lo = Math.max(o, cl) + rnd() * 46 + 8; cand.push({o, cl, hi, lo}); price = cl;
   }
   const shift = mid - (cand[0].o + cand[n - 1].cl) / 2; c.save(); c.translate(0, shift * .9);
-  cand.forEach((k, i) => { const x = i * cw + cw / 2, green = k.cl < k.o, cc = up ? (green ? "46,230,166" : "255,92,112") : (green ? "46,230,166" : "255,70,90"), a = .3 + (up ? i / n : 1 - i / n) * .5;
-    c.strokeStyle = `rgba(${cc},${a})`; c.lineWidth = 3; c.beginPath(); c.moveTo(x, k.hi); c.lineTo(x, k.lo); c.stroke();
+  cand.forEach((k, i) => { const x = i * cw + cw / 2, green = k.cl < k.o, cc = up ? (green ? "46,230,166" : "255,92,112") : (green ? "46,230,166" : "255,70,90"), a = .5 + (up ? i / n : 1 - i / n) * .4;
+    c.strokeStyle = `rgba(${cc},${a})`; c.lineWidth = 5; c.beginPath(); c.moveTo(x, k.hi); c.lineTo(x, k.lo); c.stroke();
     const g = c.createLinearGradient(0, Math.min(k.o, k.cl), 0, Math.max(k.o, k.cl)); g.addColorStop(0, `rgba(${cc},${a + .15})`); g.addColorStop(1, `rgba(${cc},${a * .5})`);
-    c.fillStyle = g; c.shadowColor = `rgba(${cc},.6)`; c.shadowBlur = 16; c.fillRect(x - cw * .3, Math.min(k.o, k.cl), cw * .6, Math.max(6, Math.abs(k.cl - k.o))); c.shadowBlur = 0; });
+    c.fillStyle = g; c.shadowColor = `rgba(${cc},.6)`; c.shadowBlur = 30; c.fillRect(x - cw * .36, Math.min(k.o, k.cl), cw * .72, Math.max(10, Math.abs(k.cl - k.o))); c.shadowBlur = 0; });
   c.restore();
   // speed streaks (dump rain / pump rays)
-  for (let i = 0; i < 26; i++){ const x = rnd() * W, y = rnd() * H, l = 60 + rnd() * 170, a = .06 + rnd() * .12, y2 = up ? y - l : y + l, g = c.createLinearGradient(0, y, 0, y2);
-    g.addColorStop(0, `rgba(${col},0)`); g.addColorStop(1, `rgba(${col},${a})`); c.strokeStyle = g; c.lineWidth = 2 + rnd() * 2; c.beginPath(); c.moveTo(x, y); c.lineTo(x, y2); c.stroke(); }
+  for (let i = 0; i < 30; i++){ const x = rnd() * W, y = rnd() * H, l = 90 + rnd() * 230, a = .14 + rnd() * .3, y2 = up ? y - l : y + l, g = c.createLinearGradient(0, y, 0, y2);
+    g.addColorStop(0, `rgba(${col},0)`); g.addColorStop(1, `rgba(${col},${a})`); c.strokeStyle = g; c.lineWidth = 2.5 + rnd() * 3; c.lineCap = "round"; c.beginPath(); c.moveTo(x, y); c.lineTo(x, y2); c.stroke(); }
   // big arrow
-  const ax = W * .18, ay = up ? H * .3 : H * .22; c.save(); c.globalAlpha = .13; c.fillStyle = `rgb(${col})`; c.beginPath();
+  const ax = W * .18, ay = up ? H * .3 : H * .22; c.save(); c.globalAlpha = .2; c.fillStyle = `rgb(${col})`; c.beginPath();
   if (up){ c.moveTo(ax, ay - 90); c.lineTo(ax + 90, ay + 10); c.lineTo(ax + 34, ay + 10); c.lineTo(ax + 34, ay + 110); c.lineTo(ax - 34, ay + 110); c.lineTo(ax - 34, ay + 10); c.lineTo(ax - 90, ay + 10); }
   else { c.moveTo(ax, ay + 110); c.lineTo(ax + 90, ay + 10); c.lineTo(ax + 34, ay + 10); c.lineTo(ax + 34, ay - 90); c.lineTo(ax - 34, ay - 90); c.lineTo(ax - 34, ay + 10); c.lineTo(ax - 90, ay + 10); }
   c.closePath(); c.fill(); c.restore();
   // keep the text side calm: dark ramp from the left, vignette at the edges
-  const sh = c.createLinearGradient(0, 0, W, 0); sh.addColorStop(0, "rgba(0,0,0,.5)"); sh.addColorStop(.55, "rgba(0,0,0,.2)"); sh.addColorStop(1, "rgba(0,0,0,0)"); c.fillStyle = sh; c.fillRect(0, 0, W, H);
-  const vg = c.createRadialGradient(W / 2, H / 2, H * .35, W / 2, H / 2, H * .85); vg.addColorStop(0, "rgba(0,0,0,0)"); vg.addColorStop(1, "rgba(0,0,0,.5)"); c.fillStyle = vg; c.fillRect(0, 0, W, H);
+  const sh = c.createLinearGradient(0, 0, W, 0); sh.addColorStop(0, "rgba(0,0,0,.42)"); sh.addColorStop(.5, "rgba(0,0,0,.12)"); sh.addColorStop(1, "rgba(0,0,0,0)"); c.fillStyle = sh; c.fillRect(0, 0, W, H);
+  const vg = c.createRadialGradient(W / 2, H / 2, H * .35, W / 2, H / 2, H * .85); vg.addColorStop(0, "rgba(0,0,0,0)"); vg.addColorStop(1, "rgba(0,0,0,.4)"); c.fillStyle = vg; c.fillRect(0, 0, W, H);
 }
 function drawCard(cv, d, up, di, img){
   const set = SETS[up ? "up" : "down"], G = set.G, c = cv.getContext("2d"), short = d.side === "short" || d.side === "down";
@@ -92,22 +92,22 @@ function drawCard(cv, d, up, di, img){
   c.fillStyle = "rgba(255,255,255,.55)"; c.font = `600 18px ${FONT}`; c.fillText(d.product && !/demo|simulated|virtual|paper/i.test(d.product) ? d.product + " PnL" : "PnL", L + 64, 104);
   // pair
   const label = d.label || d.sym || "-"; let pf = 46; c.font = `800 ${pf}px ${FONT}`; while (c.measureText(label).width > 440 && pf > 26){ pf -= 2; c.font = `800 ${pf}px ${FONT}`; }
-  c.fillStyle = "#fff"; c.fillText(label, L, 196);
+  c.fillStyle = "#fff"; c.fillText(label, L, 166);
   // side + leverage + mode
   let x = L; const sideTxt = ({long:"Long", short:"Short", up:"Up", down:"Down"})[d.side] || "", sc = (d.side === "long" || d.side === "up") ? "#2EE6A6" : "#FF5C70";
-  if (sideTxt){ c.font = `800 22px ${FONT}`; const tw = c.measureText(sideTxt).width + 28; rr(c, x, 220, tw, 42, 10); c.fillStyle = sc + "26"; c.fill(); c.strokeStyle = sc + "AA"; c.lineWidth = 1.5; c.stroke(); c.fillStyle = sc; c.fillText(sideTxt, x + 14, 249); x += tw + 14; }
+  if (sideTxt){ c.font = `800 22px ${FONT}`; const tw = c.measureText(sideTxt).width + 28; rr(c, x, 190, tw, 42, 10); c.fillStyle = sc + "26"; c.fill(); c.strokeStyle = sc + "AA"; c.lineWidth = 1.5; c.stroke(); c.fillStyle = sc; c.fillText(sideTxt, x + 14, 219); x += tw + 14; }
   const meta = [d.lev ? d.lev + "x" : "", d.mode || ""].filter(Boolean).join("  |  ");
-  if (meta){ c.font = `700 22px ${FONT}`; c.fillStyle = "rgba(255,255,255,.7)"; c.fillText(meta, x, 249); }
+  if (meta){ c.font = `700 22px ${FONT}`; c.fillStyle = "rgba(255,255,255,.7)"; c.fillText(meta, x, 219); }
   // ROI
-  c.fillStyle = "rgba(255,255,255,.6)"; c.font = `600 24px ${FONT}`; c.fillText(d.product === "Binary" || d.product === "Up / Down" || d.product === "Options" ? "Return" : "ROI", L, 322);
+  c.fillStyle = "rgba(255,255,255,.6)"; c.font = `600 24px ${FONT}`; c.fillText(d.product === "Binary" || d.product === "Up / Down" || d.product === "Options" ? "Return" : "ROI", L, 292);
   const roiTxt = (Number(d.roi) >= 0 ? "+" : "") + num(d.roi, 2) + "%";
   let fs = 132; c.font = `800 ${fs}px ${FONT}`; while (c.measureText(roiTxt).width > W - 2 * L && fs > 60){ fs -= 6; c.font = `800 ${fs}px ${FONT}`; }
-  sh(G + "77", 34); c.fillStyle = G; c.fillText(roiTxt, L - 3, 322 + fs * .88); noSh();
-  const y0 = 322 + fs * .88 + 58;
+  sh(G + "77", 34); c.fillStyle = G; c.fillText(roiTxt, L - 3, 292 + fs * .88); noSh();
+  const y0 = 292 + fs * .88 + 50;
   c.fillStyle = "rgba(255,255,255,.6)"; c.font = `600 24px ${FONT}`; c.fillText("PnL (USDT)", L, y0);
   c.fillStyle = G; c.font = `800 56px ${FONT}`; c.fillText((Number(d.pnl) >= 0 ? "+" : "") + num(d.pnl, 2), L, y0 + 62);
   // entry / mark (or summary stats)
-  const py = y0 + 140, cols = d.stats || [["Entry price", px(d.entry)], ["Mark price", px(d.mark)]], cw = d.stats ? 160 : 210;
+  const py = y0 + 116, cols = d.stats || [["Entry price", px(d.entry)], ["Mark price", px(d.mark)]], cw = d.stats ? 160 : 210;
   cols.forEach(([k, v], i) => { const cx = L + cw * i; c.font = `600 22px ${FONT}`; c.fillStyle = "rgba(255,255,255,.6)"; c.fillText(k, cx, py); c.font = `800 38px ${FONT}`; c.fillStyle = "#fff"; c.fillText(String(v), cx, py + 46); });
   // footer: QR (real invite link) + referral code + date
   const code = inviteCode(), url = inviteUrl(), m = qrMatrix(url), cell = 3, n = m ? m.length : 0, box = m ? (n + 4) * cell : 0, by = H - 40 - (m ? box : 100);

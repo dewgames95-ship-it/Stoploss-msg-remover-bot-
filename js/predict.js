@@ -1206,6 +1206,7 @@ function aiCompute(ev){
 }
 function aiPick(ev){
   if (aiSkip(ev) || !ev.id) return null;
+  { const te = Date.parse(ev.end || (ev.markets[0] && ev.markets[0].end)); if (!isNaN(te) && te <= now()) return null; }
   const all = aiLoad(), k = String(ev.id); let a = all[k];
   if (!a){ a = aiCompute(ev); if (!a) return null; all[k] = a; const lim = now() - 7 * 864e5; Object.keys(all).forEach(x => { const t = Date.parse(all[x].end); if (!isNaN(t) && t < lim) all[x] = undefined; }); aiSave(all); }
   return ev.markets.some(m => m.id === a.mid) ? a : null;

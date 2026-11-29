@@ -12,7 +12,16 @@
    Copy trading: state in U.store.s.pdCopy (per account mode, saved with store.save()). One app-wide engine polls every followed
    wallet's activity every 15 s while the app is open and mirrors only trades newer than the copy's start time:
    BUY -> market buy at the live CLOB book through PDB.buy (same balance / positions / history / PnL as manual trades, tagged
-   "Copied from <name>"); SELL of a market held through the copy -> sells the same proportion of the copied shares. */
+   "Copied from <name>"); SELL of a market held through the copy -> sells the same proportion of the copied shares.
+   v7.6.4 sizing (FIXED RATIO, default):  my order = their trade USD x (my copy amount / their portfolio value)
+     their portfolio value = Data API v2 value?user= (open positions) + their cash (pUSD + USDC.e balanceOf on Polygon through the
+     public RPC below, when it answers; otherwise positions value only), refreshed every 5 min.
+     Advanced: "fixed" = a fixed $ per order · "mult" = ratio x multiplier (0.1-5) · optional max per order · copy sells on/off ·
+     take profit % / stop loss % per copied position (checked against the live book on every price tick and engine tick).
+     The copy amount is the cap: a buy that would go over it is scaled down to what is left (never skipped for that); copied orders
+     may be fractional (down to $0.01, API "predict.copybuy"); smaller ones are skipped.
+   Notifications (U.store.s.pdCopyNotif !== false): "Copied BUY $0.85 · Yes · <question> @ 51¢" / "Closed +$1.20 · Yes · <question> @ 98¢"
+     through U.pushNotif("predict", ...) (app bell + Android) + an in-app toast. PDX.openNotif() / PDX.unread() for the Prediction bell. */
 (function(){
 "use strict";
 const B = window.PDB; if (!B || !window.U) return;
@@ -27,6 +36,8 @@ const emptyBox = (icon, t, s = "") => `<div class="pd-err">${ic(icon, 30, 1.4)}<
 const kUsd = (v, sign) => { v = +v || 0; const a = Math.abs(v), s = v < -0.004 ? "-" : sign && v > 0.004 ? "+" : ""; return s + "$" + (a >= 1e9 ? fmt(a / 1e9, 2) + "B" : a >= 1e6 ? fmt(a / 1e6, 2) + "M" : a >= 1e4 ? fmt(a / 1e3, 1) + "K" : fmt(a, 2)); };
 const pimg = o => (o && (o.profile_image_optimized || o.profile_image || o.profileImage)) || "";
 const ss = {get(k, d){ try { const v = sessionStorage.getItem("pdx_" + k); return v == null ? d : v; } catch { return d; } }, set(k, v){ try { sessionStorage.setItem("pdx_" + k, v); } catch {} }};
+/* copy-trading icon (person + mirror arrows), distinct from the clipboard "copy text" icon */
+const cpIc = (s = 16, w = 2) => `<svg class="pdx-cpi" width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="3.3"/><path d="M2 20a6 6 0 0 1 12 0"/><path d="M15.5 8.5h6M19 6l2.5 2.5L19 11"/><path d="M21.5 15.5h-6M18 13l-2.5 2.5L18 18"/></svg>`;
 const walletOf = s => { const x = /0x[0-9a-fA-F]{40}/.exec(String(s || "")); return x ? x[0].toLowerCase() : ""; };
 
 /* =====================================================================================================
@@ -131,7 +142,7 @@ function statsGrid(a){
     ${cell("Markets traded", a.markets != null ? fmt(a.markets, 0) : "--")}${cell("Biggest win", a.big > 0 ? kUsd(a.big, true) : "--", a.big > 0 ? "up" : "")}${cell("Win rate", a.winRate != null ? fmt(a.winRate, 1) + "%" : "--")}</div>`;
 }
 const catChips = list => list && list.length ? `<div class="pdx-cats">${list.slice(0, 5).map(c => `<span class="pdx-cat"><b>${esc(c.l)}</b><small class="num">${c.pct < 1 ? "<1" : fmt(c.pct, 0)}%</small></span>`).join("")}</div>` : `<div class="pd-fine">No category data yet.</div>`;
-const copyBtnHtml = (w, on) => `<button type="button" class="pdx-cpb${on ? " on" : ""}" data-copy="${esc(w)}" aria-label="${on ? "Copying this trader. Open copy settings" : "Copy this trader"}">${on ? ic("check", 13, 2.6) + "Copying" : ic("copy", 13, 2.2) + "Copy"}</button>`;
+const copyBtnHtml = (w, on) => `<button type="button" class="pdx-cpb${on ? " on" : ""}" data-copy="${esc(w)}" aria-label="${on ? "Copying this trader. Open copy settings" : "Copy this trader"}">${on ? ic("check", 14, 2.6) + "<span>Copying</span>" : cpIc(14, 2.2) + "<span>Copy</span>"}</button>`;
 
 /* =====================================================================================================
    Item 3: full trader profile  PDX.openProfile(wallet, {name, img})
@@ -152,7 +163,7 @@ function openProfile(wallet, meta = {}){
         <button type="button" class="pdx-addr" data-caddr aria-label="Copy wallet address"><span class="num">${esc(wShort(w))}</span>${ic("copy", 13, 2)}</button>
         <small>${a.joined ? "Joined " + new Date(a.joined).toLocaleDateString("en-US", {month: "short", year: "numeric"}) : ""}${a.joined && a.views ? " · " : ""}${a.views ? fmt(a.views, 0) + " views" : ""}</small></div></div>
       ${a.bio ? `<p class="pdx-bio">${esc(a.bio)}</p>` : ""}
-      <div class="pdx-ph-b"><button type="button" class="btn btn-primary" data-pcopy>${ic(copying ? "check" : "copy", 16, 2.2)}${copying ? "Copying · Settings" : "Copy trader"}</button><a class="btn btn-ghost" href="${esc(pmUrl)}" target="_blank" rel="noopener noreferrer">View on Polymarket ${ic("share", 15)}</a></div>`;
+      <div class="pdx-ph-b"><button type="button" class="btn btn-primary" data-pcopy>${copying ? ic("check", 16, 2.2) : cpIc(16, 2.2)}${copying ? "Copying · Settings" : "Copy trader"}</button><a class="btn btn-ghost" href="${esc(pmUrl)}" target="_blank" rel="noopener noreferrer">View on Polymarket ${ic("share", 15)}</a></div>`;
   }
   function stats(){
     const box = q("[data-st]"); if (!box) return;
