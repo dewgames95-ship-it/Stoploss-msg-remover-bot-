@@ -161,7 +161,7 @@ U.fiat = (usd, approx) => (approx === false ? "" : "≈ ") + fmtCur(+usd || 0, 2
 U.cur = {code, rate, fmt: v => fmtCur(+v || 0, 2), symbol: () => CUR[code()].sym, list: () => Object.keys(CUR), refresh: loadRates};
 
 const RX = /^(≈ )?\$(-?[\d,]+(?:\.(\d+))?)$/;
-const SEL = '[data-usd], #lusd, .pk-p small, .px-coin .px-mut, .wd-coin .r span, .px-acc small, .sp-book .mid small, .uc-sub span:first-child, .hm-px span, .cs-h .r span, .cs-r span';
+const SEL = '[data-usd], #lusd, .pk-p small, .px-coin .px-mut, .wd-coin .r span, .px-acc small, .sp-book .mid small, .fbook .mid small, .uc-sub span:first-child, .hm-px span, .cs-h .r span, .cs-r span';
 function fix(n){
   const v = n.nodeValue; if (v == null || v.length > 40) return;
   const cc = code();
