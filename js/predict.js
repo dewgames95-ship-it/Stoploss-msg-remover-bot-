@@ -74,26 +74,30 @@ const closeAllOvl = () => document.querySelectorAll(".pd-ovl").forEach(e => e.re
 /* confirmation with details; resolves true only on Confirm.
    v7.1: pass `live: () => ({rows, ok, px})` to keep the sheet in step with the market while it is open: the live price line, every row
    (price, profit / loss, ROI, you'll receive) and the confirm button text are re-computed on every price tick (and once a second as a fallback). */
-function pdConfirm({title, sub = "", rows = [], ok = "Confirm", tone = "yes", live = null, pxLabel = "Live price"}){
+function pdConfirm({title, sub = "", rows = [], ok = "Confirm", tone = "yes", live = null, pxLabel = "Live price", poll = null, help = null}){
   return new Promise(res => {
     const L0 = live ? live() : null; if (L0){ rows = L0.rows; ok = L0.ok || ok; }
     const rowHtml = ([k, v, c], i) => `<div class="${c || ""}" data-cr="${i}"><span>${k}</span><b class="num">${v}</b></div>`;
     const el = pdOverlay("pd-cfw", `<div class="pd-cf" role="dialog" aria-modal="true" aria-label="${esc(title)}"><div class="pd-cf-h"><b>${esc(title)}</b><button type="button" data-x aria-label="Close">${ic("close", 18)}</button></div>${sub ? `<div class="pd-cf-sub">${sub}</div>` : ""}
       ${L0 && L0.px != null ? `<div class="pd-cf-live"><span><i class="pd-live"></i>${esc(pxLabel)}</span><b class="num" data-lpx>${L0.px}</b></div>` : ""}
+      ${L0 && L0.entry != null ? `<div class="pd-cf-live pd-cf-ent"><span>Entry price</span><b class="num" data-lent>${L0.entry}</b></div>` : ""}
       <div class="pd-cf-rows">${rows.map(rowHtml).join("")}</div>
       <div class="pd-cf-btns"><button type="button" class="pd-cf-no" data-no>Cancel</button><button type="button" class="pd-cf-ok ${tone}" data-yes>${esc(ok)}</button></div></div>`);
-    let done = false, tm = 0, off = null;
-    const fin = v => { if (done) return; done = true; clearInterval(tm); off && off(); closeOvl(el); res(v); };
+    let done = false, tm = 0, tp = 0, off = null;
+    const fin = v => { if (done) return; done = true; clearInterval(tm); clearInterval(tp); off && off(); closeOvl(el); res(v); };
     if (live){
       const set = (node, html) => { if (!node || node.innerHTML === html) return false; node.innerHTML = html; return true; };
       const upd = () => {
         if (done || !el.isConnected) return; let L; try { L = live(); } catch { return; } if (!L) return;
         const lp = el.querySelector("[data-lpx]"); if (lp && L.px != null){ const old = parseFloat(lp.textContent); if (set(lp, L.px)){ const nw = parseFloat(L.px); if (!isNaN(old) && !isNaN(nw) && old !== nw) flash(lp, nw > old); } }
         L.rows.forEach((r, i) => { const row = el.querySelector(`[data-cr="${i}"]`); if (!row) return; if (row.className !== (r[2] || "")) row.className = r[2] || ""; const b = row.querySelector("b"); set(b, r[1]); });
+        const le = el.querySelector("[data-lent]"); if (le && L.entry != null) set(le, L.entry);
         const yb = el.querySelector("[data-yes]"); if (yb && L.ok && yb.textContent !== L.ok) yb.textContent = L.ok;
       };
       const f = () => upd(); pxListeners.add(f); off = () => pxListeners.delete(f); tm = setInterval(upd, 1000);
     }
+    if (poll){ let busy = false; tp = setInterval(() => { if (busy || done || document.hidden) return; busy = true; Promise.resolve().then(poll).catch(() => {}).finally(() => { busy = false; }); }, 1000); }
+    if (help) el.addEventListener("click", e => { if (e.target.closest("[data-hqc]")){ e.stopPropagation(); pdPop(help[0], help[1]); } });
     el.querySelector("[data-yes]").onclick = () => fin(true);
     el.querySelector("[data-no]").onclick = el.querySelector("[data-x]").onclick = () => fin(false);
     el.addEventListener("click", e => { if (e.target === el) fin(false); });
@@ -682,7 +686,8 @@ function drawChart(box, series, o = {}){
   });
   box.innerHTML = `<svg class="pd-ch-svg" viewBox="0 0 ${W0} ${H}" width="${W0}" height="${H}" role="img" aria-label="${esc(o.label || "Price chart")}"><defs>${defs}</defs>${g}${paths}${dots}<g class="pd-ch-x" style="display:none"><line y1="${pt}" y2="${H - pb}" class="pd-ch-xl"/></g></svg><div class="pd-ch-tip" style="display:none"></div>`;
   const svg = box.firstChild, xg = svg.querySelector(".pd-ch-x"), tip = box.querySelector(".pd-ch-tip");
-  let lastIdx = -1, lastBuzz = 0;
+  let lastIdx = -1, lastBuzz = 0, hideT = 0, down = false;
+  const tick = () => { try { if (U.store && U.store.s && U.store.s.settings && U.store.s.settings.haptic === false) return; if (navigator.vibrate && !document.hidden) navigator.vibrate(4); } catch {} };
   const near = (pts, t) => { let lo = 0, hi = pts.length - 1; while (hi - lo > 1){ const mid = (lo + hi) >> 1; if (pts[mid][0] < t) lo = mid; else hi = mid; } return Math.abs(pts[lo][0] - t) < Math.abs(pts[hi][0] - t) ? pts[lo] : pts[hi]; };
   const move = e => {
     const r = svg.getBoundingClientRect(), x = Math.max(0, Math.min(W0 - pr, (e.clientX - r.left) * W0 / r.width)), t = t0 + x / (W0 - pr) * (t1 - t0);
@@ -692,10 +697,15 @@ function drawChart(box, series, o = {}){
     pts.forEach((p, i) => { const c = document.createElementNS("http://www.w3.org/2000/svg", "circle"); c.setAttribute("cx", X(p[0])); c.setAttribute("cy", Y(p[1])); c.setAttribute("r", 4.5); c.setAttribute("fill", series[i].color || COLS[i % COLS.length]); c.setAttribute("class", "pd-ch-hd"); xg.appendChild(c); });
     tip.style.display = ""; tip.innerHTML = `<small>${esc(U.dateStr(pts[0][0]))}</small>` + pts.map((p, i) => `<span><i style="background:${series[i].color || COLS[i % COLS.length]}"></i>${series.length > 1 ? esc(short(series[i].name)) + " " : ""}<b class="num">${esc(fmtV(p[1]))}</b></span>`).join("");
     const px = xx / W0 * r.width; tip.style.left = Math.max(4, Math.min(r.width - tip.offsetWidth - 4, px - tip.offsetWidth / 2)) + "px";
-    const idx = Math.round(x); if (Math.abs(idx - lastIdx) > 6 && now() - lastBuzz > 45){ lastIdx = idx; lastBuzz = now(); hap(4); }
+    const idx = series[0].pts.indexOf(pts[0]); if (idx !== lastIdx){ lastIdx = idx; if (now() - lastBuzz > 45){ lastBuzz = now(); tick(); } }
   };
-  const leave = () => { xg.style.display = "none"; tip.style.display = "none"; };
-  svg.addEventListener("pointermove", move); svg.addEventListener("pointerdown", move); svg.addEventListener("pointerleave", leave); svg.addEventListener("pointercancel", leave);
+  const leave = () => { clearTimeout(hideT); xg.style.display = "none"; tip.style.display = "none"; lastIdx = -1; };
+  const onMove = e => { if (e.pointerType === "mouse" || down) move(e); };
+  const onDown = e => { down = true; clearTimeout(hideT); move(e); };
+  const onEnd = e => { down = false; clearTimeout(hideT); if (e.pointerType !== "mouse") hideT = setTimeout(leave, 2500); };
+  svg.style.touchAction = "pan-y";
+  svg.addEventListener("pointermove", onMove); svg.addEventListener("pointerdown", onDown); svg.addEventListener("pointerup", onEnd); svg.addEventListener("pointercancel", onEnd);
+  svg.addEventListener("pointerleave", e => { if (e.pointerType === "mouse"){ down = false; leave(); } });
   box._pd = {series, o};
 }
 
@@ -913,9 +923,10 @@ async function cashout(p){
   if (!(free > 0)) return toast("This position is locked in open sell orders", "info");
   if (!BOOK[m.tokens[0]] && !BOOK[m.tokens[1]]) await loadBooks(m.tokens).catch(() => {});
   const f = cfg().feePct / 100, calc = () => { const L = levels(m, p.oi, "bid"), w = walkSell(L, free, sellPx(m, p.oi)), net = w.proceeds * (1 - f); return {L, w, net, pnl: net - p.avg * free}; };
-  const mk = () => { const c = calc(); return {c, px: cents(sellPx(m, p.oi)), ok: "Cash out " + usd(c.net),
-    rows: [["Outcome", `<span class="pd-pill ${p.oi ? "no" : "yes"}">${esc(short(p.outcome))}</span>`], ["Shares", shr(free)], ["Invested", usd(p.cost)], ["Cash-out price", cents(c.w.avg)], ["Profit / loss", `<span class="${c.pnl >= 0 ? "up" : "down"}">${usdS(c.pnl)} (${c.pnl >= 0 ? "+" : "-"}${fmt(Math.abs(p.cost ? c.pnl / p.cost * 100 : 0), 1)}%)</span>`], ["You'll receive", usd(c.net), "big up"]]}; };
-  const ok = await pdConfirm({title: "Cash out", sub: esc(p.q + (p.title ? " · " + p.title : "")), tone: "sell", live: mk});
+  const mk = () => { const c = calc(); return {c, px: cents(sellPx(m, p.oi)), entry: cents(p.avg), ok: "Cash out " + usd(c.net),
+    rows: [["Outcome", `<span class="pd-pill ${p.oi ? "no" : "yes"}">${esc(short(p.outcome))}</span>`], ["Shares", shr(free)], ["Invested", usd(p.cost)], [`Cash-out price <i class="hq" role="button" tabindex="0" data-hqc aria-label="How is the cash-out price set?">?</i>`, cents(c.w.avg)], ["Profit / loss", `<span class="${c.pnl >= 0 ? "up" : "down"}">${usdS(c.pnl)} (${c.pnl >= 0 ? "+" : "-"}${fmt(Math.abs(p.cost ? c.pnl / p.cost * 100 : 0), 1)}%)</span>`], ["You'll receive", usd(c.net), "big up"]]}; };
+  const ok = await pdConfirm({title: "Cash out", sub: esc(p.q + (p.title ? " · " + p.title : "")), tone: "sell", live: mk, poll: () => getJ(`${CLOB}/book?token_id=${p.token}`, {}, 2500).then(b => { snap(p.token, b.bids, b.asks); notifyPx(p.token); }),
+    help: ["Cash-out price", "<p>You sell your shares to the best buy orders in the order book.</p><p>A big amount fills across several price levels, so the average price can be lower than the top bid.</p><p>The price updates live with the order book.</p>"]});
   if (!ok) return;
   try {
     const n = calc(), r = await API.call("predict.sell", {token: p.token, shares: free, levels: n.L.slice(0, 60), price: sellPx(m, p.oi)}), fi = r.fill || {};
@@ -1359,8 +1370,8 @@ function detailScreen(key, mid){
     if (!tgEl){ tgEl = document.createElement("button"); tgEl.type = "button"; tgEl.setAttribute("data-ptg", ""); tgEl.onclick = e => { e.stopPropagation(); setPmode(pmode === "price" ? "prob" : "price"); }; }
     if (tgEl.parentElement !== parent) parent.appendChild(tgEl);
     const cls = "pd-ptg" + (wrap ? "" : " sec") + (pmode === "prob" ? " on" : ""); if (tgEl.className !== cls){ tgEl.className = cls; }
-    const lab = pmode === "price" ? "%" : "$", al = pmode === "price" ? "Show Up / Down probability chart" : "Show price chart";
-    if (tgEl.textContent !== lab){ tgEl.textContent = lab; tgEl.setAttribute("aria-label", al); tgEl.title = al; }
+    const lab = pmode === "price" ? "%" : "$", al = pmode === "price" ? "Show Up / Down probability chart" : "Show price chart", tx = pmode === "price" ? "See odds %" : "See price $";
+    if (tgEl.dataset.m !== pmode){ tgEl.dataset.m = pmode; tgEl.innerHTML = `<i>${lab}</i><span>${tx}</span>`; tgEl.setAttribute("aria-label", al); tgEl.title = al; }
   }
   function setPmode(mo){
     const sec = $(".pd-chc"); if (!sec || !rd) return; if (fsx) closeFS(true);
@@ -1409,10 +1420,18 @@ function detailScreen(key, mid){
     if (ph === "live" && t - probT > 2500){ probT = t; const c = chance(selM()); probRec.push([t, c]); if (probRec.length > 900) probRec.splice(0, probRec.length - 900); if (pmode === "prob"){ if (t - probLoad > 20e3){ probLoad = t; loadProbHist(); } else drawProb(); } }
     else if (ph === "next" && pmode === "prob" && t - probT > 4000){ probT = t; drawProb(); }
   }
+  /* header volume = Polymarket's event volume. Gamma has no volume while a round is live, so the Data API live-volume (taker volume of the event) is used then; finished rounds use Gamma's final number */
+  let volBusy = 0;
   async function refreshVol(){
-    if (!ev || !root || document.hidden) return;
-    try { const a = await getJ(`${GAMMA}/events?slug=${encodeURIComponent(ev.slug)}`), e = a[0]; if (!e || !root) return;
-      const v = +e.volume || (e.markets || []).reduce((q, x) => q + (+x.volumeNum || +x.volume || 0), 0); if (v >= 0){ ev.vol = v; const el = $("[data-rvol]"); if (el) el.textContent = volTxt(v); } } catch {}
+    if (!ev || !root || document.hidden || (volBusy && now() - volBusy < 6000)) return;
+    const e0 = ev; volBusy = now();
+    try {
+      const [g, lv] = await Promise.all([getJ(`${GAMMA}/events?slug=${encodeURIComponent(e0.slug)}`, {}, 6000).catch(() => null), e0.id ? getJ(`${DAPI}/live-volume?id=${encodeURIComponent(e0.id)}`, {}, 6000).catch(() => null) : null]);
+      if (!root || ev !== e0) return;
+      const e = g && g[0], gv = e ? (+e.volume || (e.markets || []).reduce((q, x) => q + (+x.volumeNum || +x.volume || 0), 0)) : 0, lvv = lv && lv.data ? +lv.data.taker_volume_total : NaN, live = rd && phase() !== "past";
+      const v = live ? (lvv >= 0 ? lvv : gv) : (gv > 0 ? gv : (lvv >= 0 ? lvv : 0));
+      if (v >= 0 && isFinite(v)){ e0.vol = v; const el = $("[data-rvol]"); if (el) setTxt2(el, volTxt(v)); }
+    } catch {} finally { volBusy = 0; }
   }
   const frameLoop = () => { fr = requestAnimationFrame(frameLoop); if (root && rd && !document.hidden) placeLines(); };
   const resText = () => {
@@ -1631,7 +1650,7 @@ function detailScreen(key, mid){
   async function boot(){
     try {
       if (!ev || !ev.full){ const e = await fetchEvent(key); if (!root) return; ev = e; }
-      loadErr = null; pickInitial(); render();
+      loadErr = null; pickInitial(); render(); refreshVol();
       const toks = ev.markets.slice(0, 40).flatMap(m => m.tokens);
       loadBooks(selM().tokens).then(() => { onPx(); }).catch(() => {});
       closeWS && closeWS(); closeWS = openWS(toks);
@@ -1669,7 +1688,7 @@ function detailScreen(key, mid){
     timers.push(setInterval(() => { if (!document.hidden) liveChart(); }, 5000));
     timers.push(setInterval(() => { if (!document.hidden && rd) updateRound(); else if (!document.hidden && !ev && keyRound){ const e = $("[data-scd]"); if (e) setTxt2(e, mmss(keyRound.t0 * 1000 - now())); } }, 500));
     timers.push(setInterval(() => { if (!document.hidden && ev && tab === "activity") refreshTrades(); }, 4000));
-    timers.push(setInterval(refreshVol, 15000));
+    timers.push(setInterval(refreshVol, 4000));
     timers.push(setInterval(() => { if (!document.hidden && ev && WSN <= 0) loadBooks(selM().tokens).then(onPx).catch(() => {}); else if (!document.hidden && ev && now() - ((PX[selM().tokens[0]] || {}).t || 0) > 8000) loadBooks(selM().tokens).then(onPx).catch(() => {}); }, 6000));
     timers.push(setInterval(() => { if (!document.hidden && ev && ev.markets.some(m => Date.parse(m.end) < now())) checkSettle().catch(() => {}); }, 90000));
     let rz = 0; const onRz = () => { clearTimeout(rz); rz = setTimeout(() => series.length && drawSeries(), 200); }; addEventListener("resize", onRz); offs.push(() => removeEventListener("resize", onRz));
