@@ -45,10 +45,10 @@ function openVip(){
     <div><span>Spot</span><b class="num">${feeP(BASE.spot, c.t.off)}</b></div>
     <div><span>Futures maker / taker</span><b class="num">${feeP(BASE.fm, c.t.off)} / ${feeP(BASE.ft, c.t.off)}</b></div>
     <div><span>Options</span><b class="num">${feeP(BASE.opt, c.t.off)}</b></div>
-    <div><span>Binary</span><b class="up">No fee</b></div></div>`;
+    <div><span>Up / Down</span><b class="up">No fee</b></div></div>`;
   const list = TIERS.map((t, k) => `<div class="vp-t ${k === c.i ? "on" : ""}"><div class="vp-th"><b><span class="vip-dot vip-l${k}"></span>${t.n}</b>${k === c.i ? '<span class="pm-pill g">Current</span>' : ""}</div>
     <p class="vp-rq">${k ? `30-day volume ≥ <b>${compact(t.vol)}</b> USDT <u>or</u> total deposits ≥ <b>${compact(t.dep)}</b> USDT` : "Starting level for every new account"}</p>
-    <div class="vp-g"><div><span>Spot</span><b class="num">${feeP(BASE.spot, t.off)}</b></div><div><span>Futures M/T</span><b class="num">${feeP(BASE.fm, t.off)}/${feeP(BASE.ft, t.off)}</b></div><div><span>Options</span><b class="num">${feeP(BASE.opt, t.off)}</b></div><div><span>Binary</span><b class="up">No fee</b></div></div></div>`).join("");
+    <div class="vp-g"><div><span>Spot</span><b class="num">${feeP(BASE.spot, t.off)}</b></div><div><span>Futures M/T</span><b class="num">${feeP(BASE.fm, t.off)}/${feeP(BASE.ft, t.off)}</b></div><div><span>Options</span><b class="num">${feeP(BASE.opt, t.off)}</b></div><div><span>Up / Down</span><b class="up">No fee</b></div></div></div>`).join("");
   U.sheet("Account level", hero + now + `<h4 class="vp-h">All levels</h4><div class="vp-list">${list}</div>` +
     (lv ? `<div class="pm-kv" style="margin-top:6px"><span>Activity level</span><b>Lv.${lv.lvl} · ${Math.max(0, lv.need - lv.cur)} XP to next</b></div>` : "") +
     `<p class="pm-s" style="margin:10px 0 0">Volume counts closed binary, futures and spot trades of the last 30 days. Fee rates shown per level; binary trades never carry a fee.</p>`);

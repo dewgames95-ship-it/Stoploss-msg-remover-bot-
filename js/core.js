@@ -209,10 +209,11 @@ function toast(msg, kind="info", ms=2600){
 let openLayer = null;
 function scrim(show, onClick){
   let s = $("#scrim");
+  if (!s.__tm){ s.__tm = 1; s.addEventListener("touchmove", e => { if (e.cancelable) e.preventDefault(); }, {passive: false}); }   // v7.5: dragging on the dim area never scrolls the page
   if (show){ s.classList.remove("hide"); requestAnimationFrame(() => s.classList.add("show")); s.onclick = onClick; }
   else { s.classList.remove("show"); setTimeout(() => s.classList.add("hide"), 250); }
 }
-function closeLayer(){ if (!openLayer) return; const l = openLayer; openLayer = null; l.el.classList.remove("show"); scrim(false); setTimeout(() => { if (!openLayer || openLayer.el !== l.el) l.el.innerHTML=""; l.onClose?.(); }, 300); document.body.style.overflow=""; }   // v6.8: never wipe a layer that was reopened meanwhile (left an empty #modal bar)
+function closeLayer(){ if (!openLayer) return; const l = openLayer; openLayer = null; l.el.classList.remove("show"); scrim(false); setTimeout(() => { if (!openLayer || openLayer.el !== l.el) l.el.innerHTML=""; l.onClose?.(); }, 300); document.body.style.overflow=""; document.documentElement.style.overflow=""; }   // v6.8: never wipe a layer that was reopened meanwhile (left an empty #modal bar)
 function sheet(title, html, onMount, onClose){
   closeLayerNow();
   const el = $("#sheet");
@@ -250,7 +251,7 @@ function sheetDrag(el){
   };
   el.addEventListener("touchend", end); el.addEventListener("touchcancel", end);
 }
-function closeLayerNow(){ if (openLayer){ openLayer.el.classList.remove("show"); openLayer.el.innerHTML=""; openLayer=null; } }
+function closeLayerNow(){ if (openLayer){ openLayer.el.classList.remove("show"); openLayer.el.innerHTML=""; openLayer=null; document.documentElement.style.overflow=""; } }
 function drawer(html, onMount){
   closeLayerNow();
   const el = $("#drawer"); el.innerHTML = html; openLayer = {el}; scrim(true, closeLayer);
@@ -258,7 +259,7 @@ function drawer(html, onMount){
 }
 function modal(html, onMount){
   closeLayerNow();
-  const el = $("#modal"); el.innerHTML = html; openLayer = {el}; scrim(true, closeLayer);
+  const el = $("#modal"); el.innerHTML = html; openLayer = {el}; scrim(true, closeLayer); document.body.style.overflow = "hidden"; document.documentElement.style.overflow = "hidden";   // v7.5: popups never scroll the page behind them
   requestAnimationFrame(() => el.classList.add("show")); onMount?.(el);
   return el;
 }

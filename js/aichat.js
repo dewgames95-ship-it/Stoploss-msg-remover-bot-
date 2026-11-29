@@ -26,7 +26,7 @@ const sig = v => Number(Number(v).toPrecision(7));
 const ROUTES = {
   home:["Home", "Your dashboard with balance, markets and shortcuts.", "home"], markets:["Markets", "Live prices for 100+ crypto, forex and metals pairs.", "chart"],
   futures:["Futures", "USDT-margined perpetuals up to 125x with TP/SL.", "layers"], spot:["Spot", "Buy and sell coins at the market or with limit orders.", "swap"],
-  trade:["Binary", "Predict Up or Down over short expiries.", "clock"], options:["Options", "Call and put options settled in USDT.", "target"],
+  trade:["Up / Down", "Predict Up or Down over short expiries.", "clock"], options:["Options", "Call and put options settled in USDT.", "target"],
   assets:["Assets", "All your wallets, balances and PnL.", "wallet"], deposit:["Deposit", "Add USDT to your account.", "down"], withdraw:["Withdraw", "Move funds out of your account.", "up"],
   earn:["Earn", "Earn interest on idle USDT, flexible or locked.", "earn"], bots:["Trading Bots", "Run strategy bots on live prices.", "bot"], rewards:["Rewards", "Daily check-in, tasks and badges.", "gift"],
   alerts:["Price Alerts", "Get notified when a price is reached.", "bell"], academy:["Tutorial", "Step-by-step guides for every feature, plus short lessons.", "book"], settings:["Settings", "Theme, sounds, defaults and data.", "gear"],
@@ -68,7 +68,7 @@ function futRows(){
 }
 function otherRows(){
   const out = [], s = S();
-  try { (s.positions || []).forEach(p => { const lv = E.livePnl(p); out.push({kind: "Binary", id: p.id, sym: p.sym, label: lbl(p.sym), side: p.dir === "up" ? "up" : "down", amount: p.amount, entry: p.entry, left: Math.max(0, Math.round((p.exp - Date.now()) / 1000)), pnl: r2(lv.pnl || 0), route: "#/trade/" + p.sym}); }); } catch {}
+  try { (s.positions || []).forEach(p => { const lv = E.livePnl(p); out.push({kind: "Up / Down", id: p.id, sym: p.sym, label: lbl(p.sym), side: p.dir === "up" ? "up" : "down", amount: p.amount, entry: p.entry, left: Math.max(0, Math.round((p.exp - Date.now()) / 1000)), pnl: r2(lv.pnl || 0), route: "#/trade/" + p.sym}); }); } catch {}
   try { const h = s.spot?.hold || {}; Object.keys(h).forEach(k => { const x = h[k]; if (!(x.qty > 0)) return; const sym = x.sym || k + "USDT", p = M.get(sym); const val = p?.price ? x.qty * p.price : 0; out.push({kind: "Spot", sym, label: lbl(sym), side: "hold", qty: sig(x.qty), value: r2(val), pnl: x.cost > 0 && val ? r2(val - x.cost) : 0, route: "#/spot/" + sym}); }); } catch {}
   try { (s.opt?.positions || []).forEach(p => out.push({kind: "Options", id: p.id, sym: p.base + "USDT", label: `${p.base} ${p.strike} ${String(p.type || "").toUpperCase()}`, side: p.type, qty: p.qty, cost: r2(p.cost || 0), pnl: 0, route: "#/options"})); } catch {}
   try { (window.PRED ? PRED.data().positions : []).forEach(p => out.push({kind: "Prediction", id: p.id, label: String(p.title || p.q || p.question || p.name || "Event").slice(0, 40), side: p.outcome || p.label || "", cost: r2(p.cost || 0), shares: sig(p.shares || 0), pnl: 0, route: "#/predict"})); } catch {}
@@ -211,9 +211,9 @@ function posCard(){
   const tot = rows.reduce((a, r) => a + (r.pnl || 0), 0);
   const line = r => {
     const side = r.side === "long" || r.side === "up" || r.side === "call" ? "up" : r.side === "short" || r.side === "down" || r.side === "put" ? "down" : "";
-    const sub = r.kind === "Futures" ? `${r.lev}x · ${fmt(r.margin)} USDT` : r.kind === "Binary" ? `${fmt(r.amount)} USDT · ${r.left}s left` : r.kind === "Spot" ? `${r.qty} · ${fmt(r.value)} USDT` : r.kind === "Options" ? `${r.qty} · cost ${fmt(r.cost)}` : r.cost ? `cost ${fmt(r.cost)} USDT` : "";
+    const sub = r.kind === "Futures" ? `${r.lev}x · ${fmt(r.margin)} USDT` : r.kind === "Up / Down" ? `${fmt(r.amount)} USDT · ${r.left}s left` : r.kind === "Spot" ? `${r.qty} · ${fmt(r.value)} USDT` : r.kind === "Options" ? `${r.qty} · cost ${fmt(r.cost)}` : r.cost ? `cost ${fmt(r.cost)} USDT` : "";
     return `<button class="ai-po" data-go="${esc(r.route)}"><span class="ai-pk">${esc(r.kind)}</span><span class="ai-pn"><b>${esc(r.label)} ${side ? `<em class="${side}">${esc(String(r.side)[0].toUpperCase() + String(r.side).slice(1))}</em>` : ""}</b><small>${esc(sub)}</small></span>
-      <span class="ai-pp"><b class="num ${r.pnl > 0 ? "up" : r.pnl < 0 ? "down" : ""}">${r.pnl ? signed(r.pnl) : r.kind === "Futures" || r.kind === "Binary" ? "0.00" : "--"}</b>${r.roe != null ? `<small class="num ${r.roe >= 0 ? "up" : "down"}">${signed(r.roe)}%</small>` : ""}</span></button>`;
+      <span class="ai-pp"><b class="num ${r.pnl > 0 ? "up" : r.pnl < 0 ? "down" : ""}">${r.pnl ? signed(r.pnl) : r.kind === "Futures" || r.kind === "Up / Down" ? "0.00" : "--"}</b>${r.roe != null ? `<small class="num ${r.roe >= 0 ? "up" : "down"}">${signed(r.roe)}%</small>` : ""}</span></button>`;
   };
   return `<div class="ai-card ai-cardl">${rows.slice(0, 8).map(line).join("")}<div class="ai-ptot"><span>${rows.length} open${rows.length > 8 ? " (8 shown)" : ""}</span><span>Unrealized <b class="num ${tot >= 0 ? "up" : "down"}">${signed(tot)} USDT</b></span></div></div>`;
 }
@@ -298,7 +298,7 @@ function describe(a){
     rows.push(["From", WN(a.from)], ["To", WN(a.to)], ["Amount", fmt(a.amount) + " USDT"], [WN(a.from) + " after", fmt(Math.max(0, store.wb(a.from) - a.amount)) + " USDT"], [WN(a.to) + " after", fmt(store.wb(a.to) + a.amount) + " USDT"]);
     if (a.amount > store.wb(a.from) + 1e-9) warn.push(`Insufficient ${WN(a.from)} balance (${fmt(store.wb(a.from))} USDT).`);
   } else if (a.type === "place_binary"){
-    title = `Binary ${a.dir === "up" ? "Up" : "Down"} ${lbl(a.sym)}`; icon = "clock"; cta = "Confirm trade";
+    title = `Up / Down ${a.dir === "up" ? "Up" : "Down"} ${lbl(a.sym)}`; icon = "clock"; cta = "Confirm trade";
     rows.push(["Pair", lbl(a.sym)], ["Direction", pill(a.dir === "up" ? "Up" : "Down", a.dir === "up" ? "up" : "down")], ["Amount", fmt(a.amount) + " USDT"], ["Expiry", a.expiry >= 60 ? a.expiry / 60 + " min" : a.expiry + " s"], ["Entry", "~" + pxs(a.sym)]);
     try { rows.push(["Payout if correct", "+" + fmt(a.amount * E.payoutOf(a.sym, a.expiry)) + " USDT"]); } catch {}
     const err = E.validate(a.sym, a.amount); if (err) warn.push(err);
@@ -338,7 +338,7 @@ function exec(a){
     }
     if (a.type === "place_binary"){
       const r = E.place(a.sym, a.dir, a.amount, a.expiry, "ai"); if (r && r.err) return {ok: false, text: r.err};
-      U.fx("open"); return {ok: true, text: "Trade placed", msg: `✅ **Binary ${a.dir === "up" ? "Up" : "Down"} on ${lbl(a.sym)} placed** for ${fmt(a.amount)} USDT, ${a.expiry >= 60 ? a.expiry / 60 + " min" : a.expiry + " s"} expiry.`, cards: [{type: "positions"}]};
+      U.fx("open"); return {ok: true, text: "Trade placed", msg: `✅ **Up / Down ${a.dir === "up" ? "Up" : "Down"} on ${lbl(a.sym)} placed** for ${fmt(a.amount)} USDT, ${a.expiry >= 60 ? a.expiry / 60 + " min" : a.expiry + " s"} expiry.`, cards: [{type: "positions"}]};
     }
     if (a.type === "set_alert"){
       const p = M.get(a.sym), al = S().alerts = S().alerts || [];
@@ -358,7 +358,7 @@ const GLOSS = [
   [/margin ?ratio|margin/, "Margin", "🛡️ **Margin** is the collateral you lock for a futures position. **Margin ratio** shows how close you are to liquidation: lower is safer.\n- Add margin to push the liquidation price away\n- Isolated margin risks only that position.", "#/futures"],
   [/pnl|roe|roi/, "PnL and ROE", "📊 **PnL** is profit or loss in USDT. **ROE** is PnL divided by your margin, so with leverage it moves much faster than the coin's price.", "#/pnl"],
   [/stop ?loss|take ?profit|\btp\b|\bsl\b/, "TP / SL", "🎯 **Take profit** closes a trade automatically at a target price. **Stop loss** closes it when price goes against you, capping the loss.\n- Set both when opening or from the position card.", "#/futures"],
-  [/binary|up\/down|up or down/, "Binary", "⏱️ **Binary** trading: pick a pair, choose **Up** or **Down** and an expiry (30s to 15m).\n- Correct: stake plus about **+92%** payout\n- Wrong: you lose the stake\n- Equal price: refund.", "#/trade"],
+  [/binary|up\/down|up or down/, "Up / Down", "⏱️ **Up / Down** trading: pick a pair, choose **Up** or **Down** and an expiry (30s to 15m).\n- Correct: stake plus about **+92%** payout\n- Wrong: you lose the stake\n- Equal price: refund.", "#/trade"],
   [/\boptions?\b|strike|premium|call|put/, "Options", "🎟️ An **option** gives the right to profit from a price move without owning the coin.\n- **Call** gains when price rises, **Put** when it falls\n- **Strike** is the target price, **premium** is what you pay\n- Your maximum loss is the premium.", "#/options"],
   [/\bspot\b/, "Spot", "🪙 **Spot** means buying the real coin with USDT. No leverage and no liquidation: you own it until you sell.", "#/spot"],
   [/\bfutures?\b|perp/, "Futures", "📈 **Futures (perpetual)** let you go **Long** (profit if price rises) or **Short** (profit if it falls) with leverage up to 125x and no expiry.", "#/futures"],
@@ -369,7 +369,7 @@ const GLOSS = [
   [/copy ?trad/, "Copy trading", "👥 **Copy trading** mirrors a trader's trades in your account in proportion to the amount you allocate. You can stop any time.", "#/copy"],
   [/\bbots?\b|grid/, "Bots", "🤖 **Bots** trade by a strategy on live prices, for example a grid that buys dips and sells rises in a range. Set an amount and stop it any time.", "#/bots"],
   [/limit|market order|slippage|spread/, "Order types", "🧾 **Market** orders fill instantly at the best price. **Limit** orders wait for your price. Thin markets can fill slightly away from the quote (slippage).", "#/futures"],
-  [/vip|fee/, "VIP and fees", "👑 VIP levels lower your fees based on 30-day volume or total deposits. Binary trades carry no fee.", "#/profile"],
+  [/vip|fee/, "VIP and fees", "👑 VIP levels lower your fees based on 30-day volume or total deposits. Up / Down trades carry no fee.", "#/profile"],
   [/mark price|index price/, "Mark price", "🧮 **Mark price** is the fair price used for PnL and liquidation, so a brief spike on one order book cannot liquidate you unfairly.", "#/futures"]
 ];
 const STOP = new Set(["near", "link", "one", "op", "apt", "ar", "uni", "sei", "ton", "ape", "act", "ace", "ena", "tia", "dot", "all", "fet", "arb", "jup", "icp"]);
@@ -423,7 +423,7 @@ function intentAction(text){
     if (isBin){ const em = /(\d+)\s*(s|sec|secs|seconds?|m|min|mins|minutes?)\b/.exec(rest); if (em){ ex = +em[1] * (/^m/.test(em[2]) ? 60 : 1); rest = rest.replace(em[0], " "); } }
     const nums = wordsNum(rest);
     const m = nums[0];
-    if (!(m > 0)) return {text: `How much USDT do you want to ${isBin ? "stake" : "use as margin"} for ${lbl(syms[0])} ${isBin ? (side === "long" ? "Up" : "Down") : side}? Example: **${isBin ? "Binary " + lbl(syms[0]) + " up 10 USDT 1m" : "Open " + syms[0].replace("USDT", "") + " " + side + " 10 USDT"}**`};
+    if (!(m > 0)) return {text: `How much USDT do you want to ${isBin ? "stake" : "use as margin"} for ${lbl(syms[0])} ${isBin ? (side === "long" ? "Up" : "Down") : side}? Example: **${isBin ? "Up / Down " + lbl(syms[0]) + " up 10 USDT 1m" : "Open " + syms[0].replace("USDT", "") + " " + side + " 10 USDT"}**`};
     const a = isBin ? normAction({action: "place_binary", sym: syms[0], dir: side === "long" ? "up" : "down", amount: m, expiry: ex || 60}) : normAction({action: "open_futures", sym: syms[0], side, margin: m, lev});
     if (a) return {act: a};
   }
@@ -451,7 +451,7 @@ function local(text, kind){
     res.text = `💰 Your total balance is **${fmt(S().balance || 0)} USDT**.`; res.cards.push({type: "balance"}); return res; }
   if (/\b(history|recent|last trades?|past trades?)\b/.test(t)){
     const r = recent(); if (!r.length){ res.text = "🕘 No closed trades yet."; return res; }
-    res.text = "🕘 **Recent closed trades**\n\n| Pair | Type | PnL |\n|---|---|---|\n" + r.slice(0, 6).map(x => `| ${lbl(x.sym)} | ${x.type === "futures" ? "Futures " + (x.side || "") : "Binary " + (x.dir || "")} | ${signed(x.pnl || 0)} |`).join("\n"); res.cards.push({type: "link", route: "#/history"}); return res; }
+    res.text = "🕘 **Recent closed trades**\n\n| Pair | Type | PnL |\n|---|---|---|\n" + r.slice(0, 6).map(x => `| ${lbl(x.sym)} | ${x.type === "futures" ? "Futures " + (x.side || "") : "Up / Down " + (x.dir || "")} | ${signed(x.pnl || 0)} |`).join("\n"); res.cards.push({type: "link", route: "#/history"}); return res; }
   if (syms.length && /\b(should|worth|good time|safe|invest|kya .*lena|lena chahiye)\b/.test(t)){
     res.text = `📈 I can't predict the market, but here is the live snapshot for **${lbl(syms[0])}**. If you decide to trade, say **Open ${syms[0].replace("USDT", "")} long 10 USDT** and I will prepare it for you to confirm. ⚠️ Leverage raises risk, use a stop loss.`;
     res.cards.push({type: "prices", syms: syms.slice(0, 3)}); return res; }
@@ -475,7 +475,7 @@ const SUP = [
   [/closed|market closed/, "🕒 **Market closed?** Forex and metals close on weekends. Crypto pairs trade 24/7, so switch to a crypto pair meanwhile.", "#/markets"],
   [/(can'?t|cannot|unable|disabled|not able).*(trade|order|buy|sell|place)|(trade|order).*(fail|error|disabled|not work)/, "🛠️ **Can't place a trade?**\n1. Check the wallet for that product has enough balance, then Transfer from Assets if needed.\n2. Minimum order value is 5 USDT for futures.\n3. The market may be closed or offline for a moment.\n4. Reduce leverage if it exceeds the pair limit.", "#/assets"],
   [/password|login|log in|2fa|authenticator|verify|kyc/, "🔐 **Account and security**\n1. Open Profile, then Security to manage password and 2FA.\n2. Use *Forgot password* on the login screen to reset by email.\n3. Locked out? Contact support below with your registered email.", "#/security"],
-  [/balance|missing|where.*(money|funds)|disappear/, "💰 **Balance looks wrong?**\nYour funds are split across wallets (Spot, Futures, Binary...). Open Assets to see each one and Transfer between them.", "#/assets"]
+  [/balance|missing|where.*(money|funds)|disappear/, "💰 **Balance looks wrong?**\nYour funds are split across wallets (Spot, Futures, Up / Down...). Open Assets to see each one and Transfer between them.", "#/assets"]
 ];
 function supportLocal(t){
   const s = SUP.find(x => x[0].test(t)); if (!s) return null;

@@ -71,7 +71,7 @@ function drawCard(cv, d, ti){
   const meta = [d.lev ? d.lev + "x" : "", d.mode || ""].filter(Boolean).join("  |  ");
   if (meta){ c.font = `700 22px ${FONT}`; c.fillStyle = "rgba(255,255,255,.62)"; if (d.summary) c.fillText(meta, 48, 262); else c.fillText(meta, x, 217); }
   // ROI
-  c.fillStyle = "rgba(255,255,255,.55)"; c.font = `600 24px ${FONT}`; c.fillText(d.product === "Binary" || d.product === "Options" ? "Return" : "ROI", 48, 330);
+  c.fillStyle = "rgba(255,255,255,.55)"; c.font = `600 24px ${FONT}`; c.fillText(d.product === "Binary" || d.product === "Up / Down" || d.product === "Options" ? "Return" : "ROI", 48, 330);
   const roiTxt = (pos ? "+" : "") + num(d.roi, 2) + "%";
   let fs = 150; c.font = `800 ${fs}px ${FONT}`; while (c.measureText(roiTxt).width > W - 96 && fs > 60){ fs -= 6; c.font = `800 ${fs}px ${FONT}`; }
   c.save(); c.shadowColor = G + "88"; c.shadowBlur = 40; c.fillStyle = G; c.fillText(roiTxt, 46, 330 + fs * .86); c.restore();

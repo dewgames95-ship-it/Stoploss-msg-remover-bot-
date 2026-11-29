@@ -54,7 +54,7 @@ const INFO = {
   tpsl: () => ["TP / SL", `<p class="info-p">Take Profit and Stop Loss are trigger orders. When the Mark Price reaches your trigger, a market order closes the position. Use ROI % mode to set them by return instead of price.</p>`],
   otype: () => ["Order type", `<p class="info-p"><b>Market</b> executes at once at the best available price. <b>Limit</b> waits until the market reaches the price you set (or better).</p>`],
   fee: () => ["Trading Fees", `<p class="info-p"><b>${esc(C.APP_NAME || "NovaTrade")} charges 5x less than others.</b></p><div class="rz-cmp" style="margin-top:8px"><div class="rz-ch"><span>Product</span><span>${esc(C.APP_NAME || "NovaTrade")}</span><span>Binance</span></div>
-    <div class="rz-cr me"><span>Futures taker</span><span class="num">${(C.FEE*100).toFixed(2)}%</span><b class="num">0.05%</b></div><div class="rz-cr me"><span>Futures maker</span><span class="num">${(C.FEE*40).toFixed(3)}%</span><b class="num">0.02%</b></div><div class="rz-cr me"><span>Spot</span><span class="num">0.02%</span><b class="num">0.10%</b></div><div class="rz-cr me"><span>Binary</span><span>No fee</span><b>--</b></div></div>`]
+    <div class="rz-cr me"><span>Futures taker</span><span class="num">${(C.FEE*100).toFixed(2)}%</span><b class="num">0.05%</b></div><div class="rz-cr me"><span>Futures maker</span><span class="num">${(C.FEE*40).toFixed(3)}%</span><b class="num">0.02%</b></div><div class="rz-cr me"><span>Spot</span><span class="num">0.02%</span><b class="num">0.10%</b></div><div class="rz-cr me"><span>Up / Down</span><span>No fee</span><b>--</b></div></div>`]
 };
 /* v7.4: live Binance funding data (premiumIndex / fundingRate / fundingInfo) + the Funding Rate sheet */
 const FR = {};
@@ -210,7 +210,7 @@ function pickSheet(cur, onPick, binaryOnly){
       <div class="pk-p"><b class="num">${M.fmtPx(p)}</b><small class="num">$${usdPx(p)}</small></div><span class="pk-c ${p.closed ? "cl" : (p.chg||0) < 0 ? "dn" : ""}">${p.closed ? "Closed" : p.chg == null ? "--" : pct(p.chg)}</span></button>`).join("") || UI.emptyState(m === "fav" ? "star" : "search", m === "fav" ? "No favorites yet" : "No results");
   };
   U.sheet("", `<label class="search" style="margin-bottom:6px">${ic("search",16)}<input id="ps" placeholder="Search" autocomplete="off"></label>
-    <div class="tabs pk-tabs" style="margin-bottom:4px">${spot ? SPT.map(([k, n]) => `<button class="tab ${m===k?"on":""}" data-m="${k}">${n}</button>`).join("") : `<button class="tab ${m==="fav"?"on":""}" data-m="fav">Favorites</button><button class="tab ${m==="all"?"on":""}" data-m="all">Futures</button><button class="tab ${m==="binary"?"on":""}" data-m="binary">Binary</button>`}</div>
+    <div class="tabs pk-tabs" style="margin-bottom:4px">${spot ? SPT.map(([k, n]) => `<button class="tab ${m===k?"on":""}" data-m="${k}">${n}</button>`).join("") : `<button class="tab ${m==="fav"?"on":""}" data-m="fav">Favorites</button><button class="tab ${m==="all"?"on":""}" data-m="all">Futures</button><button class="tab ${m==="binary"?"on":""}" data-m="binary">Up / Down</button>`}</div>
     <div class="pk-h"><span><button data-sk="name">Name</button> / <button data-sk="vol">Vol</button></span><button data-sk="px">Last Price</button><button data-sk="chg">24h Chg%</button></div><div id="pl">${body()}</div>`, el => {
     const marks = () => el.querySelectorAll("[data-sk]").forEach(b => { const [k2, d2] = sk.split(":"); b.dataset.st = b.dataset.sk === k2 ? d2 : ""; });
     marks();
@@ -324,6 +324,22 @@ function cdNews(){
 const cdPickNews = (list, p) => { const nm = (UI.fullName(p) || "").toLowerCase(), b = (p.base || "").toUpperCase();
   const hit = p.type === "crypto" && list.find(x => new RegExp("\\b" + b.replace(/[^A-Z0-9]/g, "") + "\\b").test(x.title.toUpperCase()) && b.length > 1 || nm.length > 2 && x.title.toLowerCase().includes(nm)); return hit || list[0] || null; };
 
+/* v7.5 News tab: public Binance announcements (no Binance Square API exists), cached 10 min */
+let cdAnnP = null, cdAnnAt = 0;
+function cdAnn(){
+  if (cdAnnP && Date.now() - cdAnnAt < 6e5) return cdAnnP; cdAnnAt = Date.now();
+  return cdAnnP = fetch("https://www.binance.com/bapi/composite/v1/public/cms/article/list/query?type=1&pageNo=1&pageSize=20").then(r => r.ok ? r.json() : Promise.reject())
+    .then(j => { const seen = new Set(), out = []; ((j.data && j.data.catalogs) || []).forEach(c => (c.articles || []).forEach(a => { if (a.code && a.title && !seen.has(a.code)){ seen.add(a.code); out.push({title: String(a.title), ts: +a.releaseDate || 0, url: "https://www.binance.com/en/support/announcement/" + a.code}); } }));
+      out.sort((a, b) => b.ts - a.ts); if (!out.length) throw 0; return out; })
+    .catch(() => { cdAnnP = null; return null; });
+}
+function cdAnnFor(list, p){
+  const b = String((p && p.base) || "").toUpperCase().replace(/[^A-Z0-9]/g, ""), nm = ((p && UI.fullName(p)) || "").toLowerCase();
+  const re = b.length > 1 && p.type === "crypto" ? new RegExp("(^|[^A-Z0-9])" + b + "([^A-Z0-9]|$)") : null;
+  const hit = list.filter(x => re && re.test(x.title.toUpperCase()) || p && p.type === "crypto" && nm.length > 3 && x.title.toLowerCase().includes(nm));
+  return {hit: hit.length > 0, rows: (hit.length ? hit : list).slice(0, 20)};
+}
+
 /* ---------------- Price / chart page (#/chart/SYM) ---------------- */
 Pages.chart = (params) => {
   const sym = resolveSym(params, "lastSym_futures");
@@ -335,7 +351,7 @@ Pages.chart = (params) => {
   <header class="cp-head"><button class="icon-btn" data-back aria-label="Back">${ic("back",20)}</button>
     <div class="grow"><button class="nm" data-pick>${UI.pairIcon(p, 18)}<span>${esc(fsym(p))}</span> <span class="perp">${spotMode ? "Spot" : "Perp"}</span>${ic("chevd",12)}</button><div class="cp-sub">${esc(UI.fullName(p))}</div></div>
     <button class="icon-btn" data-star aria-label="Favorite"></button><button class="icon-btn" data-alert aria-label="Price alert">${ic("bell",19)}</button></header>
-  <div class="cp-tabs"><button class="on" data-cpt="price">Price</button><button data-cpt="info">Info</button><button data-cpt="data">Data</button><button data-cpt="binary">Binary</button></div>
+  <div class="cp-tabs"><button class="on" data-cpt="price">Price</button><button data-cpt="info">Info</button><button data-cpt="data">Data</button><button data-cpt="news">News</button><button data-cpt="binary">Up / Down</button></div>
   <div id="cpPrice" class="cd-h-${cdSet().ch}${cdSet().multi ? "" : " cd-nomulti"}">
     <div class="cp-price"><div class="pl"><button class="mk-l" data-info="mark">Mark Price ${ic("chevd",9)}</button><div class="lp" id="lp">--</div><div class="row num pl-s"><b id="lusd"></b><span id="lc"></span></div><div class="pl-l">Last Price <b class="num" id="mk"></b></div></div>
       <div class="k"><span>24h Vol(${esc(p.base)})</span><b id="vb"></b><span>24h Vol(USDT)</span><b id="vq"></b><span>24h High</span><b id="hi"></b><span>24h Low</span><b id="lo"></b></div></div>
@@ -394,7 +410,7 @@ Pages.chart = (params) => {
     const paint = async () => { stopInfo(); box.querySelectorAll("[data-cds]").forEach(b => b.classList.toggle("on", b.dataset.cds === infoSub));
       if (infoSub === "overview"){
         body.innerHTML = `<div class="row" style="gap:10px;margin-bottom:14px">${UI.pairIcon(p,40)}<div><div class="title">${esc(UI.fullName(p))}</div><div class="label">${esc(fsym(p))} ${spotMode ? "Spot" : "Perpetual"}</div></div></div>
-      <div class="cdetail" style="grid-template-columns:1fr">${(spotMode ? [["Market","Spot"],["Quote asset", p.quote || "USDT"],["Taker / Maker fee","0.020% / 0.020%"],["Binary options", p.tradable ? "30s · 1m · 5m · +92%" : "Not available"],["Trading hours", p.type === "crypto" ? "24/7" : "Mon–Fri"],["Price source", p.type === "crypto" ? "Binance spot" : "biquote.io"]] : [["Contract","USDⓈ-M Perpetual"],["Settlement asset","USDT"],["Max leverage", E.maxLev(p) + "x"],["Maintenance margin rate",(C.MMR*100).toFixed(2)+"%"],["Taker / Maker fee",(C.FEE*100).toFixed(3)+"% / 0.020%"],["Funding interval","8h"],["Binary options", p.tradable ? "30s · 1m · 5m · +92%" : "Not available"],["Trading hours", p.type === "crypto" ? "24/7" : "Mon–Fri"],["Price source", p.type === "crypto" ? "Binance spot" : "biquote.io"]]).map(([a,b]) => `<div><span>${a}</span><b>${esc(b)}</b></div>`).join("")}</div>`;
+      <div class="cdetail" style="grid-template-columns:1fr">${(spotMode ? [["Market","Spot"],["Quote asset", p.quote || "USDT"],["Taker / Maker fee","0.020% / 0.020%"],["Up / Down", p.tradable ? "30s · 1m · 5m · +92%" : "Not available"],["Trading hours", p.type === "crypto" ? "24/7" : "Mon–Fri"],["Price source", p.type === "crypto" ? "Binance spot" : "biquote.io"]] : [["Contract","USDⓈ-M Perpetual"],["Settlement asset","USDT"],["Max leverage", E.maxLev(p) + "x"],["Maintenance margin rate",(C.MMR*100).toFixed(2)+"%"],["Taker / Maker fee",(C.FEE*100).toFixed(3)+"% / 0.020%"],["Funding interval","8h"],["Up / Down", p.tradable ? "30s · 1m · 5m · +92%" : "Not available"],["Trading hours", p.type === "crypto" ? "24/7" : "Mon–Fri"],["Price source", p.type === "crypto" ? "Binance spot" : "biquote.io"]]).map(([a,b]) => `<div><span>${a}</span><b>${esc(b)}</b></div>`).join("")}</div>`;
         const cb = document.createElement("div"); cb.className = "cp-coin"; body.appendChild(cb); coinInfo(p, cb);
       } else { const host = document.createElement("div"); body.innerHTML = ""; body.appendChild(host); const f = infoSub === "params" ? CDI.params(p, host, spotMode) : CDI[infoSub](p, host); const c = await f; if (typeof c === "function"){ if (infoSub === subKeep) infoCleanup = c; else c(); } }
     };
@@ -448,8 +464,18 @@ Pages.chart = (params) => {
         el.querySelector(`[data-val="${k}"]`).innerHTML = lbl; }));
     });
   }
+  function renderNews2(){
+    const box = root.querySelector("#cpOther"), p = M.get(sym);
+    box.innerHTML = `<div class="title" style="margin-bottom:10px">Announcements</div><div data-annb>${U.skel ? U.skel(4, "row") : ""}</div>`;
+    cdAnn().then(list => { const bx = root && root.querySelector("[data-annb]"); if (!bx || !root.contains(bx)) return;
+      if (!list){ bx.innerHTML = `<div class="label" style="padding:18px 0;text-align:center">Could not load announcements. Check your connection and try again.</div><button class="btn" data-annr style="width:100%">Retry</button>`; bx.querySelector("[data-annr]").onclick = () => { U.buzz && U.buzz(); renderNews2(); }; return; }
+      const r = cdAnnFor(list, p);
+      bx.innerHTML = (r.hit ? "" : `<div class="label" style="margin:-4px 0 10px">No announcement mentions ${esc(p.base)} right now. Showing the latest from Binance.</div>`) + r.rows.map((x, i) => `<button class="list-item" data-annu="${i}" style="width:100%;text-align:left;align-items:flex-start;gap:10px;padding:12px 0;border-bottom:1px solid var(--line)"><span class="grow" style="min-width:0"><b style="display:block;font-size:14px;line-height:1.35;font-weight:600">${esc(x.title)}</b><span class="label" style="display:block;margin-top:4px;font-size:12px">${esc(U.dateStr ? U.dateStr(x.ts) : new Date(x.ts).toLocaleString("en-US"))} · Binance announcement</span></span>${ic("chev",16)}</button>`).join("");
+      bx.onclick = e => { const b = e.target.closest("[data-annu]"); if (b){ U.buzz && U.buzz(); window.open(r.rows[+b.dataset.annu].url, "_blank", "noopener"); } }; });
+  }
   function renderOther(k){
     const box = root.querySelector("#cpOther"), p = M.get(sym);
+    if (k === "news") renderNews2();
     if (k === "info") renderInfo();
     if (k === "data"){
       const t = M.trades.slice(0, 40), buy = t.filter(x => x.buy).reduce((a,x) => a + x.q*x.p, 0), sell = t.filter(x => !x.buy).reduce((a,x) => a + x.q*x.p, 0), bp = buy + sell ? buy/(buy+sell)*100 : 50;
@@ -493,7 +519,7 @@ Pages.futures = (params) => {
   const unitLbl = () => coinU ? (P().base || "COIN") : "USDT";
   const $ = q => root.querySelector(q);
   const html = `<div class="fxr o-${LY.order === "right" ? "r" : "l"} k-${kl}${LY.bstab === false ? " nobs" : ""}">
-  <div class="tabs" style="gap:20px;margin:0 -16px;padding:4px 16px 0;border:0"><button class="tab on" style="font-size:17px">USDⓈ-M</button><a class="tab" href="#/spot/${sym}" style="font-size:17px">Spot</a><a class="tab" href="#/trade/${sym}" style="font-size:17px">Binary</a><a class="tab tab-hot" href="#/predict" style="font-size:17px">Prediction</a><a class="tab tab-hot" href="#/racer" style="font-size:17px">Money Game</a><a class="tab" href="#/options" style="font-size:17px">Options</a><a class="tab" href="#/copy" style="font-size:17px">Copy</a><a class="tab" href="#/bots" style="font-size:17px">Bots</a></div>
+  <div class="tabs" style="gap:20px;margin:0 -16px;padding:4px 16px 0;border:0"><button class="tab on" style="font-size:17px">USDⓈ-M</button><a class="tab" href="#/spot/${sym}" style="font-size:17px">Spot</a><a class="tab" href="#/trade/${sym}" style="font-size:17px">Up / Down</a><a class="tab tab-hot" href="#/predict" style="font-size:17px">Prediction</a><a class="tab tab-hot" href="#/racer" style="font-size:17px">Money Game</a><a class="tab" href="#/options" style="font-size:17px">Options</a><a class="tab" href="#/copy" style="font-size:17px">Copy</a><a class="tab" href="#/bots" style="font-size:17px">Bots</a></div>
   <header class="fx-head"><div class="grow"><button class="nm" data-pick>${esc(fsym(P()))} <span class="perp">Perp</span>${ic("chevd",16)}</button><div class="fx-sub"><span class="fx-off" id="foff"></span><span class="num" id="fchg" style="font-size:13px"></span><span class="fx-nm">${esc(UI.fullName(P()))}</span><span id="fbdg">${mkBdg(P())}</span></div></div>
     <a class="icon-btn" href="#/chart/${sym}" aria-label="Chart">${ic("candle",22,1.6)}</a><button class="icon-btn" data-menu aria-label="More">${ic("dots",22)}</button></header>
   ${kl === "top" ? `<section class="fxc-top" id="cch-top">${miniChartBlock(sym)}</section>` : ""}
@@ -511,7 +537,7 @@ Pages.futures = (params) => {
         <div id="tpsl" class="hide"><div class="tsh" id="tsh"></div><div class="famt"><input id="tp" type="number" inputmode="decimal" placeholder="TP price"><em class="gh" id="tpg"></em><span>Mark</span></div><div class="famt"><input id="sl2" type="number" inputmode="decimal" placeholder="SL price"><em class="gh" id="slg"></em><span>Mark</span></div></div>
         <div class="fkv"><span data-info="liq"><u>Est. Liq.</u></span><b id="lqp2" class="num"></b></div>
         <div class="fkv"><span data-info="fee"><u>Est. Fee</u></span><b id="efee" class="num">-- USDT</b></div>
-        <div class="fkv"><span>Cost ${TX.hq("cost")}</span><b id="cst" class="num">-- USDT</b></div>
+        <div class="fkv"><span>Cost</span><b id="cst" class="num">-- USDT</b></div>
         <button class="fbtn2 l" data-go="long"><span>Open Long</span><small id="cl"></small></button>
         <button class="fbtn2 s" data-go="short" style="margin-top:8px"><span>Open Short</span><small id="cs"></small></button>
         <div class="fkv fx-meta"><span>Max Open ${TX.hq("maxopen")}</span><b id="mxl" class="num"></b></div><span id="mxs" hidden></span>
@@ -932,25 +958,25 @@ const qBtn = k => `<button type="button" class="bx-q" data-info="${k}" aria-labe
 Object.assign(INFO, {
   bpay: () => { const pc = Math.round(curPay * 100), w = (10 * curPay).toFixed(2);
     return ["Payout (win)", `<svg viewBox="0 0 280 96" class="bq-svg" role="img" aria-label="Win if the price ends above your entry, lose if below"><line x1="14" y1="48" x2="266" y2="48" stroke="var(--line-2)" stroke-width="1.5" stroke-dasharray="4 4"/><circle cx="40" cy="48" r="5" fill="var(--brand)"/><path d="M40 48 L104 30 L152 40 L226 16" fill="none" stroke="var(--up)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><path d="M40 48 L98 62 L150 56 L226 82" fill="none" stroke="var(--down)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><line x1="226" y1="6" x2="226" y2="92" stroke="var(--muted)" stroke-width="1.2" stroke-dasharray="3 3"/><text x="40" y="38" text-anchor="middle" class="bq-t">Entry</text><text x="214" y="12" text-anchor="end" class="bq-t" fill="var(--up)" style="fill:var(--up)">WIN +${w}</text><text x="214" y="92" text-anchor="end" class="bq-t" style="fill:var(--down)">LOSE -10.00</text></svg>
-      <p class="info-p">The total you receive if you win: your bet plus <b class="up">${pc}%</b> profit. Bet 10.00 and win, get ${(10 + +w).toFixed(2)} USDT.</p>
-      <ul class="bq-ul"><li><b class="up">Win:</b> you tap Up and the price at the end is above your entry price (Down: below).</li><li><b class="down">Loss:</b> the price ends on the other side. The bet is lost.</li><li><b>Same price:</b> your bet is returned.</li><li><b>When paid:</b> automatically, the moment the time period ends. It goes straight to your Binary wallet.</li></ul>`]; },
+      <p class="info-p">The total you receive if you win: your investment plus <b class="up">${pc}%</b> profit. Invest 10.00 and win, get ${(10 + +w).toFixed(2)} USDT.</p>
+      <ul class="bq-ul"><li><b class="up">Win:</b> you tap Up and the price at the end is above your entry price (Down: below).</li><li><b class="down">Loss:</b> the price ends on the other side. The amount invested is lost.</li><li><b>Same price:</b> your investment is returned.</li><li><b>When paid:</b> automatically, the moment the time period ends. It goes straight to your Up / Down wallet.</li></ul>`]; },
   bexp: () => ["Time period", `<svg viewBox="0 0 280 78" class="bq-svg" role="img" aria-label="Timeline from entry to expiry"><line x1="24" y1="38" x2="256" y2="38" stroke="var(--line-2)" stroke-width="2"/><circle cx="40" cy="38" r="6" fill="var(--brand)"/><circle cx="240" cy="38" r="6" fill="var(--up)"/><text x="22" y="22" text-anchor="start" class="bq-t">You tap Up / Down</text><text x="258" y="22" text-anchor="end" class="bq-t">Result + payout</text><text x="140" y="62" text-anchor="middle" class="bq-t">time period (30s, 1m, 5m ...)</text></svg>
       <p class="info-p">The time period is how long your trade stays open. It starts the moment you tap <b>Up</b> or <b>Down</b> and ends exactly that long later. For example 1m placed at 14:31:07 ends at 14:32:07.</p>
       <ul class="bq-ul"><li>At the end, the exit price is compared with your entry price.</li><li>The result and payout arrive automatically.</li><li>Tap the clock button for longer periods. Expiry time is shown on the right.</li></ul>`],
   beven: () => ["Even (tie)", `<p class="info-p">Even means the price at expiry is exactly the same as your entry price. Nobody wins or loses: your stake is returned in full. While a trade is open, <b>Even</b> in Status simply shows that the price right now equals your entry price.</p><p class="info-p"><b>Winning:</b> Up trade and the price is above entry, or Down trade and the price is below entry.</p>`],
   bwait: () => ["Wait after each trade", `<p class="info-p">A bot never holds two trades at once. When its trade ends, it waits this long (the cooldown) before looking for the next signal. A longer wait means fewer trades and less risk of a losing streak.</p>`],
-  bbot: () => ["How binary bots trade", `<p class="info-p">A bot opens a normal Up or Down trade for you using the strategy you choose. It opens one trade, waits until it expires, waits the cooldown, then repeats until it reaches the trade limit or you stop it. Every trade shows the bot name in your History.</p>`]
+  bbot: () => ["How Up / Down bots trade", `<p class="info-p">A bot opens a normal Up or Down trade for you using the strategy you choose. It opens one trade, waits until it expires, waits the cooldown, then repeats until it reaches the trade limit or you stop it. Every trade shows the bot name in your History.</p>`]
 });
 
 Pages.trade = (params) => {
   let sym = resolveSym(params, "lastSym_binary");
-  if (!M.get(sym)) return M.cryptoOrder.length ? Pages.notfound() : loadingPage("Binary");
+  if (!M.get(sym)) return M.cryptoOrder.length ? Pages.notfound() : loadingPage("Up / Down");
   sessionStorage.setItem("lastSym_binary", sym);
   const s = S(), P = () => M.get(sym);
   let root, offs = [], timers = [], unChart, exp = s.settings.defExp || 30, ptab = "pos", cdLast = {};
   const $ = q => root.querySelector(q);
   const html = `<div class="bin-page">
-  <div class="tabs" style="gap:20px;margin:0 -16px;padding:4px 16px 0;border:0"><a class="tab" href="#/futures/${sym}" style="font-size:17px">USDⓈ-M</a><a class="tab" href="#/spot/${sym}" style="font-size:17px">Spot</a><button class="tab on" style="font-size:17px">Binary</button><a class="tab tab-hot" href="#/predict" style="font-size:17px">Prediction</a><a class="tab tab-hot" href="#/racer" style="font-size:17px">Money Game</a><a class="tab" href="#/options" style="font-size:17px">Options</a><a class="tab" href="#/copy" style="font-size:17px">Copy</a><a class="tab" href="#/bots" style="font-size:17px">Bots</a></div>
+  <div class="tabs" style="gap:20px;margin:0 -16px;padding:4px 16px 0;border:0"><a class="tab" href="#/futures/${sym}" style="font-size:17px">USDⓈ-M</a><a class="tab" href="#/spot/${sym}" style="font-size:17px">Spot</a><button class="tab on" style="font-size:17px">Up / Down</button><a class="tab tab-hot" href="#/predict" style="font-size:17px">Prediction</a><a class="tab tab-hot" href="#/racer" style="font-size:17px">Money Game</a><a class="tab" href="#/options" style="font-size:17px">Options</a><a class="tab" href="#/copy" style="font-size:17px">Copy</a><a class="tab" href="#/bots" style="font-size:17px">Bots</a></div>
   <header class="fx-head"><div class="grow"><button class="nm" data-pick>${esc(M.label(P()))} ${P().tradable ? `<span class="perp" style="color:var(--up)" id="hpp">92%</span>` : `<span class="perp">Chart only</span>`}${ic("chevd",16)}</button></div>
     <button class="icon-btn" data-alert aria-label="Price alert">${ic("bell",22)}</button><a class="icon-btn" href="#/chart/${sym}" aria-label="Full chart">${ic("candle",22,1.6)}</a></header>
   <div class="cp-price" style="border:0;padding-top:6px"><div><div class="lp" id="lp">--</div><div class="row num" style="gap:6px;font-size:13px"><b id="lusd"></b><span id="lc"></span></div></div>
@@ -960,13 +986,13 @@ Pages.trade = (params) => {
     <div class="bx2">
       <div class="bx-bet" id="af">
         <div class="bb-top"><button class="bx-step" data-minus aria-label="Decrease amount">${ic("minus",15,2.4)}</button>
-          <label class="bb-in"><small>Bet amount</small><span class="bb-v"><input id="amt" type="number" inputmode="decimal" min="0.1" step="0.1" aria-label="Amount in USDT"><em>USDT</em></span></label>
+          <label class="bb-in"><small>Invest</small><span class="bb-v"><input id="amt" type="number" inputmode="decimal" min="0.1" step="0.1" aria-label="Invest amount in USDT"><em>USDT</em></span></label>
           <button class="bx-step" data-plus aria-label="Increase amount">${ic("plus",15,2.4)}</button><button class="bb-max" data-v="max">MAX</button></div>
         <div class="bb-chips" id="qa">${[0.1,0.5,1,2,5,10].map(v => `<button data-v="${v}">${v}</button>`).join("")}</div>
       </div>
       <div class="bx-pay"><small>Payout (win)${qBtn("bpay")}</small><b class="num" id="po"></b><span class="pp" id="ppct"></span></div>
     </div>
-    <div class="bx-trow"><div class="bx-tl"><span>Time period ${qBtn("bexp")}</span><span class="bx-exat" id="exat"></span></div>
+    <div class="bx-trow"><div class="bx-tl"><span>Time period</span><span class="bx-exat" id="exat"></span></div>
     <div class="bx-time" id="exps">${QUICK_EXPS.map(x => `<button class="exp-chip" data-e="${x}"><b>${expLabel(x)}</b></button>`).join("")}<button class="exp-chip bx-tsel" data-timepick type="button" aria-label="Choose expiry time">${ic("clock", 16, 2)}<b id="tsl"></b></button></div></div>
     <div class="ud"><button class="btn btn-up" data-dir="up"><span class="row" style="gap:4px">${ic("up",18,3)} ${esc(t("Up"))}</span><small id="upP"></small></button><button class="btn btn-down" data-dir="down"><span class="row" style="gap:4px">${ic("down",18,3)} ${esc(t("Down"))}</span><small id="dnP"></small></button></div>
     <div class="bx-nofee">No fee</div>
@@ -992,18 +1018,28 @@ Pages.trade = (params) => {
     const ts = $("[data-timepick]"), custom = !QUICK_EXPS.includes(exp); ts.classList.toggle("on", custom); ts.classList.toggle("has", custom); $("#tsl").textContent = custom ? expLabel(exp) : ""; updExat();
     const hp = $("#hpp"); if (hp) hp.textContent = pct;
     root.querySelectorAll("#qa [data-v]").forEach(b => b.classList.toggle("on", +b.dataset.v === a));
+    fitAmt();
     $("#upP").textContent = $("#dnP").textContent = pct + " · " + expLabel(exp);
     let note = "";
-    if (!p.tradable) note = `<div class="notice">${ic("lock",14)}<span>Binary is not available for ${esc(M.label(p))}. <a href="#/futures/${sym}" style="text-decoration:underline">Trade on USDⓈ-M</a></span></div>`;
+    if (!p.tradable) note = `<div class="notice">${ic("lock",14)}<span>Up / Down is not available for ${esc(M.label(p))}. <a href="#/futures/${sym}" style="text-decoration:underline">Trade on USDⓈ-M</a></span></div>`;
     else if (p.closed) note = `<div class="notice">${ic("clock",14)}<span>Market closed. Forex & metals reopen Monday.</span></div>`;
     else if (M.isStale(p)) note = `<div class="notice">${ic("info",14)}<span>Connecting to live prices…</span></div>`;
     $("#note").innerHTML = note; root.querySelectorAll("[data-dir]").forEach(b => b.disabled = !p.tradable || p.closed);
+  }
+  /* v7.5 Invest box: the amount sits in the middle of its box; short amounts are big and the size steps down as digits are added */
+  function fitAmt(){
+    const i = $("#amt"), box = i && i.closest(".bb-in"); if (!box) return;
+    const txt = String(i.value || "0"), em = box.querySelector(".bb-v em"), room = Math.max(36, box.clientWidth - (em ? em.offsetWidth + 3 : 34) - 4), cs = getComputedStyle(i);
+    const cx = fitAmt.cx || (fitAmt.cx = document.createElement("canvas").getContext("2d")); cx.font = `${cs.fontWeight || 800} 100px ${cs.fontFamily}`;
+    const w100 = cx.measureText(txt).width + 22, fs = Math.max(11, Math.min(24, Math.floor(room * 100 / w100))), w = Math.ceil(w100 * fs / 100) + 2;
+    const k = fs + "|" + w; if (i._fit === k) return; i._fit = k;
+    i.style.fontSize = fs + "px"; i.style.width = Math.min(w, room) + "px"; box.style.setProperty("--amt-fs", fs + "px");
   }
   let exatT = "";
   function updExat(){ const el = $("#exat"); if (!el) return; const t = "Expires " + clock(Date.now() + exp * 1000); if (t !== exatT){ exatT = t; el.textContent = t; } }
   function timeSheet(){
     let iv = 0;
-    U.sheet("Expiry time", `<p class="sub" style="margin:0 0 8px;font-size:13px">Your trade ends exactly this long after you tap Up or Down. ${qBtn("bexp")}</p><div class="tp-list">${BIN_EXPS.map(x => `<button type="button" class="tp-row${x === exp ? " on" : ""}" data-pe="${x}"><span class="tp-n"><b>${expLong(x)}</b><small>Expires at <span class="num" data-tpc="${x}"></span></small></span><span class="pk-pp">${Math.round(E.payoutOf(sym, x) * 100)}%</span><i class="tp-ck">${ic("check", 16, 2.4)}</i></button>`).join("")}</div>`, el => {
+    U.sheet("Expiry time", `<p class="sub" style="margin:0 0 8px;font-size:13px">Your trade ends exactly this long after you tap Up or Down.</p><div class="tp-list">${BIN_EXPS.map(x => `<button type="button" class="tp-row${x === exp ? " on" : ""}" data-pe="${x}"><span class="tp-n"><b>${expLong(x)}</b><small>Expires at <span class="num" data-tpc="${x}"></span></small></span><span class="pk-pp">${Math.round(E.payoutOf(sym, x) * 100)}%</span><i class="tp-ck">${ic("check", 16, 2.4)}</i></button>`).join("")}</div>`, el => {
       const upd = () => el.querySelectorAll("[data-tpc]").forEach(n => n.textContent = clock(Date.now() + +n.dataset.tpc * 1000)); upd(); iv = setInterval(upd, 1000);
       el.querySelectorAll("[data-pe]").forEach(b => b.onclick = () => { exp = +b.dataset.pe; U.buzz?.(); U.closeLayer(); renderOrder(); });
     }, () => clearInterval(iv));
@@ -1045,7 +1081,7 @@ Pages.trade = (params) => {
       return `<div class="pc bbc" data-bb="${x.id}"><div class="pc-h">${UI.pairIcon(p, 22)}<b class="sym">${esc(a.name || x.kind.name)}</b><span class="perp bb-st${a.on ? " on" : ""}">${a.on ? "Running" : "Stopped"}</span><span class="grow"></span><span class="label" data-bbs="${x.id}"></span></div>
         <div class="pc-g"><div><span>Pair</span><b>${esc(p ? M.label(p) : a.pair)}</b></div><div><span>Trade</span><b class="num">${money(a.amount)} · ${expLabel(a.expiry)}</b></div><div><span>Wait ${qBtn("bwait")}</span><b class="num">${a.interval}s</b></div><div><span>Trades</span><b class="num">${a.count || 0}/${a.max}</b></div><div><span>PnL (USDT)</span><b class="num ${(a.pnl || 0) > 0 ? "up" : (a.pnl || 0) < 0 ? "down" : ""}">${signed(a.pnl || 0)}</b></div><div><span>Win rate</span><b class="num">${wr(a)}</b></div></div>
         <div class="bbc-b"><button class="bb-edit" data-bba="edit" data-id="${x.id}">Edit</button>${a.on ? `<button class="bb-stp" data-bba="stop" data-id="${x.id}">Stop</button>` : `<button class="bb-go" data-bba="start" data-id="${x.id}">Start</button>`}</div></div>`; }).join("")
-      : UI.emptyState("bot", "No binary bots yet")) + `<a class="bb-new" href="#/bots?t=binary">${ic("plus", 14, 2.4)} Create a bot</a>`;
+      : UI.emptyState("bot", "No Up / Down bots yet")) + `<a class="bb-new" href="#/bots?t=binary">${ic("plus", 14, 2.4)} Create a bot</a>`;
     botStatus();
   }
   function tick(){
@@ -1068,7 +1104,7 @@ Pages.trade = (params) => {
     if (w){ U.fx("win"); window.TX?.flyMoney?.(); } else if (l) U.fx("loss"); else U.fx("notify"); }
   function resetResults(){ window.TX?.clearFx?.(); TX.sweep(); }
   const onVis = () => { if (document.hidden) resetResults(); else TX.sweep(); };
-  return {html, title: M.label(P()) + " Binary", mount(r){
+  return {html, title: M.label(P()) + " Up / Down", mount(r){
     root = r; M.watchTrades(sym);
     $("#amt").value = s.settings.defAmt || 10;
     renderPx(); renderOrder(); setPtab("pos");
@@ -1076,6 +1112,8 @@ Pages.trade = (params) => {
     unChart = bindChart(root, sym, "tf_binary", "1m", candleDetail(sym, {html:`<button class="btn btn-up" data-q="up">Up</button><button class="btn btn-down" data-q="down">Down</button>`, bind: el => el.querySelectorAll("[data-q]").forEach(x => x.onclick = () => { U.closeLayer(); trade(x.dataset.q); })}));
     const amt = $("#amt");
     amt.addEventListener("input", () => { $("#err").textContent = ""; $("#af").classList.remove("err"); renderOrder(); });
+    ["input", "blur", "change"].forEach(ev => amt.addEventListener(ev, () => requestAnimationFrame(fitAmt)));   // after the en-US comma formatter
+    if (window.ResizeObserver){ const fro = new ResizeObserver(() => { amt._fit = ""; fitAmt(); }); fro.observe($("#af")); timers.push(() => fro.disconnect()); }
     const stepOf = v => v < 1 ? 0.1 : v < 20 ? 1 : v < 100 ? 5 : v < 1000 ? 10 : 100;
     $("[data-minus]").onclick = () => { const v = parseFloat(amt.value) || 0; amt.value = Math.max(0.1, +(v - stepOf(v - 0.01)).toFixed(2)); renderOrder(); };
     $("[data-plus]").onclick = () => { const v = parseFloat(amt.value) || 0; amt.value = +Math.min(Math.floor(store.wb("binary")), v + stepOf(v)).toFixed(2) || 1; renderOrder(); };
@@ -1107,7 +1145,7 @@ Pages.trade = (params) => {
 Pages.history = () => {
   let tab = "pos";
   const html = `<header class="page-head"><button class="icon-btn" data-back aria-label="Back">${ic("back",22)}</button><div class="grow" style="text-align:center"><div class="h1" style="font-size:18px">My Trades</div><div class="label">USDⓈ-M Futures</div></div><button class="hx-exp" data-exp type="button">Export</button></header>
-    <div class="ptabs" style="margin-top:0"><button data-ht="ord">Order History</button><button class="on" data-ht="pos">Position History</button><button data-ht="trade">Trade History</button><button data-ht="bin">Binary</button></div>
+    <div class="ptabs" style="margin-top:0"><button data-ht="ord">Order History</button><button class="on" data-ht="pos">Position History</button><button data-ht="trade">Trade History</button><button data-ht="bin">Up / Down</button></div>
     <p class="label" style="margin:10px 0">Last updated: <span id="lu"></span></p><div id="hl"></div>`;
   return {html, title:"My Trades", mount(r){
     const render = () => {
@@ -1115,7 +1153,7 @@ Pages.history = () => {
       const f = S().fut, log = (f.log || []).slice().reverse();
       const box = r.querySelector("#hl");
       if (tab === "pos") box.innerHTML = historyHtml(f.history);
-      else if (tab === "bin") box.innerHTML = S().history.length ? S().history.slice(0,100).map(x => { const p = M.get(x.sym) || {dp:2,type:"crypto",base:x.sym,quote:""}; return `<div class="pc"><div class="pc-h"><span class="side-b ${x.dir==="up"?"l":"s"}">${x.dir==="up"?"▲":"▼"}</span><span class="sym">${esc(M.label(p))}</span><span class="perp">Binary ${UI.expLabel ? UI.expLabel(x.expiry) : x.expiry + "s"}</span>${UI.botTag ? UI.botTag(x) : ""}<span class="grow"></span><b class="num ${x.profit>0?"up":x.profit<0?"down":""}">${signed(x.profit)}</b></div><div class="ph-t"><span>${M.fmtPx(p,x.entry)} → ${M.fmtPx(p,x.exit)}</span><b>${U.dateStr(x.closed)}</b></div></div>`; }).join("") : UI.emptyState("history","No records");
+      else if (tab === "bin") box.innerHTML = S().history.length ? S().history.slice(0,100).map(x => { const p = M.get(x.sym) || {dp:2,type:"crypto",base:x.sym,quote:""}; return `<div class="pc"><div class="pc-h"><span class="side-b ${x.dir==="up"?"l":"s"}">${x.dir==="up"?"▲":"▼"}</span><span class="sym">${esc(M.label(p))}</span><span class="perp">Up / Down ${UI.expLabel ? UI.expLabel(x.expiry) : x.expiry + "s"}</span>${UI.botTag ? UI.botTag(x) : ""}<span class="grow"></span><b class="num ${x.profit>0?"up":x.profit<0?"down":""}">${signed(x.profit)}</b></div><div class="ph-t"><span>${M.fmtPx(p,x.entry)} → ${M.fmtPx(p,x.exit)}</span><b>${U.dateStr(x.closed)}</b></div></div>`; }).join("") : UI.emptyState("history","No records");
       else box.innerHTML = log.filter(x => tab === "ord" || x.status === "Filled").length ? log.filter(x => tab === "ord" || x.status === "Filled").slice(0,100).map(x => { const p = M.get(x.sym) || {dp:2,type:"crypto",base:x.sym}; return `<div class="pc"><div class="pc-h"><span class="side-b ${x.side==="long"?"l":"s"}">${x.side==="long"?"B":"S"}</span><span class="sym">${esc(fsym(p))}</span><span class="perp">${x.type}</span><span class="grow"></span><span class="label">${x.status}</span></div>
         <div class="ph-g"><div><span>Price</span><b class="num">${M.fmtPx(p,x.price)}</b></div><div><span>Qty</span><b class="num">${fmt(x.qty,4)}</b></div><div><span>Fee (USDT)</span><b class="num">${feeU(x.fee || 0)}</b></div>${x.pnl != null ? `<div><span>Realized PNL (USDT)</span><b class="num ${x.pnl>=0?"up":"down"}">${signed(x.pnl)}</b></div>` : ""}</div><div class="ph-t"><span>Time</span><b>${new Date(x.t).toLocaleString("en-US")}</b></div></div>`; }).join("") : UI.emptyState("history","No records");
     };

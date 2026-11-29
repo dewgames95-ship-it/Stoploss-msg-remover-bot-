@@ -1,11 +1,15 @@
-/* ===== v7.1 CFD Trade — Forex / Commodities / Indices / Crypto CFDs against the `cfd` wallet =====
-   Routes: #/cfd  ·  #/cfd/<SYM>   (e.g. #/cfd/XAUUSD)      API: window.CFD = {open, data, positions, history, close, modify, quote}
-   • Top-5 symbols per category (20 total). Prices come from the app's live feeds (M.get); a closed or stale feed disables trading
+/* ===== v7.5 CFD Trade — Forex / Commodities / Indices / Crypto CFDs against the `cfd` wallet =====
+   Routes: #/cfd (home: wallet, learning banner, All / category chips, markets)  ·  #/cfd/<SYM> (pair screen, e.g. #/cfd/XAUUSD)
+   API: window.CFD = {open, data, positions, history, close, modify, quote, account, symbols, check, learn}
+   • Top-5 symbols per category. Prices come from the app's live feeds (M.get); a closed or stale feed disables trading
      (the last known price is only shown, never traded and never invented).
-   • Spread = 20% of a typical broker spread (80% tighter). No fee, no commission, no swap. Market orders only, no confirmation.
+   • Spread = 20% of a typical broker spread (80% tighter). No fee, no commission, no swap. Market orders only.
+   • Pair screen (MT5 style): shared chart (CH.mount with toolbar + indicators), one-tap Lots −/+ with Sell (bid) / Buy (ask),
+     confirmation on open + close ("Don't ask again" = store.s.settings.confirm.cfdOpen / cfdClose), small market slippage
+     (0-2 points), own WebAudio trade tones (toggle: store.s.cfd.cfg.sound), default leverage (up to 1:1000) + default lot (Save).
    • Margin = notional / leverage. Margin leaves the CFD wallet on open and comes back (+PnL) on close. Stop-out at 20% margin level.
-   • State: U.store.s.cfd = {positions:[], history:[]}  (persisted with U.store.save()). The TP/SL + stop-out engine runs globally
-     on every price tick, also while the page is not open. Notifications: U.pushNotif("trade", ...). */
+   • State: U.store.s.cfd = {positions:[], history:[], cfg:{lev:{cat:x}, lot, sound}} (U.store.save()). The TP/SL + stop-out engine
+     runs globally on every price tick, also while the page is not open. Notifications: U.pushNotif("trade", ...). */
 (function(){
 if (!window.U || !window.M) return;
 const {esc, ic, store, fmt, toast, bus} = U;
@@ -13,9 +17,9 @@ const W = "cfd", LAST_KEY = "nt_cfd_last", STOP_OUT = 20, MAX_POS = 30;
 
 /* ---------- instruments ---------- */
 const CATS = [["forex", "Forex"], ["commodities", "Commodities"], ["indices", "Indices"], ["crypto", "Crypto"]];
-const LEV = {forex: [10, 50, 100, 200, 500], commodities: [10, 50, 100, 200, 500], indices: [10, 20, 50, 100], crypto: [2, 5, 10, 20]};
-const LEV_DEF = {forex: 100, commodities: 100, indices: 50, crypto: 10};
-const LOT_DEF = {forex: .1, commodities: .1, indices: .1, crypto: .01};
+const LEV = {forex: [10, 50, 100, 200, 500, 1000], commodities: [10, 50, 100, 200, 500, 1000], indices: [10, 50, 100, 200, 500, 1000], crypto: [5, 10, 20, 50, 100, 200]};
+const LEV_DEF = {forex: 500, commodities: 500, indices: 200, crypto: 20};
+const LOTS = [.01, .02, .1, .5, 1], LOT_DEF = .01;
 const CUT = .2;                        // our spread = 20% of the typical broker spread
 const SP = {}, ORDER = {};
 /* typ = typical standard-account spread in price units; pt = one pip / point in price units; kind: q = USD is the quote currency, b = USD is the base (USDJPY, USDCAD) */
@@ -44,6 +48,7 @@ def("crypto", "ETHUSD", "Ethereum", ["ETHUSDT"], 2, 1, "ETH", 2, .1);
 def("crypto", "SOLUSD", "Solana", ["SOLUSDT"], 2, 1, "SOL", .15, .01);
 def("crypto", "XRPUSD", "XRP", ["XRPUSDT"], 4, 1, "XRP", .003, .0001);
 def("crypto", "BNBUSD", "BNB", ["BNBUSDT"], 2, 1, "BNB", .6, .1);
+const ALL = CATS.reduce((a, [k]) => a.concat(ORDER[k]), []);
 const ALIAS = {XAUUSDT: "XAUUSD", XAGUSDT: "XAGUSD", WTI: "USOIL", BRENT: "UKOIL", NGAS: "XNGUSD", USTEC: "NAS100", DE30: "GER40", DAX: "GER40", BTCUSDT: "BTCUSD", ETHUSDT: "ETHUSD", SOLUSDT: "SOLUSD", XRPUSDT: "XRPUSD", BNBUSDT: "BNBUSD", SPX500: "US500", DOW: "US30"};
 const norm = s => { s = String(s || "").toUpperCase(); s = ALIAS[s] || s; return SP[s] ? s : null; };
 const REV = {};      // M symbol -> [cfd symbols]
@@ -60,9 +65,12 @@ const buzz = p => { try { U.buzz && U.buzz(p); } catch {} };
 const tipFn = (t, h) => { try { return (UI.tip || UI.help)(t, h); } catch (e) { console.warn(e); } };
 const ni = (el, dp) => { const f = U.numInput || (window.TX && TX.numInput); if (f && el) f(el, {dp}); return el; };
 const unitsTxt = (d, lots) => { const u = +(lots * d.size).toFixed(4); const n = u >= 1000 ? fmt(u, 0) : String(+u.toFixed(4)); return d.cat === "indices" ? `${n} × ${d.sym}` : `${n} ${d.unit}`; };
+const lotTxt = v => fmt(v, 2);
+const sm = v => fmt(v, Math.abs(v) >= .01 || !v ? 2 : 4);
 const LK = () => { try { return JSON.parse(localStorage.getItem(LAST_KEY) || "{}") || {}; } catch { return {}; } };
 let LAST = null, lastSv = 0;
 const remember = (sym, v) => { if (!LAST) LAST = LK(); if (LAST[sym] === v) return; LAST[sym] = v; const t = Date.now(); if (t - lastSv > 5000){ lastSv = t; try { localStorage.setItem(LAST_KEY, JSON.stringify(LAST)); } catch {} } };
+const ptOf = d => Math.pow(10, -d.dp);          // one price point (smallest price step), used for slippage
 
 /* ---------- prices: live feed -> bid / ask ---------- */
 function feed(sym){
@@ -81,14 +89,12 @@ function feed(sym){
 function quote(sym){
   const f = feed(sym); if (!f) return null;
   const d = SP[sym], bid = rnd(f.mid - d.sp / 2, d.dp), ask = rnd(bid + d.sp, d.dp);
-  return {sym, bid, ask, mid: f.mid, live: f.live, closed: f.closed, last: !!f.last, ms: f.ms, chg: f.chg};
+  return {sym, bid, ask, mid: f.mid, live: f.live, closed: f.closed, last: !!f.last, ms: f.ms, chg: f.chg, p: f.p};
 }
 /* ---------- contract maths ---------- */
 const unitsOf = (d, lots) => +(lots * d.size).toFixed(6);
 const notionalOf = (d, lots, price) => d.kind === "b" ? unitsOf(d, lots) : unitsOf(d, lots) * price;
 const pipVal = (d, lots, price) => unitsOf(d, lots) * d.pt / (d.kind === "b" ? price : 1);     // USDT per pip / point
-const spreadCost = (d, lots, price) => unitsOf(d, lots) * d.sp / (d.kind === "b" ? price : 1);
-const typCost = (d, lots, price) => unitsOf(d, lots) * d.typ / (d.kind === "b" ? price : 1);
 function pnlAt(p, at){ const d = SP[p.sym]; let v = (p.side === "buy" ? 1 : -1) * (at - p.entry) * p.units; if (d.kind === "b") v /= at; return v; }
 const closePx = (p, q) => p.side === "buy" ? q.bid : q.ask;
 function spTxt(d, v){ return d.cat === "forex" ? fmt(v / d.pt, v / d.pt < 1 ? 2 : 1) + " pips" : d.cat === "indices" ? trim(v) + " pts" : "$" + trim(v); }
@@ -96,6 +102,10 @@ const typTxt = d => d.cat === "forex" ? "~" + fmt(d.typ / d.pt, 1) + " pip" + (d
 
 /* ---------- state (U.store.s.cfd) ---------- */
 function D(){ const s = store.s; if (!s.cfd || typeof s.cfd !== "object") s.cfd = {}; if (!Array.isArray(s.cfd.positions)) s.cfd.positions = []; if (!Array.isArray(s.cfd.history)) s.cfd.history = []; return s.cfd; }
+function CFG(){ const c = D(); if (!c.cfg || typeof c.cfg !== "object") c.cfg = {}; const g = c.cfg; if (!g.lev || typeof g.lev !== "object") g.lev = {}; if (!(g.lot >= .01 && g.lot <= 100)) g.lot = LOT_DEF; if (g.sound == null) g.sound = true; return g; }
+const levFor = cat => { const v = +CFG().lev[cat]; return LEV[cat].includes(v) ? v : LEV_DEF[cat]; };
+function confOn(k){ const s = store.s.settings; return !(s.confirm && s.confirm[k] === false); }
+function setConf(k, on){ const s = store.s.settings; s.confirm = s.confirm || {}; s.confirm[k] = !!on; store.save(); }
 const bal = () => store.wb(W);
 function acct(){
   const ps = D().positions; let used = 0, fl = 0, ok = true;
@@ -106,31 +116,36 @@ function acct(){
 const emit = () => bus.emit("cfd");
 
 /* ---------- trading ---------- */
-function openPos(sym, side, lots, lev, tp, sl){
+/* slip = adverse slippage in points (0-2) for manual market fills; 0 for TP/SL/stop-out/API */
+function openPos(sym, side, lots, lev, tp, sl, slip){
   const d = SP[sym], q = quote(sym);
   if (!q) return {err: "No price yet: Waiting for the live price"};
   if (!q.live) return {err: q.closed ? "Market closed: This market is closed right now" : "Price not live: Waiting for the live price"};
   const P = D().positions; if (P.length >= MAX_POS) return {err: "Limit reached: Close a position first (max " + MAX_POS + ")"};
   lots = r2(lots); if (!(lots >= .01 && lots <= 100)) return {err: "Lot size: Use 0.01 to 100 lots"};
-  const entry = side === "buy" ? q.ask : q.bid;
+  if (!(lev > 0)) lev = levFor(d.cat);
+  slip = Math.max(0, Math.min(2, Math.round(+slip || 0)));
+  const entry = rnd(side === "buy" ? q.ask + slip * ptOf(d) : q.bid - slip * ptOf(d), d.dp);
   if (tp && (side === "buy" ? tp <= q.ask : tp >= q.bid)) return {err: "Take profit: Must be " + (side === "buy" ? "above" : "below") + " the " + (side === "buy" ? "buy" : "sell") + " price"};
   if (sl && (side === "buy" ? sl >= q.bid : sl <= q.ask)) return {err: "Stop loss: Must be " + (side === "buy" ? "below" : "above") + " the " + (side === "buy" ? "sell" : "buy") + " price"};
   const margin = r2(notionalOf(d, lots, entry) / lev), a = acct();
   if (margin > bal() + 1e-9 || margin > a.free + 1e-9) return {err: "Not enough margin: Add funds to your CFD wallet", short: r2(Math.max(margin - Math.min(bal(), a.free), .01)), margin};
   store.addWallet(W, -margin, "cfd");
-  const pos = {id: U.uid(), sym, side, lots, lev, units: unitsOf(d, lots), entry, margin, tp: tp || 0, sl: sl || 0, t: Date.now()};
+  const pos = {id: U.uid(), sym, side, lots, lev, units: unitsOf(d, lots), entry, margin, tp: tp || 0, sl: sl || 0, t: Date.now(), slip, req: side === "buy" ? q.ask : q.bid};
   P.push(pos); store.save(); emit();
-  return {pos, q};
+  return {pos, q, slip};
 }
-function closePos(id, reason){
+function closePos(id, reason, slip){
   const P = D().positions, i = P.findIndex(x => x.id === id); if (i < 0) return null;
-  const p = P[i], q = quote(p.sym);
+  const p = P[i], q = quote(p.sym), d = SP[p.sym];
   if (!q || !q.live) return {err: q && q.closed ? "Market closed: You can close once it reopens" : "Price not live: Try again in a moment"};
-  const at = closePx(p, q); let pnl = pnlAt(p, at); if (p.margin + pnl < 0) pnl = -p.margin;      // a position can never lose more than its margin
+  slip = Math.max(0, Math.min(2, Math.round(+slip || 0)));
+  const at = rnd(closePx(p, q) + (p.side === "buy" ? -1 : 1) * slip * ptOf(d), d.dp);
+  let pnl = pnlAt(p, at); if (p.margin + pnl < 0) pnl = -p.margin;      // a position can never lose more than its margin
   pnl = r2(pnl);
   P.splice(i, 1);
   store.addWallet(W, Math.max(0, r2(p.margin + pnl)), "cfd");
-  const h = {id: p.id, sym: p.sym, side: p.side, lots: p.lots, lev: p.lev, entry: p.entry, close: at, margin: p.margin, pnl, roi: p.margin > 0 ? pnl / p.margin * 100 : 0, reason: reason || "manual", t: p.t, tc: Date.now(), tp: p.tp, sl: p.sl};
+  const h = {id: p.id, sym: p.sym, side: p.side, lots: p.lots, lev: p.lev, entry: p.entry, close: at, margin: p.margin, pnl, roi: p.margin > 0 ? pnl / p.margin * 100 : 0, reason: reason || "manual", t: p.t, tc: Date.now(), tp: p.tp, sl: p.sl, slip};
   const H = D().history; H.unshift(h); if (H.length > 200) H.length = 200;
   store.save(); emit(); return {h};
 }
@@ -167,39 +182,116 @@ function check(){
 bus.on("tick", s => { if (REV[s] && D().positions.length) check(); });
 setTimeout(check, 4000); setTimeout(check, 12000);
 
-/* ---------- inline graphics for the help popups ---------- */
+/* ---------- market fills: small realistic slippage (0-2 points, mostly 0) ---------- */
+const slipPts = () => { const r = Math.random(); return r < .6 ? 0 : r < .88 ? 1 : 2; };
+const slipTxt = s => s ? `slippage ${s} pt${s > 1 ? "s" : ""}` : "no slippage";
+
+/* ---------- trade tones: our own short WebAudio sounds (no samples) ---------- */
+let actx = null;
+function tone(kind){
+  if (document.hidden || window.__appBg || !CFG().sound) return;
+  try {
+    actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+    if (actx.state === "suspended") actx.resume();
+    const A = actx, out = A.createGain(); out.gain.value = .9; out.connect(A.destination);
+    /* [freq, start, dur, vol, wave] — open: soft click + rising two-note bell; close: click + falling two-note bell */
+    const N = kind === "close" ? [[2400, 0, .018, .05, "triangle"], [1318.5, .02, .2, .085, "sine"], [987.8, .1, .32, .08, "sine"]]
+                               : [[2600, 0, .018, .05, "triangle"], [1046.5, .02, .18, .08, "sine"], [1568, .09, .34, .085, "sine"]];
+    N.forEach(([f, d, dur, vol, w]) => {
+      const o = A.createOscillator(), g = A.createGain(), o2 = A.createOscillator(), g2 = A.createGain();
+      o.type = w; o.frequency.value = f; o2.type = "sine"; o2.frequency.value = f * 2.01; g2.gain.value = .18;
+      o.connect(g); o2.connect(g2); g2.connect(g); g.connect(out);
+      const t0 = A.currentTime + d;
+      g.gain.setValueAtTime(.0001, t0); g.gain.exponentialRampToValueAtTime(vol, t0 + .005); g.gain.exponentialRampToValueAtTime(.0001, t0 + dur);
+      o.start(t0); o2.start(t0); o.stop(t0 + dur + .03); o2.stop(t0 + dur + .03);
+    });
+  } catch {}
+}
+
+/* ---------- inline graphics ---------- */
 const SV = {
   cfd: `<svg viewBox="0 0 280 96" width="100%" role="img" aria-label="Price goes up, you profit"><path d="M14 74 L66 62 L108 70 L158 40 L206 46 L262 14" fill="none" stroke="currentColor" stroke-opacity=".45" stroke-width="2" stroke-linejoin="round"/><circle cx="108" cy="70" r="5" style="fill:var(--brand)"/><circle cx="262" cy="14" r="5" style="fill:var(--up)"/><path d="M108 70 L108 86 M262 14 L262 86" stroke="currentColor" stroke-opacity=".25" stroke-dasharray="3 3"/><text x="108" y="94" text-anchor="middle" font-size="9.5" fill="currentColor">Buy 2,400.06</text><text x="258" y="94" text-anchor="end" font-size="9.5" fill="currentColor">Close 2,410.00</text><text x="14" y="14" font-size="10" font-weight="700" style="fill:var(--up)">+99.40 USDT</text></svg>`,
   lot: `<svg viewBox="0 0 280 70" width="100%" role="img" aria-label="Lots"><rect x="8" y="10" width="64" height="30" rx="6" style="fill:var(--brand)" opacity=".9"/><text x="40" y="29" text-anchor="middle" font-size="11" font-weight="700" fill="#fff">1 lot</text><text x="40" y="58" text-anchor="middle" font-size="9.5" fill="currentColor">100 oz of gold</text><rect x="108" y="18" width="20" height="22" rx="4" style="fill:var(--brand)" opacity=".9"/><text x="118" y="33" text-anchor="middle" font-size="8.5" font-weight="700" fill="#fff">.10</text><text x="118" y="58" text-anchor="middle" font-size="9.5" fill="currentColor">0.10 lot = 10 oz</text><rect x="196" y="25" width="8" height="15" rx="3" style="fill:var(--brand)" opacity=".9"/><text x="224" y="58" text-anchor="middle" font-size="9.5" fill="currentColor">0.01 lot = 1 oz</text></svg>`,
-  lev: `<svg viewBox="0 0 280 92" width="100%" role="img" aria-label="Leverage and margin"><text x="8" y="14" font-size="9.5" fill="currentColor">Position size (what you trade)</text><rect x="8" y="20" width="264" height="22" rx="5" style="fill:var(--brand)" opacity=".28"/><text x="140" y="35" text-anchor="middle" font-size="10.5" font-weight="700" fill="currentColor">24,000.60 USDT</text><text x="8" y="62" font-size="9.5" fill="currentColor">Margin you lock at 1:100</text><rect x="8" y="68" width="2.64" height="22" rx="1" style="fill:var(--brand)"/><rect x="8" y="68" width="32" height="22" rx="5" style="fill:var(--brand)"/><text x="48" y="83" font-size="10.5" font-weight="700" fill="currentColor">240.01 USDT</text></svg>`,
-  spread: `<svg viewBox="0 0 280 100" width="100%" role="img" aria-label="Spread comparison"><text x="8" y="12" font-size="9.5" fill="currentColor">XAUUSD spread, 1 lot = 100 oz</text><rect x="8" y="20" width="264" height="18" rx="5" style="fill:var(--down)" opacity=".25"/><rect x="8" y="20" width="264" height="18" rx="5" fill="none" style="stroke:var(--down)" stroke-opacity=".5"/><text x="14" y="33" font-size="10" fill="currentColor">Typical broker  $0.30</text><rect x="8" y="48" width="52.8" height="18" rx="5" style="fill:var(--up)"/><text x="68" y="61" font-size="10" font-weight="700" style="fill:var(--up)">NovaTrade  $0.06</text><text x="8" y="90" font-size="9.5" fill="currentColor">Bid 2,400.00  |  Ask 2,400.06  (gap = spread)</text></svg>`,
   fee: `<svg viewBox="0 0 280 52" width="100%" role="img" aria-label="No fees"><g font-size="10" font-weight="700" fill="currentColor"><rect x="4" y="8" width="84" height="32" rx="8" style="fill:var(--up-bg);stroke:var(--up)"/><text x="46" y="28" text-anchor="middle">No fee</text><rect x="98" y="8" width="84" height="32" rx="8" style="fill:var(--up-bg);stroke:var(--up)"/><text x="140" y="28" text-anchor="middle">No commission</text><rect x="192" y="8" width="84" height="32" rx="8" style="fill:var(--up-bg);stroke:var(--up)"/><text x="234" y="28" text-anchor="middle">No swap</text></g></svg>`
 };
+/* live spread picture for one symbol: bid | gap | ask, plus ours vs typical bar */
+function spreadSvg(d){
+  const q = quote(d.sym), b = q ? px(q.bid, d.dp) : "--", a = q ? px(q.ask, d.dp) : "--";
+  return `<svg viewBox="0 0 280 104" width="100%" role="img" aria-label="Spread comparison"><text x="8" y="12" font-size="9.5" fill="currentColor">${d.sym} spread</text><rect x="8" y="20" width="264" height="18" rx="5" style="fill:var(--down)" opacity=".22"/><text x="14" y="33" font-size="10" fill="currentColor">Typical broker  ${esc(typTxt(d).replace("~", "≈"))}</text><rect x="8" y="46" width="52.8" height="18" rx="5" style="fill:var(--up)"/><text x="68" y="59" font-size="10" font-weight="700" style="fill:var(--up)">NovaTrade  ${esc(spTxt(d, d.sp))}</text><text x="8" y="90" font-size="9.5" fill="currentColor">Sell (Bid) ${b}   |   Buy (Ask) ${a}</text><text x="8" y="102" font-size="9" fill="currentColor" opacity=".7">The gap between the two prices is the spread</text></svg>`;
+}
 const H = {
-  lot: d => ["Lot size", `<p>A <b>lot</b> is the trade size. Pick 0.01 to 100 lots.</p><p><b>1 lot of ${d.sym} = ${d.cat === "indices" ? "1 × the index" : fmt(d.size, 0) + " " + d.unit}.</b> So 0.10 lot = ${unitsTxt(d, .1)}.</p><p>A bigger lot means bigger profit and bigger loss for every price move.</p>${SV.lot}`],
-  lev: () => ["Leverage", `<p><b>Leverage</b> lets you control a large position with a small deposit. At 1:100 you lock 1 USDT of margin for every 100 USDT of position.</p><p>Profit and loss are calculated on the full position, so higher leverage means faster gains and faster losses.</p>${SV.lev}`],
-  margin: () => ["Margin", `<p><b>Required margin = position size ÷ leverage.</b> It is locked from your CFD wallet while the trade is open and returned (plus or minus PnL) when you close.</p><p><b>Free margin</b> is what stays available for new trades after the margin of the order is taken.</p>`],
-  spread: d => ["Spread", `<p>The <b>spread</b> is the gap between the Sell price (Bid) and the Buy price (Ask). It is the only cost of a trade here.</p><p>${d.sym}: <b>${spTxt(d, d.sp)}</b> vs ${typTxt(d)} at typical brokers: <b>80% tighter</b>.</p>${SV.spread}`],
-  stop: () => ["Stop-out", `<p><b>Margin level = equity ÷ used margin.</b> If it falls to <b>${STOP_OUT}%</b>, the position with the biggest loss is closed automatically to protect your balance. This repeats until the level is back above ${STOP_OUT}%.</p><p>Use a stop loss and a lower leverage to stay far away from it.</p>`],
+  lev: d => ["Leverage", `<p><b>Leverage</b> lets you control a large position with a small deposit. At 1:1000 you lock 1 USDT of margin for every 1,000 USDT of position.</p><p>Profit and loss are calculated on the full position, so higher leverage means faster gains and faster losses. ${d ? d.sym + " allows up to 1:" + fmt(Math.max(...LEV[d.cat]), 0) + "." : ""}</p>`],
+  margin: () => ["Margin", `<p><b>Required margin = position size ÷ leverage.</b> It is locked from your CFD wallet while the trade is open and returned (plus or minus PnL) when you close.</p><p><b>Free margin</b> is what stays available for new trades.</p>`],
+  spread: d => ["Spread", `<p>The <b>spread</b> is the gap between the Sell price (Bid) and the Buy price (Ask). It is the only cost of a trade here: no fee, no commission, no swap.</p><p>${d.sym}: <b>${spTxt(d, d.sp)}</b> vs ${typTxt(d)} at typical brokers: <b>80% tighter</b>.</p>${spreadSvg(d)}`],
+  stop: () => ["Margin level", `<p><b>Margin level = equity ÷ used margin.</b> If it falls to <b>${STOP_OUT}%</b>, the position with the biggest loss is closed automatically (stop-out). This repeats until the level is back above ${STOP_OUT}%.</p><p>Use a stop loss and a lower leverage to stay far away from it.</p>`],
   pip: d => [d.cat === "forex" ? "Pip value" : "Point value", `<p>${d.cat === "forex" ? "A <b>pip</b>" : "A <b>point</b>"} is ${trim(d.pt)} in the ${d.sym} price. The value shows what 1 ${d.cat === "forex" ? "pip" : "point"} of price move is worth for your lot size, in USDT.</p>`]
 };
 function how(){
   tipFn("How CFD Trade works", `
   <p><b>1. What is a CFD?</b> A Contract for Difference lets you trade the price move of gold, forex, an index or a coin without owning it. Price up and you bought: profit. Price down and you sold: profit.</p>${SV.cfd}
   <p><b>2. Lots.</b> 1 lot is a fixed amount: forex 100,000 units, gold 100 oz, silver 5,000 oz, oil 1,000 bbl, indices 1 × index, crypto 1 coin. Start small, from 0.01 lot.</p>${SV.lot}
-  <p><b>3. Leverage and margin.</b> Margin = position size ÷ leverage. It is locked while the trade is open and returned when you close.</p>${SV.lev}
-  <p><b>4. The spread, your only cost.</b> You Buy at the Ask and Sell at the Bid. Our spread is 80% tighter than typical brokers, so you start every trade closer to break-even.</p>${SV.spread}
+  <p><b>3. Leverage and margin.</b> Up to 1:1000. Margin = position size ÷ leverage. It is locked while the trade is open and returned when you close.</p>
+  <p><b>4. The spread, your only cost.</b> You Buy at the Ask and Sell at the Bid. Our spread is 80% tighter than typical brokers, so you start every trade closer to break-even.</p>
   <p><b>5. No fee, no commission, no swap.</b> Nothing is charged to open, hold overnight or close.</p>${SV.fee}
   <p><b>6. 1 USD = 1 USDT.</b> Your balance is in USDT and prices are in USD, so every USD of profit or loss is exactly 1 USDT.</p>
-  <p><b>Example: XAUUSD</b><br>Bid 2,400.00 / Ask 2,400.06. The spread is $0.06 (typical brokers ~$0.30).</p>
-  <p>&bull; Buy <b>0.10 lot = 10 oz</b> at 2,400.06<br>&bull; Spread cost: 10 × 0.06 = <b>0.60 USDT</b> (vs $3.00 elsewhere)<br>&bull; Leverage 1:100: margin = 24,000.60 ÷ 100 = <b>240.01 USDT</b><br>&bull; Bid rises to 2,410.00: PnL = (2,410.00 − 2,400.06) × 10 = <b style="color:var(--up)">+99.40 USDT</b></p>
-  <p><b>Closing and risk.</b> Longs close at the Bid, shorts at the Ask. Set a Take Profit and Stop Loss if you wish. If equity falls to ${STOP_OUT}% of used margin, the worst position is closed (stop-out).</p>`);
+  <p><b>Closing and risk.</b> Longs close at the Bid, shorts at the Ask. Market orders can fill a point or two away from the shown price (slippage). Set a Take Profit and Stop Loss if you wish. If equity falls to ${STOP_OUT}% of used margin, the worst position is closed (stop-out).</p>`);
 }
 
-/* ---------- page ---------- */
-const STRIP = `<div class="tabs pd-strip" style="gap:20px;margin:0 -16px;padding:4px 16px 0;border:0"><a class="tab" href="#/futures/BTCUSDT" style="font-size:17px">USDⓈ-M</a></div>`;
+/* ---------- learning: live gold numbers + sheets ---------- */
+const FEE = (window.CONFIG && +CONFIG.FEE) || .0001;     // NovaTrade USDⓈ-M taker fee (per side), from js/config.js
+const BN_FEE = .0005, GOLD = "XAUUSD";                    // typical public Binance USDⓈ-M taker fee per side (approx)
+function gold(){
+  const d = SP[GOLD], q = quote(GOLD), P = q ? q.ask : 0, oz = unitsOf(d, .01);
+  return {d, P, q, oz, size: P * oz, cfd: oz * d.sp, ex: oz * d.typ, perp: P * oz * FEE * 2, bn: P * oz * BN_FEE * 2,
+    lot1: P * d.size, m1000: P * oz / 1000, m1000L: P * d.size / 1000};
+}
+const u2 = v => v > 0 ? fmt(v, 2) : "--";
+const LEARN = [
+  {k: "why", t: "Why CFD instead of perp", s: g => `Gold 0.01 lot: <b>${u2(g.cfd)} USDT</b> total cost here vs <b>${u2(g.perp)} USDT</b> on a perp`, art: "cmp"},
+  {k: "spread", t: "What is spread", s: g => `Your only cost: the Bid / Ask gap. Gold spread <b>$${trim(g.d.sp)}</b>, typical brokers ${typTxt(g.d)}`, art: "sp"},
+  {k: "lot", t: "Lot & margin", s: g => `0.01 lot gold = 1 oz ≈ <b>${u2(g.size)} USDT</b>. Margin at 1:1000: <b>${u2(g.m1000)} USDT</b>`, art: "lot"},
+  {k: "lev", t: "Leverage up to 1:1000", s: g => `1 lot gold ≈ <b>${g.lot1 > 0 ? fmt(g.lot1, 0) : "--"} USDT</b> position for <b>${u2(g.m1000L)} USDT</b> margin`, art: "lev"}
+];
+const ART = {
+  cmp: `<svg viewBox="0 0 84 64" width="84" height="64" aria-hidden="true"><rect x="6" y="10" width="14" height="46" rx="3" fill="currentColor" opacity=".22"/><rect x="26" y="26" width="14" height="30" rx="3" fill="currentColor" opacity=".32"/><rect x="46" y="38" width="14" height="18" rx="3" fill="currentColor" opacity=".45"/><rect x="66" y="50" width="14" height="6" rx="2" fill="#fff"/><path d="M66 44l7-6 7 6" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"/></svg>`,
+  sp: `<svg viewBox="0 0 84 64" width="84" height="64" aria-hidden="true"><rect x="4" y="18" width="30" height="28" rx="6" fill="#F6465D" opacity=".9"/><rect x="50" y="18" width="30" height="28" rx="6" fill="#2EBD85" opacity=".95"/><path d="M36 32h12" stroke="#fff" stroke-width="2" stroke-dasharray="2 3"/><text x="19" y="36" text-anchor="middle" font-size="10" font-weight="700" fill="#fff">Bid</text><text x="65" y="36" text-anchor="middle" font-size="10" font-weight="700" fill="#fff">Ask</text></svg>`,
+  lot: `<svg viewBox="0 0 84 64" width="84" height="64" aria-hidden="true"><rect x="8" y="38" width="22" height="18" rx="3" fill="#FFD36A"/><rect x="34" y="38" width="22" height="18" rx="3" fill="#F5B83D"/><rect x="21" y="18" width="22" height="18" rx="3" fill="#FFC94D"/><rect x="60" y="46" width="16" height="10" rx="2" fill="#fff" opacity=".85"/><text x="68" y="40" text-anchor="middle" font-size="9" font-weight="700" fill="#fff">0.01</text></svg>`,
+  lev: `<svg viewBox="0 0 84 64" width="84" height="64" aria-hidden="true"><path d="M6 54h72" stroke="#fff" stroke-opacity=".5" stroke-width="2"/><path d="M14 54L60 20" stroke="#fff" stroke-width="3" stroke-linecap="round"/><circle cx="30" cy="54" r="4" fill="#fff"/><rect x="54" y="8" width="22" height="14" rx="3" fill="#fff" opacity=".9"/><text x="65" y="18" text-anchor="middle" font-size="8" font-weight="800" fill="#2E6BFF">1000x</text></svg>`
+};
+function learnHTML(k){
+  const g = gold(), d = g.d, P = g.P, live = g.q && g.q.live, pxs = g.P > 0 ? fmt(g.P, 2) : "--";
+  const note = `<p class="cf-ln-foot">Live gold price used: <b>${pxs}</b>${live ? "" : " (last price, market closed)"}. 1 USD = 1 USDT.</p>`;
+  if (k === "why"){
+    const rows = [["NovaTrade CFD", "Spread $" + trim(d.sp) + " × 1 oz", g.cfd, "best"], ["Typical CFD broker (Exness-style, approx)", "Spread " + typTxt(d).replace("~", "≈") + " × 1 oz", g.ex, ""], ["NovaTrade perp", fmt(FEE * 100, 2) + "% fee × 2 (open + close)", g.perp, ""], ["Binance perp (typical, approx)", fmt(BN_FEE * 100, 2) + "% taker × 2 (open + close)", g.bn, ""]];
+    const mx = Math.max(...rows.map(r => r[2])) || 1;
+    return `<div class="cf-ln">
+      <p>Same trade on gold: <b>0.01 lot = 1 oz ≈ ${u2(g.size)} USDT</b>. Total cost to open and close it:</p>
+      <div class="cf-cmp">${rows.map(([n, m, v, b]) => `<div class="cf-cmp-r ${b}"><div class="cf-cmp-t"><b>${esc(n)}</b><span class="num">${u2(v)} USDT</span></div><div class="cf-cmp-bar"><i style="width:${Math.max(2, v / mx * 100).toFixed(1)}%"></i></div><small>${esc(m)}</small></div>`).join("")}</div>
+      <h4>How it is worked out</h4>
+      <ul class="cf-ln-ul"><li><b>Perp:</b> a fee on the full position each side. ${u2(g.size)} × ${fmt(FEE * 100, 2)}% = ${g.P > 0 ? fmt(g.perp / 2, 3) : "--"} to open + ${g.P > 0 ? fmt(g.perp / 2, 3) : "--"} to close = <b>${u2(g.perp)} USDT</b>. Perps also pay or receive funding every 8 hours.</li>
+      <li><b>CFD:</b> no fee. You only cross the spread once: 1 oz × $${trim(d.sp)} = <b>${u2(g.cfd)} USDT</b> for open + close together. No swap overnight.</li>
+      <li>That makes gold on CFD about <b>${g.cfd > 0 ? fmt(g.perp / g.cfd, 0) : "--"}× cheaper</b> than our perp and about <b>${g.cfd > 0 ? fmt(g.bn / g.cfd, 0) : "--"}× cheaper</b> than a typical Binance perp.</li></ul>
+      <h4>Size and margin</h4>
+      <div class="cf-ln-t"><div><span>0.01 lot</span><b class="num">1 oz · ${u2(g.size)} USDT</b></div><div><span>Margin at 1:1000</span><b class="num">${u2(g.m1000)} USDT</b></div><div><span>1 lot</span><b class="num">100 oz · ${u2(g.lot1)} USDT</b></div><div><span>Margin at 1:1000</span><b class="num">${u2(g.m1000L)} USDT</b></div><div><span>$1 move, 0.01 lot</span><b class="num">1.00 USDT</b></div></div>
+      <p class="cf-ln-foot">Binance and Exness figures are typical public rates, for comparison only. They can change.</p>${note}</div>`;
+  }
+  if (k === "spread") return `<div class="cf-ln"><p>Every market has two prices. <b>Sell (Bid)</b> is what you get when you sell, <b>Buy (Ask)</b> is what you pay when you buy. The small gap between them is the <b>spread</b>.</p>${spreadSvg(d)}
+      <ul class="cf-ln-ul"><li>The spread is the <b>only cost</b> of a CFD trade here. No fee, no commission, no swap.</li><li>Gold: <b>$${trim(d.sp)}</b> per oz. 0.01 lot (1 oz) costs <b>${u2(g.cfd)} USDT</b>, 1 lot (100 oz) costs <b>${u2(d.sp * 100)} USDT</b>.</li><li>Typical brokers charge ${typTxt(d)}: we are <b>80% tighter</b>, so a trade reaches break-even sooner.</li><li>A buy starts at a small loss equal to the spread and becomes profit once the Bid rises above your entry.</li></ul>${note}</div>`;
+  if (k === "lot") return `<div class="cf-ln"><p>A <b>lot</b> is the trade size. For gold, <b>1 lot = 100 oz</b>, so 0.01 lot = 1 oz. Pick 0.01 to 100 lots.</p>${SV.lot}
+      <div class="cf-ln-tb"><div class="h"><span>Lots</span><span>Size</span><span>Value</span><span>Margin 1:1000</span></div>${LOTS.map(l => `<div><span class="num">${lotTxt(l)}</span><span class="num">${unitsTxt(d, l)}</span><span class="num">${g.P > 0 ? fmt(g.P * unitsOf(d, l), 2) : "--"}</span><span class="num">${g.P > 0 ? fmt(g.P * unitsOf(d, l) / 1000, 2) : "--"}</span></div>`).join("")}</div>
+      <p><b>Margin = position value ÷ leverage.</b> It is locked while the trade is open and comes back when you close.</p><p>Every $1 gold move is worth <b>1 USDT per 0.01 lot</b> and <b>100 USDT per 1 lot</b>.</p>${note}</div>`;
+  if (k === "lev") return `<div class="cf-ln"><p><b>Leverage</b> lets a small margin hold a big position. CFD Trade offers up to <b>1:1000</b> on forex, gold and indices.</p>
+      <div class="cf-ln-tb c3"><div class="h"><span>Leverage</span><span>Margin 0.01 lot</span><span>Margin 1 lot</span></div>${[100, 200, 500, 1000].map(l => `<div><span class="num">1:${l}</span><span class="num">${g.P > 0 ? fmt(g.size / l, 2) : "--"}</span><span class="num">${g.P > 0 ? fmt(g.lot1 / l, 2) : "--"}</span></div>`).join("")}</div>
+      <ul class="cf-ln-ul"><li>1 lot of gold is a position of about <b>${g.lot1 > 0 ? fmt(g.lot1, 0) : "--"} USDT</b>. At 1:1000 it needs only <b>${u2(g.m1000L)} USDT</b> margin.</li><li>Leverage does not change the profit per $1 move. It only changes how much margin is locked.</li><li>Higher leverage leaves less room before a stop-out. Use a stop loss and size your lots to your wallet.</li></ul>${note}</div>`;
+  return "";
+}
+function learn(k){ const L = LEARN.find(x => x.k === k); if (!L) return; buzz(6); U.sheet(L.t, learnHTML(k)); }
+
+/* ---------- shared pieces ---------- */
 const qI = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M9.2 9.3a2.9 2.9 0 0 1 5.6 1c0 1.9-2.8 2.3-2.8 4"/><circle cx="12" cy="17.6" r=".6" fill="currentColor"/></svg>`;
 const hq = k => `<button type="button" class="cf-q" data-h="${k}" aria-label="Help">${qI}</button>`;
+const MINUS = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14"/></svg>`;
+const PLUS = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>`;
 function icon(sym, z = 30){
   const d = SP[sym];
   try {
@@ -211,263 +303,57 @@ function icon(sym, z = 30){
     return UI.letter(d.sym.slice(0, 3), z);
   } catch { return ""; }
 }
-const CHART_TF = [["1m", "1m"], ["5m", "5m"], ["15m", "15m"], ["1h", "1h"], ["4h", "4h"], ["1d", "1D"]];
-
-function pageFactory(params){
-  const want = norm((params || [])[0]);
-  let last = null; try { last = sessionStorage.getItem("cfd_sym"); } catch {}
-  const st = {sym: want || norm(last) || "XAUUSD", cat: null, lots: null, lev: null, tab: "pos", tf: "5m", tp: "", sl: ""};
-  st.cat = SP[st.sym].cat; st.lots = LOT_DEF[st.cat]; st.lev = LEV_DEF[st.cat];
-  let root = null, offs = [], raf = 0, chartOn = false, chartSym = null, posSig = "", histSig = "", dead = false, retry = 0;
-  const q$ = s => root && root.querySelector(s);
-
-  const html = `<div class="cf-root">${STRIP}
-    <section class="cf-card cf-hd">
-      <div class="cf-hd-t"><h1>CFD Trade</h1><button type="button" class="ac-pill ${window.ACCT && ACCT.isReal() ? "real" : "demo"}" data-acct aria-label="Switch account">${window.ACCT ? ACCT.label() : "Demo"}${ic("chevd", 12, 2.4)}</button><button type="button" class="cf-how" data-how>${ic("info", 15, 2)}<span>How it works</span></button></div>
-      <div class="cf-hd-b"><div class="cf-bal"><span class="cf-k">CFD wallet</span><b class="num"><span data-bal>0.00</span> <small>USDT</small></b></div><button type="button" class="cf-xf" data-xf aria-label="Transfer to CFD wallet">${ic("plus", 16, 2.4)}<span>Transfer</span></button></div>
-    </section>
-    <nav class="cf-cats" role="tablist" aria-label="Markets">${CATS.map(([k, l]) => `<button type="button" role="tab" data-cat="${k}">${l}</button>`).join("")}</nav>
-    <section class="cf-card cf-list" id="cfList" aria-label="Markets"></section>
-    <section class="cf-card cf-chart">
-      <div class="cf-qh" id="cfQh"></div>
-      <div class="cf-tfs" id="cfTfs">${CHART_TF.map(([k, l]) => `<button type="button" data-tf="${k}">${l}</button>`).join("")}</div>
-      <div class="cf-cw chart-wrap"><div id="chart"></div><div class="legend" id="lg"></div><div class="chart-msg" id="cmsg"></div></div>
-    </section>
-    <section class="cf-card cf-order" id="cfOrder">
-      <div class="cf-note"><span class="cf-note-i">${ic("check", 16, 2.6)}</span><div><b>No fees · No commission · No swap</b><span>You only pay the spread.</span><small>1 USD = 1 USDT: balance in USDT, prices in USD. <button type="button" class="cf-lnk" data-how>How it works</button></small></div></div>
-      <div class="cf-fld"><div class="cf-lb"><span>Lot size ${hq("lot")}</span><em data-lotinfo></em></div>
-        <div class="cf-stp"><button type="button" data-lm aria-label="Decrease lot size"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14"/></svg></button><input id="cfLot" type="text" inputmode="decimal" autocomplete="off" aria-label="Lot size" placeholder="0.10"><button type="button" data-lp aria-label="Increase lot size"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button></div>
-        <div class="cf-chips" id="cfLots">${[.01, .1, .5, 1, 5].map(v => `<button type="button" data-lot="${v}">${v}</button>`).join("")}</div></div>
-      <div class="cf-fld"><div class="cf-lb"><span>Leverage ${hq("lev")}</span><em data-levinfo></em></div><div class="cf-chips cf-lev" id="cfLev"></div></div>
-      <div class="cf-fld"><div class="cf-lb"><span>Take profit / Stop loss</span><em>Optional</em></div>
-        <div class="cf-tpsl"><label class="cf-in"><span>TP</span><input id="cfTp" type="text" inputmode="decimal" autocomplete="off" placeholder="Price" aria-label="Take profit price"></label><label class="cf-in"><span>SL</span><input id="cfSl" type="text" inputmode="decimal" autocomplete="off" placeholder="Price" aria-label="Stop loss price"></label></div></div>
-      <div class="cf-sum">
-        <div><span>Position size</span><b class="num" data-s="size">--</b></div>
-        <div><span>Required margin ${hq("margin")}</span><b class="num" data-s="margin">--</b></div>
-        <div><span>Spread cost ${hq("spread")}</span><b class="num" data-s="scost">--</b></div>
-        <div><span data-s="pipl">Pip value ${hq("pip")}</span><b class="num" data-s="pip">--</b></div>
-        <div><span>Free margin after trade</span><b class="num" data-s="free">--</b></div>
-        <div><span>Fee · Commission · Swap</span><b class="num up">0.00 USDT</b></div>
-      </div>
-      <div class="cf-btns"><button type="button" class="cf-go sell" data-side="sell"><small>Sell · Bid</small><b class="num" data-px="bid">--</b></button><button type="button" class="cf-go buy" data-side="buy"><small>Buy · Ask</small><b class="num" data-px="ask">--</b></button></div>
-      <p class="cf-fine">Market orders fill instantly at Bid (Sell) or Ask (Buy). No confirmation step.</p>
-    </section>
-    <section class="cf-card cf-acc">
-      <div class="cf-eq" id="cfEq"></div>
-      <div class="cf-tabs" role="tablist"><button type="button" data-tab="pos"></button><button type="button" data-tab="ord"></button><button type="button" data-tab="his"></button></div>
-      <div id="cfBody"></div>
-    </section></div>`;
-
-  /* ----- rendering ----- */
-  const lotVal = () => { const v = r2(+((q$("#cfLot") || {}).value || 0)); return v >= .01 && v <= 100 ? v : 0; };
-  function flash(el, v){
-    if (!el) return; const t = String(v); if (el.textContent === t) return;
-    const old = +el.dataset.v, nv = parseFloat(String(v).replace(/,/g, ""));
-    el.textContent = t; el.dataset.v = nv;
-    if (isFinite(old) && isFinite(nv) && old !== nv){ el.classList.remove("cf-fu", "cf-fd"); void el.offsetWidth; el.classList.add(nv > old ? "cf-fu" : "cf-fd"); }
-  }
-  function listHTML(){
-    return `<div class="cf-lh"><span>Market</span><span>Sell (Bid)</span><span>Buy (Ask)</span></div>` + ORDER[st.cat].map(s => { const d = SP[s];
-      return `<button type="button" class="cf-row ${s === st.sym ? "on" : ""}" data-sym="${s}" aria-pressed="${s === st.sym}"><span class="cf-ic">${icon(s, 30)}</span><span class="cf-nm"><b>${s}</b><small><i class="cf-sp">Spread ${spTxt(d, d.sp)}</i></small></span><span class="cf-p dn"><span data-lb="${s}">--</span></span><span class="cf-p up"><span data-la="${s}">--</span></span></button>`; }).join("");
-  }
-  function qhHTML(){
-    const d = SP[st.sym];
-    return `<div class="cf-qt"><span class="cf-ic">${icon(st.sym, 34)}</span><div class="cf-qn"><b>${d.sym}</b><small>${esc(d.name)}</small></div><div class="cf-qs"><span class="cf-st" data-mst>--</span><span class="cf-chg" data-chg></span></div></div>
-    <div class="cf-qp"><div class="cf-pb sell"><small>Sell</small><b class="num" data-qb>--</b></div><div class="cf-spr"><span>Spread ${hq("spread")}</span><b class="num">${spTxt(d, d.sp)}</b></div><div class="cf-pb buy"><small>Buy</small><b class="num" data-qa>--</b></div></div>
-    <div class="cf-tag"><span class="cf-80">${ic("check", 11, 3)}80% tighter than typical brokers</span><small>Typical ${typTxt(d)}</small></div>`;
-  }
-  function levHTML(){ return LEV[st.cat].map(v => `<button type="button" data-lev="${v}">1:${v}</button>`).join(""); }
-  function setLevInfo(){ const e = q$("[data-levinfo]"); if (e) e.textContent = "Max 1:" + Math.max(...LEV[st.cat]); }
-
-  function updList(){
-    ORDER[st.cat].forEach(s => { const q = quote(s), d = SP[s], b = q$(`[data-lb="${s}"]`), a = q$(`[data-la="${s}"]`);
-      if (b) flash(b, q ? px(q.bid, d.dp) : "--"); if (a) flash(a, q ? px(q.ask, d.dp) : "--");
-      const row = b && b.closest(".cf-row"); if (row) row.classList.toggle("off", !q || !q.live); });
-  }
-  function updQuote(){
-    const d = SP[st.sym], q = quote(st.sym);
-    flash(q$("[data-qb]"), q ? px(q.bid, d.dp) : "--"); flash(q$("[data-qa]"), q ? px(q.ask, d.dp) : "--");
-    const s = q$("[data-mst]"); if (s){ const t = !q ? "No price" : q.live ? "Live" : q.closed ? "Market closed" : "Waiting for price"; s.textContent = t; s.className = "cf-st " + (q && q.live ? "on" : "off"); }
-    const c = q$("[data-chg]"); if (c){ const v = q && q.chg; c.textContent = v == null || isNaN(v) ? "" : (v > 0 ? "+" : "") + fmt(v, 2) + "%"; c.className = "cf-chg " + cls(v || 0); }
-    flash(q$('[data-px="bid"]'), q ? px(q.bid, d.dp) : "--"); flash(q$('[data-px="ask"]'), q ? px(q.ask, d.dp) : "--");
-    root.querySelectorAll(".cf-go").forEach(b => b.classList.toggle("off", !q || !q.live));
-  }
-  function updSum(){
-    const d = SP[st.sym], q = quote(st.sym), lots = lotVal(), a = acct(), set = (k, v, c) => { const e = q$(`[data-s="${k}"]`); if (e){ e.textContent = v; e.className = "num" + (c ? " " + c : ""); } };
-    const li = q$("[data-lotinfo]"); if (li) li.textContent = lots ? "= " + unitsTxt(d, lots) : "0.01 to 100 lots";
-    const pl = q$('[data-s="pipl"]'); if (pl && pl.dataset.k !== d.cat){ pl.dataset.k = d.cat; pl.innerHTML = (d.cat === "forex" ? "Pip value " : "Point value ") + hq("pip"); }
-    if (!q || !lots){ ["size", "margin", "scost", "pip", "free"].forEach(k => set(k, "--")); return; }
-    const mid = q.ask, margin = r2(notionalOf(d, lots, mid) / st.lev), free = a.free - margin, sc = spreadCost(d, lots, mid), tc = typCost(d, lots, mid);
-    set("size", `${unitsTxt(d, lots)} · ${fmt(notionalOf(d, lots, mid), 2)} USDT`);
-    set("margin", fmt(margin, 2) + " USDT"); set("scost", `${fmt(sc, sc < .1 ? 4 : 2)} USDT (typical ${fmt(tc, tc < .1 ? 4 : 2)})`, "up");
-    set("pip", `1 ${d.cat === "forex" ? "pip" : "point"} = ${fmt(pipVal(d, lots, mid), 2)} USDT`);
-    set("free", fmt(free, 2) + " USDT", margin > bal() + 1e-9 || free < -1e-9 ? "dn" : "");
-  }
-  function updEq(){
-    const a = acct(), e = q$("#cfEq"); if (!e) return;
-    const lv = a.level == null ? "--" : (a.level >= 1e5 ? ">100,000" : fmt(a.level, 0)) + "%";
-    const risk = a.level != null && a.level < 100 ? "dn" : "";
-    const set = (k, v, c) => { const x = e.querySelector(`[data-e="${k}"]`); if (x){ x.textContent = v; x.className = "num" + (c ? " " + c : ""); } };
-    if (!e.firstChild){
-      e.innerHTML = `<div><span>Equity</span><b class="num" data-e="eq"></b></div><div><span>Used margin ${hq("margin")}</span><b class="num" data-e="used"></b></div><div><span>Free margin</span><b class="num" data-e="free"></b></div><div><span>Margin level ${hq("stop")}</span><b class="num" data-e="lv"></b></div>`;
-    }
-    set("eq", fmt(a.eq, 2)); set("used", fmt(a.used, 2)); set("free", fmt(a.free, 2), a.free < 0 ? "dn" : ""); set("lv", lv, risk);
-    const bl = q$("[data-bal]"); if (bl) bl.textContent = fmt(a.bal, 2);
-  }
-  function posHTML(p){
-    const d = SP[p.sym], buy = p.side === "buy";
-    return `<article class="cf-pos" data-pid="${p.id}"><header><span class="cf-ic">${icon(p.sym, 26)}</span><div class="cf-pn"><b>${p.sym}</b><small><i class="cf-sd ${buy ? "buy" : "sell"}">${buy ? "BUY" : "SELL"}</i> ${fmt(p.lots, 2)} lot · 1:${p.lev}</small></div><div class="cf-pl"><b class="num" data-f="pnl">--</b><small class="num" data-f="roi">--</small></div></header>
-      <div class="cf-g"><div><span>Entry</span><b class="num">${px(p.entry, d.dp)}</b></div><div><span>Price</span><b class="num" data-f="now">--</b></div><div><span>Margin</span><b class="num">${fmt(p.margin, 2)}</b></div>
-      <div><span>Take profit</span><b class="num">${p.tp ? px(p.tp, d.dp) : "--"}</b></div><div><span>Stop loss</span><b class="num">${p.sl ? px(p.sl, d.dp) : "--"}</b></div><div><span>Size</span><b class="num">${unitsTxt(d, p.lots)}</b></div></div>
-      <footer><button type="button" class="cf-b2" data-edit>Modify TP/SL</button><button type="button" class="cf-b2 cl" data-close>Close</button></footer></article>`;
-  }
-  function hisHTML(h){
-    const d = SP[h.sym] || {dp: 2}, buy = h.side === "buy";
-    return `<article class="cf-pos cf-h"><header><div class="cf-pn"><b>${h.sym}</b><small><i class="cf-sd ${buy ? "buy" : "sell"}">${buy ? "BUY" : "SELL"}</i> ${fmt(h.lots, 2)} lot · 1:${h.lev} · ${REASON[h.reason] || "Closed"}</small></div><div class="cf-pl"><b class="num ${cls(h.pnl)}">${sg(h.pnl)} USDT</b><small class="num ${cls(h.pnl)}">${sg(h.roi)}%</small></div></header>
-      <div class="cf-g"><div><span>Entry</span><b class="num">${px(h.entry, d.dp)}</b></div><div><span>Close</span><b class="num">${px(h.close, d.dp)}</b></div><div><span>Margin</span><b class="num">${fmt(h.margin, 2)}</b></div></div>
-      <div class="cf-tm">${U.dateStr(h.tc)}</div></article>`;
-  }
-  function renderBody(force){
-    const body = q$("#cfBody"); if (!body) return;
-    const P = D().positions, Hs = D().history;
-    const tabs = root.querySelectorAll("[data-tab]");
-    tabs[0].textContent = `Positions (${P.length})`; tabs[1].textContent = "Orders (0)"; tabs[2].textContent = "History";
-    tabs.forEach(b => { b.classList.toggle("on", b.dataset.tab === st.tab); b.setAttribute("aria-selected", b.dataset.tab === st.tab); });
-    const sig = st.tab + "|" + (st.tab === "pos" ? P.map(p => p.id + ":" + p.tp + ":" + p.sl).join(",") : st.tab === "his" ? Hs.length + ":" + (Hs[0] ? Hs[0].id : "") : "");
-    if (!force && sig === posSig) return; posSig = sig;
-    if (st.tab === "pos") body.innerHTML = P.length ? P.slice().reverse().map(posHTML).join("") : empty("No open positions", "Tap Buy or Sell above. Your trade opens instantly.");
-    else if (st.tab === "his") body.innerHTML = Hs.length ? Hs.slice(0, 60).map(hisHTML).join("") : empty("No closed trades yet", "Closed trades show their close price, PnL and ROI here.");
-    else body.innerHTML = empty("No pending orders", "CFD Trade uses market orders only: Buy at the Ask, Sell at the Bid, filled instantly.");
-    updPos();
-  }
-  const empty = (t, s) => `<div class="cf-empty"><div class="cf-empty-i">${ic("candle", 22, 1.6)}</div><b>${t}</b><span>${s}</span></div>`;
-  function updPos(){
-    if (st.tab !== "pos") return;
-    D().positions.forEach(p => { const art = q$(`[data-pid="${p.id}"]`); if (!art) return; const q = quote(p.sym), d = SP[p.sym];
-      const pn = art.querySelector('[data-f="pnl"]'), ro = art.querySelector('[data-f="roi"]'), nw = art.querySelector('[data-f="now"]');
-      if (!q){ return; }
-      const at = closePx(p, q), v = pnlAt(p, at), roi = p.margin > 0 ? v / p.margin * 100 : 0;
-      pn.textContent = sg(v) + " USDT"; pn.className = "num " + cls(v); ro.textContent = sg(roi) + "% ROI"; ro.className = "num " + cls(v);
-      flash(nw, px(at, d.dp)); art.classList.toggle("off", !q.live); });
-  }
-  function syncLines(){
-    if (!chartOn || !window.CH || !CH.setExtra) return;
-    try { CH.setExtra(D().positions.filter(p => p.sym === st.sym).map(p => ({id: p.id, price: p.entry, color: p.side === "buy" ? "#2EBD85" : "#F6465D", text: "#fff", title: (p.side === "buy" ? "Buy " : "Sell ") + fmt(p.lots, 2)}))); } catch {}
-  }
-  function ensureChart(){
-    if (dead || !root || !window.CH) return;
-    const f = feed(st.sym), ms = (SP[st.sym].src.find(s => M.get(s)) || (f && f.ms));
-    const msg = q$("#cmsg");
-    if (!ms || !M.get(ms)){ if (msg) msg.innerHTML = `<span>Chart loading…</span>`; return; }
-    try {
-      if (!chartOn){ CH.mount(q$("#chart"), {legend: q$("#lg"), msg, mode: "none", noInd: true}); chartOn = true; chartSym = null; }
-      const want = (f && f.p && f.ms) || ms;
-      if (chartSym !== want + "|" + st.tf){ chartSym = want + "|" + st.tf; CH.load(want, st.tf); }
-      syncLines(); setTimeout(() => { try { CH.resize && CH.resize(); } catch {} }, 80);
-    } catch (e) { console.warn("cfd chart", e); }
-  }
-  function tick(){ raf = 0; if (dead || !root) return; updList(); updQuote(); updSum(); updEq(); renderBody(false); updPos(); }
-  const sched = () => { if (!raf && !dead) raf = requestAnimationFrame(tick); };
-
-  /* ----- actions ----- */
-  function setSym(sym, scroll){
-    if (!SP[sym]) return;
-    const prevCat = st.cat; st.sym = sym; st.cat = SP[sym].cat;
-    try { sessionStorage.setItem("cfd_sym", sym); } catch {}
-    if (st.cat !== prevCat){ st.lots = LOT_DEF[st.cat]; if (!LEV[st.cat].includes(st.lev)) st.lev = LEV_DEF[st.cat]; q$("#cfLot").value = String(st.lots); q$("#cfLev").innerHTML = levHTML(); setLevInfo(); }
-    q$("#cfList").innerHTML = listHTML(); q$("#cfQh").innerHTML = qhHTML();
-    q$("#cfTp").value = ""; q$("#cfSl").value = "";
-    root.querySelectorAll("[data-cat]").forEach(b => { b.classList.toggle("on", b.dataset.cat === st.cat); b.setAttribute("aria-selected", b.dataset.cat === st.cat); });
-    markChips(); updList(); updQuote(); updSum(); chartSym = null; ensureChart(); syncLines();
-    try { if (location.hash !== "#/cfd/" + sym && /^#\/cfd/.test(location.hash)) history.replaceState(history.state, "", "#/cfd/" + sym); } catch {}
-  }
-  function markChips(){
-    const lots = lotVal();
-    root.querySelectorAll("[data-lot]").forEach(b => b.classList.toggle("on", +b.dataset.lot === lots));
-    root.querySelectorAll("[data-lev]").forEach(b => b.classList.toggle("on", +b.dataset.lev === st.lev));
-  }
-  function setLots(v, writeBack){
-    v = Math.min(100, Math.max(.01, r2(v))); st.lots = v; q$("#cfLot").value = String(v); markChips(); updSum();
-  }
-  const stepUp = v => v < .1 - 1e-9 ? .01 : v < 1 - 1e-9 ? .1 : v < 10 - 1e-9 ? 1 : 10;
-  const stepDn = v => v <= .1 + 1e-9 ? .01 : v <= 1 + 1e-9 ? .1 : v <= 10 + 1e-9 ? 1 : 10;
-  function trade(side){
-    const lots = lotVal(); if (!lots){ toast("Lot size: Enter 0.01 to 100 lots", "bad"); return; }
-    const tp = +q$("#cfTp").value || 0, sl = +q$("#cfSl").value || 0;
-    const r = openPos(st.sym, side, lots, st.lev, tp, sl);
-    if (r.err){ toast(r.err, "bad"); if (r.short) setTimeout(() => { try { UI.transferSheet({to: W, amount: r.short}); } catch {} }, 400); return; }
-    const d = SP[st.sym]; buzz("open");
-    toast(`${side === "buy" ? "Buy" : "Sell"} ${fmt(lots, 2)} ${st.sym}: filled at ${px(r.pos.entry, d.dp)}`, "ok");
-    q$("#cfTp").value = ""; q$("#cfSl").value = ""; st.tab = "pos"; renderBody(true); syncLines(); updSum(); updEq();
-  }
-  function doClose(id){
-    const r = closePos(id, "manual");
-    if (r && r.err){ toast(r.err, "bad"); return; }
-    if (!r || !r.h) return; buzz("close");
-    toast(`Closed ${r.h.sym}: ${sg(r.h.pnl)} USDT (${sg(r.h.roi)}%)`, r.h.pnl >= 0 ? "ok" : "bad");
-    renderBody(true); syncLines(); updEq(); updSum();
-  }
-  function editTpSl(id){
-    const p = D().positions.find(x => x.id === id); if (!p) return; const d = SP[p.sym];
-    U.sheet("Modify TP / SL", `<div class="cf-sh"><div class="cf-sh-h"><span class="cf-ic">${icon(p.sym, 28)}</span><div><b>${p.sym} · ${p.side === "buy" ? "Buy" : "Sell"} ${fmt(p.lots, 2)} lot</b><small>Entry ${px(p.entry, d.dp)} · now <span data-n>--</span></small></div></div>
-      <label class="cf-in lg"><span>Take profit</span><input id="mtp" type="text" inputmode="decimal" autocomplete="off" placeholder="Not set"></label>
-      <label class="cf-in lg"><span>Stop loss</span><input id="msl" type="text" inputmode="decimal" autocomplete="off" placeholder="Not set"></label>
-      <p class="cf-fine">Leave a field empty to remove it. ${p.side === "buy" ? "Take profit must be above and stop loss below the current Sell price." : "Take profit must be below and stop loss above the current Buy price."}</p>
-      <div class="cf-err" id="merr" role="alert"></div><button type="button" class="cf-save" id="msave">Save</button></div>`, el => {
-      const tp = ni(el.querySelector("#mtp"), d.dp), sl = ni(el.querySelector("#msl"), d.dp), err = el.querySelector("#merr");
-      if (p.tp) tp.value = String(p.tp); if (p.sl) sl.value = String(p.sl);
-      const n = el.querySelector("[data-n]"), q0 = quote(p.sym); if (q0) n.textContent = px(p.side === "buy" ? q0.bid : q0.ask, d.dp);
-      el.querySelector("#msave").onclick = () => {
-        const r = modifyPos(id, tp.value, sl.value);
-        if (r.err){ err.textContent = r.err; return; }
-        buzz(10); U.closeLayer(); toast("TP/SL updated: " + p.sym, "ok"); renderBody(true); check();
-      };
-    });
-  }
-
-  function mount(view){
-    root = (view || document).querySelector(".cf-root"); dead = false; if (!root) return;
-    const lot = ni(q$("#cfLot"), 2); ni(q$("#cfTp"), SP[st.sym].dp); ni(q$("#cfSl"), SP[st.sym].dp);
-    lot.value = String(st.lots); q$("#cfLev").innerHTML = levHTML(); setLevInfo();
-    root.querySelectorAll("[data-acct]").forEach(b => b.onclick = e => { e.stopPropagation(); if (window.ACCT) ACCT.sheet(); });
-    root.addEventListener("click", e => {
-      const t = e.target; let b;
-      if ((b = t.closest("[data-how]"))){ buzz(6); return how(); }
-      if ((b = t.closest("[data-xf]"))){ buzz(10); return UI.transferSheet({to: W}); }
-      if ((b = t.closest(".cf-q"))){ const k = b.dataset.h, f = H[k]; if (f){ buzz(6); const r = f(SP[st.sym]); tipFn(r[0], r[1]); } return; }
-      if ((b = t.closest("[data-cat]"))){ buzz(6); if (SP[st.sym].cat !== b.dataset.cat) setSym(ORDER[b.dataset.cat][0]); return; }
-      if ((b = t.closest("[data-sym]"))){ buzz(6); if (b.dataset.sym !== st.sym) setSym(b.dataset.sym); return; }
-      if ((b = t.closest("[data-tf]"))){ st.tf = b.dataset.tf; root.querySelectorAll("[data-tf]").forEach(x => x.classList.toggle("on", x === b)); chartSym = null; ensureChart(); return; }
-      if ((b = t.closest("[data-lot]"))){ buzz(6); return setLots(+b.dataset.lot); }
-      if ((b = t.closest("[data-lev]"))){ buzz(6); st.lev = +b.dataset.lev; markChips(); return updSum(); }
-      if ((b = t.closest("[data-lm]"))){ buzz(6); const v = lotVal() || st.lots; return setLots(v - stepDn(v)); }
-      if ((b = t.closest("[data-lp]"))){ buzz(6); const v = lotVal() || st.lots; return setLots(v + stepUp(v)); }
-      if ((b = t.closest("[data-side]"))) return trade(b.dataset.side);
-      if ((b = t.closest("[data-tab]"))){ st.tab = b.dataset.tab; buzz(6); return renderBody(true); }
-      if ((b = t.closest("[data-edit]"))){ buzz(6); return editTpSl(b.closest("[data-pid]").dataset.pid); }
-      if ((b = t.closest("[data-close]"))) return doClose(b.closest("[data-pid]").dataset.pid);
-    });
-    lot.addEventListener("input", () => { const v = lotVal(); if (v) st.lots = v; markChips(); updSum(); });
-    lot.addEventListener("blur", () => { const v = +lot.value; setLots(v >= .01 ? v : st.lots); });
-    offs.push(bus.on("tick", s => { if (REV[s]) sched(); }));
-    offs.push(bus.on("cfd", () => { renderBody(false); syncLines(); sched(); }));
-    offs.push(bus.on("balance", sched));
-    offs.push(bus.on("list", () => { if (!chartOn) ensureChart(); }));
-    offs.push(bus.on("theme", () => { chartSym = null; }));
-    setSym(st.sym); root.querySelectorAll("[data-tf]").forEach(x => x.classList.toggle("on", x.dataset.tf === st.tf));
-    renderBody(true); updEq();
-    const iv = setInterval(() => { sched(); if (!chartOn && ++retry < 30) ensureChart(); }, 1500); offs.push(() => clearInterval(iv));
-  }
-  function unmount(){
-    dead = true; if (raf) cancelAnimationFrame(raf); raf = 0;
-    offs.forEach(f => { try { f(); } catch {} }); offs = [];
-    if (chartOn && window.CH){ try { CH.setExtra && CH.setExtra([]); CH.destroy(); } catch {} } chartOn = false; root = null;
-  }
-  return {html, title: "CFD Trade", mount, unmount};
+function flash(el, v){
+  if (!el) return; const t = String(v); if (el.textContent === t) return;
+  const old = +el.dataset.v, nv = parseFloat(String(v).replace(/,/g, ""));
+  el.textContent = t; el.dataset.v = nv;
+  if (isFinite(old) && isFinite(nv) && old !== nv){ el.classList.remove("cf-fu", "cf-fd"); void el.offsetWidth; el.classList.add(nv > old ? "cf-fu" : "cf-fd"); }
 }
-
-if (window.Pages) Pages.cfd = pageFactory;
-/* ---- public API (works without the page mounted: reads U.store.s.cfd + live M prices) ---- */
+const CAT_N = Object.fromEntries(CATS);
+function rowHTML(s, cur){ const d = SP[s];
+  return `<button type="button" class="cf-row ${s === cur ? "on" : ""}" data-sym="${s}" aria-pressed="${s === cur}"><span class="cf-ic">${icon(s, 30)}</span><span class="cf-nm"><b>${s}</b><small><i class="cf-sp">Spread ${spTxt(d, d.sp)}</i></small></span><span class="cf-p dn"><span data-lb="${s}">--</span></span><span class="cf-p up"><span data-la="${s}">--</span></span></button>`; }
+function listHTML(cat, cur){
+  const head = `<div class="cf-lh"><span>Market</span><span>Sell (Bid)</span><span>Buy (Ask)</span></div>`;
+  if (cat === "all") return head + CATS.map(([k, n]) => `<div class="cf-sec">${n}</div>` + ORDER[k].map(s => rowHTML(s, cur)).join("")).join("");
+  return head + ORDER[cat].map(s => rowHTML(s, cur)).join("");
+}
+function updList(root){
+  root.querySelectorAll("[data-lb]").forEach(b => { const s = b.dataset.lb, d = SP[s], q = quote(s), a = root.querySelector(`[data-la="${s}"]`);
+    flash(b, q ? px(q.bid, d.dp) : "--"); if (a) flash(a, q ? px(q.ask, d.dp) : "--");
+    const row = b.closest(".cf-row"); if (row) row.classList.toggle("off", !q || !q.live); });
+}
+const empty = (t, s) => `<div class="cf-empty"><div class="cf-empty-i">${ic("candle", 22, 1.6)}</div><b>${t}</b><span>${s}</span></div>`;
+function posHTML(p){
+  const d = SP[p.sym], buy = p.side === "buy";
+  return `<article class="cf-pos" data-pid="${p.id}"><header><span class="cf-ic">${icon(p.sym, 26)}</span><div class="cf-pn"><b>${p.sym}</b><small><i class="cf-sd ${buy ? "buy" : "sell"}">${buy ? "BUY" : "SELL"}</i> ${fmt(p.lots, 2)} lot · 1:${p.lev}</small></div><div class="cf-pl"><b class="num" data-f="pnl">--</b><small class="num" data-f="roi">--</small></div></header>
+    <div class="cf-g"><div><span>Entry</span><b class="num">${px(p.entry, d.dp)}</b></div><div><span>Price</span><b class="num" data-f="now">--</b></div><div><span>Margin</span><b class="num">${fmt(p.margin, 2)}</b></div>
+    <div><span>Take profit</span><b class="num">${p.tp ? px(p.tp, d.dp) : "--"}</b></div><div><span>Stop loss</span><b class="num">${p.sl ? px(p.sl, d.dp) : "--"}</b></div><div><span>Size</span><b class="num">${unitsTxt(d, p.lots)}</b></div></div>
+    <footer><button type="button" class="cf-b2" data-edit>Modify TP/SL</button><button type="button" class="cf-b2 cl" data-close>Close</button></footer></article>`;
+}
+function hisHTML(h){
+  const d = SP[h.sym] || {dp: 2}, buy = h.side === "buy";
+  return `<article class="cf-pos cf-h"><header><div class="cf-pn"><b>${h.sym}</b><small><i class="cf-sd ${buy ? "buy" : "sell"}">${buy ? "BUY" : "SELL"}</i> ${fmt(h.lots, 2)} lot · 1:${h.lev} · ${REASON[h.reason] || "Closed"}</small></div><div class="cf-pl"><b class="num ${cls(h.pnl)}">${sg(h.pnl)} USDT</b><small class="num ${cls(h.pnl)}">${sg(h.roi)}%</small></div></header>
+    <div class="cf-g"><div><span>Entry</span><b class="num">${px(h.entry, d.dp)}</b></div><div><span>Close</span><b class="num">${px(h.close, d.dp)}</b></div><div><span>Margin</span><b class="num">${fmt(h.margin, 2)}</b></div></div>
+    <div class="cf-tm">${U.dateStr(h.tc)}</div></article>`;
+}
+function updPos(root){
+  root.querySelectorAll("[data-pid]").forEach(art => { const p = D().positions.find(x => x.id === art.dataset.pid); if (!p) return; const q = quote(p.sym), d = SP[p.sym]; if (!q) return;
+    const pn = art.querySelector('[data-f="pnl"]'), ro = art.querySelector('[data-f="roi"]'), nw = art.querySelector('[data-f="now"]');
+    const at = closePx(p, q), v = pnlAt(p, at), roi = p.margin > 0 ? v / p.margin * 100 : 0;
+    pn.textContent = sg(v) + " USDT"; pn.className = "num " + cls(v); ro.textContent = sg(roi) + "% ROI"; ro.className = "num " + cls(v);
+    flash(nw, px(at, d.dp)); art.classList.toggle("off", !q.live); });
+}
+function eqHTML(){ return `<div><span>Equity</span><b class="num" data-e="eq"></b></div><div><span>Used margin ${hq("margin")}</span><b class="num" data-e="used"></b></div><div><span>Free margin</span><b class="num" data-e="free"></b></div><div><span>Margin level ${hq("stop")}</span><b class="num" data-e="lv"></b></div>`; }
+function updEq(root){
+  const a = acct(), lv = a.level == null ? "--" : (a.level >= 1e5 ? ">100,000" : fmt(a.level, 0)) + "%", risk = a.level != null && a.level < 100 ? "dn" : "";
+  root.querySelectorAll(".cf-eq").forEach(e => {
+    if (!e.firstChild) e.innerHTML = eqHTML();
+    const set = (k, v, c) => { const x = e.querySelector(`[data-e="${k}"]`); if (x){ x.textContent = v; x.className = "num" + (c ? " " + c : ""); } };
+    set("eq", fmt(a.eq, 2)); set("used", fmt(a.used, 2)); set("free", fmt(a.free, 2), a.free < 0 ? "dn" : ""); set("lv", lv, risk);
+  });
+  root.querySelectorAll("[data-bal]").forEach(b => b.textContent = fmt(a.bal, 2));
+  return a;
+}
 function modifyPos(id, tp, sl){
   const p = D().positions.find(x => x.id === id); if (!p) return {err: "Position not found"};
   const q = quote(p.sym); if (!q) return {err: "No price yet"};
@@ -476,6 +362,403 @@ function modifyPos(id, tp, sl){
   if (sl && (buy ? sl >= q.bid : sl <= q.ask)) return {err: "Stop loss must be " + (buy ? "below" : "above") + " the current price."};
   p.tp = tp; p.sl = sl; store.save(); emit(); return {ok: true};
 }
+function editTpSl(id, after){
+  const p = D().positions.find(x => x.id === id); if (!p) return; const d = SP[p.sym];
+  U.sheet("Modify TP / SL", `<div class="cf-sh"><div class="cf-sh-h"><span class="cf-ic">${icon(p.sym, 28)}</span><div><b>${p.sym} · ${p.side === "buy" ? "Buy" : "Sell"} ${fmt(p.lots, 2)} lot</b><small>Entry ${px(p.entry, d.dp)} · now <span data-n>--</span></small></div></div>
+    <label class="cf-in lg"><span>Take profit</span><input id="mtp" type="text" inputmode="decimal" autocomplete="off" placeholder="Not set"></label>
+    <label class="cf-in lg"><span>Stop loss</span><input id="msl" type="text" inputmode="decimal" autocomplete="off" placeholder="Not set"></label>
+    <p class="cf-fine">Leave a field empty to remove it. ${p.side === "buy" ? "Take profit must be above and stop loss below the current Sell price." : "Take profit must be below and stop loss above the current Buy price."}</p>
+    <div class="cf-err" id="merr" role="alert"></div><button type="button" class="cf-save" id="msave">Save</button></div>`, el => {
+    const tp = ni(el.querySelector("#mtp"), d.dp), sl = ni(el.querySelector("#msl"), d.dp), err = el.querySelector("#merr");
+    if (p.tp) tp.value = String(p.tp); if (p.sl) sl.value = String(p.sl);
+    const n = el.querySelector("[data-n]"), q0 = quote(p.sym); if (q0) n.textContent = px(p.side === "buy" ? q0.bid : q0.ask, d.dp);
+    el.querySelector("#msave").onclick = () => {
+      const r = modifyPos(id, tp.value, sl.value);
+      if (r.err){ err.textContent = r.err; return; }
+      buzz(10); U.closeLayer(); toast("TP/SL updated: " + p.sym, "ok"); after && after(); check();
+    };
+  });
+}
+/* ---------- confirmation sheets (open / close) with a live price ---------- */
+function confirmSheet({kind, title, rows, note, ok, tone: tn, live}){
+  if (!confOn(kind)) return Promise.resolve(true);
+  return new Promise(res => {
+    let done = false, iv = 0; const fin = v => { if (done) return; done = true; clearInterval(iv); res(v); };
+    U.sheet(title, `<div class="cf-rows cf-cfm">${rows.map(([k, v, a]) => `<div><span>${esc(k)}</span><b class="num"${a ? ` data-cl="${a}"` : ""}>${v}</b></div>`).join("")}</div>
+      ${note ? `<p class="cf-fine" style="text-align:left">${note}</p>` : ""}
+      <label class="cf-skip"><input type="checkbox" id="cfSkipX"><span>Don't ask again<small>Turn it back on in Trade settings on this page</small></span></label>
+      <div class="cf-btns"><button class="btn btn-ghost" data-no>Cancel</button><button class="btn ${tn === "up" ? "btn-up" : tn === "down" ? "btn-down" : "btn-primary"}" data-yes>${esc(ok)}</button></div>`, el => {
+      el.querySelector("[data-no]").onclick = () => { buzz(6); fin(false); U.closeLayer(); };
+      el.querySelector("[data-yes]").onclick = () => { if (el.querySelector("#cfSkipX").checked) setConf(kind, false); fin(true); U.closeLayer(); };
+      if (live){ const tickF = () => { if (!el.isConnected || done){ clearInterval(iv); return; } const v = live(); for (const k in v){ const x = el.querySelector(`[data-cl="${k}"]`); if (x){ x.innerHTML = v[k]; } } }; tickF(); iv = setInterval(tickF, 400); }
+    }, () => fin(false));
+  });
+}
+
+/* ======================================================================= HOME (#/cfd) ======================================================================= */
+const STRIP = `<div class="tabs pd-strip" style="gap:20px;margin:0 -16px;padding:4px 16px 0;border:0"><a class="tab" href="#/futures/BTCUSDT" style="font-size:17px">USDⓈ-M</a></div>`;
+function homePage(){
+  let cat = "all"; try { const c = sessionStorage.getItem("cfd_cat"); if (c === "all" || CAT_N[c]) cat = c; } catch {}
+  let root = null, offs = [], raf = 0, dead = false, banT = 0, banHold = 0, banI = 0;
+  const q$ = s => root && root.querySelector(s);
+  const html = `<div class="cf-root cf-home">${STRIP}
+    <section class="cf-card cf-hd">
+      <div class="cf-hd-t"><h1>CFD Trade</h1><button type="button" class="ac-pill ${window.ACCT && ACCT.isReal() ? "real" : "demo"}" data-acct aria-label="Switch account">${window.ACCT ? ACCT.label() : "Demo"}${ic("chevd", 12, 2.4)}</button><button type="button" class="cf-how" data-how aria-label="How CFD Trade works">${ic("info", 15, 2)}<span>How it works</span></button></div>
+      <div class="cf-hd-b"><div class="cf-bal"><span class="cf-k">CFD wallet</span><b class="num"><span data-bal>0.00</span> <small>USDT</small></b></div><button type="button" class="cf-xf" data-xf aria-label="Transfer to CFD wallet">${ic("plus", 16, 2.4)}<span>Transfer</span></button></div>
+    </section>
+    <section class="cf-ban" aria-label="Learn CFD trading" aria-roledescription="carousel">
+      <div class="cf-ban-tr" id="cfBan">${LEARN.map((L, i) => `<button type="button" class="cf-sl s${i}" data-learn="${L.k}" aria-label="${esc(L.t)}"><span class="cf-sl-tx"><b>${esc(L.t)}</b><span data-ls="${L.k}"></span><em>Learn more ${ic("chev", 11, 2.4)}</em></span><span class="cf-sl-art">${ART[L.art]}</span></button>`).join("")}</div>
+      <div class="cf-dots" role="tablist">${LEARN.map((L, i) => `<button type="button" data-dot="${i}" aria-label="Slide ${i + 1}"></button>`).join("")}</div>
+    </section>
+    <nav class="cf-cats" role="tablist" aria-label="Markets"><button type="button" role="tab" data-cat="all">All</button>${CATS.map(([k, l]) => `<button type="button" role="tab" data-cat="${k}">${l}</button>`).join("")}</nav>
+    <section class="cf-card cf-hpos" id="cfHPos" hidden></section>
+    <section class="cf-card cf-list" id="cfList" aria-label="Markets"></section>
+  </div>`;
+  function setCat(c){
+    cat = c; try { sessionStorage.setItem("cfd_cat", c); } catch {}
+    root.querySelectorAll("[data-cat]").forEach(b => { b.classList.toggle("on", b.dataset.cat === cat); b.setAttribute("aria-selected", b.dataset.cat === cat); });
+    q$("#cfList").innerHTML = listHTML(cat, null); updList(q$("#cfList"));
+  }
+  function fillBanner(){ const g = gold(); root.querySelectorAll("[data-ls]").forEach(e => { const L = LEARN.find(x => x.k === e.dataset.ls); const h = L.s(g); if (e._h !== h){ e._h = h; e.innerHTML = h; } }); }
+  function dots(i){ root.querySelectorAll("[data-dot]").forEach(b => { const on = +b.dataset.dot === i; b.classList.toggle("on", on); b.setAttribute("aria-selected", on); }); }
+  function goSlide(i, smooth){ const tr = q$("#cfBan"); if (!tr) return; banI = (i + LEARN.length) % LEARN.length; tr.scrollTo({left: banI * tr.clientWidth, behavior: smooth ? "smooth" : "auto"}); dots(banI); }
+  let hSig = "";
+  function updHPos(){
+    const box = q$("#cfHPos"), P = D().positions; if (!box) return;
+    const sig = P.map(p => p.id).join(",");
+    if (sig !== hSig){ hSig = sig; box.hidden = !P.length;
+      box.innerHTML = P.length ? `<div class="cf-hp-h"><b>Open positions (${P.length})</b><span>Floating PnL <b class="num" data-hfl>--</b></span></div>` + P.slice().reverse().slice(0, 5).map(p => `<button type="button" class="cf-hp" data-sym="${p.sym}" data-hp="${p.id}"><span class="cf-ic">${icon(p.sym, 24)}</span><span class="cf-nm"><b>${p.sym}</b><small><i class="cf-sd ${p.side === "buy" ? "buy" : "sell"}">${p.side === "buy" ? "BUY" : "SELL"}</i> ${fmt(p.lots, 2)} lot</small></span><b class="num" data-hpl>--</b>${ic("chev", 14, 2)}</button>`).join("") : ""; }
+    if (!P.length) return;
+    let fl = 0; P.forEach(p => { const q = quote(p.sym), v = q ? pnlAt(p, closePx(p, q)) : 0; fl += v; const e = box.querySelector(`[data-hp="${p.id}"] [data-hpl]`); if (e){ e.textContent = sg(v) + " USDT"; e.className = "num " + cls(v); } });
+    const f = box.querySelector("[data-hfl]"); if (f){ f.textContent = sg(fl) + " USDT"; f.className = "num " + cls(fl); }
+  }
+  function tick(){ raf = 0; if (dead || !root) return; updList(q$("#cfList")); updEq(root); updHPos(); }
+  const sched = () => { if (!raf && !dead) raf = requestAnimationFrame(tick); };
+  function mount(view){
+    root = (view || document).querySelector(".cf-home"); dead = false; if (!root) return;
+    root.querySelectorAll("[data-acct]").forEach(b => b.onclick = e => { e.stopPropagation(); if (window.ACCT) ACCT.sheet(); });
+    root.addEventListener("click", e => {
+      const t = e.target; let b;
+      if ((b = t.closest("[data-how]"))){ buzz(6); return how(); }
+      if ((b = t.closest("[data-xf]"))){ buzz(10); return UI.transferSheet({to: W}); }
+      if ((b = t.closest("[data-learn]"))) return learn(b.dataset.learn);
+      if ((b = t.closest("[data-dot]"))){ buzz(6); banHold = Date.now(); return goSlide(+b.dataset.dot, true); }
+      if ((b = t.closest("[data-cat]"))){ buzz(6); if (b.dataset.cat !== cat) setCat(b.dataset.cat); return; }
+      if ((b = t.closest("[data-sym]"))){ buzz(6); try { sessionStorage.setItem("cfd_sym", b.dataset.sym); } catch {} location.hash = "#/cfd/" + b.dataset.sym; return; }
+      if ((b = t.closest(".cf-q"))){ const f = H[b.dataset.h]; if (f){ buzz(6); const r = f(SP.XAUUSD); tipFn(r[0], r[1]); } }
+    });
+    const tr = q$("#cfBan"); let st = 0;
+    tr.addEventListener("scroll", () => { clearTimeout(st); st = setTimeout(() => { if (!tr.clientWidth) return; banI = Math.round(tr.scrollLeft / tr.clientWidth); dots(banI); }, 90); }, {passive: true});
+    tr.addEventListener("pointerdown", () => { banHold = Date.now(); }, {passive: true});
+    tr.addEventListener("touchstart", () => { banHold = Date.now(); }, {passive: true});
+    banT = setInterval(() => { if (dead || document.hidden || Date.now() - banHold < 8000) return; goSlide(banI + 1, true); }, 5000);
+    offs.push(() => { clearInterval(banT); clearTimeout(st); });
+    offs.push(bus.on("tick", s => { if (REV[s]) sched(); }));
+    offs.push(bus.on("cfd", sched)); offs.push(bus.on("balance", sched));
+    setCat(cat); fillBanner(); dots(0); tick();
+    const iv = setInterval(() => { sched(); fillBanner(); }, 3000); offs.push(() => clearInterval(iv));
+  }
+  function unmount(){ dead = true; if (raf) cancelAnimationFrame(raf); raf = 0; offs.forEach(f => { try { f(); } catch {} }); offs = []; root = null; }
+  return {html, title: "CFD Trade", mount, unmount};
+}
+
+/* ======================================================================= PAIR (#/cfd/SYM) ======================================================================= */
+const TFS = ["1s", "5s", "30s", "1m", "5m", "15m", "1h", "4h", "1d"];
+function pairPage(sym){
+  const d = SP[sym], g0 = CFG();
+  try { sessionStorage.setItem("cfd_sym", sym); } catch {}
+  const st = {view: "chart", tab: "pos", lots: g0.lot, lev: levFor(d.cat), defLot: g0.lot, tpOpen: false};
+  let root = null, offs = [], raf = 0, dead = false, chartOn = false, retry = 0, posSig = "", othSig = "", lineKey = "", aiT = 0;
+  const q$ = s => root && root.querySelector(s);
+  const maxLev = Math.max(...LEV[d.cat]);
+  const html = `<div class="cf-root cf-pair">
+    <header class="cp-head cf-ph"><button class="icon-btn" data-back aria-label="Back">${ic("back", 20)}</button>
+      <div class="grow"><button type="button" class="nm" data-pick aria-label="Switch instrument"><span class="cf-ic">${icon(sym, 20)}</span><span>${sym}</span><span class="perp">CFD</span>${ic("chevd", 12)}</button><div class="cp-sub">${esc(d.name)}</div></div>
+      <button class="icon-btn" data-star aria-label="Favorite"></button><button class="icon-btn" data-alert aria-label="Price alert">${ic("bell", 19)}</button></header>
+    <div class="cp-tabs" role="tablist"><button type="button" role="tab" data-pt="chart">Chart</button><button type="button" role="tab" data-pt="pos">Positions (0)</button><button type="button" role="tab" data-pt="his">History</button><button type="button" role="tab" data-pt="info">Info</button></div>
+    <div class="cf-mkt" data-mkt role="status"></div>
+    <div id="cfvChart">
+      <div class="cf-px"><div class="cf-px-l"><b class="num" data-big>--</b><span class="num" data-chg></span></div>
+        <div class="cf-ohlc"><span>Open</span><b class="num" data-ko>--</b><span>High</span><b class="num" data-kh>--</b><span>Prev close</span><b class="num" data-kc>--</b><span>Low</span><b class="num" data-kl>--</b></div></div>
+      <div class="cf-chartbox"><div id="cfChart"></div></div>
+      <section class="cf-card cf-one" id="cfOrder">
+        <div class="cf-lots"><button type="button" data-lm aria-label="Decrease lots">${MINUS}</button><label class="cf-lotin"><span>Lots</span><input id="cfLot" type="text" inputmode="decimal" autocomplete="off" aria-label="Lots" placeholder="0.01"></label><button type="button" data-lp aria-label="Increase lots">${PLUS}</button></div>
+        <div class="cf-chips" id="cfLots">${LOTS.map(v => `<button type="button" data-lot="${v}">${v}</button>`).join("")}</div>
+        <div class="cf-trade"><button type="button" class="cf-go sell" data-side="sell"><small>Sell</small><b class="num" data-px="bid">--</b></button><button type="button" class="cf-sprd" data-h="spread" aria-label="Spread"><b class="num">${esc(spTxt(d, d.sp).replace(/ pips?| pts/, ""))}</b></button><button type="button" class="cf-go buy" data-side="buy"><small>Buy</small><b class="num" data-px="ask">--</b></button></div>
+        <div class="cf-ft"><span class="cf-mg">Margin <b class="num" data-mg>--</b> <button type="button" class="cf-levb" data-golev aria-label="Change leverage">1:${st.lev}</button></span><button type="button" class="cf-fm" data-xf aria-label="Transfer to CFD wallet">Free margin <b class="num" data-fm>--</b> ${ic("plus", 12, 2.6)}</button></div>
+        <button type="button" class="cf-tpt" data-tpt aria-expanded="false"><span>TP / SL</span><em data-tpst>Optional</em>${ic("chevd", 12, 2.2)}</button>
+        <div class="cf-tpsl" id="cfTpBox" hidden><label class="cf-in"><span>TP</span><input id="cfTp" type="text" inputmode="decimal" autocomplete="off" placeholder="Price" aria-label="Take profit price"></label><label class="cf-in"><span>SL</span><input id="cfSl" type="text" inputmode="decimal" autocomplete="off" placeholder="Price" aria-label="Stop loss price"></label></div>
+      </section>
+      <section class="cf-card cf-set" id="cfSet">
+        <h3>Trade settings</h3>
+        <div class="cf-fld"><div class="cf-lb"><span>Default leverage ${hq("lev")}</span><em>Max 1:${maxLev}</em></div><div class="cf-chips cf-lev" id="cfLev">${LEV[d.cat].map(v => `<button type="button" data-lev="${v}">1:${v}</button>`).join("")}</div></div>
+        <div class="cf-fld"><div class="cf-lb"><span>Default lot</span><em data-dlinfo></em></div>
+          <div class="cf-stp"><button type="button" data-dm aria-label="Decrease default lot">${MINUS}</button><input id="cfDefLot" type="text" inputmode="decimal" autocomplete="off" aria-label="Default lot"><button type="button" data-dp aria-label="Increase default lot">${PLUS}</button></div>
+          <div class="cf-chips" id="cfDefLots">${LOTS.map(v => `<button type="button" data-dlot="${v}">${v}</button>`).join("")}</div></div>
+        <div class="cf-tgs">
+          <label class="cf-tg"><span>Confirm before open</span><input type="checkbox" data-tg="cfdOpen"><i></i></label>
+          <label class="cf-tg"><span>Confirm before close</span><input type="checkbox" data-tg="cfdClose"><i></i></label>
+          <label class="cf-tg"><span>Trade sound</span><input type="checkbox" data-tg="sound"><i></i></label>
+        </div>
+        <button type="button" class="cf-save" data-save>Save</button>
+      </section>
+      <section class="cf-card cf-acc">
+        <div class="cf-eq" id="cfEq"></div>
+        <div class="cf-tabs" role="tablist"><button type="button" data-tab="pos"></button><button type="button" data-tab="ord"></button><button type="button" data-tab="his"></button></div>
+        <div id="cfBody"></div>
+      </section>
+    </div>
+    <div id="cfvOther" hidden></div>
+  </div>`;
+
+  const lotVal = () => { const v = r2(+((q$("#cfLot") || {}).value || 0)); return v >= .01 && v <= 100 ? v : 0; };
+  const defVal = () => { const v = r2(+((q$("#cfDefLot") || {}).value || 0)); return v >= .01 && v <= 100 ? v : 0; };
+  /* ----- rendering ----- */
+  function updQuote(){
+    const q = quote(sym), p = q && q.p;
+    const big = q$("[data-big]"); flash(big, q ? px(q.bid, d.dp) : "--"); if (big) big.className = "num " + ((q && q.chg) < 0 ? "dn" : "up");
+    const c = q$("[data-chg]"); if (c){ const v = q && q.chg; if (v == null || isNaN(v)){ c.textContent = ""; } else { const prev = q.mid / (1 + v / 100), ab = q.mid - prev; c.textContent = `${ab >= 0 ? "+" : "-"}${fmt(Math.abs(ab), d.dp)} (${v >= 0 ? "+" : ""}${fmt(v, 2)}%)`; c.className = "num " + cls(v); } }
+    if (q){ const prev = q.chg != null && !isNaN(q.chg) ? q.mid / (1 + q.chg / 100) : null, set = (k, v) => { const e = q$(`[data-k${k}]`); if (e) e.textContent = v > 0 ? px(v, d.dp) : "--"; };
+      set("o", p && p.open > 0 ? p.open : prev); set("h", p && p.high); set("l", p && p.low); set("c", prev); }
+    const m = q$("[data-mkt]"); if (m){ const k = !q ? "wait" : q.live ? "on" : q.closed ? "off" : "wait"; if (m.dataset.k !== k){ m.dataset.k = k; m.className = "cf-mkt " + k;
+      m.innerHTML = k === "on" ? `<i class="cf-dot"></i>Market open · live prices` : k === "off" ? `${ic("moon", 13, 2)}Market closed · trading resumes at the next session` : `${ic("clock", 13, 2)}Waiting for the live price`; } }
+    flash(q$('[data-px="bid"]'), q ? px(q.bid, d.dp) : "--"); flash(q$('[data-px="ask"]'), q ? px(q.ask, d.dp) : "--");
+    root.querySelectorAll(".cf-go").forEach(b => b.classList.toggle("off", !q || !q.live));
+    syncLines(q);
+  }
+  function updOne(){
+    const q = quote(sym), lots = lotVal(), a = acct();
+    const mg = q$("[data-mg]"); if (mg) mg.textContent = q && lots ? fmt(notionalOf(d, lots, q.ask) / st.lev, 2) + " USDT" : "--";
+    const fm = q$("[data-fm]"); if (fm){ fm.textContent = fmt(a.free, 2) + " USDT"; fm.className = "num" + (a.free < 0 ? " dn" : ""); }
+    const lb = q$("[data-golev]"); if (lb) lb.textContent = "1:" + st.lev;
+    const di = q$("[data-dlinfo]"), dv = defVal(); if (di) di.textContent = dv ? "= " + unitsTxt(d, dv) : "0.01 to 100 lots";
+    const ts = q$("[data-tpst]"); if (ts){ const tp = +q$("#cfTp").value || 0, sl = +q$("#cfSl").value || 0; ts.textContent = tp || sl ? [tp ? "TP " + px(tp, d.dp) : "", sl ? "SL " + px(sl, d.dp) : ""].filter(Boolean).join(" · ") : "Optional"; ts.classList.toggle("on", !!(tp || sl)); }
+  }
+  function tabsTxt(){
+    const P = D().positions;
+    const pt = q$('[data-pt="pos"]'); if (pt) pt.textContent = `Positions (${P.length})`;
+    root.querySelectorAll("[data-pt]").forEach(b => { const on = b.dataset.pt === st.view; b.classList.toggle("on", on); b.setAttribute("aria-selected", on); });
+  }
+  function renderBody(force){
+    const body = q$("#cfBody"); if (!body) return;
+    const P = D().positions, Hs = D().history, tabs = root.querySelectorAll("[data-tab]");
+    tabs[0].textContent = `Positions (${P.length})`; tabs[1].textContent = "Orders (0)"; tabs[2].textContent = "History";
+    tabs.forEach(b => { b.classList.toggle("on", b.dataset.tab === st.tab); b.setAttribute("aria-selected", b.dataset.tab === st.tab); });
+    const sig = st.tab + "|" + (st.tab === "pos" ? P.map(p => p.id + ":" + p.tp + ":" + p.sl).join(",") : st.tab === "his" ? Hs.length + ":" + (Hs[0] ? Hs[0].id : "") : "");
+    if (!force && sig === posSig) return; posSig = sig;
+    if (st.tab === "pos") body.innerHTML = P.length ? P.slice().reverse().map(posHTML).join("") : empty("No open positions", "Tap Buy or Sell above. Your trade opens at the live price.");
+    else if (st.tab === "his") body.innerHTML = Hs.length ? Hs.slice(0, 30).map(hisHTML).join("") + (Hs.length > 30 ? `<button type="button" class="cf-more" data-pt="his">See all history</button>` : "") : empty("No closed trades yet", "Closed trades show their close price, PnL and ROI here.");
+    else body.innerHTML = empty("No pending orders", "CFD Trade uses market orders: Buy at the Ask, Sell at the Bid, filled at once.");
+    updPos(body);
+  }
+  function infoHTML(){
+    const q = quote(sym), P = q ? q.ask : 0, l = .01, mx = maxLev;
+    const rows = [["Instrument", `${sym} · ${esc(d.name)}`], ["Contract size", `1 lot = ${d.cat === "indices" ? "1 × index" : fmt(d.size, 0) + " " + d.unit}`], ["Lot size", "0.01 to 100 · step 0.01"],
+      [`Spread ${hq("spread")}`, `${spTxt(d, d.sp)} <small class="up">80% tighter</small>`], ["Typical broker spread", typTxt(d)],
+      [`${d.cat === "forex" ? "Pip" : "Point"} value ${hq("pip")}`, P ? `${sm(pipVal(d, l, P))} USDT per 0.01 lot` : "--"],
+      [`Leverage ${hq("lev")}`, `Up to 1:${mx}`], [`Margin 0.01 lot ${hq("margin")}`, P ? `${fmt(notionalOf(d, l, P) / st.lev, 2)} USDT at 1:${st.lev}` : "--"],
+      ["Fee · Commission · Swap", `<span class="up">0.00 USDT</span>`], ["Stop-out", `${STOP_OUT}% margin level`], ["Trading hours", d.cat === "crypto" ? "24/7" : "Mon to Fri, market hours"], ["Order type", "Market · fills at Bid (Sell) or Ask (Buy)"]];
+    return `<section class="cf-card"><h3>${sym} contract</h3><div class="cf-spec">${rows.map(([k, v]) => `<div><span>${k}</span><b class="num">${v}</b></div>`).join("")}</div></section>
+      <section class="cf-card cf-sk"><h3>Spread: your only cost</h3><p>You Buy at the Ask and Sell at the Bid. The small gap is the spread. There is no fee, commission or swap, so a trade costs only the spread, paid once for open and close together.</p>${spreadSvg(d)}
+        <ul class="cf-ln-ul"><li><b>Benefit:</b> ${sym} spread ${spTxt(d, d.sp)} vs ${typTxt(d)} at typical brokers. You reach break-even sooner.</li><li>0.01 lot costs <b>${P ? sm(unitsOf(d, l) * d.sp / (d.kind === "b" ? P : 1)) : "--"} USDT</b> in spread, 1 lot <b>${P ? fmt(unitsOf(d, 1) * d.sp / (d.kind === "b" ? P : 1), 2) : "--"} USDT</b>.</li></ul>
+        <div class="cf-sk-b">${LEARN.map(L => `<button type="button" class="cf-b2" data-learn="${L.k}">${esc(L.t)}</button>`).join("")}</div></section>`;
+  }
+  function renderOther(force){
+    const box = q$("#cfvOther"); if (!box || st.view === "chart") return;
+    const P = D().positions, Hs = D().history;
+    const sig = st.view + "|" + (st.view === "pos" ? P.map(p => p.id + ":" + p.tp + ":" + p.sl).join(",") : st.view === "his" ? Hs.length + ":" + (Hs[0] ? Hs[0].id : "") : "");
+    if (!force && sig === othSig) return; othSig = sig;
+    if (st.view === "pos") box.innerHTML = `<section class="cf-card"><div class="cf-eq"></div>${P.length ? P.slice().reverse().map(posHTML).join("") : empty("No open positions", "Open a trade from the Chart tab.")}</section>`;
+    else if (st.view === "his") box.innerHTML = `<section class="cf-card">${Hs.length ? Hs.slice(0, 100).map(hisHTML).join("") : empty("No closed trades yet", "Closed trades show their close price, PnL and ROI here.")}</section>`;
+    else box.innerHTML = infoHTML();
+    updEq(root); updPos(box);
+  }
+  function setView(v){
+    st.view = v; const ch = q$("#cfvChart"), ot = q$("#cfvOther");
+    ch.hidden = v !== "chart"; ot.hidden = v === "chart"; tabsTxt(); renderOther(true);
+    if (v === "chart") setTimeout(() => { try { CH.resize && CH.resize(); } catch {} }, 60);
+    window.scrollTo(0, 0);
+  }
+  function syncLines(q){
+    if (!chartOn || !window.CH || !CH.setExtra) return;
+    q = q || quote(sym);
+    const P = D().positions.filter(p => p.sym === sym);
+    const key = (q ? q.bid + "|" + q.ask : "") + "|" + P.map(p => p.id).join(",");
+    if (key === lineKey) return; lineKey = key;
+    const L = P.map(p => ({id: p.id, price: p.entry, color: p.side === "buy" ? "#2EBD85" : "#F6465D", text: "#fff", title: (p.side === "buy" ? "Buy " : "Sell ") + fmt(p.lots, 2), lineStyle: 2}));
+    if (q){ L.push({id: "ask", price: q.ask, color: "#2EBD85", text: "#fff", title: "", lineStyle: 3}); L.push({id: "bid", price: q.bid, color: "#F6465D", text: "#fff", title: "", lineStyle: 3}); }
+    try { CH.setExtra(L); } catch {}
+  }
+  function ensureChart(){
+    if (dead || !root || !window.CH || chartOn) return;
+    const f = feed(sym), ms = (f && f.p && f.ms) || d.src.find(s => M.get(s));
+    if (!ms || !M.get(ms)) return;
+    try {
+      let tf = "15m"; try { tf = sessionStorage.getItem("tf_cfd") || sessionStorage.getItem("tf_ch3") || "15m"; } catch {}
+      if (!TFS.includes(tf)) tf = "15m";
+      CH.mount(q$("#cfChart"), {sym: ms, tf, indicators: true, tfbar: true, mode: "none", height: "330px", tfs: TFS});
+      chartOn = true; lineKey = "";
+      const box = q$(".cf-chartbox");
+      box.addEventListener("click", e => { const b = e.target.closest("[data-x3tf]"); if (b){ try { sessionStorage.setItem("tf_cfd", b.dataset.x3tf); } catch {} setTimeout(aiSync, 900); } });
+      const wrap = box.querySelector(".chart-wrap");
+      if (wrap && !wrap.querySelector(".cf-ai")){ wrap.insertAdjacentHTML("beforeend", `<button type="button" class="cf-ai" data-ai aria-label="AI Forecast"><i>${AI_SPARK}</i><b>AI</b><span data-aib>--</span></button>`); }
+      syncLines(); setTimeout(aiSync, 1500);
+    } catch (e) { console.warn("cfd chart", e); }
+  }
+  /* AI Forecast pill on the chart: trend read of the visible candles (EMA 9/21 + slope + 10-bar momentum); tap = explanation + AI note */
+  function aiRead(){
+    const B = (window.CH && CH.bars) || []; if (B.length < 30) return null;
+    const c = B.map(b => b.close), ema = n => { const k = 2 / (n + 1); let e = c[0]; const o = []; c.forEach(v => { e = v * k + e * (1 - k); o.push(e); }); return o; };
+    const e9 = ema(9), e21 = ema(21), L = c.length - 1, s9 = e9[L] - e9[L - 5], mom = (c[L] - c[L - 10]) / c[L - 10];
+    const sc = Math.sign(e9[L] - e21[L]) + Math.sign(s9) + Math.sign(mom);
+    const bias = sc >= 2 ? "Long" : sc <= -2 ? "Short" : "Neutral";
+    let tf = "15m"; try { tf = (CH.geo() || {}).tf || sessionStorage.getItem("tf_cfd") || "15m"; } catch {}
+    return {bias, sc, mom, tf, e9: e9[L], e21: e21[L], last: c[L], closes: c.slice(-30)};
+  }
+  function aiSync(){
+    if (dead || !root) return; const b = q$("[data-aib]"); if (!b) return; const r = aiRead();
+    const pill = b.closest(".cf-ai"), lg = pill && pill.parentElement.querySelector(".legend"); if (lg){ const top = Math.round(lg.offsetTop + lg.offsetHeight + 4) + "px"; if (pill.style.top !== top) pill.style.top = top; }
+    const t = r ? `${r.bias}${r.bias === "Long" ? " ▲" : r.bias === "Short" ? " ▼" : ""}` : "--";
+    if (b.textContent !== t){ b.textContent = t; b.className = r ? (r.bias === "Long" ? "up" : r.bias === "Short" ? "dn" : "") : ""; }
+  }
+  function aiInfo(){
+    const r = aiRead(); buzz(8);
+    const tfL = r ? r.tf.replace("h", "H").replace("d", "D") : "";
+    const el = tipFn("AI Forecast", r ? `<p><b class="${r.bias === "Long" ? "up" : r.bias === "Short" ? "dn" : ""}">${r.bias}</b> bias on the ${esc(tfL)} chart of ${sym}.</p>
+      <ul class="cf-ln-ul"><li>Fast average (EMA 9) is <b>${r.e9 >= r.e21 ? "above" : "below"}</b> the slow one (EMA 21).</li><li>Last 10 candles: <b class="${cls(r.mom)}">${r.mom >= 0 ? "+" : ""}${fmt(r.mom * 100, 2)}%</b>.</li></ul>
+      <div class="cf-ai-note" data-cfai>${AI_SPARK} Reading the chart…</div><p class="cf-ln-foot">A statistical read of recent candles, not advice. Change the interval to read another timeframe.</p>`
+      : `<p>Waiting for enough candles on the chart.</p>`);
+    if (!r || !el) return;
+    const box = el.querySelector("[data-cfai]"), fb = () => r.bias === "Long" ? `Momentum points up on ${tfL}. Buyers are in control while price holds above the fast average. A drop back under it would weaken the view.` : r.bias === "Short" ? `Momentum points down on ${tfL}. Sellers are in control while price stays under the fast average. A move back above it would weaken the view.` : `No clear direction on ${tfL}. Price is moving sideways around its averages. Wait for a break or use a higher timeframe.`;
+    const put = t => { if (box && box.isConnected) box.innerHTML = `${AI_SPARK} ${esc(t)}`; };
+    if (window.AI && AI.ready && AI.ready()){
+      AI.ask(`Instrument ${sym} (${d.name}), ${tfL} candles. Last 30 closes: ${r.closes.map(v => +v.toFixed(d.dp)).join(", ")}. Trend read: ${r.bias}. In 2 short plain-English sentences, describe the short-term outlook and one level to watch. No advice, no disclaimers.`, {system: "You are a concise market analyst inside a trading app."})
+        .then(t => put(String(t).replace(/[*#_`]/g, "").trim().slice(0, 400))).catch(() => put(fb()));
+    } else put(fb());
+  }
+  function tick(){ raf = 0; if (dead || !root) return; updQuote(); updOne(); updEq(root); tabsTxt(); renderBody(false); renderOther(false); updPos(root); syncTg(); }
+  const sched = () => { if (!raf && !dead) raf = requestAnimationFrame(tick); };
+
+  /* ----- actions ----- */
+  function markChips(){
+    const lots = lotVal(), dl = defVal();
+    root.querySelectorAll("[data-lot]").forEach(b => b.classList.toggle("on", +b.dataset.lot === lots));
+    root.querySelectorAll("[data-dlot]").forEach(b => b.classList.toggle("on", +b.dataset.dlot === dl));
+    root.querySelectorAll("[data-lev]").forEach(b => b.classList.toggle("on", +b.dataset.lev === st.lev));
+  }
+  function setLots(v){ v = Math.min(100, Math.max(.01, r2(v))); st.lots = v; q$("#cfLot").value = lotTxt(v); markChips(); updOne(); }
+  function setDef(v){ v = Math.min(100, Math.max(.01, r2(v))); st.defLot = v; q$("#cfDefLot").value = lotTxt(v); markChips(); updOne(); }
+  const stepUp = v => v < .1 - 1e-9 ? .01 : v < 1 - 1e-9 ? .1 : v < 10 - 1e-9 ? 1 : 10;
+  const stepDn = v => v <= .1 + 1e-9 ? .01 : v <= 1 + 1e-9 ? .1 : v <= 10 + 1e-9 ? 1 : 10;
+  async function trade(side){
+    const lots = lotVal(); if (!lots){ toast("Lot size: Enter 0.01 to 100 lots", "bad"); return; }
+    const q0 = quote(sym); if (!q0 || !q0.live){ buzz("err"); toast(!q0 ? "No price yet: Waiting for the live price" : q0.closed ? "Market closed: This market is closed right now" : "Price not live: Waiting for the live price", "bad"); return; }
+    const tp = +q$("#cfTp").value || 0, sl = +q$("#cfSl").value || 0, buy = side === "buy", lev = st.lev;
+    buzz(8);
+    const ok = await confirmSheet({kind: "cfdOpen", title: `${buy ? "Buy" : "Sell"} ${sym}`, ok: `${buy ? "Buy" : "Sell"} ${lotTxt(lots)} lot`, tone: buy ? "up" : "down",
+      rows: [["Instrument", `${sym} · ${esc(d.name)}`], ["Side", `<span class="${buy ? "up" : "dn"}">${buy ? "Buy" : "Sell"}</span>`], ["Lots", `${lotTxt(lots)} (${unitsTxt(d, lots)})`],
+        ["Price", "--", "px"], ["Margin", "--", "mg"], ["Leverage", "1:" + lev]].concat(tp ? [["Take profit", px(tp, d.dp)]] : [], sl ? [["Stop loss", px(sl, d.dp)]] : []),
+      note: "Market order. It fills at the live price; the fill can differ by a point or two (slippage).",
+      live: () => { const q = quote(sym); if (!q) return {}; const p = buy ? q.ask : q.bid; return {px: px(p, d.dp), mg: fmt(notionalOf(d, lots, p) / lev, 2) + " USDT"}; }});
+    if (!ok || dead) return; syncTg();
+    const r = openPos(sym, side, lots, lev, tp, sl, slipPts());
+    if (r.err){ buzz("err"); toast(r.err, "bad"); if (r.short) setTimeout(() => { try { UI.transferSheet({to: W, amount: r.short}); } catch {} }, 400); return; }
+    tone("open"); buzz("open");
+    toast(`${buy ? "Buy" : "Sell"} ${lotTxt(lots)} ${sym}: filled at ${px(r.pos.entry, d.dp)} (${slipTxt(r.slip)})`, "ok");
+    q$("#cfTp").value = ""; q$("#cfSl").value = ""; st.tab = "pos"; renderBody(true); lineKey = ""; syncLines(); updOne(); updEq(root);
+  }
+  async function doClose(id){
+    const p = D().positions.find(x => x.id === id); if (!p) return; const pd = SP[p.sym], buy = p.side === "buy";
+    const q0 = quote(p.sym); if (!q0 || !q0.live){ buzz("err"); toast(q0 && q0.closed ? "Market closed: You can close once it reopens" : "Price not live: Try again in a moment", "bad"); return; }
+    buzz(8);
+    const ok = await confirmSheet({kind: "cfdClose", title: `Close ${p.sym}`, ok: "Close position", tone: "primary",
+      rows: [["Position", `<span class="${buy ? "up" : "dn"}">${buy ? "Buy" : "Sell"}</span> ${lotTxt(p.lots)} lot · 1:${p.lev}`], ["Entry", px(p.entry, pd.dp)], ["Close price", "--", "px"], ["Margin", fmt(p.margin, 2) + " USDT"], ["PnL", "--", "pl"]],
+      note: `Closes at the ${buy ? "Sell (Bid)" : "Buy (Ask)"} price; the fill can differ by a point or two (slippage).`,
+      live: () => { const q = quote(p.sym); if (!q) return {}; const at = closePx(p, q), v = pnlAt(p, at); return {px: px(at, pd.dp), pl: `<span class="${cls(v)}">${sg(v)} USDT</span>`}; }});
+    if (!ok || dead) return; syncTg();
+    const r = closePos(id, "manual", slipPts());
+    if (r && r.err){ buzz("err"); toast(r.err, "bad"); return; }
+    if (!r || !r.h) return; tone("close"); buzz("close");
+    toast(`Closed ${r.h.sym} at ${px(r.h.close, pd.dp)} (${slipTxt(r.h.slip)}): ${sg(r.h.pnl)} USDT`, r.h.pnl >= 0 ? "ok" : "bad");
+    renderBody(true); renderOther(true); lineKey = ""; syncLines(); updEq(root); updOne();
+  }
+  function pickSheet(){
+    let cat = d.cat;
+    U.sheet("Select instrument", `<div class="cf-pick"><nav class="cf-cats" role="tablist"><button type="button" data-pc="all">All</button>${CATS.map(([k, l]) => `<button type="button" data-pc="${k}">${l}</button>`).join("")}</nav><div class="cf-list cf-pl2" data-plist></div></div>`, el => {
+      const list = el.querySelector("[data-plist]");
+      const draw = () => { el.querySelectorAll("[data-pc]").forEach(b => b.classList.toggle("on", b.dataset.pc === cat)); list.innerHTML = listHTML(cat, sym); updList(list); };
+      el.addEventListener("click", e => { const b = e.target.closest("[data-pc]"); if (b){ buzz(6); cat = b.dataset.pc; draw(); return; }
+        const r = e.target.closest("[data-sym]"); if (r){ buzz(6); U.closeLayer(); if (r.dataset.sym !== sym){ try { sessionStorage.setItem("cfd_sym", r.dataset.sym); } catch {} location.replace("#/cfd/" + r.dataset.sym); } } });
+      draw(); const iv = setInterval(() => { if (!el.isConnected || !list.isConnected || !el.classList.contains("show")){ clearInterval(iv); return; } updList(list); }, 1000);
+    });
+  }
+  const favSym = () => { const f = feed(sym); return (f && f.ms) || d.src[0]; };
+  function renderStar(){ const s = store.s; const on = (s.favs || []).includes(favSym()); const b = q$("[data-star]"); if (!b) return; b.innerHTML = `<span style="color:${on ? "#F0B90B" : "var(--text)"}">${ic("star", 19)}</span>`; const sv = b.querySelector("svg"); if (sv) sv.setAttribute("fill", on ? "currentColor" : "none"); b.setAttribute("aria-pressed", on); }
+  function syncTg(){ const g = CFG(); root.querySelectorAll("[data-tg]").forEach(i => { const k = i.dataset.tg, v = k === "sound" ? g.sound !== false : confOn(k); if (i.checked !== v) i.checked = v; }); }
+  function loadSettings(){ syncTg(); q$("#cfDefLot").value = lotTxt(CFG().lot); st.defLot = CFG().lot; }
+  function save(){
+    const g = CFG(), dl = defVal(); if (!dl){ toast("Default lot: Enter 0.01 to 100 lots", "bad"); return; }
+    g.lev[d.cat] = st.lev; g.lot = dl; store.save(); buzz(10);
+    setLots(dl); toast(`Saved: 1:${st.lev} for ${CAT_N[d.cat]} · ${lotTxt(dl)} lot default`, "ok");
+  }
+
+  function mount(view){
+    root = (view || document).querySelector(".cf-pair"); dead = false; if (!root) return;
+    const lot = ni(q$("#cfLot"), 2), dl = ni(q$("#cfDefLot"), 2); ni(q$("#cfTp"), d.dp); ni(q$("#cfSl"), d.dp);
+    lot.value = lotTxt(st.lots); loadSettings();
+    root.addEventListener("click", e => {
+      const t = e.target; let b;
+      if ((b = t.closest("[data-ai]"))){ e.stopPropagation(); return aiInfo(); }
+      if ((b = t.closest("[data-pick]"))){ buzz(6); return pickSheet(); }
+      if ((b = t.closest("[data-star]"))){ buzz(6); const s = store.s; s.favs = s.favs || []; const k = favSym(), i = s.favs.indexOf(k); if (i >= 0) s.favs.splice(i, 1); else s.favs.push(k); store.save(); renderStar(); toast(i >= 0 ? "Removed from favorites" : "Added to favorites", "ok", 1200); return; }
+      if ((b = t.closest("[data-alert]"))){ buzz(6); try { (UI.alertSheet || (() => location.hash = "#/alerts"))(favSym()); } catch { location.hash = "#/alerts"; } return; }
+      if ((b = t.closest("[data-pt]"))){ buzz(6); return setView(b.dataset.pt); }
+      if ((b = t.closest("[data-learn]"))) return learn(b.dataset.learn);
+      if ((b = t.closest("[data-xf]"))){ buzz(10); return UI.transferSheet({to: W}); }
+      if ((b = t.closest(".cf-q,.cf-sprd"))){ const f = H[b.dataset.h]; if (f){ buzz(6); const r = f(d); tipFn(r[0], r[1]); } return; }
+      if ((b = t.closest("[data-golev]"))){ buzz(6); const s = q$("#cfSet"); if (s) s.scrollIntoView({behavior: "smooth", block: "start"}); return; }
+      if ((b = t.closest("[data-tpt]"))){ buzz(6); st.tpOpen = !st.tpOpen; q$("#cfTpBox").hidden = !st.tpOpen; b.setAttribute("aria-expanded", st.tpOpen); b.classList.toggle("open", st.tpOpen); return; }
+      if ((b = t.closest("[data-lot]"))){ buzz(6); return setLots(+b.dataset.lot); }
+      if ((b = t.closest("[data-dlot]"))){ buzz(6); return setDef(+b.dataset.dlot); }
+      if ((b = t.closest("[data-lev]"))){ buzz(6); st.lev = +b.dataset.lev; markChips(); updOne(); return; }
+      if ((b = t.closest("[data-lm]"))){ buzz(6); const v = lotVal() || st.lots; return setLots(v - stepDn(v)); }
+      if ((b = t.closest("[data-lp]"))){ buzz(6); const v = lotVal() || st.lots; return setLots(v + stepUp(v)); }
+      if ((b = t.closest("[data-dm]"))){ buzz(6); const v = defVal() || st.defLot; return setDef(v - stepDn(v)); }
+      if ((b = t.closest("[data-dp]"))){ buzz(6); const v = defVal() || st.defLot; return setDef(v + stepUp(v)); }
+      if ((b = t.closest("[data-save]"))) return save();
+      if ((b = t.closest("[data-side]"))) return trade(b.dataset.side);
+      if ((b = t.closest("[data-tab]"))){ st.tab = b.dataset.tab; buzz(6); return renderBody(true); }
+      if ((b = t.closest("[data-edit]"))){ buzz(6); return editTpSl(b.closest("[data-pid]").dataset.pid, () => { renderBody(true); renderOther(true); lineKey = ""; syncLines(); }); }
+      if ((b = t.closest("[data-close]"))) return doClose(b.closest("[data-pid]").dataset.pid);
+    });
+    root.addEventListener("change", e => { const i = e.target.closest("[data-tg]"); if (!i) return; buzz(6); const k = i.dataset.tg;
+      if (k === "sound"){ CFG().sound = i.checked; store.save(); if (i.checked) tone("open"); } else setConf(k, i.checked); });
+    lot.addEventListener("input", () => { const v = lotVal(); if (v) st.lots = v; markChips(); updOne(); });
+    lot.addEventListener("blur", () => { const v = +lot.value; setLots(v >= .01 ? v : st.lots); });
+    dl.addEventListener("input", () => { markChips(); updOne(); });
+    dl.addEventListener("blur", () => { const v = +dl.value; setDef(v >= .01 ? v : st.defLot); });
+    ["#cfTp", "#cfSl"].forEach(s => q$(s).addEventListener("input", updOne));
+    offs.push(bus.on("tick", s => { if (REV[s]) sched(); }));
+    offs.push(bus.on("cfd", () => { lineKey = ""; sched(); }));
+    offs.push(bus.on("balance", sched));
+    offs.push(bus.on("list", () => { if (!chartOn) ensureChart(); }));
+    renderStar(); markChips(); setView("chart"); renderBody(true); updEq(root); updQuote(); updOne(); ensureChart();
+    const iv = setInterval(() => { sched(); if (!chartOn && ++retry < 40) ensureChart(); }, 1500); offs.push(() => clearInterval(iv));
+    aiT = setInterval(aiSync, 2500); offs.push(() => clearInterval(aiT));
+  }
+  function unmount(){
+    dead = true; if (raf) cancelAnimationFrame(raf); raf = 0;
+    offs.forEach(f => { try { f(); } catch {} }); offs = [];
+    if (chartOn && window.CH){ try { CH.setExtra && CH.setExtra([]); CH.destroy(); } catch {} } chartOn = false; root = null;
+  }
+  return {html, title: sym + " · CFD Trade", mount, unmount};
+}
+const AI_SPARK = `<svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><defs><linearGradient id="cfaig" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4FC3F7"/><stop offset=".55" stop-color="#6C7BFF"/><stop offset="1" stop-color="#B15CFF"/></linearGradient></defs><path fill="url(#cfaig)" d="M12 2C12.6 7.5 16.5 11.4 22 12C16.5 12.6 12.6 16.5 12 22C11.4 16.5 7.5 12.6 2 12C7.5 11.4 11.4 7.5 12 2Z"/></svg>`;
+
+function pageFactory(params){ const s = norm((params || [])[0]); return s ? pairPage(s) : homePage(); }
+if (window.Pages) Pages.cfd = pageFactory;
+
+/* ---- public API (works without the page mounted: reads U.store.s.cfd + live M prices) ---- */
 window.CFD = {
   open(sym){ const s = norm(sym) || "XAUUSD"; try { sessionStorage.setItem("cfd_sym", s); } catch {} location.hash = "#/cfd/" + s; },
   data(){ const a = acct(); return {balance: a.bal, equity: a.eq, usedMargin: a.used, freeMargin: a.free, upnl: a.fl}; },
@@ -493,6 +776,7 @@ window.CFD = {
   },
   modify(id, o){ o = o || {}; const p = D().positions.find(x => x.id === id); if (!p) return false;
     const r = modifyPos(id, "tp" in o ? o.tp : p.tp, "sl" in o ? o.sl : p.sl); if (r.err){ toast(r.err, "bad"); return false; } check(); return true; },
-  quote, account: acct, symbols: SP, check
+  quote, account: acct, symbols: SP, check, learn,
+  _open: openPos, _close: closePos      // engine hooks (tests / admin)
 };
 })();

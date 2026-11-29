@@ -37,7 +37,7 @@ const COLS = ["Date", "Type", "Symbol", "Side", "Entry / Price", "Exit", "Size",
 function collect(range, type){
   const s = S(), from = range === "all" ? 0 : Date.now() - range * 864e5, out = [];
   (s.fut && s.fut.history || []).forEach(x => out.push({t:x.closed, c:["", "Futures", lbl(x.sym) + " Perp", (x.side === "long" ? "Long " : "Short ") + (x.lev || "") + "x", num(x.entry, 4), num(x.exit, 4), num(x.closedVol || x.maxQty, 6), num(x.fee, 4), num(x.profit, 2), x.reason || "Closed"]}));
-  (s.history || []).forEach(x => out.push({t:x.closed, c:["", "Binary", lbl(x.sym), (x.dir === "up" ? "Up " : "Down ") + (x.expiry < 60 ? x.expiry + "s" : x.expiry / 60 + "m"), num(x.entry, 4), num(x.exit, 4), num(x.amount, 2), "", num(x.profit, 2), x.result || ""]}));
+  (s.history || []).forEach(x => out.push({t:x.closed, c:["", "Up / Down", lbl(x.sym), (x.dir === "up" ? "Up " : "Down ") + (x.expiry < 60 ? x.expiry + "s" : x.expiry / 60 + "m"), num(x.entry, 4), num(x.exit, 4), num(x.amount, 2), "", num(x.profit, 2), x.result || ""]}));
   (s.spot && s.spot.history || []).forEach(x => out.push({t:x.ts, c:["", "Spot", lbl(x.sym), x.side === "buy" ? "Buy" : "Sell", num(x.price, 4), "", num(x.qty, 6), num(x.fee, 4), "", x.type || ""]}));
   (s.opt && s.opt.history || []).forEach(x => out.push({t:x.closed, c:["", "Options", (x.base || "") + " " + (x.strike || "") + " " + (x.type || ""), x.type || "", num(x.cost && x.qty ? x.cost / x.qty : "", 4), num(x.settle, 2), num(x.qty, 4), "", num(x.pnl, 2), x.result || ""]}));
   const want = type === "all" ? null : type;
@@ -98,7 +98,7 @@ function open(){
   const seg = (k, items) => `<div class="hx-seg" data-k="${k}">${items.map(([v, n]) => `<button type="button" data-v="${v}" class="${String(st[k]) === String(v) ? "on" : ""}">${n}</button>`).join("")}</div>`;
   U.sheet("Export trade history", `<div class="hx">
     <h4>Time range</h4>${seg("range", [[7, "7D"], [30, "30D"], [90, "90D"], ["all", "All"]])}
-    <h4>Type</h4>${seg("type", [["all", "All"], ["futures", "Futures"], ["binary", "Binary"], ["spot", "Spot"], ["options", "Options"]])}
+    <h4>Type</h4>${seg("type", [["all", "All"], ["futures", "Futures"], ["binary", "Up / Down"], ["spot", "Spot"], ["options", "Options"]])}
     <h4>Format</h4>${seg("fmt", [["csv", "CSV"], ["pdf", "PDF"]])}
     <p class="hx-n" id="hxn"></p>
     <button type="button" class="btn btn-primary hx-go" id="hxgo">Download</button></div>`, el => {
@@ -369,7 +369,7 @@ const f4 = v => U.tiny ? U.tiny(v, 4) : U.fmt(v, 4);
 function records(){
   const s = S(), out = [], px = v => { const n = +v; return n ? (n >= 100 ? U.fmt(n, 2) : n >= 1 ? U.fmt(n, 4) : U.fmt(n, 6)) : "-"; };
   (s.fut && s.fut.history || []).forEach(x => out.push({p:"Futures", t:x.closed, n:lbl(x.sym) + " Perp", tag:(x.side === "long" ? "Long " : "Short ") + (x.lev || "") + "x", sub:px(x.entry) + " → " + px(x.exit), pnl:+x.profit || 0}));
-  (s.history || []).forEach(x => out.push({p:"Binary", t:x.closed, n:lbl(x.sym), tag:(x.dir === "up" ? "Up " : "Down ") + (x.expiry < 60 ? x.expiry + "s" : x.expiry / 60 + "m"), sub:px(x.entry) + " → " + px(x.exit), pnl:+x.profit || 0}));
+  (s.history || []).forEach(x => out.push({p:"Up / Down", t:x.closed, n:lbl(x.sym), tag:(x.dir === "up" ? "Up " : "Down ") + (x.expiry < 60 ? x.expiry + "s" : x.expiry / 60 + "m"), sub:px(x.entry) + " → " + px(x.exit), pnl:+x.profit || 0}));
   (s.spot && s.spot.history || []).forEach(x => out.push({p:"Spot", t:x.ts, n:lbl(x.sym), tag:x.side === "buy" ? "Buy" : "Sell", sub:f4(x.qty) + " @ " + px(x.price), pnl:null}));
   (s.opt && s.opt.history || []).forEach(x => out.push({p:"Options", t:x.closed, n:((x.base || "") + " " + (x.strike || "") + " " + (x.type || "")).trim() || "Option", tag:x.result || "Closed", sub:"Qty " + f4(x.qty || 0), pnl:+x.pnl || 0}));
   (s.cfd && s.cfd.history || []).forEach(x => out.push({p:"CFD", t:x.tc, n:lbl(x.sym), tag:(x.side === "long" || x.side === "buy" ? "Buy " : "Sell ") + (x.lots != null ? f4(x.lots) + " lots" : ""), sub:px(x.entry) + " → " + px(x.close), pnl:+x.pnl || 0}));
@@ -382,7 +382,7 @@ Pages.history = function(){
   pg.title = "Order history";
   pg.mount = function(r){
     om.call(this, r);
-    const recs = records(), prods = ["Futures", "Spot", "Binary", "Options", "CFD", "Prediction"].filter(p => recs.some(x => x.p === p));
+    const recs = records(), prods = ["Futures", "Spot", "Up / Down", "Options", "CFD", "Prediction"].filter(p => recs.some(x => x.p === p));
     const chips = r.querySelector("#hxc"), tabs = r.querySelector(".ptabs"), hl = r.querySelector("#hl"), hu = r.querySelector("#hu"), lu = r.querySelector("#lu");
     let cur = "All"; try { const v = sessionStorage.getItem("hxProd"); if (v) cur = v; } catch(e){}
     if (cur !== "All" && !prods.includes(cur)) cur = "All";
@@ -390,9 +390,9 @@ Pages.history = function(){
     const apply = () => {
       chips.querySelectorAll("button").forEach(b => { const on = b.dataset.p === cur; b.classList.toggle("on", on); b.setAttribute("aria-selected", on); });
       try { sessionStorage.setItem("hxProd", cur); } catch(e){}
-      const native = cur === "Futures" || cur === "Binary";
+      const native = cur === "Futures" || cur === "Up / Down";
       tabs.hidden = !native; hl.hidden = !native; hu.hidden = native;
-      if (native){ const t = r.querySelector(`[data-ht="${cur === "Binary" ? "bin" : "pos"}"]`); if (t) t.click(); }
+      if (native){ const t = r.querySelector(`[data-ht="${cur === "Up / Down" ? "bin" : "pos"}"]`); if (t) t.click(); }
       else hu.innerHTML = list(cur === "All" ? recs : recs.filter(x => x.p === cur));
     };
     if (prods.length) chips.innerHTML = ["All", ...prods].map(p => `<button type="button" role="tab" data-p="${p}">${p}</button>`).join("");

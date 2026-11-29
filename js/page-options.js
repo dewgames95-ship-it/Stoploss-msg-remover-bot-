@@ -46,6 +46,9 @@ function symName(pos){ const d = new Date(pos.exp);
   return `${pos.base}-${pad(d.getUTCFullYear()%100)}${pad(d.getUTCMonth()+1)}${pad(d.getUTCDate())}-${pad(d.getUTCHours())}${pad(d.getUTCMinutes())}-${pos.strike}-${pos.type === "call" ? "C" : "P"}`; }
 const expLabel = ms => { const d = new Date(ms); return `${pad(d.getUTCDate())}/${pad(d.getUTCMonth()+1)} ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())} UTC`; };
 function cd(ms){ const s = Math.max(0, Math.floor(ms/1000)); if (s >= 86400) return `${Math.floor(s/86400)}d ${Math.floor(s%86400/3600)}h`; if (s >= 3600) return `${Math.floor(s/3600)}h ${pad(Math.floor(s%3600/60))}m`; return mmss(s); }
+/* live countdown: 1h 5m 7s */
+function cdx(ms){ const t = Math.max(0, Math.floor(ms/1000)), d = Math.floor(t/86400), h = Math.floor(t%86400/3600), m = Math.floor(t%3600/60), x = t%60;
+  return d ? `${d}d ${h}h ${m}m` : h ? `${h}h ${m}m ${x}s` : m ? `${m}m ${x}s` : `${x}s`; }
 const dtStr = ms => U.dateStr ? U.dateStr(ms) : String(ms);
 
 /* ---------- formatting ---------- */
@@ -189,7 +192,8 @@ const HELP2 = {
       <p>This is an estimate at expiry. Selling early gives the current value, which can be lower or higher.</p>`;
   }]
 };
-const helpOpen = (k, a) => { const h2 = HELP2[k]; if (h2) return UI.help(typeof h2[0] === "function" ? h2[0](a) : h2[0], h2[1](a)); const h = HELP[k]; if (h) UI.help(h[0], h[1]()); };
+const tipOpen = (t, h) => (UI.tip || UI.help)(t, `<div class="hp">${h}</div>`);
+const helpOpen = (k, a) => { const h2 = HELP2[k]; if (h2) return tipOpen(typeof h2[0] === "function" ? h2[0](a) : h2[0], h2[1](a)); const h = HELP[k]; if (h) tipOpen(h[0], h[1]()); };
 
 /* ---------- page ---------- */
 Pages.options = (params) => {
@@ -202,7 +206,7 @@ Pages.options = (params) => {
   const $ = q => root.querySelector(q), s = () => store.s;
 
   const html = `
-  <div class="tabs" style="gap:20px;margin:0 -16px;padding:4px 16px 0;border:0"><a class="tab" href="#/futures/BTCUSDT" style="font-size:17px">USDⓈ-M</a><a class="tab" href="#/spot/BTCUSDT" style="font-size:17px">Spot</a><a class="tab" href="#/trade/BTCUSDT" style="font-size:17px">Binary</a><a class="tab tab-hot" href="#/predict" style="font-size:17px">Prediction</a><a class="tab tab-hot" href="#/racer" style="font-size:17px">Money Game</a><button class="tab on" style="font-size:17px">Options</button><a class="tab" href="#/copy" style="font-size:17px">Copy</a><a class="tab" href="#/bots" style="font-size:17px">Bots</a></div>
+  <div class="tabs" style="gap:20px;margin:0 -16px;padding:4px 16px 0;border:0"><a class="tab" href="#/futures/BTCUSDT" style="font-size:17px">USDⓈ-M</a><a class="tab" href="#/spot/BTCUSDT" style="font-size:17px">Spot</a><a class="tab" href="#/trade/BTCUSDT" style="font-size:17px">Up / Down</a><a class="tab tab-hot" href="#/predict" style="font-size:17px">Prediction</a><a class="tab tab-hot" href="#/racer" style="font-size:17px">Money Game</a><button class="tab on" style="font-size:17px">Options</button><a class="tab" href="#/copy" style="font-size:17px">Copy</a><a class="tab" href="#/bots" style="font-size:17px">Bots</a></div>
   <div class="op-top"><div class="seg op-mode" id="opMode"><button data-mode="simple">Simple</button><button data-mode="pro">Pro</button></div><button class="op-help" id="opHelp" aria-label="How options work">${ic("info",16)}<span>How it works</span></button></div>
   <header class="fx-head" id="opHead"><div class="grow"><button class="nm" data-pick aria-label="Choose underlying">${P(base) ? UI.pairIcon(P(base), 24) : ""}<span>${base}</span><span class="perp">Options</span>${ic("chevd",16)}</button></div>
     <div class="op-hpx"><b class="num" id="opLp">--</b><span class="num" id="opChg"></span></div></header>
@@ -255,13 +259,16 @@ Pages.options = (params) => {
   function setPtab(k){ ptab = k; root.querySelectorAll("[data-pt]").forEach(b => b.classList.toggle("on", b.dataset.pt === k)); renderList(); }
   function renderList(){
     const o = st(), list = $("#opList"); if (!list) return; $("#opPc").textContent = o.positions.length; syncEntry();
-    if (ptab === "pos"){
-      list.innerHTML = o.positions.length ? o.positions.slice().reverse().map(pos => `<div class="pc op-pc" data-id="${pos.id}">
-        <div class="pc-h"><span class="sym op-sym">${esc(symName(pos))}</span><span class="perp op-${pos.type}">${pos.type === "call" ? "Call" : "Put"}</span><span class="grow"></span><b class="num brand-c" data-cd></b></div>
+    if (ptab === "pos" || mode === "simple"){
+      const cards = o.positions.length ? o.positions.slice().reverse().map(pos => `<div class="pc op-pc" data-id="${pos.id}">
+        <div class="pc-h"><span class="sym op-sym">${esc(symName(pos))}</span><span class="perp op-${pos.type}">${pos.type === "call" ? "Call" : "Put"}</span><span class="grow"></span><b class="num brand-c" data-cd>Expiry in ${cdx(pos.exp - Date.now())}</b></div>
         <div class="op-hero"><div><span>Unrealized PNL (USDT)</span><b class="num" data-pnl>--</b></div><div class="op-r"><span>ROI</span><b class="num" data-roi>--</b></div></div>
         <div class="op-size"><span>Size ${hqx("size", pos.type)}</span><b class="num">${sizeTxt(pos)}</b></div>
         <div class="pc-g"><div><span>Quantity</span><b class="num">${fq(pos.qty, pos.base)} ${pos.base}</b></div><div><span>Strike</span><b class="num">${px(pos.base, pos.strike)}</b></div><div><span>Cost (USDT)</span><b class="num">${money(pos.cost)}</b></div><div><span>Mark value</span><b class="num" data-val></b></div></div>
-        <div class="op-act"><span class="op-exl">Expires ${expLabel(pos.exp)}</span><button class="btn btn-ghost btn-sm" data-close="${pos.id}">Close</button></div></div>`).join("") : UI.emptyState("file", "No open options");
+        <div class="op-act"><span class="op-exl">Expires ${expLabel(pos.exp)}</span><button class="btn btn-ghost btn-sm" data-close="${pos.id}">Close</button></div></div>`).join("") : "";
+      const live = $("#opLive");
+      if (live) live.innerHTML = mode === "simple" && cards ? `<div class="op-sec"><span>Open positions (${o.positions.length})</span></div>${cards}` : "";
+      list.innerHTML = mode === "simple" ? "" : (cards || UI.emptyState("file", "No open options"));
       tickList();
     } else {
       const h = o.history.slice(0, 60);
@@ -275,13 +282,13 @@ Pages.options = (params) => {
   }
   function tickList(){
     if (ptab !== "pos" || !root) return; const now = Date.now();
-    st().positions.forEach(pos => { const r = root.querySelector(`.op-pc[data-id="${pos.id}"]`); if (!r) return;
-      r.querySelector("[data-cd]").textContent = cd(pos.exp - now);
+    st().positions.forEach(pos => root.querySelectorAll(`.op-pc[data-id="${pos.id}"]`).forEach(r => {
+      r.querySelector("[data-cd]").textContent = "Expiry in " + cdx(pos.exp - now);
       const S = spotOf(pos.base); if (S == null) return;
       const val = markNow(pos, S)*pos.qty, pnl = val - pos.cost, roi = pnl/pos.cost*100;
       r.querySelector("[data-val]").textContent = money(val);
       const a = r.querySelector("[data-pnl]"), b = r.querySelector("[data-roi]"), c = pnl > 0 ? "up" : pnl < 0 ? "down" : "";
-      a.textContent = signed(pnl); b.textContent = pct(roi); a.className = b.className = "num " + c; });
+      a.textContent = signed(pnl); b.textContent = pct(roi); a.className = b.className = "num " + c; }));
   }
   function renderAll(){ renderHead(); renderChain(); renderList(); }
 
@@ -291,7 +298,7 @@ Pages.options = (params) => {
     st().positions.push({id: U.uid(), base, type: side, strike: K, exp, qty, cost, entryMark: c.g.price, entrySpot: c.S, iv: c.g.iv, open: Date.now()});
     store.save(); U.fx("open"); toast("Option bought", "ok");
     store.notify("Option bought", `${qty} ${base} ${side} ${px(base, K)} for ${money(cost)} USDT`, "ok");
-    setPtab("pos"); renderList(); return true;
+    setPtab(mode === "simple" ? "hist" : "pos"); renderList(); return true;
   }
   const quote = (sd, K, exp, qty) => { const S = spotOf(base); if (S == null) return null; const g = bs(base, sd, S, K, exp, Date.now());
     const prem = g.price*qty*SPREAD, fee = Math.min(qty*S*FEE, prem*.1), cost = prem + fee;
@@ -323,31 +330,23 @@ Pages.options = (params) => {
         <span class="op-und-r"><b class="num" id="sPx">--</b><span class="num" id="sChg"></span></span></button>
       <div id="opChSlot"></div>
       <div class="op-q" id="opQ">
-        <div class="op-q-t"><b>Quick trade</b>${hq("amount")}<span class="op-q-i">Expiry <b id="qE"></b> · Avbl <b class="num" id="qBal"></b></span></div>
+        <div class="op-q-t"><b>Quick trade</b><span class="op-q-i"><b id="qE"></b> · Avbl <b class="num" id="qBal"></b></span></div>
         <div class="op-q-r"><div class="famt op-qf" id="qF"><input id="qAmt" type="text" inputmode="decimal" autocomplete="off" aria-label="Amount in USDT" placeholder="Amount"><span>USDT</span></div></div>
         <div class="op-q-s"><input type="range" id="qRng" min="0" max="100" step="1" value="0" aria-label="Share of Options wallet"><b class="num" id="qPct">0%</b></div>
         <div class="op-q-b"><button class="btn btn-up" data-qside="call" type="button"><span>Up</span><small class="num" id="qKc"></small></button><button class="btn btn-down" data-qside="put" type="button"><span>Down</span><small class="num" id="qKp"></small></button></div>
+        <div class="op-szc" id="qSize"></div>
       </div>
-      <div class="op-sec" style="margin:14px 0 0">Direction ${hq("callput")}</div>
-      <div class="op-dir" id="sDir">
-        <button class="op-up ${side === "call" ? "on" : ""}" data-side="call"><span class="op-dir-i">${ic("up",18,2)}</span><b>Price will go UP</b><small>Buy Call</small></button>
-        <button class="op-dn ${side === "put" ? "on" : ""}" data-side="put"><span class="op-dir-i">${ic("down",18,2)}</span><b>Price will go DOWN</b><small>Buy Put</small></button></div>
-      <div class="op-sec"><span>Expiry ${hq("expiry")}</span></div>
+      <div id="opLive" class="op-live"></div>
+      <div class="op-sec"><span>Expiry</span></div>
       <div class="op-exps op-sexps" id="sExps"></div>
-      <div class="op-sec"><span>Target price (strike) ${hq("strike")}</span></div>
-      <div class="op-learn" aria-label="Learn the terms"><span>Learn:</span>${[["strike","Strike"],["premium","Premium"],["prob","Probability"],["atm","ATM"],["steps","Steps"]].map(([k, l]) => `<button type="button" class="op-lk" data-help="${k}">${l}<i class="hq" aria-hidden="true">?</i></button>`).join("")}</div>
+      <div class="op-sec"><span>Target price (strike) <button type="button" class="op-ibtn" data-tginfo aria-label="Near, Moderate and Aggressive explained">${ic("info",15)}</button></span></div>
+      <button type="button" class="op-how" data-how>${ic("info",16)}<span>How options work</span></button>
       <div class="op-tgts" id="sTgts"></div>
-      <div class="op-sec op-sec2"><span>Or pick a distance from the price ${hq("chips")} <small id="sPdir"></small></span></div>
+      <div class="op-sec op-sec2"><span>Or pick a distance from the price <small id="sPdir"></small></span></div>
       <div class="op-pcts" id="sPcts"></div><div class="op-tgts" id="sPres"></div>
-      <div class="op-sec"><span>Amount ${hq("amount")}</span> <span class="op-avbl">Avbl <b class="num" id="sBal">${money(store.wb("options"))}</b> USDT <button class="wl-plus" data-wlto="options" aria-label="Transfer in">${ic("plus",13,3)}</button></span></div>
-      <div class="famt op-amt" id="sF"><input id="sAmt" type="number" inputmode="decimal" min="0" aria-label="Amount in USDT" placeholder="0.00"><span>USDT</span></div>
-      <div class="op-amts" id="sAmts">${AMTS.map(a => `<button data-a="${a}">${a}</button>`).join("")}<button data-a="max">Max</button></div>
-      <div class="op-qty" id="sQty"></div>
       <div class="op-sum" id="sSum"></div>
-      <button class="btn op-go" id="sGo">Buy Call</button>
       <div class="op-note">${ic("info",14)}<span>Max loss = amount paid. Cash-settled in USDT at expiry.</span></div>`;
-    $("#sAmt").value = amtMax ? "" : amt; $("#sAmt").placeholder = amtMax ? "Max" : "0.00";
-    renderSExps(); renderSLive(); renderSDyn(); placeChart();
+    renderSExps(); renderSLive(); renderSDyn(); renderList(); placeChart();
   }
   function renderSExps(){
     const b = $("#sExps"); if (!b) return;
@@ -366,26 +365,25 @@ Pages.options = (params) => {
     if (document.activeElement !== q) q.value = fmtIn(cur);
     const p = bal > 0 ? Math.max(0, Math.min(100, cur/bal*100)) : 0, r = $("#qRng"); r.value = p; r.style.setProperty("--p", p + "%");
     $("#qPct").textContent = Math.round(p) + "%"; $("#qBal").textContent = money(bal);
-    $("#qE").textContent = (EXPS.find(x => x[0] === expKey) || [0, expKey])[1];
+    tickQE();
     if (S != null){ const sd = side; side = "call"; const kc = selK(S); side = "put"; const kp = selK(S); side = sd; $("#qKc").textContent = "@ " + px(base, kc); $("#qKp").textContent = "@ " + px(base, kp); }
   }
+  function tickQE(){ const e = $("#qE"); if (e) e.textContent = "Expiry in " + cdx(expOf(expKey) - Date.now()); }
   function setAmt(v, max){
-    amtMax = !!max; amt = v; const a = $("#sAmt"); if (a) a.value = max ? "" : (v || ""); const f = $("#qF"); if (f) f.classList.remove("err"); renderSDyn();
+    amtMax = !!max; amt = v; const f = $("#qF"); if (f) f.classList.remove("err"); renderSDyn();
   }
   function renderSDyn(){
     if (mode !== "simple" || !$("#sTgts")) return;
     const S = spotOf(base), isC = side === "call";
     qSync();
-    const go = $("#sGo"); go.className = "btn op-go " + (isC ? "btn-up" : "btn-down"); go.textContent = isC ? "Buy Call" : "Buy Put";
-    root.querySelectorAll("#sAmts [data-a]").forEach(b => b.classList.toggle("on", amtMax ? b.dataset.a === "max" : +b.dataset.a === amt));
-    if (S == null){ $("#sTgts").innerHTML = UI.emptyState("clock", "Connecting to live prices…"); $("#sSum").innerHTML = ""; $("#sQty").innerHTML = ""; return; }
+    if (S == null){ $("#sTgts").innerHTML = UI.emptyState("clock", "Connecting to live prices…"); $("#sSum").innerHTML = ""; $("#qSize").innerHTML = ""; return; }
     const exp = expOf(expKey), ts = tgtStrikes(S);
     const tgCard = (nm, sub, K, on, attr) => { const g = quote(side, K, exp, 1).g;
       return `<button class="op-tg ${on ? "on" : ""}" ${attr}><span class="op-tg-n"><b>${nm}</b><small>${sub}</small></span>
         <span class="op-tg-k"><b class="num">${px(base, K)}</b><small>Strike</small></span>
         <span class="op-tg-k"><b class="num">${fp(g.price*SPREAD)}</b><small>Premium / ${base}</small></span>
         <span class="op-tg-p op-tg-k"><b class="num">${Math.round(Math.abs(g.delta)*100)}%</b><small>Probability ≈</small></span></button>`; };
-    $("#sPdir").textContent = isC ? "(above)" : "(below)";
+    $("#sPdir").textContent = "(" + (isC ? "above" : "below") + ")";
     $("#sPcts").innerHTML = pctsOf().map(p => { const K = pctK(S, p), pr = Math.round(Math.abs(quote(side, K, exp, 1).g.delta)*100);
       return `<button class="op-pch ${pctSel === p ? "on" : ""}" data-pct="${p}"><b>${isC ? "+" : "-"}${pctLbl(p)}</b><small>≈ ${pr}%</small></button>`; }).join("");
     $("#sPres").innerHTML = pctSel != null ? tgCard(`${pctLbl(pctSel)} ${isC ? "above" : "below"}`, "Your pick", pctK(S, pctSel), true, 'data-pct-card="1"') : "";
@@ -396,11 +394,13 @@ Pages.options = (params) => {
         <span class="op-tg-k"><b class="num">${fp(g.price*SPREAD)}</b><small>Premium / ${base}</small></span>
         <span class="op-tg-k op-tg-p"><b class="num">${Math.round(Math.abs(g.delta)*100)}%</b><small>Probability ≈</small></span></button>`; }).join("");
     const d = simpleCalc(); if (!d) return;
-    const aEl = $("#sAmt"); if (amtMax && document.activeElement !== aEl) aEl.value = "";
-    $("#sBal").textContent = money(d.bal);
-    const q = $("#sQty");
-    if (!d.c){ q.innerHTML = `<span>Quantity</span><b class="num">Min ${fq(d.min, base)} ${base} ≈ ${money(d.unit*d.min)} USDT</b>`; $("#sSum").innerHTML = ""; return; }
-    const c = d.c; q.innerHTML = `<span>Quantity</span><b class="num">${fq(d.qty, base)} ${base}</b>`;
+    const q = $("#qSize");
+    if (!d.c){ q.innerHTML = `<div class="op-szc-r"><span>Quantity</span><b class="num">Min ${fq(d.min, base)} ${base} ≈ ${money(d.unit*d.min)} USDT</b></div>`; $("#sSum").innerHTML = ""; return; }
+    const c = d.c, big = d.qty*d.S;
+    q.innerHTML = `<div class="op-szc-h"><span>Position size ${hqx("size", side)}</span><b class="num">${money(big)} USDT</b></div>
+      <div class="op-szc-r"><span>You pay (premium)</span><b class="num">${money(c.cost)} USDT</b></div>
+      <div class="op-szc-r"><span>Quantity</span><b class="num">${fq(d.qty, base)} ${base}</b></div>
+      <p>You pay <b class="num">${money(c.cost)} USDT</b> and control <b class="num">${money(big)} USDT</b> of ${base}.</p>`;
     const rd = reachLv(isC).map(pc => { const T = d.S*(1 + pc/100), pr = intrinsic(side, T, d.K)*d.qty - c.cost; return {pc, T, pr, roi: pr/c.cost*100}; }), rmx = Math.max(...rd.map(r => Math.abs(r.pr)), 1e-9);
     const rowsT = rd.map(({pc, T, pr, roi}) =>
       `<div><span class="num">${pc > 0 ? "+" : ""}${pc}% · ${px(base, T)}<i class="op-pbar ${pr > 0 ? "up" : "dn"}"><s style="width:${Math.max(3, Math.abs(pr)/rmx*100).toFixed(1)}%"></s></i></span><b class="num ${pr > 0 ? "up" : "down"}">${signed(pr)}</b><em class="num ${pr > 0 ? "up" : "down"}">${pct(roi)}</em></div>`).join("");
@@ -408,11 +408,11 @@ Pages.options = (params) => {
       <div class="op-sum-big"><div><span>You pay (max loss)</span><b class="num">${money(c.cost)} <small>USDT</small></b></div><div class="op-r"><span>Breakeven</span><b class="num">${px(base, c.be)}</b></div></div>
       <div class="op-sum-mid"><span>Max profit</span><b class="num ${""}">${isC ? "Unlimited" : "up to " + money(Math.max(0, d.K*d.qty - c.cost)) + " USDT"}</b></div>
       <div class="op-pw">${payoffSvg(side, d.K, d.S, c.cost, d.qty)}</div>
-      <div class="op-sec" style="margin:14px 0 6px"><span>Profit if price reaches ${hq("reach")}</span></div><div class="op-pi">${rowsT}</div>`;
+      <div class="op-sec" style="margin:14px 0 6px"><span>Profit if price reaches</span></div><div class="op-pi">${rowsT}</div>`;
   }
   async function simpleBuy(){
     const d = simpleCalc(); if (!d) return toast("Waiting for live price", "bad");
-    const bad = m => { $("#sF").classList.add("err"); toast(m, "bad"); UI.walletErr(m); };
+    const bad = m => { const f = $("#qF"); f && f.classList.add("err"); toast(m, "bad"); UI.walletErr(m); };
     if (!d.c) return bad(`Minimum is about ${money(d.unit*d.min)} USDT`);
     if (d.exp - Date.now() < 30000) return toast("This expiry is about to close. Pick another.", "bad");
     if (Math.round(d.c.cost*100)/100 > store.wb("options") + 1e-9) return bad("Insufficient Options balance");
@@ -504,20 +504,31 @@ Pages.options = (params) => {
     <text class="hw-lb hw-dn" x="74" y="114" text-anchor="middle">Max loss = premium</text>
     <text class="hw-lb hw-up" x="258" y="18" text-anchor="middle">Profit grows</text>
     <text class="hw-lb" x="132" y="138" text-anchor="middle">Strike</text><text class="hw-lb" x="196" y="138" text-anchor="middle">Breakeven</text></svg>`;
+  const hwSec = k => `<div class="hw-card hp"><div class="hw-h"><b>${HELP[k][0]}</b></div>${HELP[k][1]()}</div>`;
   function howHtml(){
-    const d = howData(), step = (i, ico, t, s) => `<li><span class="hw-ic">${ic(ico, 20, 1.9)}<em>${i}</em></span><div><b>${t}</b><small>${s}</small></div></li>`;
+    const d = howData();
     return `<div class="hw">
-      <p class="hw-lead">An option lets you bet on where the price will be at a set time. You pay a small fee up front (the <b>premium</b>). That fee is the <b>most you can lose</b>.</p>
-      <ol class="hw-steps">${step(1, "trend", "Pick a direction", "UP (Call) if you think the price will rise. DOWN (Put) if you think it will fall.")}${step(2, "target", "Pick a target and expiry", "The target is the strike price. Expiry is when the bet ends: 15 minutes up to a week.")}${step(3, "wallet", "Pay the premium, settle in USDT", "At expiry, a win pays out in USDT. If not, it expires and you lose only the premium.")}</ol>
-      <div class="hw-card"><div class="hw-h"><b>1. Where the price ends</b><span>Call (UP) example</span></div>${svgPath()}<p>You win if the price is <b>above the strike</b> when the time runs out. For a DOWN bet it is the other way round: you win if it ends <b>below</b>.</p></div>
-      <div class="hw-card"><div class="hw-h"><b>2. What you can win or lose</b><span>At expiry</span></div>${svgPay()}<p>Below the strike you lose the premium and nothing more. Above the breakeven you are in profit, and it keeps growing as the price moves further.</p></div>
-      <div class="hw-card hw-ex"><div class="hw-h"><b>3. A real example</b><span>Live price</span></div>
-        <ul><li><span>1</span><div>${d.b} is now <b class="num">${nf(d.S, d.S < 10 ? 4 : 0)}</b> USDT. You expect it to rise, so you buy <b class="hw-up">UP</b> with a target of <b class="num">${nf(d.K, d.K < 10 ? 4 : 0)}</b> (+0.5%), expiring in 1 hour.</div></li>
+      <p class="hw-lead">An option is a bet on where the price will be at a set time. You pay a small fee up front, the <b>premium</b>. That fee is the <b>most you can lose</b>.</p>
+      ${hwSec("callput")}${hwSec("strike")}${hwSec("premium")}${hwSec("prob")}${hwSec("atm")}${hwSec("steps")}
+      <div class="hw-card hw-ex"><div class="hw-h"><b>How you make money</b><span>Live price example</span></div>${svgPay()}
+        <ul><li><span>1</span><div>${d.b} is now <b class="num">${nf(d.S, d.S < 10 ? 4 : 0)}</b> USDT. You expect it to rise, so you buy <b class="hw-up">UP</b> with a strike of <b class="num">${nf(d.K, d.K < 10 ? 4 : 0)}</b>, expiring in 1 hour.</div></li>
         <li><span>2</span><div>You pay a premium of <b class="num">${nf(d.prem, 2)} USDT</b> for ${+d.qty.toPrecision(3)} ${d.b}. This is your maximum loss.</div></li>
-        <li><span>3</span><div><b class="hw-up">Price ends at ${nf(d.up, d.up < 10 ? 4 : 0)} (+1.5%):</b> you receive <b class="num">${nf(d.pay, 2)} USDT</b>, a profit of <b class="num hw-up">+${nf(d.win, 2)} USDT</b>.</div></li>
-        <li><span>4</span><div><b class="hw-dn">Price ends below ${nf(d.K, d.K < 10 ? 4 : 0)}:</b> the option expires worthless and you lose <b class="num hw-dn">-${nf(d.prem, 2)} USDT</b>, never more.</div></li></ul></div>
-      <p class="hw-fine">You can also sell an option early at its current value, before expiry.</p>
+        <li><span>3</span><div><b class="hw-up">Price ends at ${nf(d.up, d.up < 10 ? 4 : 0)}:</b> you receive <b class="num">${nf(d.pay, 2)} USDT</b>, a profit of <b class="num hw-up">+${nf(d.win, 2)} USDT</b>.</div></li></ul></div>
+      <div class="hw-card hw-ex"><div class="hw-h"><b>When you lose</b></div>
+        <ul><li><span>!</span><div><b class="hw-dn">Price ends on the wrong side of the strike:</b> the option expires worthless and you lose <b class="num hw-dn">-${nf(d.prem, 2)} USDT</b>, never more.</div></li></ul>
+        <p>You can also sell early at the current value, before expiry.</p></div>
       <button class="btn btn-primary btn-block" data-ok style="margin-top:12px;height:46px">Got it</button></div>`;
+  }
+  /* small info popup: Near vs Moderate vs Aggressive */
+  function tgtInfo(){
+    const S = spotOf(base), exp = expOf(expKey); let rows = "";
+    const info = [["Near", "ATM", "Costs the most. Wins about half the time. Pays back steadily.", "hp-dot"], ["Moderate", "+1 step", "Costs less. Wins less often. Pays more when it works.", "hp-dot2"], ["Aggressive", "+3 steps", "Cheapest. Wins rarely. Biggest payoff per USDT paid.", "hp-dot3"]];
+    if (S != null){ const ts = tgtStrikes(S);
+      rows = info.map((r, i) => { const g = quote(side, ts[i].K, exp, 1).g; return `<div class="op-ti"><b>${r[0]}<small> ${r[1]}</small></b><p>${r[2]}</p><p class="op-ti-e">Example: strike <b class="num">${px(base, ts[i].K)}</b>, costs <b class="num">${fp(g.price*SPREAD)}</b> per ${base}, chance about <b class="num">${Math.round(Math.abs(g.delta)*100)}%</b>.</p></div>`; }).join(""); }
+    else rows = info.map(r => `<div class="op-ti"><b>${r[0]}<small> ${r[1]}</small></b><p>${r[2]}</p></div>`).join("");
+    tipOpen("Near, Moderate, Aggressive", `<p>All three bet on the same direction. They differ in how far the strike is from the price.</p>
+      ${hsv("0 0 320 86", `<line class="hp-ln" x1="14" y1="40" x2="306" y2="40"/>${[[40,"Near"],[130,"Moderate"],[250,"Aggressive"]].map(([x, l], i) => `<circle class="${["hp-dot","hp-dot2","hp-dot3"][i]}" cx="${x}" cy="40" r="6"/><text class="hp-t ${i ? "" : "hp-b"}" x="${x}" y="64" text-anchor="middle">${l}</text>`).join("")}<text class="hp-t" x="40" y="22" text-anchor="middle">$$$ · likely</text><text class="hp-t" x="250" y="22" text-anchor="middle">$ · unlikely</text>`, "Strike distance from near to aggressive")}
+      ${rows}`);
   }
 
   function setMode(m){
@@ -525,6 +536,7 @@ Pages.options = (params) => {
     root.querySelectorAll("#opMode [data-mode]").forEach(b => b.classList.toggle("on", b.dataset.mode === m));
     $("#opSimple").hidden = m !== "simple"; $("#opPro").hidden = m !== "pro"; $("#opHead").hidden = m !== "pro";
     root.querySelectorAll("#opSide button").forEach(x => x.classList.toggle("on", x.dataset.side === side));
+    const pb = root.querySelector('[data-pt="pos"]'); if (pb) pb.hidden = m === "simple"; ptab = m === "simple" ? "hist" : "pos"; root.querySelectorAll("[data-pt]").forEach(b => b.classList.toggle("on", b.dataset.pt === ptab));
     if (m === "simple") renderSimple(); else renderAll();
     placeChart();
   }
@@ -623,13 +635,14 @@ Pages.options = (params) => {
       if (x.closest("[data-pick2]")) return pickSheet();
       let b;
       if ((b = x.closest("[data-help]"))){ e.stopPropagation(); return helpOpen(b.dataset.help, b.dataset.ha); }
-      if ((b = x.closest("[data-qside]"))){ side = b.dataset.qside; root.querySelectorAll("#sDir button").forEach(y => y.classList.toggle("on", y.dataset.side === side)); renderSDyn(); return simpleBuy(); }
-      if ((b = x.closest("#sDir [data-side]"))){ side = b.dataset.side; root.querySelectorAll("#sDir button").forEach(y => y.classList.toggle("on", y === b)); return renderSDyn(); }
+      if (x.closest("[data-how]")) return infoSheet();
+      if (x.closest("[data-tginfo]")) return tgtInfo();
+      if ((b = x.closest("[data-close]"))) return closePos(b.dataset.close);
+      if ((b = x.closest("[data-qside]"))){ side = b.dataset.qside; renderSDyn(); return simpleBuy(); }
       if ((b = x.closest("[data-exp]"))){ expKey = b.dataset.exp; if (pctSel != null && !pctsOf().includes(pctSel)) pctSel = null; renderSExps(); return renderSDyn(); }
       if ((b = x.closest("[data-t]"))){ tgt = +b.dataset.t; pctSel = null; return renderSDyn(); }
       if ((b = x.closest("[data-pct]"))){ const v = +b.dataset.pct; pctSel = pctSel === v ? null : v; return renderSDyn(); }
-      if ((b = x.closest("#sAmts [data-a]"))){ if (b.dataset.a === "max"){ amtMax = true; } else { amtMax = false; amt = +b.dataset.a; $("#sAmt").value = amt; } $("#sF").classList.remove("err"); return renderSDyn(); }
-      if (x.closest("#sGo")) simpleBuy(); };
+      };
     sm.addEventListener("keydown", e => { const h = e.target.closest && e.target.closest("[data-help]"); if (h && (e.key === "Enter" || e.key === " ")){ e.preventDefault(); helpOpen(h.dataset.help, h.dataset.ha); } });
     sm.addEventListener("input", e => {
       if (e.target.id === "qAmt"){ const q = e.target, pos = q.selectionStart, digs = q.value.slice(0, pos).replace(/[^\d.]/g, "").length;
@@ -638,7 +651,7 @@ Pages.options = (params) => {
         q.value = f; let n = 0, i = 0; for (; i < f.length && n < digs; i++) if (/[\d.]/.test(f[i])) n++; try { q.setSelectionRange(i, i); } catch {}
         return setAmt(parseFloat(raw) || 0, false); }
       if (e.target.id === "qRng"){ const p = +e.target.value, bal = store.wb("options"); if (p >= 100) return setAmt(bal, true); return setAmt(Math.floor(bal*p) / 100, false); }
-      if (e.target.id !== "sAmt") return; amtMax = false; amt = parseFloat(e.target.value) || 0; $("#sF").classList.remove("err"); renderSDyn(); });
+    });
     setMode(mode);
     $("#opExps").onclick = e => { const b = e.target.closest("[data-exp]"); if (!b) return; expKey = b.dataset.exp; if (pctSel != null && !pctsOf().includes(pctSel)) pctSel = null; renderExps(); renderChain(); };
     $("#opSide").onclick = e => { const b = e.target.closest("[data-side]"); if (!b) return; side = b.dataset.side; root.querySelectorAll("#opSide button").forEach(x => x.classList.toggle("on", x === b)); renderChain(); };
@@ -651,7 +664,7 @@ Pages.options = (params) => {
       const wait = Math.max(0, 250 - (performance.now() - tT)); tTimer = setTimeout(() => { tTimer = 0; tT = performance.now(); if (!root) return; if (mode === "simple"){ renderSLive(); renderSDyn(); } else renderChain(); tickList(); }, wait); };
     let lastExp = EXPS.map(([k]) => expOf(k)).join();
     offs.push(bus.on("tick", onTick), bus.on("list", () => { renderAll(); if (mode === "simple") renderSimple(); ensureChart(); }), bus.on("meta", x => x === base && renderHead()), bus.on("balance", () => { if (mode === "simple" && amtMax) renderSDyn(); }),
-      bus.on("sec", () => { const cur = EXPS.map(([k]) => expOf(k)).join(); if (cur !== lastExp){ lastExp = cur; renderExps(); renderSExps(); renderChain(); renderSDyn(); } else tickExps(); if (mode === "simple") renderSLive(); tickList(); }));
+      bus.on("sec", () => { const cur = EXPS.map(([k]) => expOf(k)).join(); if (cur !== lastExp){ lastExp = cur; renderExps(); renderSExps(); renderChain(); renderSDyn(); } else tickExps(); if (mode === "simple"){ renderSLive(); tickQE(); } tickList(); }));
   }, unmount(){ hctx = null; offs.forEach(f => f()); offs = []; if (chartLive){ try { CH.destroy(); } catch {} } chartLive = false; chartEl = null; clearTimeout(tTimer); tTimer = 0; refresh = null; root = null; }};
 };
 })();

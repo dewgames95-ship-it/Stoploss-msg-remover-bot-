@@ -349,3 +349,14 @@ html[data-theme="light"] .mkpop{background:rgba(255,255,255,.98);border-color:#E
 .mk-b .up{color:var(--up,#2EBD85)}.mk-b .down{color:var(--down,#F6465D)}
 html body .cs .cs-top,html body .cs .cs-grid{display:grid!important}
 html body .cs .cs-top button,html body .cs .cs-chip{width:100%;min-width:0;margin:0}
+
+/* ===== v7.5 (agent A): smaller liquidation window (no "Filled 24h" row), smaller info icon ===== */
+html body .lqbox{width:124px;padding:4px 6px 5px;font-size:10px;line-height:1.25;border-radius:5px}   /* (polish72 keeps text at its 11px minimum) */
+html body .lqbox .lqb-h{margin-bottom:1px}
+html body .lqbox .lqb-h b{white-space:nowrap}
+html body .lqbox .lqb-src{font-size:8.5px;line-height:10px;margin:-1px 0 2px}
+html body .lqbox .lqb-r,html body .lqbox .lqb-s{min-height:13px;gap:4px}
+html body .lqbox .lqb-r i{width:5px;height:5px}
+html body .lqbox .lqb-i{width:12px;height:12px;margin:-1px -1px -1px 0}
+html body .lqbox .lqb-i svg{width:10px;height:10px}
+html body .lqbox.sm{width:auto;padding:3px 5px 4px}

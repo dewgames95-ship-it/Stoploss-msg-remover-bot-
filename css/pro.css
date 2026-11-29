@@ -51,12 +51,29 @@ html:root[data-theme] .btn-primary,html:root[data-theme] .px-btn.pri,html:root[d
 /* ===== v7.4 (lead) ===== */
 /* pull-to-refresh: no native rubber-band / colour flash, the page stays still */
 html{overscroll-behavior-y:none}
-/* "?" help icons: clean 16px ring, glyph never touches the border (the 11px text floor does not apply to icon glyphs) */
-html:root[data-theme] :is(.hq,.fee-q,.lqb-q,.bx-q,.ax-q){display:inline-grid!important;place-items:center;box-sizing:border-box;width:16px!important;height:16px!important;min-width:16px;padding:0!important;border-radius:50%;border:1.3px solid currentColor!important;color:var(--muted);background:transparent!important;font:700 9.5px/1 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif!important;font-size:9.5px!important;letter-spacing:0;text-indent:0;vertical-align:-3px;opacity:.9}
-html:root[data-theme] :is(.hq,.fee-q,.lqb-q,.bx-q,.ax-q):active{color:var(--text)}
-html:root[data-theme] :is(.hq,.fee-q,.lqb-q,.bx-q,.ax-q) svg{width:10px;height:10px}
+/* "?" help icons (v7.5): ~50% smaller than v7.4, sit on the text's middle line, small gap after the text.
+   The visible ring is 10px; an invisible ::after keeps a finger-sized tap area. */
+html:root[data-theme] :is(.hq,.fee-q,.lqb-q,.bx-q,.ax-q,.ai-q,.lq-q,.a2-q,.hq-i){position:relative;display:inline-grid!important;place-items:center;box-sizing:border-box;width:10px!important;height:10px!important;min-width:10px!important;min-height:10px!important;padding:0!important;margin:0 0 0 4px!important;border-radius:50%;border:1px solid currentColor!important;color:var(--muted);background:transparent!important;box-shadow:none!important;font:800 7px/1 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif!important;font-size:7px!important;letter-spacing:0;text-indent:0;vertical-align:middle;align-self:center;flex:0 0 auto;top:-1px;opacity:.85;cursor:pointer}
+html:root[data-theme] :is(.hq,.fee-q,.lqb-q,.bx-q,.ax-q,.ai-q,.lq-q,.a2-q,.hq-i)::after{content:"";position:absolute;inset:-10px}
+html:root[data-theme] :is(.hq,.fee-q,.lqb-q,.bx-q,.ax-q,.ai-q,.lq-q,.a2-q,.hq-i):active{color:var(--text)}
+html:root[data-theme] :is(.hq,.fee-q,.lqb-q,.bx-q,.ax-q,.ai-q,.lq-q,.a2-q,.hq-i) svg{width:7px;height:7px}
+/* popups: their own scroll never drags the page behind */
+.modal,.uitip-b,.sheet-b{overscroll-behavior:contain}
 /* add-margin "+" next to Margin (USDT): smaller, lighter ring, centred plus */
 html:root[data-theme] .pc-addm{width:16px;height:16px;border:1.2px solid var(--muted);color:var(--text-2,var(--muted))}
 html:root[data-theme] .pc-addm svg{width:9px;height:9px;stroke-width:2.6}
 /* position cards: a little wider so less page background shows at the sides */
 html:root[data-theme] .fxr .pc,html:root[data-theme] .bin-page .pc{margin-left:-10px;margin-right:-10px;padding-left:14px;padding-right:14px}
+
+/* ===== v7.5 SPARK interactive ROI / PnL chart (js/spark.js) ===== */
+.spk-w{position:relative;display:block;width:100%;touch-action:pan-y;-webkit-tap-highlight-color:transparent;cursor:crosshair;user-select:none;-webkit-user-select:none}
+.spk-svg{position:absolute;inset:0;display:block;overflow:visible}
+.spk-l{stroke-width:1.8;stroke-linejoin:round;stroke-linecap:round;vector-effect:non-scaling-stroke}
+.spk-v,.spk-d,.spk-tt{position:absolute;opacity:0;pointer-events:none;transition:opacity .12s}
+.spk-v{left:0;top:0;bottom:0;width:0;border-left:1px dashed color-mix(in srgb,var(--text) 55%,transparent)}
+.spk-d{left:-4px;top:-4px;width:8px;height:8px;border-radius:50%;background:var(--c);box-shadow:0 0 0 2px var(--card,#fff)}
+.spk-tt{left:0;top:0;z-index:3;display:flex;flex-direction:column;gap:1px;padding:5px 8px;border-radius:8px;white-space:nowrap;font-size:11px;line-height:1.3;background:var(--card-2,#222);border:1px solid var(--card-bd,var(--line));box-shadow:0 4px 14px rgba(0,0,0,.25)}
+.spk-tt span{color:var(--muted);font-size:10.5px}.spk-tt b{font-weight:700;color:var(--text)}.spk-tt b.up{color:var(--up)}.spk-tt b.down{color:var(--down)}
+.spk-on .spk-v,.spk-on .spk-d,.spk-on .spk-tt{opacity:1}
+.spk-sm .spk-tt{flex-direction:row;gap:6px;padding:3px 7px;top:-2px}
+.spk-lo .spk-tt{top:auto;bottom:0}.spk-sm.spk-lo .spk-tt{bottom:-2px}
