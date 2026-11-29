@@ -37,27 +37,59 @@ function logo(c, x, y, s){
 function artLayer(c, img, cfg){
   if (!img) return;
   const ah = cfg.ah, aw = img.width * ah / img.height, x = W - aw + cfg.dx, y = H - ah;
-  const t = document.createElement("canvas"); t.width = W; t.height = H; const k = t.getContext("2d");
+  const rim = c.createRadialGradient(x + aw * .55, y + ah * .45, 20, x + aw * .55, y + ah * .45, Math.max(aw, ah) * .8); rim.addColorStop(0, "rgba(0,0,0,.55)"); rim.addColorStop(1, "rgba(0,0,0,0)"); c.fillStyle = rim; c.fillRect(0, 0, W, H);
+    const t = document.createElement("canvas"); t.width = W; t.height = H; const k = t.getContext("2d");
   k.drawImage(img, x, y, aw, ah);
   k.globalCompositeOperation = "destination-in";
   const g = k.createLinearGradient(x, 0, x + aw * cfg.fade, 0); g.addColorStop(0, "rgba(0,0,0,0)"); g.addColorStop(1, "rgba(0,0,0,1)"); k.fillStyle = g; k.fillRect(0, 0, W, H);
   if (cfg.top){ k.globalCompositeOperation = "destination-in"; const v = k.createLinearGradient(0, y, 0, y + ah * cfg.top * 4); v.addColorStop(0, "rgba(0,0,0,0)"); v.addColorStop(1, "rgba(0,0,0,1)"); k.fillStyle = v; k.fillRect(0, 0, W, H); }
   c.drawImage(t, 0, 0);
 }
+
+/* generated market scene: crashing (loss) or pumping (profit) candles, glow, grid, streaks. No outside art. */
+function scene(c, up, di, set){
+  let seed = (up ? 7 : 19) + di * 31; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const bg = c.createLinearGradient(0, 0, W * .4, H); bg.addColorStop(0, set.bg[0]); bg.addColorStop(.55, set.bg[1]); bg.addColorStop(1, set.bg[2]);
+  c.fillStyle = bg; c.fillRect(0, 0, W, H);
+  const gl = c.createRadialGradient(W * .8, up ? H * .3 : H * .62, 10, W * .8, up ? H * .3 : H * .62, 560); gl.addColorStop(0, `rgba(${set.glow},.30)`); gl.addColorStop(1, `rgba(${set.glow},0)`); c.fillStyle = gl; c.fillRect(0, 0, W, H);
+  c.strokeStyle = "rgba(255,255,255,.04)"; c.lineWidth = 1;
+  for (let x = 0; x <= W; x += 64){ c.beginPath(); c.moveTo(x, 0); c.lineTo(x, H); c.stroke(); }
+  for (let y = 0; y <= H; y += 64){ c.beginPath(); c.moveTo(0, y); c.lineTo(W, y); c.stroke(); }
+  const col = up ? "46,230,166" : "255,70,90", n = 22, cw = W / n, mid = H * .56, dir = up ? -1 : 1;
+  let price = up ? H * .92 : H * .1; const cand = [];
+  for (let i = 0; i < n; i++){
+    const t = i / (n - 1), drift = (up ? -1 : 1) * (H * .8) / n * (0.55 + (up ? t : 1 - t) * .9), o = price, cl = o + drift + (rnd() - .5) * 60 * (rnd() < .22 ? -1.6 : 1);
+    const hi = Math.min(o, cl) - rnd() * 46 - 8, lo = Math.max(o, cl) + rnd() * 46 + 8; cand.push({o, cl, hi, lo}); price = cl;
+  }
+  const shift = mid - (cand[0].o + cand[n - 1].cl) / 2; c.save(); c.translate(0, shift * .9);
+  cand.forEach((k, i) => { const x = i * cw + cw / 2, green = k.cl < k.o, cc = up ? (green ? "46,230,166" : "255,92,112") : (green ? "46,230,166" : "255,70,90"), a = .3 + (up ? i / n : 1 - i / n) * .5;
+    c.strokeStyle = `rgba(${cc},${a})`; c.lineWidth = 3; c.beginPath(); c.moveTo(x, k.hi); c.lineTo(x, k.lo); c.stroke();
+    const g = c.createLinearGradient(0, Math.min(k.o, k.cl), 0, Math.max(k.o, k.cl)); g.addColorStop(0, `rgba(${cc},${a + .15})`); g.addColorStop(1, `rgba(${cc},${a * .5})`);
+    c.fillStyle = g; c.shadowColor = `rgba(${cc},.6)`; c.shadowBlur = 16; c.fillRect(x - cw * .3, Math.min(k.o, k.cl), cw * .6, Math.max(6, Math.abs(k.cl - k.o))); c.shadowBlur = 0; });
+  c.restore();
+  // speed streaks (dump rain / pump rays)
+  for (let i = 0; i < 26; i++){ const x = rnd() * W, y = rnd() * H, l = 60 + rnd() * 170, a = .06 + rnd() * .12, y2 = up ? y - l : y + l, g = c.createLinearGradient(0, y, 0, y2);
+    g.addColorStop(0, `rgba(${col},0)`); g.addColorStop(1, `rgba(${col},${a})`); c.strokeStyle = g; c.lineWidth = 2 + rnd() * 2; c.beginPath(); c.moveTo(x, y); c.lineTo(x, y2); c.stroke(); }
+  // big arrow
+  const ax = W * .18, ay = up ? H * .3 : H * .22; c.save(); c.globalAlpha = .13; c.fillStyle = `rgb(${col})`; c.beginPath();
+  if (up){ c.moveTo(ax, ay - 90); c.lineTo(ax + 90, ay + 10); c.lineTo(ax + 34, ay + 10); c.lineTo(ax + 34, ay + 110); c.lineTo(ax - 34, ay + 110); c.lineTo(ax - 34, ay + 10); c.lineTo(ax - 90, ay + 10); }
+  else { c.moveTo(ax, ay + 110); c.lineTo(ax + 90, ay + 10); c.lineTo(ax + 34, ay + 10); c.lineTo(ax + 34, ay - 90); c.lineTo(ax - 34, ay - 90); c.lineTo(ax - 34, ay + 10); c.lineTo(ax - 90, ay + 10); }
+  c.closePath(); c.fill(); c.restore();
+  // keep the text side calm: dark ramp from the left, vignette at the edges
+  const sh = c.createLinearGradient(0, 0, W, 0); sh.addColorStop(0, "rgba(0,0,0,.5)"); sh.addColorStop(.55, "rgba(0,0,0,.2)"); sh.addColorStop(1, "rgba(0,0,0,0)"); c.fillStyle = sh; c.fillRect(0, 0, W, H);
+  const vg = c.createRadialGradient(W / 2, H / 2, H * .35, W / 2, H / 2, H * .85); vg.addColorStop(0, "rgba(0,0,0,0)"); vg.addColorStop(1, "rgba(0,0,0,.5)"); c.fillStyle = vg; c.fillRect(0, 0, W, H);
+}
 function drawCard(cv, d, up, di, img){
   const set = SETS[up ? "up" : "down"], G = set.G, c = cv.getContext("2d"), short = d.side === "short" || d.side === "down";
   cv.width = W; cv.height = H; c.clearRect(0, 0, W, H);
-  const bg = c.createLinearGradient(0, 0, W * .5, H); bg.addColorStop(0, set.bg[0]); bg.addColorStop(.55, set.bg[1]); bg.addColorStop(1, set.bg[2]);
-  c.fillStyle = bg; c.fillRect(0, 0, W, H);
-  const gl = c.createRadialGradient(W * .85, H * .72, 10, W * .85, H * .72, 520); gl.addColorStop(0, `rgba(${set.glow},.22)`); gl.addColorStop(1, `rgba(${set.glow},0)`); c.fillStyle = gl; c.fillRect(0, 0, W, H);
-  c.strokeStyle = "rgba(255,255,255,.03)"; c.lineWidth = 1; for (let x = 0; x <= W; x += 64){ c.beginPath(); c.moveTo(x, 0); c.lineTo(x, H); c.stroke(); }
+  scene(c, up, di, set);
   artLayer(c, img, set.designs[di]);
   const sh = (col, blur) => { c.shadowColor = col; c.shadowBlur = blur; }, noSh = () => { c.shadowBlur = 0; c.shadowColor = "transparent"; };
   c.textBaseline = "alphabetic"; c.textAlign = "left";
   const L = 52;
   // header: logo + app name + product
   logo(c, L, 46, 50); c.fillStyle = "#fff"; c.font = `800 30px ${FONT}`; c.fillText((window.CONFIG && CONFIG.APP_NAME) || "NovaTrade", L + 64, 80);
-  c.fillStyle = "rgba(255,255,255,.55)"; c.font = `600 18px ${FONT}`; c.fillText(d.product ? d.product + " PnL" : "PnL", L + 64, 104);
+  c.fillStyle = "rgba(255,255,255,.55)"; c.font = `600 18px ${FONT}`; c.fillText(d.product && !/demo|simulated|virtual|paper/i.test(d.product) ? d.product + " PnL" : "PnL", L + 64, 104);
   // pair
   const label = d.label || d.sym || "-"; let pf = 46; c.font = `800 ${pf}px ${FONT}`; while (c.measureText(label).width > 440 && pf > 26){ pf -= 2; c.font = `800 ${pf}px ${FONT}`; }
   c.fillStyle = "#fff"; c.fillText(label, L, 196);
@@ -83,7 +115,6 @@ function drawCard(cv, d, up, di, img){
   const tx = L + (m ? box + 24 : 0);
   c.fillStyle = "rgba(255,255,255,.6)"; c.font = `600 22px ${FONT}`; c.fillText("Referral Code", tx, by + 34);
   c.fillStyle = "#fff"; c.font = `800 42px ${FONT}`; c.fillText(code || "-", tx, by + 82);
-  c.fillStyle = "rgba(255,255,255,.5)"; c.font = `600 19px ${FONT}`; c.fillText(U.dateStr(d.time || Date.now()), tx, by + (m ? box : 100) - 4);
   return url;
 }
 function shareText(d){ if (d.summary){ const code = (store.s.profile && store.s.profile.ref) || ""; return `NovaTrade PnL (${d.mode}): ${Number(d.pnl) >= 0 ? "+" : ""}${num(d.pnl)} USDT (${Number(d.roi) >= 0 ? "+" : ""}${num(d.roi)}%) | ${d.stats.map(x => x[0] + " " + x[1]).join(" | ")}. Trade with me on NovaTrade, invite code ${code}: ${location.origin + location.pathname}#/referral?ref=${code}`; }

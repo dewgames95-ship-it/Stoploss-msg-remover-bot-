@@ -931,3 +931,46 @@ body.pd-pm .tabs.pd-strip{border-bottom:1px solid var(--line)}
 .pd-hx-chips li{display:inline-flex;align-items:center;gap:6px;padding:6px 10px 6px 8px;border-radius:999px;border:1px solid var(--line);background:var(--card-2);font-size:11.5px;line-height:1.3;color:var(--text-2);max-width:100%}
 .pd-hx-chips li i{display:grid;flex:none;color:var(--brand)}
 @media (max-width:380px){.pd-sub{gap:13px}.pd-sub a{font-size:13.5px}}
+
+/* odds / price toggle: round icon button bottom-right of the chart, tiny label to its left */
+.pd-ptg{position:absolute;right:20px;bottom:6px;z-index:7;width:24px;height:24px;display:grid;place-items:center;border-radius:50%;font:700 11px/1 inherit;font-family:inherit;color:var(--text-2);background:rgba(132,142,156,.16);border:1px solid rgba(132,142,156,.28);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);padding:0;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.pd-ptg:active{background:rgba(132,142,156,.3)}
+.pd-ptg.on{color:var(--brand);border-color:color-mix(in srgb,var(--brand) 55%,transparent)}
+.pd-ptg.sec{right:12px;top:10px;bottom:auto}
+.pd-ptg i{font-style:normal}
+.pd-ptg span{position:absolute;right:calc(100% + 5px);top:50%;transform:translateY(-50%);font:600 9px/1 inherit;font-family:inherit;color:var(--muted);white-space:nowrap;pointer-events:none;opacity:.85}
+.pd-ptg.sec span{display:none}
+
+/* live "Ending in ..." countdown + position chip */
+.pd-cd{font-variant-numeric:tabular-nums;white-space:nowrap}
+.pd-endchip{display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:999px;background:var(--brand-soft);color:var(--brand);font-size:11px;font-weight:700;line-height:16px}
+.pd-card-f .pd-endd{gap:4px}
+
+/* v7.6.4: position rows inside their section card are flat rows (no second framed card): the outer card's rounded corners and padding hold them */
+body.pd-pm .pd-sec .pd-prow,.pd-sec .pd-prow{background:none;border:0;border-bottom:1px solid var(--line);border-radius:0;box-shadow:none;padding:12px 0;margin:0}
+body.pd-pm .pd-sec .pd-prow:first-child,.pd-sec .pd-prow:first-child{padding-top:4px}
+body.pd-pm .pd-sec .pd-prow:last-child,.pd-sec .pd-prow:last-child{border-bottom:0;padding-bottom:2px}
+.pd-prow .pdx-ptag{margin-top:6px}
+/* any other card nested in a section: radius = outer radius - gap (never sharper than 8px), no heavy border */
+body.pd-pm .pd-sec .pd-hc,body.pd-pm .pd-sec .pd-card{border-radius:max(8px,calc(var(--r-card,12px) - 6px));border-color:var(--line)}
+
+/* notifications bell (opens PDX.openNotif) */
+.pd-bell{position:relative;display:grid;place-items:center;width:34px;height:34px;border-radius:50%;flex:none;color:var(--text-2);background:var(--input);-webkit-tap-highlight-color:transparent}
+.pd-bell:active{transform:scale(.92)}
+.pd-bell-d{position:absolute;top:6px;right:7px;width:8px;height:8px;border-radius:50%;background:var(--down);box-shadow:0 0 0 2px var(--pd-box,var(--card))}
+.pd-bell-d[hidden]{display:none}
+.pd-bal{gap:8px}
+
+/* AI suggests chip on multi-outcome events */
+.pd-out-l>div{position:relative}
+.pd-ai{margin-top:5px;position:relative}
+.pd-ai-p{display:inline-flex;align-items:center;gap:5px;height:22px;padding:0 3px 0 7px;border-radius:999px;font-size:11px;font-weight:600;color:var(--text-2);white-space:nowrap;background:linear-gradient(135deg,color-mix(in srgb,#4FC3F7 16%,transparent),color-mix(in srgb,#B15CFF 16%,transparent));border:1px solid color-mix(in srgb,#6C7BFF 38%,transparent)}
+.pd-ai-p i{display:grid;place-items:center;flex:none}
+.pd-ai-p b{font-weight:800}.pd-ai-p b.up{color:var(--up)}.pd-ai-p b.down{color:var(--down)}
+.pd-ai-q{width:18px;height:18px;border-radius:50%;display:grid;place-items:center;padding:0;margin-left:1px;font-size:11px;font-weight:800;line-height:1;color:var(--text-2);background:rgba(128,138,150,.2);-webkit-tap-highlight-color:transparent}
+.pd-ai-pop{position:absolute;z-index:20;left:0;top:calc(100% + 6px);width:min(272px,calc(100vw - 64px));padding:9px 11px;border-radius:10px;font-size:12px;font-weight:500;line-height:1.4;color:var(--text);white-space:normal;background:var(--card-2,var(--card));border:1px solid var(--line-2);box-shadow:0 8px 24px rgba(0,0,0,.35)}
+.pd-ai-pop[hidden]{display:none}
+.pd-ai-pop b{color:#4FC3F7;font-weight:800}
+.pd-out-l .pd-ai b{display:inline;font-size:inherit;white-space:normal;overflow:visible;text-overflow:clip}
+.pd-out-l .pd-ai-pop b{color:#4FC3F7}
+.pd-out-l .pd-ai-p b{white-space:nowrap}

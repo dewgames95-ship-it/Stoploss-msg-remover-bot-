@@ -44,6 +44,15 @@ const shr = v => fmt(v, 2);
 const dShort = iso => { const t = Date.parse(iso); return isNaN(t) ? "" : new Date(t).toLocaleDateString("en-US", {month:"short", day:"numeric", year:"numeric"}); };
 const ago = t => { const d = (now() - t) / 1000; if (d < 60) return Math.max(1, Math.floor(d)) + "s ago"; if (d < 3600) return Math.floor(d/60) + "m ago"; if (d < 86400) return Math.floor(d/3600) + "h ago"; return Math.floor(d/86400) + "d ago"; };
 const endsIn = iso => { const t = Date.parse(iso); if (isNaN(t)) return ""; const d = t - now(); if (d <= 0) return "Ended"; if (d < 3600e3) return Math.ceil(d/60e3) + "m left"; if (d < 86400e3) return Math.floor(d/3600e3) + "h left"; return dShort(iso); };
+/* v7.6.4: live "Ending in 5d 7h 7m 7s" countdown (units that are zero are dropped from the left). ONE shared 1 s ticker for every [data-cd]
+   element in the document; screens call `offs.push(cdAcquire())` on mount so it stops when the last one unmounts. */
+const cdParts = iso => { const t = Date.parse(iso); if (isNaN(t)) return null; let s = Math.floor((t - now()) / 1000); if (s <= 0) return ""; const v = [Math.floor(s / 86400), Math.floor(s % 86400 / 3600), Math.floor(s % 3600 / 60), s % 60], L = ["d", "h", "m", "s"]; let i = 0; while (i < 3 && v[i] === 0) i++; return v.slice(i).map((x, k) => x + L[i + k]).join(" "); };
+const cdTxt = (iso, pre = "Ending in ", ended = "Ended") => { const x = cdParts(iso); return x == null ? "" : x === "" ? ended : pre + x; };
+const cdEl = (iso, pre = "Ending in ", ended = "Ended", cls = "") => `<span class="num pd-cd ${cls}" data-cd="${esc(iso)}" data-cdp="${esc(pre)}" data-cde="${esc(ended)}">${esc(cdTxt(iso, pre, ended))}</span>`;
+let cdN = 0, cdT = 0;
+function cdTick(){ if (document.hidden) return; document.querySelectorAll("[data-cd]").forEach(el => { const t = cdTxt(el.dataset.cd, el.dataset.cdp, el.dataset.cde); if (t && el.textContent !== t) el.textContent = t; }); }
+function cdAcquire(){ cdN++; if (!cdT) cdT = setInterval(cdTick, 1000); let done = false; return () => { if (done) return; done = true; if (--cdN <= 0){ cdN = 0; clearInterval(cdT); cdT = 0; } }; }
+window.PDCD = {txt: cdTxt, el: cdEl, acquire: cdAcquire};
 /* v7.1: small countdown under the end date: "3d 7h 3m left" / "7h 3m left" / "12m left" (refreshed every minute) */
 const leftTxt = iso => { const t = Date.parse(iso); if (isNaN(t)) return ""; let m = Math.ceil((t - now()) / 60e3); if (m <= 0) return "Ended"; const d = Math.floor(m / 1440), h = Math.floor(m % 1440 / 60), mm = m % 60; return (d ? d + "d " : "") + (d || h ? h + "h " : "") + mm + "m left"; };
 const img = (src, cls = "pd-img", alt = "") => src ? `<img class="${cls}" src="${esc(src)}" alt="${esc(alt)}" loading="lazy" decoding="async" onerror="this.style.visibility='hidden'">` : `<span class="${cls} pd-img-ph">${ic("target", 18)}</span>`;
@@ -609,6 +618,7 @@ const STRIP = `<div class="tabs pd-strip" style="gap:20px;margin:0 -16px;padding
 const SUB = [["", "Markets"], ["leaderboard", "Leaderboard"], ["copy", "Copy"], ["portfolio", "Portfolio"], ["profile", "Profile"]];
 const subnav = on => `<nav class="pd-sub" aria-label="Prediction sections">${SUB.map(([k, l]) => `<a href="#/predict${k ? "/" + k : ""}" class="${on === k ? "on" : ""}" ${on === k ? 'aria-current="page"' : ""}>${l}</a>`).join("")}</nav>`;
 const balBar = () => `<div class="pd-bal"><div class="pd-bal-l"><span class="pd-bal-k">Prediction balance<span class="pd-lv" data-lv><i></i>Live</span></span><b class="num" data-pd-bal>${usd(bal())}</b></div>
+  <button class="pd-bell" data-pdnotif type="button" aria-label="Notifications">${ic("bell", 18, 2)}<i class="pd-bell-d" data-pdnd hidden></i></button>
   <button class="pd-mode ${isDemo() ? "demo" : "real"}" data-acct type="button" aria-label="Account: ${modeLabel()}. Tap to switch">${modeLabel()}${ic("chevd", 12, 2.4)}</button>
   <button class="pd-xf" data-pd-xf type="button" aria-label="Transfer to Prediction wallet">${ic("plus", 18, 2.4)}</button></div>`;
 const backHead = (title, right = "") => `<header class="pd-head"><button class="pd-ib" data-back aria-label="Go back">${ic("back", 22)}</button><h1>${esc(title)}</h1>${right || '<span class="pd-ib"></span>'}</header>`;
@@ -620,11 +630,12 @@ function bindCommon(root, offs){
     window.NAV_GUARD = g; offs.push(() => { if (window.NAV_GUARD === g) window.NAV_GUARD = null; });
   }
   root.querySelectorAll("[data-acct]").forEach(b => b.onclick = e => { e.stopPropagation(); if (window.ACCT) ACCT.sheet(); else toast("Demo account", "info"); });
-  root.addEventListener("click", e => { if (e.target.closest("[data-pd-xf]")){ hap(10); UI.transferSheet({to: W}); } const hw = e.target.closest("[data-hiw]"); if (hw){ hap(6); hiwPop(hw.closest(".pd-rs") ? "ud" : "gen"); } });
+  root.addEventListener("click", e => { if (e.target.closest("[data-pd-xf]")){ hap(10); UI.transferSheet({to: W}); } if (e.target.closest("[data-pdnotif]")){ hap(6); try { window.PDX && PDX.openNotif && PDX.openNotif(); } catch (er) { console.error(er); } } const hw = e.target.closest("[data-hiw]"); if (hw){ hap(6); hiwPop(hw.closest(".pd-rs") ? "ud" : "gen"); } });
   const upd = () => root.querySelectorAll("[data-pd-bal]").forEach(b => b.textContent = usd(bal()));
   offs.push(bus.on("balance", upd)); upd();
   const lv = () => root.querySelectorAll("[data-lv]").forEach(b => b.classList.toggle("off", WSN <= 0)); lv();
-  const lvT = setInterval(lv, 2000); offs.push(() => clearInterval(lvT));
+  const nd = () => { let n = 0; try { n = window.PDX && PDX.unread ? +PDX.unread() || 0 : 0; } catch {} root.querySelectorAll("[data-pdnd]").forEach(d => { d.hidden = !(n > 0); }); }; nd();
+  const lvT = setInterval(() => { lv(); nd(); }, 2000); offs.push(() => clearInterval(lvT));
 }
 function seed(){
   const d = data(); if (d.seeded) return; d.seeded = true;
@@ -991,7 +1002,7 @@ function quickTrade(ev, m, oi, side = "buy"){
 function ynBtn(m, i){ return `<button type="button" class="pd-ynb ${i ? "no" : "yes"}" data-buy="${m.id}" data-oi="${i}"><span>${esc(short(m.outs[i]))}</span><b class="num" data-${i ? "nb" : "yb"}="${m.id}">${cents(buyPx(m, i))}</b></button>`; }
 function card(e){
   const href = `#/predict/m/${encodeURIComponent(e.slug)}`, live = Date.parse(e.end) - now() < 86400e3 && Date.parse(e.end) > now();
-  const foot = `<div class="pd-card-f"><span class="num">${live ? '<i class="pd-live"></i>' : ""}$${cmp(e.vol)} Vol.</span><span class="pd-endc"><span class="pd-endd">${ic("clock", 12)}${esc(dShort(e.end) || endsIn(e.end))}</span>${Date.parse(e.end) > now() ? `<small class="num" data-left="${esc(e.end)}">${leftTxt(e.end)}</small>` : ""}</span></div>`;
+  const foot = `<div class="pd-card-f"><span class="num">${live ? '<i class="pd-live"></i>' : ""}$${cmp(e.vol)} Vol.</span><span class="pd-endc"><span class="pd-endd">${ic("clock", 12)}${cdEl(e.end)}</span></span></div>`;
   if (e.markets.length === 1){
     const m = e.markets[0];
     return `<article class="pd-card" data-ev="${esc(e.slug)}"><div class="pd-card-h">${img(e.img)}<a class="pd-card-q" href="${href}">${esc(e.title)}</a>${gauge(chance(m), m.id)}</div>
@@ -1150,6 +1161,7 @@ function listScreen(){
     });
     if ("IntersectionObserver" in window){ io = new IntersectionObserver(es => { if (es.some(x => x.isIntersecting) && events.length && !loading && !done && !err) load(false); }, {rootMargin: "600px"}); io.observe($("#pdMore")); }
     if (!cfg().enabled) return;
+    offs.push(cdAcquire());
     timers.push(setInterval(() => { if (!document.hidden) tickRounds(); }, 1000));
     const tickLeft = () => { if (document.hidden || !root) return; root.querySelectorAll("[data-left]").forEach(el => { const t = leftTxt(el.dataset.left); if (el.textContent !== t) el.textContent = t; }); };
     timers.push(setInterval(tickLeft, 15000)); document.addEventListener("visibilitychange", tickLeft); offs.push(() => document.removeEventListener("visibilitychange", tickLeft));
@@ -1164,6 +1176,46 @@ function listScreen(){
 /* =====================================================================================================
    Screen 2: Market detail  (#/predict/m/<slug>[/<market id>])
    ===================================================================================================== */
+/* ---------- v7.6.4: "AI suggests" on multi-outcome events (no external AI: a deterministic whale-style heuristic) ----------
+   Only for events with 2+ open outcomes that are not crypto Up / Down rounds (those have the AI forecast), and only once some outcome is at 80c or more.
+   Scores use bucketed inputs (prices to 5c, volume shares to 5%, momentum to 2c, time to days) and ties break by market id, so every user computes the same pick.
+   The first pick is stored per event id in localStorage `nt.pdAi` and reused until the event ends. */
+const AIK = "nt.pdAi";
+const aiLoad = () => { try { return JSON.parse(localStorage.getItem(AIK) || "{}") || {}; } catch { return {}; } };
+const aiSave = o => { try { localStorage.setItem(AIK, JSON.stringify(o)); } catch {} };
+const aiSkip = ev => !ev || !ev.markets || ev.markets.length < 2 || ev.closed || /up[\s-]*(or|and)?[\s-]*down|updown/i.test((ev.slug || "") + " " + (ev.title || "")) || !!roundOf(ev);
+const aiIn = end => { const t = Date.parse(end); if (isNaN(t)) return ""; const h = (t - now()) / 36e5; return h <= 0 ? "" : h < 24 ? Math.max(1, Math.round(h)) + "h" : Math.round(h / 24) + "d"; };
+function aiCompute(ev){
+  const ms = ev.markets.filter(m => !m.closed && m.accepting !== false); if (ms.length < 2) return null;
+  const b5 = v => Math.round(v * 20) / 20, c = ms.map(m => chance(m)); if (Math.max(...c) < .8) return null;
+  const tv = ms.reduce((a, m) => a + (m.vol || 0), 0) || 1, t24 = ms.reduce((a, m) => a + (m.vol24 || 0), 0) || 0;
+  const days = Math.max(0, Math.floor((Date.parse(ev.end || ms[0].end) - now()) / 864e5)), cl = (v, a, z) => Math.max(a, Math.min(z, v));
+  const rows = ms.map((m, i) => ({m, p: b5(c[i]), pr: c[i], sh: Math.round((m.vol || 0) / tv * 20) / 20, shr: (m.vol || 0) / tv, s24: t24 ? Math.round((m.vol24 || 0) / t24 * 20) / 20 : 0, mom: cl(Math.round((m.chg || 0) * 100 / 2) * 2, -8, 8)}));
+  const fav = rows.slice().sort((a, b) => b.p - a.p || b.sh - a.sh || (a.m.id < b.m.id ? -1 : 1))[0], cand = [];
+  rows.forEach(r => {
+    if (r.p >= .8){ cand.push({r, side: "YES", sc: 30 * (r.p - .5) + 20 * r.sh + 2.5 * cl(r.mom, -6, 6) + 4 * r.s24 - (r.p >= .95 ? 4 : 0) - (r.p >= .95 && days > 7 ? 8 : 0) - (days > 30 ? 4 : 0)}); }
+    else if (r !== fav && r.p >= .05 && r.p <= .3){ cand.push({r, side: "NO", sc: 4 + 40 * (fav.p - .75) + 2 * cl(r.mom, 0, 8) - 40 * r.sh - (days > 30 ? 2 : 0)}); }
+  });
+  if (!cand.length) return null; cand.sort((a, b) => b.sc - a.sc || (a.r.m.id < b.r.m.id ? -1 : 1));
+  const w = cand[0], r = w.r, m = r.m, others = Math.max(1, tv - (m.vol || 0)) / Math.max(1, ms.length - 1), mult = (m.vol || 0) / others;
+  const cn = Math.round(r.pr * 100), mv = Math.round((m.chg || 0) * 100), mvT = mv > 0 ? `price up ${mv}¢ today` : mv < 0 ? `price down ${-mv}¢ today` : "price flat today";
+  let why;
+  if (w.side === "YES") why = `${cn}¢ YES with $${cmp(m.vol || 0)} volume — ${mult >= 1.5 ? (mult >= 10 ? Math.round(mult) : mult.toFixed(1)) + "× the average of the other outcomes" : Math.round(r.shr * 100) + "% of the event’s volume"}; ${mvT}`;
+  else why = `Yes is only ${cn}¢ on $${cmp(m.vol || 0)} volume (${Math.round(r.shr * 100)}% of the event) while ${fav.m.gt || fav.m.q} leads at ${Math.round(fav.pr * 100)}¢; ${mvT}, so Yes looks overpriced`;
+  return {mid: m.id, side: w.side, why, end: ev.end || m.end || "", t: now()};
+}
+function aiPick(ev){
+  if (aiSkip(ev) || !ev.id) return null;
+  const all = aiLoad(), k = String(ev.id); let a = all[k];
+  if (!a){ a = aiCompute(ev); if (!a) return null; all[k] = a; const lim = now() - 7 * 864e5; Object.keys(all).forEach(x => { const t = Date.parse(all[x].end); if (!isNaN(t) && t < lim) all[x] = undefined; }); aiSave(all); }
+  return ev.markets.some(m => m.id === a.mid) ? a : null;
+}
+const AI_SPARK = `<svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true"><defs><linearGradient id="pdaisg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4FC3F7"/><stop offset=".55" stop-color="#6C7BFF"/><stop offset="1" stop-color="#B15CFF"/></linearGradient></defs><path fill="url(#pdaisg)" d="M12 2C12.6 7.5 16.5 11.4 22 12C16.5 12.6 12.6 16.5 12 22C11.4 16.5 7.5 12.6 2 12C7.5 11.4 11.4 7.5 12 2Z"/></svg>`;
+function aiChip(a){
+  const t = aiIn(a.end), why = a.why + (t ? `; resolves in ${t}` : "") + ". Heuristic signal, not a guarantee.";
+  return `<div class="pd-ai"><span class="pd-ai-p"><i>${AI_SPARK}</i>AI suggests <b class="${a.side === "YES" ? "up" : "down"}">${a.side}</b><button type="button" class="pd-ai-q" data-aiq aria-label="Why this suggestion?" aria-expanded="false">?</button></span><div class="pd-ai-pop" role="tooltip" hidden><b>Why?</b> ${esc(why)}</div></div>`;
+}
+
 const TFS = [["1h", "1H", "1h", 1], ["6h", "6H", "6h", 2], ["1d", "1D", "1d", 5], ["1w", "1W", "1w", 30], ["1m", "1M", "1m", 180], ["max", "ALL", "max", 720]];
 const HI = {};
 async function history(tk, tf){
@@ -1231,11 +1283,25 @@ function chipHtml(icon, label, val, cls = ""){ return `<span class="pd-chip"><i>
 /* positions of one wallet in one market (Data API v2 positions): avg price, invested, value now, PnL. Cached per wallet. */
 const POSC = {};
 const posNorm = r => { const size = +r.current_size || +r.total_size || 0, avg = +r.avg_price || 0; return {tk: String(r.token_id || ""), oi: +r.outcome_index === 1 ? 1 : 0, size, avg, cost: +r.entry_cost_usdc || avg * size, value: +r.current_value || 0, pnl: +r.total_pnl || 0, pct: +r.percent_pnl || 0}; };
-function posFor(m, w){
-  const k = m.cid + "|" + w, c = POSC[k]; if (c && (c.p || now() - c.t < 15e3)) return c.p || Promise.resolve([]);
-  const p = getJ(`${DAPI}/positions?user=${w}&condition=${m.cid}&limit=20`, {}, 9000).then(d => { const v = (d.data || []).map(posNorm); POSC[k] = {t: now(), v, p: Promise.resolve(v)}; return v; })
-    .catch(() => { POSC[k] = {t: now()}; return []; });
-  POSC[k] = {t: now(), p}; return p;
+function posFor(m, w, force){
+  const k = m.cid + "|" + w, c = POSC[k];
+  if (c && c.pend) return c.pend;
+  if (c && !force && now() - c.t < 15e3) return Promise.resolve(c.v || []);
+  const prev = c && c.v;
+  const p = getJ(`${DAPI}/positions?user=${w}&condition=${m.cid}&limit=20`, {}, 9000).then(d => { const v = (d.data || []).map(posNorm); POSC[k] = {t: now(), v}; return v; })
+    .catch(() => { POSC[k] = {t: now(), v: prev}; return prev || []; });
+  POSC[k] = {t: c ? c.t : 0, v: prev, pend: p}; return p;
+}
+/* ONE source of truth for a wallet's money in a market: Data API v2 positions (entry cost / current value / PnL) with "Now" re-priced from the live CLOB price.
+   Used by Top Holders, Top Money Makers / Losers and the trader sheet so the same trader shows identical numbers everywhere. fb = trade-based fallback. */
+function wfig(m, w, fb){
+  const ps = w ? posGet(m, w) : null;
+  if (ps && ps.length){
+    let inv = 0, val = 0, pnl = 0;
+    ps.forEach(x => { const lp = x.size > 0 ? x.size * outPx(m, x.oi) : x.value, v = lp > 0 || x.size > 0 ? lp : x.value; inv += x.cost; val += v; pnl += x.pnl + (v - x.value); });
+    return {inv, val, pnl, roi: inv > 0 ? pnl / inv * 100 : 0, src: "pos"};
+  }
+  return fb ? {inv: fb.invested, val: fb.value, pnl: fb.pnl, roi: fb.roi, src: "agg"} : null;
 }
 const posGet = (m, w) => { const c = POSC[m.cid + "|" + w]; return c && c.v ? c.v : null; };
 /* small pool: run fn over items, at most n at a time */
@@ -1243,18 +1309,18 @@ async function pool(items, n, fn){ let i = 0; await Promise.all(Array.from({leng
 /* one holder row (v7.6.3, two columns side by side): rank, photo, name; under it "Invested $x", "Now $y" and the PnL (Now - Invested) */
 const hcU = v => Math.abs(v) >= 1e5 ? (v < 0 ? "-" : "") + "$" + cmp(Math.abs(v)) : usd(v);
 function holderCard(h, i, oi, m, byW){
-  const px = outPx(m, oi), val = h.amount * px, a = byW && h.addr ? byW.get(h.addr) : null, avg = a && a.avg[oi] != null ? a.avg[oi] : null, ps = h.addr ? posGet(m, h.addr) : null, pp = ps && ps.find(x => x.oi === oi);
-  const inv = pp && pp.cost > 0 ? pp.cost : avg != null ? avg * h.amount : null, pnl = inv != null ? val - inv : null;
+  const px = outPx(m, oi), a = byW && h.addr ? byW.get(h.addr) : null, f = h.addr ? wfig(m, h.addr, a) : null;
+  const avg = a && a.avg[oi] != null ? a.avg[oi] : null, val0 = h.amount * px, inv = f ? f.inv : avg != null ? avg * h.amount : null, val = f ? f.val : val0, pnl = f ? f.pnl : inv != null ? val0 - inv : null;
   return `<div class="pd-hc pd-hcr pd-hcc ${oi ? "dn" : "up"}" ${h.addr ? `data-pw="${esc(h.addr)}" data-pwn="${esc(h.name)}" data-pwi="${esc(h.img || "")}" role="button" tabindex="0"` : ""}>
     <div class="pd-hcc-h"><span class="pd-hn">${i + 1}</span>${avPic(h.name, h.img, 24)}<b>${esc(h.name)}</b></div>
     <div class="pd-hcc-b"><small>Invested <span class="num">${inv != null ? hcU(inv) : "--"}</span></small><small>Now <span class="num">${hcU(val)}</span></small>${pnl != null ? `<small class="pd-hcc-p num ${sgn(pnl)}">${pnl > 0.004 ? "+" : pnl < -0.004 ? "-" : ""}${hcU(Math.abs(pnl))}</small>` : ""}</div></div>`;
 }
 /* one money maker / loser card */
 function traderCard(a, i, m, kind){
-  const sides = [0, 1].filter(k => a.buy[k] > 0);
+  const sides = [0, 1].filter(k => a.buy[k] > 0), f = wfig(m, a.w, a) || {inv: a.invested, pnl: a.pnl, roi: a.roi};
   return `<div class="pd-hc pd-tcd ${kind}" data-pw="${esc(a.w)}" data-pwn="${esc(a.name)}" data-pwi="${esc(a.img || "")}" role="button" tabindex="0">
-    <div class="pd-hc-h"><span class="pd-hn">${i + 1}</span>${avPic(a.name, a.img, 38)}<div class="pd-hc-m"><b>${esc(a.name)}</b><small>${i === 0 ? `<em class="pd-top-b ${kind}">${ic(kind === "mk" ? "crown" : "down", 11, 2.2)}${kind === "mk" ? "Top money maker" : "Biggest loss"}</em>` : esc(wShort(a.w))}</small></div><div class="pd-hc-v"><b class="num ${sgn(a.pnl)}">${usdS(a.pnl)}</b><small class="num ${sgn(a.pnl)}">${pctS(a.roi)} ROI</small></div></div>
-    <div class="pd-hc-s">${chipHtml("wallet", "Invested", usd(a.invested))}${chipHtml("pie", "Avg odds", sides.map(k => `${esc(short(m.outs[k]))} ${cents(a.avg[k])}`).join(" · ") || "--")}${chipHtml("layers", "Bought", sides.map(k => `${shr(a.buy[k])} ${esc(short(m.outs[k]))}`).join(" · ") || "--")}</div></div>`;
+    <div class="pd-hc-h"><span class="pd-hn">${i + 1}</span>${avPic(a.name, a.img, 38)}<div class="pd-hc-m"><b>${esc(a.name)}</b><small>${i === 0 ? `<em class="pd-top-b ${kind}">${ic(kind === "mk" ? "crown" : "down", 11, 2.2)}${kind === "mk" ? "Top money maker" : "Biggest loss"}</em>` : esc(wShort(a.w))}</small></div><div class="pd-hc-v"><b class="num ${sgn(f.pnl)}">${usdS(f.pnl)}</b><small class="num ${sgn(f.pnl)}">${pctS(f.roi)} ROI</small></div></div>
+    <div class="pd-hc-s">${chipHtml("wallet", "Invested", usd(f.inv))}${chipHtml("pie", "Avg odds", sides.map(k => `${esc(short(m.outs[k]))} ${cents(a.avg[k])}`).join(" · ") || "--")}${chipHtml("layers", "Bought", sides.map(k => `${shr(a.buy[k])} ${esc(short(m.outs[k]))}`).join(" · ") || "--")}</div></div>`;
 }
 /* bottom sheet with a trader's profile: photo, name, wallet, links, stats and their trades in this event */
 const isW = w => /^0x[0-9a-f]{40}$/i.test(String(w || ""));
@@ -1262,17 +1328,17 @@ function traderSheet(w, name, img, m, extra = []){
   w = String(w || "").trim(); const wl = w.toLowerCase(), pmUrl = isW(wl) ? "https://polymarket.com/profile/" + wl : "https://polymarket.com/profile/" + encodeURIComponent(w);
   const mine = () => (((TCACHE[m.cid] || {}).rows || []).concat((TCACHE[m.cid + "_l"] || {}).rows || [], extra)).filter((t, i, arr) => t.w === w && arr.findIndex(x => x.t === t.t && x.size === t.size && x.price === t.price && x.w === t.w && x.side === t.side) === i).sort((x, y) => y.t - x.t);
   const stat = (l, v, c = "") => `<div><span>${l}</span><b class="num ${c}">${v}</b></div>`;
+  const gridIn = g => stat("Invested", usd(g.inv)) + stat("Value now", usd(g.val)) + stat("PnL", usdS(g.pnl), sgn(g.pnl)) + stat("ROI", pctS(g.roi), sgn(g.roi));
   let own = null, ps = null, loading = !!m.cid;
   const body = rows => {
     const a = aggTraders(rows, m).get(w), nm0 = name || (rows[0] && rows[0].name) || wShort(w), im = img || (rows[0] && rows[0].img) || "";
-    let g = a ? {inv: a.invested, val: a.value, pnl: a.pnl, roi: a.roi} : null;
-    if (!g && ps && ps.length){ const inv = ps.reduce((q, x) => q + x.cost, 0), val = ps.reduce((q, x) => q + x.value, 0), pnl = ps.reduce((q, x) => q + x.pnl, 0); g = {inv, val, pnl, roi: inv > 0 ? pnl / inv * 100 : 0}; }
+    const g = wfig(m, w, a);
     return `<div class="pd-pf"><div class="pd-pf-h">${avPic(nm0, im, 64)}<div><b>${esc(nm0)}</b><span class="num">${esc(wShort(w))}</span></div></div>
     <a class="btn btn-primary pd-pf-l" href="${esc(pmUrl)}" target="_blank" rel="noopener noreferrer">View on Polymarket ${ic("share", 15)}</a>
     ${isW(wl) ? `<button type="button" class="btn pd-pf-l pd-pf-l2" data-fullprof>View full profile ${ic("user", 15)}</button>` : ""}
-    ${g ? `<div class="pd-pf-g">${stat("Invested", usd(g.inv))}${stat("Value now", usd(g.val))}${stat("PnL", usdS(g.pnl), sgn(g.pnl))}${stat("ROI", pctS(g.roi), sgn(g.roi))}</div>` : ""}
+    ${g ? `<div class="pd-pf-g" data-pfg>${gridIn(g)}</div>` : ""}
     <h4 class="pd-pf-t">Trades in this event</h4>${rows.length ? `<div class="pd-pf-r">${rows.slice(0, 25).map(t => `<div><span>${t.side === "SELL" ? "Sold" : "Bought"} <em class="num ${t.oi ? "down" : "up"}">${shr(t.size)} ${esc(short(t.outcome))}</em> worth <span class="num">${usd(t.size * t.price)}</span> at <span class="num">${cents(t.price)}</span></span><small>${ago(t.t)}</small></div>`).join("")}</div>` : loading ? '<div class="pd-ch-empty" style="height:60px"><span class="pd-spin"></span></div>' : `<div class="pd-fine">No trades from this trader in this event.</div>`}
-    <div class="pd-fine">Based on this event's trades.</div></div>`;
+    <div class="pd-fine">Position figures are the wallet\u2019s real holdings in this market, refreshed live.</div></div>`;
   };
   const merge = () => { const r = mine(), seen = new Set(r.map(t => t.t + "|" + t.size + "|" + t.side)); (own || []).forEach(t => { const k = t.t + "|" + t.size + "|" + t.side; if (!seen.has(k)){ seen.add(k); r.push(t); } }); return r.sort((x, y) => y.t - x.t); };
   U.sheet("Trader profile", body(merge()), el => {
@@ -1284,6 +1350,12 @@ function traderSheet(w, name, img, m, extra = []){
     tr.then(r => { own = (r || []).map(t => Object.assign({}, t, {w})); redraw(); });
     posFor(m, wl).then(r => { ps = r; redraw(); });
     Promise.all([tr, posFor(m, wl)]).finally(() => { loading = false; redraw(); });
+    /* live: re-price from the CLOB every 2.5 s, re-read the wallet's positions every ~10 s while the sheet is open */
+    let n = 0; const iv = setInterval(() => {
+      if (!el.isConnected){ clearInterval(iv); return; } if (document.hidden) return; n++;
+      const refresh = () => { const a = aggTraders(merge(), m).get(w), g = wfig(m, w, a), box = el.querySelector("[data-pfg]"); if (g && box){ const h = gridIn(g); if (box.innerHTML !== h) box.innerHTML = h; } else if (g) redraw(); };
+      if (n % 4 === 0) posFor(m, wl, true).then(r => { ps = r; refresh(); }); else refresh();
+    }, 2500);
   });
 }
 /* full-screen trader page: stats, open positions and recent activity from the Data API v2; the back arrow returns to where the user was */
@@ -1356,7 +1428,7 @@ function detailScreen(key, mid){
       <div class="pd-chart" id="pdChart"><div class="pd-ch-empty" style="height:190px"><span class="pd-spin"></span></div></div>
       ${multi ? `<div class="pd-legend" id="pdLeg"></div>` : ""}
       <div class="pd-tfs" role="tablist">${TFS.map(([k, l]) => `<button type="button" role="tab" data-tf="${k}" class="${k === tf ? "on" : ""}">${l}</button>`).join("")}</div></section>`;
-    box.innerHTML = `<div class="pd-dh">${img(ev.img, "pd-img lg")}<div><h2 class="pd-dt">${esc(rd ? rTitle(rd) : ev.title)}</h2>${rd ? `<div class="pd-dmeta"><span class="num" data-rvol>${volTxt(ev.vol)}</span>${tagHtml(shown)}</div>` : `<div class="pd-dmeta"><span class="num" data-rvol>${volTxt(ev.vol)}</span><span>${ic("clock", 12)}${esc(dShort(m.end || ev.end))}</span>${ev.closed || m.closed ? '<span class="pd-tag">Closed</span>' : '<span class="pd-tag live"><i class="pd-live"></i>Live</span>'}</div>`}</div></div>
+    box.innerHTML = `<div class="pd-dh">${img(ev.img, "pd-img lg")}<div><h2 class="pd-dt">${esc(rd ? rTitle(rd) : ev.title)}</h2>${rd ? `<div class="pd-dmeta"><span class="num" data-rvol>${volTxt(ev.vol)}</span>${tagHtml(shown)}</div>` : `<div class="pd-dmeta"><span class="num" data-rvol>${volTxt(ev.vol)}</span><span>${ic("clock", 12)}${cdEl(m.end || ev.end)}</span>${ev.closed || m.closed ? '<span class="pd-tag">Closed</span>' : '<span class="pd-tag live"><i class="pd-live"></i>Live</span>'}</div>`}</div></div>
       ${rd ? roundStripHtml(rd) : ""}
       ${hero}
       ${multi ? `<section class="pd-sec"><h3 class="pd-h3">Outcomes <small>${ev.markets.length}</small></h3><div class="pd-outs" id="pdOuts">${outsHtml()}</div></section>` : ""}
@@ -1611,7 +1683,8 @@ function detailScreen(key, mid){
   }
   function stripInit0(r){ const rs = $("#pdRs"), c = rs && rs.querySelector(".pd-rch.on"), sc = rs && rs.querySelector(".pd-rs-c"); if (c && sc) sc.scrollLeft = Math.max(0, c.offsetLeft - (sc.clientWidth - c.offsetWidth) / 2); }
   function outsHtml(){
-    return ev.markets.map((m, i) => `<div class="pd-out ${i === sel ? "on" : ""}" data-sel="${i}" role="button" tabindex="0"><div class="pd-out-l">${ev.markets.length > 1 && m.img && m.img !== ev.img ? img(m.img, "pd-img xs") : ""}<div><b>${esc(m.gt || m.q)}</b><small class="num">$${cmp(m.vol)} Vol.</small></div></div>
+    const ai = ev.markets.length > 1 ? aiPick(ev) : null;
+    return ev.markets.map((m, i) => `<div class="pd-out ${i === sel ? "on" : ""}" data-sel="${i}" role="button" tabindex="0"><div class="pd-out-l">${ev.markets.length > 1 && m.img && m.img !== ev.img ? img(m.img, "pd-img xs") : ""}<div><b>${esc(m.gt || m.q)}</b><small class="num">$${cmp(m.vol)} Vol.</small>${ai && ai.mid === m.id ? aiChip(ai) : ""}</div></div>
       <b class="num pd-out-c" data-och="${m.id}">${chancePct(chance(m))}</b><div class="pd-out-b"><button type="button" class="pd-mini yes" data-ob="${i}" data-oi="0"><span>${esc(short(m.outs[0]))}</span> <b class="num" data-oyb="${m.id}">${cents(buyPx(m, 0))}</b></button><button type="button" class="pd-mini no" data-ob="${i}" data-oi="1"><span>${esc(short(m.outs[1]))}</span> <b class="num" data-onb="${m.id}">${cents(buyPx(m, 1))}</b></button></div></div>`).join("");
   }
   function select(i, oi){
@@ -1678,13 +1751,15 @@ function detailScreen(key, mid){
       if (!cmtOff && window.PSOC){ cmtBox = box; box.innerHTML = ""; cmtOff = PSOC.comments(box, ev); }
     } else if (tab === "holders"){
       const byW = deep ? aggTraders(deep.concat(deepX), m) : null;
-      box.innerHTML = holders ? `<div class="pd-hold">${[0, 1].map(oi => `<div class="pd-hside"><h4 class="${oi ? "down" : "up"}">${esc(short(m.outs[oi]))} holders <small>Top 10</small></h4>${(holders[oi] || []).slice(0, 10).map((h, i) => holderCard(h, i, oi, m, byW)).join("") || '<div class="pd-fine">No holders</div>'}</div>`).join("")}</div><div class="pd-fine">Invested = average buy price \u00d7 shares. Now = shares \u00d7 current price.</div>${holders.sim ? '<div class="pd-fine">Sample holders (live data unavailable)</div>' : ""}` : `<div class="pd-ch-empty" style="height:100px"><span class="pd-spin"></span></div>`;
+      box.innerHTML = holders ? `<div class="pd-hold">${[0, 1].map(oi => `<div class="pd-hside"><h4 class="${oi ? "down" : "up"}">${esc(short(m.outs[oi]))} holders <small>Top 10</small></h4>${(holders[oi] || []).slice(0, 10).map((h, i) => holderCard(h, i, oi, m, byW)).join("") || '<div class="pd-fine">No holders</div>'}</div>`).join("")}</div><div class="pd-fine">Invested, Now and PnL come from each wallet\u2019s real position in this market; Now uses the live price and refreshes every few seconds.</div>${holders.sim ? '<div class="pd-fine">Sample holders (live data unavailable)</div>' : ""}` : `<div class="pd-ch-empty" style="height:100px"><span class="pd-spin"></span></div>`;
     } else if (tab === "makers" || tab === "losers"){
       const mk = tab === "makers";
       if (!deep) box.innerHTML = deepErr ? `<div class="pd-err"><b>Couldn't load trades</b><span>Check your connection and try again.</span><button type="button" class="btn btn-primary" data-deepretry>Retry</button></div>` : `<div class="pd-ch-empty" style="height:100px"><span class="pd-spin"></span></div>`;
       else {
-        const all = [...aggTraders(deep.concat(deepX), m).values()].filter(a => a.invested > 0), list = all.filter(a => mk ? a.pnl > 0.004 : a.pnl < -0.004).sort((x, y) => mk ? y.pnl - x.pnl : x.pnl - y.pnl).slice(0, 10);
-        box.innerHTML = `<div class="pd-tl-h"><b class="${mk ? "up" : "down"}">${mk ? "Top money makers" : "Top losers"} <small>Top 10</small></b></div>` + (list.length ? `<div class="pd-tl">${list.map((a, i) => traderCard(a, i, m, mk ? "mk" : "ls")).join("")}</div>` : `<div class="pd-err"><b>${mk ? "No profit yet" : "No losses yet"}</b><span>${mk ? "Nobody is in profit in this event so far." : "Nobody is at a loss in this event so far."}</span></div>`) + `<div class="pd-fine">Based on this event's trades${(TCACHE[m.cid] || {}).more ? " (the latest 2,000)" : ""}. PnL = money received from selling + value of shares still held \u2212 money paid.</div>`;
+        const all = [...aggTraders(deep.concat(deepX), m).values()].filter(a => a.invested > 0), fp = a => (wfig(m, a.w, a) || a).pnl;
+        const cand = all.filter(a => mk ? a.pnl > 0.004 : a.pnl < -0.004).sort((x, y) => mk ? y.pnl - x.pnl : x.pnl - y.pnl).slice(0, 16); fillTop(cand);
+        const list = cand.filter(a => mk ? fp(a) > 0.004 : fp(a) < -0.004).sort((x, y) => mk ? fp(y) - fp(x) : fp(x) - fp(y)).slice(0, 10); visW = list.map(a => a.w);
+        box.innerHTML = `<div class="pd-tl-h"><b class="${mk ? "up" : "down"}">${mk ? "Top money makers" : "Top losers"} <small>Top 10</small></b></div>` + (list.length ? `<div class="pd-tl">${list.map((a, i) => traderCard(a, i, m, mk ? "mk" : "ls")).join("")}</div>` : `<div class="pd-err"><b>${mk ? "No profit yet" : "No losses yet"}</b><span>${mk ? "Nobody is in profit in this event so far." : "Nobody is at a loss in this event so far."}</span></div>`) + `<div class="pd-fine">Traders are found from this event's trades${(TCACHE[m.cid] || {}).more ? " (the latest 2,000)" : ""}; Invested, Now and PnL are each wallet\u2019s real position in this market, refreshed live.</div>`;
       }
     } else {
       const desc = (m.desc || ev.desc || "").trim();
@@ -1709,6 +1784,18 @@ function detailScreen(key, mid){
     const need = [...new Set([].concat(...holders).map(h => h.addr).filter(Boolean))].slice(0, 24); if (!need.length) return;
     let t = 0; const flush = () => { clearTimeout(t); t = setTimeout(() => { if (selM() === m && root && tab === "holders") renderTab(); }, 150); };
     pool(need, 5, a => posFor(m, a).then(flush)).then(() => { if (selM() === m && root && tab === "holders") renderTab(); });
+  }
+  /* money makers / losers: read each candidate's real position (same numbers as Top Holders and the trader sheet) */
+  let visW = [], mkBusy = 0;
+  function fillTop(cand){
+    const m = selM(); if (!m || !m.cid || mkBusy > now() - 8000) return; const need = cand.filter(a => !posGet(m, a.w)).map(a => a.w); if (!need.length) return; mkBusy = now();
+    pool(need, 5, w => posFor(m, w)).then(() => { mkBusy = 0; if (selM() === m && root && (tab === "makers" || tab === "losers")) renderTab(); });
+  }
+  /* every ~10 s while visible: re-read the positions of the wallets on screen, then repaint with the live CLOB price */
+  function refreshFigs(){
+    const m = selM(); if (!m || !m.cid || document.hidden || !root) return;
+    const ws = tab === "holders" && holders ? [...new Set([].concat(...holders).map(h => h.addr).filter(Boolean))].slice(0, 24) : tab === "makers" || tab === "losers" ? visW : []; if (!ws.length) return;
+    pool(ws, 5, w => posFor(m, w, true)).then(() => { if (selM() === m && root && tab !== "book" && !document.hidden) renderTab(); });
   }
   async function loadTabData(){
     const m = selM(); if (!m || !m.cid) return;
@@ -1747,7 +1834,7 @@ function detailScreen(key, mid){
     } catch (e){ loadErr = e; if (!ev) render(); else { pickInitial(); render(); } if (!ev && keyRound && rtry++ < 240) timers.push(setTimeout(() => { if (root && !ev) boot(); }, keyRound.t0 * 1000 - now() > 600e3 ? 12000 : 4000)); }
   }
   function mount(r){
-    root = r; curScreen = "detail"; bindCommon(root, offs);
+    root = r; curScreen = "detail"; bindCommon(root, offs); offs.push(cdAcquire());
     pxListeners.add(onPx); tradeListeners.add(onTrade); offs.push(() => { pxListeners.delete(onPx); tradeListeners.delete(onTrade); });
     /* the chart tool row's expand arrow: our own full screen (runs before the chart's built-in handler) */
     const onFsClick = e => { const b = rd && e.target.closest && e.target.closest("[data-fs]"); if (!b || !((root && root.contains(b)) || (fsx && fsx.ov.contains(b)))) return; e.stopImmediatePropagation(); e.preventDefault(); if (fsx) closeFS(); else openFS(); };
@@ -1761,6 +1848,9 @@ function detailScreen(key, mid){
       if (t.closest("[data-chretry]")){ loadChart(true); return; }
       if (t.closest("[data-share]")){ const url = location.href.split("#")[0] + `#/predict/m/${encodeURIComponent(ev ? ev.slug : key)}`; if (navigator.share) navigator.share({title: ev ? ev.title : "Prediction", url}).catch(() => {}); else U.copyText(url, "Link copied"); return; }
       const tfb = t.closest("[data-tf]"); if (tfb){ tf = tfb.dataset.tf; try { sessionStorage.setItem("pd_tf", tf); } catch {} root.querySelectorAll("[data-tf]").forEach(x => x.classList.toggle("on", x === tfb)); hap(6); loadChart(true); return; }
+      const aq = t.closest("[data-aiq]"); if (aq){ e.stopPropagation(); const w = aq.closest(".pd-ai"), pop = w && w.querySelector(".pd-ai-pop"), open = pop && pop.hidden; root.querySelectorAll(".pd-ai-pop").forEach(x => { x.hidden = true; }); root.querySelectorAll("[data-aiq]").forEach(x => x.setAttribute("aria-expanded", "false")); if (pop && open){ pop.hidden = false; aq.setAttribute("aria-expanded", "true"); } hap(6); return; }
+      if (t.closest(".pd-ai-pop")) return;
+      root.querySelectorAll(".pd-ai-pop:not([hidden])").forEach(x => { x.hidden = true; });
       const ob = t.closest("[data-ob]"); if (ob){ select(+ob.dataset.ob, +ob.dataset.oi); st.side = "buy"; panel.render(); $("#pdTrade").scrollIntoView({behavior: "smooth", block: "center"}); return; }
       const so = t.closest("[data-sel]"); if (so){ select(+so.dataset.sel); return; }
       const sk = t.closest("[data-stk]"); if (sk){ st.oi = +sk.dataset.stk; st.side = "buy"; panel.render(); renderTab(); quickBuy(ev, selM(), st.oi); return; }
@@ -1777,6 +1867,7 @@ function detailScreen(key, mid){
     timers.push(setInterval(() => { if (!document.hidden && rd) updateRound(); else if (!document.hidden && !ev && keyRound){ const e = $("[data-scd]"); if (e) setTxt2(e, mmss(keyRound.t0 * 1000 - now())); } }, 500));
     timers.push(setInterval(() => { if (!document.hidden && ev && tab === "activity") refreshTrades(); }, 4000));
     timers.push(setInterval(refreshVol, 4000));
+    timers.push(setInterval(refreshFigs, 10000));
     timers.push(setInterval(() => { if (!document.hidden && ev && WSN <= 0) loadBooks(selM().tokens).then(onPx).catch(() => {}); else if (!document.hidden && ev && now() - ((PX[selM().tokens[0]] || {}).t || 0) > 8000) loadBooks(selM().tokens).then(onPx).catch(() => {}); }, 6000));
     timers.push(setInterval(() => { if (!document.hidden && ev && ev.markets.some(m => Date.parse(m.end) < now())) checkSettle().catch(() => {}); }, 90000));
     let rz = 0; const onRz = () => { clearTimeout(rz); rz = setTimeout(() => series.length && drawSeries(), 200); }; addEventListener("resize", onRz); offs.push(() => removeEventListener("resize", onRz));
@@ -1866,7 +1957,7 @@ function posRow(p){
   const ended = Date.parse(p.end) < now();
   return `<div class="pd-prow" data-ptk="${p.token}"><a class="pd-prow-t" href="#/predict/m/${encodeURIComponent(p.slug)}/${p.mid}">${img(p.img, "pd-img sm")}<div><b>${esc(p.q)}</b><span><span class="pd-pill ${p.oi ? "no" : "yes"}">${esc(short(p.outcome))}</span>${p.title ? esc(p.title) + " · " : ""}<span class="num">${shr(p.shares)} shares · avg ${cents(p.avg)}</span></span></div></a>
     ${posGrid(p)}
-    <div class="pd-prow-f"><span>${ended ? `${ic("clock", 12)}Awaiting resolution` : `${ic("clock", 12)}Ends ${esc(dShort(p.end))}`}${p.locked ? ` · <span class="num">${shr(p.locked)}</span> in orders` : ""}</span><span class="pd-prow-b">${posBtns(p)}</span></div></div>`;
+    <div class="pd-prow-f"><span>${ended ? `${ic("clock", 12)}Awaiting resolution` : `<span class="pd-endchip">${ic("clock", 12)}${cdEl(p.end, "Ending in ", "Awaiting resolution")}</span>`}${p.locked ? ` · <span class="num">${shr(p.locked)}</span> in orders` : ""}</span><span class="pd-prow-b">${posBtns(p)}</span></div></div>`;
 }
 function portfolioScreen(){
   let root, tab = sessionStorage.getItem("pd_ptab") || "pos", closeWS = null, offs = [], timers = [];
@@ -1900,7 +1991,7 @@ function portfolioScreen(){
   function live(){ const d = data(), toks = d.positions.flatMap(p => p.tokens || [p.token]).concat(d.orders.flatMap(o => o.tokens || [o.token])); closeWS && closeWS(); closeWS = toks.length ? openWS(toks) : null; loadBooks(toks).then(tick).catch(() => {}); }
   function all(){ renderSum(); renderTabs(); renderList(); }
   function mount(r){
-    root = r; curScreen = "portfolio"; seed(); bindCommon(root, offs); all();
+    root = r; curScreen = "portfolio"; seed(); bindCommon(root, offs); offs.push(cdAcquire()); all();
     const onPx = () => tick(); pxListeners.add(onPx); offs.push(() => pxListeners.delete(onPx));
     offs.push(bus.on("predict", () => { all(); }));
     root.addEventListener("click", e => {
@@ -1995,7 +2086,7 @@ function profileScreen(){
   function acts(){ const d = data(); $("#pdPrA").innerHTML = d.history.length ? `<div class="pd-hlist">${d.history.slice(0, 40).map(histRow).join("")}</div>` : `<div class="pd-err">${ic("target", 34, 1.4)}<b>No predictions yet</b><span>Your trades, wins and losses show up here.</span><a class="btn btn-primary" href="#/predict">Make a prediction</a></div>`; }
   function all(){ head(); statsHtml(); chart(); posList(); acts(); }
   function mount(r){
-    root = r; curScreen = "profile"; seed(); bindCommon(root, offs); all();
+    root = r; curScreen = "profile"; seed(); bindCommon(root, offs); offs.push(cdAcquire()); all();
     offs.push(bus.on("predict", all));
     const onPx = () => tickP(); pxListeners.add(onPx); offs.push(() => pxListeners.delete(onPx));
     root.addEventListener("click", e => {

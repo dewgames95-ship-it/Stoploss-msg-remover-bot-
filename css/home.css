@@ -246,5 +246,6 @@ a.hm-bxl{width:auto;height:38px;display:inline-flex;gap:8px;align-items:center;p
 /* v7.6.3 AI Copy Trading verified tick */
 .hm-vt{display:inline-block;vertical-align:-2px;margin-left:3px;flex:none}
 .hm-sh h2 .hm-vt{vertical-align:-2px;margin-left:5px}
-.hm-nw{font-style:normal;white-space:nowrap}
-.hm-sc a .hm-vt{margin-left:2px}
+.hm-nw{font-style:normal;white-space:nowrap;display:flex;align-items:center;justify-content:center;gap:2px;font-size:10.5px;letter-spacing:-.1px}
+.hm-sc a .hm-vt{margin-left:0;width:10px;height:10px;flex:0 0 10px;display:block}
+.hm-sc a span:has(>.hm-nw){font-size:10.5px;letter-spacing:-.1px;padding:0;white-space:nowrap}
