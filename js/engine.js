@@ -1,4 +1,4 @@
-/* ===== Trading engine: binary options, bots, auto trading ===== */
+/* ===== Trading engine: binary options, futures, rewards ===== */
 (function(){
 const C = window.CONFIG, {store, bus, toast, fmt, money, signed, uid} = U;
 const S = () => store.s;
@@ -114,110 +114,6 @@ function todaySeries(){
   if (arr.length < 2) arr.push(0);
   return arr;
 }
-
-/* ---- Bots (simulated, driven by real price moves) ---- */
-const BOTS = [
-  {id:"combo", wallet:"futures", name:"Future Combo Bot", pair:"BTCUSDT", desc:"Long BTC with a hedge — trend-following futures combo.", mult:3, grid:0.00004, risk:"Medium", apy:"38–64%"},
-  {id:"grid", wallet:"spot", name:"Spot Grid Bot", pair:"ETHUSDT", desc:"Buys low and sells high inside a price range, 24/7.", mult:1, grid:0.00008, risk:"Low", apy:"12–28%"},
-  {id:"dca", wallet:"spot", name:"Smart DCA Bot", pair:"SOLUSDT", desc:"Dollar-cost averages into dips with safety orders.", mult:1.5, grid:0.00003, risk:"Low", apy:"15–35%"},
-  {id:"gold", wallet:"futures", name:"Gold Trend Bot", pair:"XAUUSD", desc:"Follows the gold trend on biquote live prices.", mult:5, grid:0.00002, risk:"Medium", apy:"20–45%"},
-  {id:"fx", wallet:"futures", name:"Forex Scalper", pair:"EURUSD", desc:"High-frequency EUR/USD scalping on short swings.", mult:20, grid:0.00002, risk:"High", apy:"25–80%"}
-];
-function botPnl(id){
-  const b = S().bots[id]; if (!b?.running) return b?.pnl || 0;
-  const def = BOTS.find(x => x.id === id), p = M.get(def.pair);
-  if (def.kind === "ugrid") return window.BOTX && BOTX.ugPnl ? BOTX.ugPnl(b) : 0;   // USDC/USDT grid: live grid fills, 0 fee
-  const px = p?.price || b.start;
-  const move = (px - b.start) / b.start * def.mult * b.invest;
-  const mins = (Date.now() - b.since) / 60000;
-  const grid = b.invest * def.grid * mins * 60 / 60; // small accrual per minute
-  return Math.max(-b.invest * 0.95, move + grid);
-}
-function startBot(id, invest){
-  const def = BOTS.find(x => x.id === id), p = M.get(def.pair);
-  if (!(invest >= 10)) return "Minimum investment is 10 USDT.";
-  const w = def.wallet || "futures";
-  if (invest > store.wb(w) + 1e-9) return "Insufficient " + w[0].toUpperCase() + w.slice(1) + " balance";
-  if (!p?.price || M.isStale(p)) return "Market data offline for " + def.pair + ". Try again shortly.";
-  if (p.closed) return "Market closed for this pair right now.";
-  S().bots[id] = {running:true, w, invest, start:p.price, since:Date.now(), series:[0], pnl:0};
-  store.addWallet(w, -invest, "bot");
-  store.notify("Bot started", `${def.name} with ${money(invest)} USDT`, "ok"); E.award("bot");
-  bus.emit("bots"); return null;
-}
-function stopBot(id){
-  const b = S().bots[id]; if (!b?.running) return;
-  const pnl = Math.round(botPnl(id) * 100) / 100;
-  b.running = false; b.pnl = pnl; b.stopped = Date.now();
-  store.addWallet(b.w || BOTS.find(x => x.id === id)?.wallet || "futures", b.invest + pnl, "bot");
-  const def = BOTS.find(x => x.id === id);
-  store.notify("Bot stopped", `${def.name}: ${signed(pnl)} USDT returned with your ${money(b.invest)} USDT`, pnl >= 0 ? "ok" : "bad");
-  bus.emit("bots");
-  return pnl;
-}
-setInterval(() => {
-  let any = false;
-  Object.entries(S().bots).forEach(([id, b]) => { if (b.running){ any = true; b.series.push(botPnl(id)); if (b.series.length > 120) b.series.shift(); } });
-  if (any){ store.save(); bus.emit("bots"); }
-}, 5000);
-
-/* ---- Binary bots (Auto Trade, Binary Martingale, Trend Follower) ----
-   One trade at a time per bot: a new trade is only opened after the previous one has closed AND the cooldown ("interval", seconds) has passed. */
-const BIN_KINDS = {
-  auto: {name:"Auto Trade", strategy:"trend", expiry:30, desc:"Places binary trades for you from momentum signals."},
-  bmart: {name:"Up / Down Martingale", strategy:"reversal", expiry:60, martingale:true, desc:"Counter-trend entries; the stake doubles (up to 3 steps) after a loss to recover it."},
-  trend: {name:"Trend Follower", strategy:"trend", expiry:30, desc:"Follows momentum and trades in the direction of the trend."}
-};
-const binTimers = {};
-const binCfg = id => id === "auto" ? S().auto : (S().binBots || {})[id];
-const botOpen = id => S().positions.some(x => x.botId === id || (id === "auto" && x.source === "auto" && !x.botId));
-function binBots(){ return Object.keys(BIN_KINDS).map(id => ({id, kind:BIN_KINDS[id], cfg:binCfg(id)})).filter(x => x.cfg && (x.cfg.created || x.cfg.on || x.cfg.count > 0)); }
-function autoDecide(sym, strat){
-  const m = M.momentum(sym, 45000);
-  if (strat === "trend") return m >= 0 ? "up" : "down";
-  if (strat === "reversal") return m >= 0 ? "down" : "up";
-  return Math.random() < 0.5 ? "up" : "down";
-}
-function autoLog(msg, id="auto"){ const a = binCfg(id); if (!a) return; a.log = a.log || []; a.log.unshift({t:Date.now(), msg}); a.log = a.log.slice(0, 40); store.save(); bus.emit("auto"); }
-function autoTick(id="auto"){
-  const a = binCfg(id);
-  if (!a?.on){ clearInterval(binTimers[id]); delete binTimers[id]; return; }
-  if (a.count >= a.max){ stopAuto("Reached max trades (" + a.max + ").", id); return; }
-  if (botOpen(id)) return;                                                   // never 2 trades at once
-  if (a.lastEnd && Date.now() - a.lastEnd < (a.interval || 10) * 1000) return;  // cooldown after the last trade ended
-  const dir = autoDecide(a.pair, a.strategy), name = a.name || BIN_KINDS[id].name;
-  const stake = Math.round(a.amount * Math.pow(2, BIN_KINDS[id].martingale ? (a.step || 0) : 0) * 100) / 100;
-  const r = place(a.pair, dir, stake, a.expiry, "auto", {botId:id, bot:name, strat:a.strategy});
-  if (r.err){
-    if (!a.lastSkip || a.lastSkip.msg !== r.err || Date.now() - a.lastSkip.t > 30000){ a.lastSkip = {msg:r.err, t:Date.now()}; autoLog("Skipped: " + r.err, id); }
-    if (/Insufficient/.test(r.err)) stopAuto("Insufficient balance.", id); return; }
-  a.count++; autoLog(`#${a.count} ${dir.toUpperCase()} ${M.label(M.get(a.pair))} ${money(stake)} USDT @ ${M.fmtPx(M.get(a.pair))}`, id);
-}
-bus.on("settled", rec => {
-  if (!rec.botId) return; const a = binCfg(rec.botId); if (!a) return;
-  a.lastEnd = rec.closed || Date.now(); a.pnl = Math.round(((a.pnl || 0) + (rec.profit || 0)) * 100) / 100;
-  if (rec.result === "win") a.wins = (a.wins || 0) + 1; else if (rec.result === "loss") a.losses = (a.losses || 0) + 1;
-  if (BIN_KINDS[rec.botId]?.martingale) a.step = rec.result === "loss" ? Math.min(3, (a.step || 0) + 1) : 0;
-  store.save(); bus.emit("auto");
-});
-function startAuto(cfg, id="auto"){
-  const kind = BIN_KINDS[id] || BIN_KINDS.auto; S().binBots = S().binBots || {};
-  const a = id === "auto" ? S().auto : (S().binBots[id] = S().binBots[id] || {log:[]});
-  Object.assign(a, {name:kind.name}, cfg, {on:true, count:0, created:true, step:0, lastEnd:0, pnl:0, wins:0, losses:0, started:Date.now(), lastSkip:null});
-  autoLog("Bot started — " + a.strategy + " strategy, " + (a.expiry < 60 ? a.expiry + "s" : a.expiry / 60 + "m") + " expiry.", id);
-  store.notify(kind.name + " started", `${M.label(M.get(a.pair))} · ${money(a.amount)} USDT · ${a.expiry < 60 ? a.expiry + "s" : a.expiry / 60 + "m"} expiry · ${a.interval}s wait between trades`, "ok");
-  runAuto(id);
-}
-/* edit a bot's settings (works while it is running; the new values apply from its next trade) */
-function updateBinBot(id, cfg){ const a = binCfg(id) || (S().binBots = S().binBots || {}, S().binBots[id] = {log:[], name:BIN_KINDS[id]?.name}); Object.assign(a, cfg, {created:true}); store.save(); bus.emit("auto"); return a; }
-function runAuto(only){
-  const ids = only ? [only] : Object.keys(BIN_KINDS);
-  ids.forEach(id => { clearInterval(binTimers[id]); delete binTimers[id]; const a = binCfg(id); if (!a?.on) return;
-    binTimers[id] = setInterval(() => autoTick(id), 1000); setTimeout(() => autoTick(id), 1500); });
-  bus.emit("auto");
-}
-function stopAuto(reason="Stopped by you.", id="auto"){ const a = binCfg(id); if (!a) return; a.on = false; clearInterval(binTimers[id]); delete binTimers[id]; autoLog("Bot stopped. " + reason, id); bus.emit("auto"); }
-
 
 /* ---- Futures (USDT-M perpetual, cross or isolated) ---- */
 const F = () => S().fut;
@@ -410,12 +306,11 @@ const TASKS = [
   {k:"tpsl", n:"Use Take Profit / Stop Loss", xp:40, reward:15},
   {k:"ind", n:"Add 3 chart indicators", xp:30, reward:10},
   {k:"alert", n:"Create a price alert", xp:30, reward:10},
-  {k:"bot", n:"Start a trading bot", xp:50, reward:20},
   {k:"learn", n:"Read 2 Tutorial lessons", xp:40, reward:15}
 ];
 const BADGES = [
   {k:"first", e:"🚀", n:"First Trade"}, {k:"win3", e:"🏆", n:"Hat-trick"}, {k:"futures", e:"⚡", n:"Leverage"}, {k:"tpsl", e:"🛡️", n:"Risk Pro"},
-  {k:"ind", e:"📊", n:"Analyst"}, {k:"alert", e:"🔔", n:"Watcher"}, {k:"bot", e:"🤖", n:"Automator"}, {k:"streak", e:"🔥", n:"7-day Streak"}
+  {k:"ind", e:"📊", n:"Analyst"}, {k:"alert", e:"🔔", n:"Watcher"}, {k:"streak", e:"🔥", n:"7-day Streak"}
 ];
 function award(k){ const r = S().rewards; if (r.used[k]) return; r.used[k] = Date.now(); store.save(); bus.emit("rewards"); U.pushNotif ? U.pushNotif("system", "Task complete", "Claim your reward in Rewards Hub", "ok") : U.toast("Task complete! Claim your reward in Rewards Hub", "ok", 3000); }
 function taskDone(k){
@@ -463,7 +358,7 @@ function vaultMove(amount, dir){
   store.save(); bus.emit("vault"); return null;
 }
 
-window.E = {alignedExpiry, payoutOf, earnValue, marginInfo, adjustMargin, setPosLev, refreshLiq, liqPrice, maxLev, futValidate, openFut, futPnl, closeFut, cancelOrder, setTpSl, TASKS, BADGES, award, taskDone, claim, streak, checkIn, CHECKIN, level, dayKey, vaultValue, vaultMove, APR, validate, place, livePnl, stats, todaySeries, BOTS, botPnl, startBot, stopBot, startAuto, stopAuto, runAuto, RATIO};
+window.E = {alignedExpiry, payoutOf, earnValue, marginInfo, adjustMargin, setPosLev, refreshLiq, liqPrice, maxLev, futValidate, openFut, futPnl, closeFut, cancelOrder, setTpSl, TASKS, BADGES, award, taskDone, claim, streak, checkIn, CHECKIN, level, dayKey, vaultValue, vaultMove, APR, validate, place, livePnl, stats, todaySeries, RATIO};
 /* ---- Binary early close (like Quotex / Olymp): allowed during the first half of the period, priced like an option. No slippage: uses the live mark price. ---- */
 function earlyValue(pos, now=Date.now()){
   const total = pos.exp - pos.open, left = pos.exp - now, f = total > 0 ? Math.max(0, Math.min(1, left / total)) : 0;
@@ -490,6 +385,5 @@ function closeBinaryEarly(id){
   bus.emit("positions"); bus.emit("history"); bus.emit("settled", rec);
   return {rec};
 }
-Object.assign(window.E, {earlyValue, closeBinaryEarly, binBots, updateBinBot, BIN_KINDS, binCfg});
-setTimeout(() => { try { runAuto(); } catch {} }, 2500);   // resume every binary bot that was running when the app closed
+Object.assign(window.E, {earlyValue, closeBinaryEarly});
 })();

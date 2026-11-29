@@ -3,7 +3,7 @@
 const {esc, ic, store, money, signed, fmt, toast} = U;
 const S = () => store.s, DAY = 864e5, C = window.CONFIG;
 const PERIODS = [["7d","7D",7],["30d","30D",30],["90d","90D",90],["all","All",0]];
-const PRODS = [["fut","Futures","candle"],["bin","Up / Down","clock"],["opt","Options","layers"],["spot","Spot","swap"],["copy","Copy","users"],["bot","Bots","bot"]];
+const PRODS = [["fut","Futures","candle"],["bin","Up / Down","clock"],["opt","Options","layers"],["spot","Spot","swap"],["copy","Copy","users"]];
 const PN = Object.fromEntries(PRODS.map(p => [p[0], p[1]]));
 const sod = t => { const d = new Date(t); d.setHours(0,0,0,0); return d.getTime(); };
 const dkey = t => { const d = new Date(t); return d.getFullYear() + "-" + String(d.getMonth()+1).padStart(2,"0") + "-" + String(d.getDate()).padStart(2,"0"); };
@@ -25,12 +25,11 @@ function spotTrades(){
 }
 function allTrades(){
   const s = S(), T = [];
-  (s.history || []).forEach(x => { if (x.closed) T.push({prod:"bin", sym:sym2(x.sym), t:x.closed, pnl:+x.profit || 0, inv:x.amount || 0, tag: x.botId === "auto" || (x.source === "auto" && !x.botId) ? "Auto" : x.botId || x.bot ? "Bot" : ""}); });
+  (s.history || []).forEach(x => { if (x.closed) T.push({prod:"bin", sym:sym2(x.sym), t:x.closed, pnl:+x.profit || 0, inv:x.amount || 0}); });
   ((s.fut || {}).history || []).forEach(x => T.push({prod:"fut", sym:sym2(x.sym) + " " + (x.side === "long" ? "Long" : "Short"), t:x.closed, pnl:+x.profit || 0, inv:x.margin || 0}));
   ((s.opt || {}).history || []).forEach(x => T.push({prod:"opt", sym:(x.base || "") + " " + (x.type || "") + (x.strike ? " " + x.strike : ""), t:x.closed, pnl:+x.pnl || 0, inv:x.cost || 0}));
   const sp = spotTrades(); sp.trades.forEach(x => T.push(x));
   ((s.copies || {}).history || []).forEach(x => T.push({prod:"copy", sym:x.name || "Copy trader", t:x.end, pnl:+x.pnl || 0, inv:x.amt || 0, tag: x.mk === "binary" ? "Up / Down" : "Perp"}));
-  Object.entries(s.bots || {}).forEach(([id, b]) => { if (b && !b.running && b.stopped){ T.push({prod:"bot", sym:(window.E && E.BOTS ? (E.BOTS.find(d => d.id === id) || {}).name : 0) || id + " bot", t:b.stopped, pnl:+b.pnl || 0, inv:b.invest || 0}); } });
   return {T: T.filter(x => x.t).sort((a, b) => b.t - a.t), spot: sp};
 }
 

@@ -1,4 +1,4 @@
-/* ===== More pages (settings, earn, bots, auto, profile, support...) — flat exchange style ===== */
+/* ===== More pages (settings, earn, profile, support...) — flat exchange style ===== */
 .pm-page{max-width:640px;margin:0 auto;padding-bottom:24px}
 .pm-page *{box-sizing:border-box}
 
@@ -89,7 +89,7 @@
 .pm-dot{display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--up);margin-right:5px;vertical-align:middle}
 .pm-dot.off{background:var(--muted)}
 
-/* product / bot rows */
+/* product rows */
 .pm-prod{display:flex;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid var(--line);min-width:0}
 .pm-sec>.pm-prod:last-child{border-bottom:0}
 .pm-prod .coin,.pm-prod img.coin{flex-shrink:0}
@@ -155,47 +155,6 @@
 .pm-tbl td:last-child,.pm-tbl th:last-child{text-align:right}
 @media (max-width:360px){.pm-cols.c4{grid-template-columns:repeat(2,1fr)}.pm-strip .big{font-size:23px}}
 
-/* ===== Bots (bt-) ===== */
-.bt-page{max-width:640px;margin:0 auto;padding-bottom:90px}
-.bt-head{display:flex;align-items:center;justify-content:space-between;height:52px;position:sticky;top:0;z-index:30;background:var(--bg);margin:0 -16px;padding:0 8px}
-.bt-head h1{margin:0;font-size:17px;font-weight:700;position:absolute;left:0;right:0;text-align:center;pointer-events:none}
-.bt-head .icon-btn{position:relative;z-index:1}
-.bt-sum{padding:6px 0 12px}
-.bt-lbl{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--muted);padding:0;background:none}
-.bt-big{font-size:30px;font-weight:800;margin:4px 0 4px;letter-spacing:-.02em}
-.bt-pn{font-size:12.5px;color:var(--muted)}.bt-pn u{text-decoration:underline dotted;text-underline-offset:3px}.bt-pn b{font-weight:600;margin-left:6px}
-.bt-tabs{display:flex;gap:22px;border-bottom:1px solid var(--line);margin-bottom:12px}
-.bt-tabs button{position:relative;padding:10px 0;font-size:15px;font-weight:600;color:var(--muted);background:none}
-.bt-tabs button.on{color:var(--text);font-weight:800}
-.bt-tabs button.on::after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:2px;background:var(--text)}
-.bt-list{display:flex;flex-direction:column;gap:12px}
-.bt-card{background:var(--card-2);border-radius:16px;padding:16px;margin-bottom:12px;min-width:0}
-.bt-list .bt-card{margin:0}
-.bt-ch{display:flex;align-items:center;gap:8px;min-width:0}
-.bt-ch b{font-size:17px;font-weight:800}
-.bt-hot{font-size:11px;font-weight:700;color:#F7931A;background:rgba(247,147,26,.14);padding:0 7px;border-radius:5px;line-height:18px}
-.bt-card p{margin:6px 0 12px;font-size:12.5px;color:var(--muted);line-height:1.4}
-.bt-ti{display:flex;flex-direction:column;gap:2px;font-size:12px;color:var(--muted)}
-.bt-ti b{font-size:17px;font-weight:800;color:var(--text)}
-.bt-cf{display:flex;align-items:flex-end;justify-content:space-between;gap:10px;margin-top:12px}
-.bt-cf>div>span{font-size:12px;color:var(--muted)}
-.bt-us{display:flex;align-items:center;gap:8px;margin-top:4px}.bt-us b{font-size:18px;font-weight:800}
-.bt-avs{display:inline-flex}.bt-avs span{width:24px;height:24px;border-radius:50%;overflow:hidden;border:2px solid var(--card-2);margin-left:-8px;display:block;background:var(--card-2)}
-.bt-avs span:first-child{margin-left:0}.bt-avs svg{display:block;width:100%;height:100%}
-.bt-cb{height:36px;padding:0 26px;border-radius:999px;background:var(--brand);color:var(--brand-ink);font-size:14px;font-weight:700;flex-shrink:0}
-.bt-cb:active{transform:scale(.96)}
-.bt-run{height:36px;padding:0 16px;border-radius:999px;background:var(--input);color:var(--muted);font-size:13px;font-weight:600;display:inline-flex;align-items:center}
-.bt-pill{font-size:11px;font-weight:500;color:var(--text-2);background:var(--input);padding:0 6px;border-radius:4px;line-height:18px;white-space:nowrap}
-.bt-pill.r{color:var(--down);background:var(--down-bg)}
-.bt-h{font-size:15px;font-weight:700;margin:14px 0 10px}
-.bt-sp{margin-left:auto;width:72px;height:26px}.bt-sp svg{width:100%;height:100%;display:block}
-.bt-g{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-top:12px}
-.bt-g span{display:block;font-size:11px;color:var(--muted)}.bt-g b{display:block;font-size:13px;font-weight:700;margin-top:1px;white-space:nowrap}
-.bt-stop{margin-top:12px;width:100%;height:38px;border-radius:999px;border:1px solid var(--line);font-size:14px;font-weight:700;color:var(--text);background:transparent}
-.bt-stop:active{background:var(--hover)}
-nav.bt-fnav{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(var(--nav-h) + 14px + env(safe-area-inset-bottom));z-index:40;display:flex;gap:4px;padding:4px;border-radius:999px;background:var(--card);border:1px solid var(--line);box-shadow:0 6px 24px rgba(0,0,0,.14)}
-nav.bt-fnav button{white-space:nowrap;display:flex;align-items:center;gap:6px;height:38px;padding:0 18px;border-radius:999px;font-size:13.5px;font-weight:600;color:var(--muted);background:none}
-nav.bt-fnav button.on{background:var(--card-2);color:var(--text);font-weight:800}
 
 /* ===== Profile (pf-) ===== */
 .pf-page{max-width:640px;margin:0 auto;padding-bottom:24px}
@@ -245,8 +204,7 @@ nav.bt-fnav button.on{background:var(--card-2);color:var(--text);font-weight:800
 .pf-gi span{max-width:100%;overflow:hidden;text-overflow:ellipsis}
 .pf-top .pf-ib+.pf-ib{margin-left:-2px}
 
-/* ===== v5.8: profile edit, security, referral hero, bots bottom pad ===== */
-.bt-page{padding-bottom:170px}
+/* ===== v5.8: profile edit, security, referral hero, bottom pad ===== */
 .pf-av img{display:block;width:100%;height:100%;object-fit:cover}
 a.pf-av{color:inherit}
 .pe-sec .pe-row{background:transparent}

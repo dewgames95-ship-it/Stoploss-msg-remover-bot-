@@ -48,7 +48,7 @@ input:focus,textarea:focus,select:focus{border-color:var(--brand)}
 .in:focus-within,.field:focus-within,.sc-in:focus-within{border-color:var(--brand)}
 
 /* ---------- radii via tokens ---------- */
-.card,.bt-card,.pf-tile,.kpi,.mover,.stats-row,.sp-card,.px-acc,.px-lc,.px-notice{border-radius:var(--r-card)}
+.card,.pf-tile,.kpi,.mover,.stats-row,.sp-card,.px-acc,.px-lc,.px-notice{border-radius:var(--r-card)}
 input[type=text],input[type=number],input[type=search],input[type=email],input[type=password],input:not([type]),select,textarea,.input,.sc-in{border-radius:var(--r-ctl)}
 .btn,.px-btn{border-radius:var(--r-ctl)}
 .cf-rows{border-radius:var(--r-ctl)}
@@ -124,12 +124,12 @@ html[data-theme="dark"] .toast{background:#29303A;border:1px solid #3A424E;box-s
 
 /* ---------- visible borders (cards / sheets) in both themes ---------- */
 html[data-theme="dark"]{--line-2:#38414D}
-html[data-theme="dark"] .card,html[data-theme="dark"] .bt-card,html[data-theme="dark"] .pf-tile,html[data-theme="dark"] .kpi,html[data-theme="dark"] .mover,
+html[data-theme="dark"] .card,html[data-theme="dark"] .pf-tile,html[data-theme="dark"] .kpi,html[data-theme="dark"] .mover,
 html[data-theme="dark"] .stats-row,html[data-theme="dark"] .sp-card,html[data-theme="dark"] .px-acc,html[data-theme="dark"] .px-lc,html[data-theme="dark"] .px-notice,html[data-theme="dark"] .cf-rows{border:1px solid var(--line-2)}
 html[data-theme="dark"] .sheet,html[data-theme="dark"] .drawer{border-top:1px solid var(--line-2)}
 html[data-theme="dark"] .modal{border:1px solid var(--line-2)}
 html[data-theme="dark"] .toast{border-color:var(--line-2)}
-html[data-theme="light"] .card,html[data-theme="light"] .bt-card,html[data-theme="light"] .pf-tile,html[data-theme="light"] .kpi,html[data-theme="light"] .sp-card{border:1px solid #E6E8EB}
+html[data-theme="light"] .card,html[data-theme="light"] .pf-tile,html[data-theme="light"] .kpi,html[data-theme="light"] .sp-card{border:1px solid #E6E8EB}
 .toasts{top:calc(58px + env(safe-area-inset-top))}
 .scrim,.scrim.show{backdrop-filter:none!important;-webkit-backdrop-filter:none!important;background:rgba(0,0,0,.45)}
 html[data-theme="light"] .scrim.show{background:rgba(20,25,35,.35)}

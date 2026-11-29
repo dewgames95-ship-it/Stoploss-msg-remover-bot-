@@ -6,7 +6,7 @@ const hd = (title, right) => `<header class="px-hd"><button class="icon-btn" dat
 const empty = (icon, text) => `<div class="px-empty">${ic(icon,28,1.5)}<p>${esc(text)}</p></div>`;
 
 /* ---------- Rewards Hub ---------- */
-const BADGE_IC = {first:"rocket", win3:"trophy", futures:"zap", tpsl:"shield", ind:"chart", alert:"ring", bot:"bot", streak:"flame"};
+const BADGE_IC = {first:"rocket", win3:"trophy", futures:"zap", tpsl:"shield", ind:"chart", alert:"ring", streak:"flame"};
 function taskProg(k){
   const s = S(), lessons = Object.keys(s.rewards.used).filter(x => x.startsWith("lesson:")).length;
   if (k === "win3") return [Math.min(3, s.history.filter(x => x.result === "win").length), 3];

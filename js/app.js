@@ -3,7 +3,7 @@
 const C = window.CONFIG, {$, ic, t, store, bus, toast, signed} = U;
 const S = store.s;
 let current = null, curName = "", lastHash = location.hash, guardBusy = false;
-const DESC = {home:"Live crypto, forex and gold prices, binary options and futures.", markets:"Live prices for 100+ crypto pairs, forex and metals.", trade:"Trade Up or Down on live charts with 30s–5m expiries.", futures:"USDT-margined futures up to 125x with TP/SL.", assets:"Your balances, PnL and transactions.", bots:"Automated trading bots on live prices.", referral:"Invite friends and earn commission.", profile:"Your trading stats and account.", deposit:"Add USDT to your trading account instantly.", withdraw:"Move funds to your Vault and earn interest.", auto:"Activate automatic trading.", vip:"Momentum signals for every tradable pair.", community:"Chat with other traders.", about:"About NovaTrade.", support:"Contact NovaTrade support by phone, email or ticket.", settings:"Theme, language, sounds and defaults.", rewards:"Daily check-in, tasks and badges.", academy:"Learn trading, indicators and risk management.", alerts:"Price alerts for any market.", options:"Buy BTC, ETH and altcoin call & put options, cash-settled in USDT."};
+const DESC = {home:"Live crypto, forex and gold prices, binary options and futures.", markets:"Live prices for 100+ crypto pairs, forex and metals.", trade:"Trade Up or Down on live charts with 30s–5m expiries.", futures:"USDT-margined futures up to 125x with TP/SL.", assets:"Your balances, PnL and transactions.", referral:"Invite friends and earn commission.", profile:"Your trading stats and account.", deposit:"Add USDT to your trading account instantly.", withdraw:"Move funds to your Vault and earn interest.", auto:"Activate automatic trading.", vip:"Momentum signals for every tradable pair.", community:"Chat with other traders.", about:"About NovaTrade.", support:"Contact NovaTrade support by phone, email or ticket.", settings:"Theme, language, sounds and defaults.", rewards:"Daily check-in, tasks and badges.", academy:"Learn trading, indicators and risk management.", alerts:"Price alerts for any market.", options:"Buy BTC, ETH and altcoin call & put options, cash-settled in USDT."};
 const NAV = [["home","Home","nhome"],["markets","Markets","nmkt"],["trade","Up / Down","nupdown"],["futures","Futures","nfut"],["assets","Assets","nasset"]];
 
 const mq = matchMedia("(prefers-color-scheme: dark)");
@@ -78,17 +78,40 @@ function guardNav(label){
 setTheme(S.settings.theme);
 offline();
 M.start();
-if (S.auto.on) E.runAuto();
+/* One-time migration: close bots left in an old save and return their funds to the wallet they came from. */
+(function(){
+  try {
+    const old = (S.bots && typeof S.bots === "object") ? S.bots : {};
+    const W = {grid:"spot", dca:"spot", usdcgrid:"spot"};
+    Object.entries(old).forEach(([id, b]) => {
+      if (!b || !b.running) return;
+      const w = (b.w && b.w in S.wallets) ? b.w : (b.def && b.def.wallet in S.wallets ? b.def.wallet : (W[id] || "futures"));
+      const invest = +b.invest || 0, last = Array.isArray(b.series) && b.series.length ? +b.series[b.series.length - 1] : +b.pnl;
+      const back = Math.max(0, Math.round((invest + (isFinite(last) ? last : 0)) * 100) / 100);
+      if (back > 0){ store.addWallet(w, back, "bot"); (S.tx ||= []).unshift({id:U.uid(), kind:"deposit", amount:back, method:"Strategy closed – funds returned", t:Date.now()}); }
+    });
+    const sb = S.spot && Array.isArray(S.spot.bots) ? S.spot.bots : [];
+    sb.forEach(b => {
+      if (!b || !b.running) return;
+      const inv = +b.invest || 0, pr = inv * (+b.roiM || 0) / 100 * ((Date.now() - (b.since || Date.now())) / (30 * 864e5));
+      const back = Math.max(0, Math.round((inv + (isFinite(pr) ? pr : 0)) * 100) / 100);
+      if (back > 0){ store.addWallet("spot", back, "bot"); (S.tx ||= []).unshift({id:U.uid(), kind:"deposit", amount:back, method:"Strategy closed – funds returned", t:Date.now()}); }
+    });
+    if (S.spot) delete S.spot.bots;
+    const had = sb.length || Object.keys(old).length || "bots" in S || "auto" in S || "binBots" in S;
+    delete S.bots; delete S.auto; delete S.binBots; if (had) store.saveNow();
+  } catch {}
+})();
 route();
 window.App = {route, setTheme, guardNav};
 })();
 
-/* v7.1: one trade tab strip everywhere (USDⓈ-M / Spot / Binary / CFD Trade / Prediction / Money Game / Copy ✓ / Options / API Trade / Bots).
+/* v7.1: one trade tab strip everywhere (USDⓈ-M / Spot / Binary / CFD Trade / Prediction / Money Game / Copy ✓ / Options / API Trade).
    Pages keep their own strip markup; this rebuilds it in the canonical order whenever one appears in the view. */
 (function(){
-  const TABS = [["futures","USDⓈ-M"],["spot","Spot"],["trade","Up / Down"],["cfd","CFD Trade"],["predict","Prediction",1],["racer","Money Game",1],["copy","AI Copy Trading",0,1],["options","Options"],["apitrade","API Trade"],["bots","Bots"]];
+  const TABS = [["futures","USDⓈ-M"],["spot","Spot"],["trade","Up / Down"],["cfd","CFD Trade"],["predict","Prediction",1],["racer","Money Game",1],["copy","AI Copy Trading",0,1],["options","Options"],["apitrade","API Trade"]];
   const MAIN = ["futures","spot","trade","cfd","predict"];
-  const ICON = {futures:"layers", spot:"chart", trade:"clock", cfd:"candle", predict:"predict", racer:"car", copy:"users", options:"target", apitrade:"zap", bots:"bot"};
+  const ICON = {futures:"layers", spot:"chart", trade:"clock", cfd:"candle", predict:"predict", racer:"car", copy:"users", options:"target", apitrade:"zap"};
   const hrefOf = (k, sym) => k === "futures" || k === "spot" || k === "trade" ? `#/${k}/${sym}` : `#/${k}`;
   const tick = '<svg class="tab-vt" viewBox="0 0 24 24" width="14" height="14" aria-label="Verified"><path fill="#2F8BFF" d="M12 1.8l2.4 1.8 3-.2.9 2.9 2.5 1.7-.9 2.9.9 2.9-2.5 1.7-.9 2.9-3-.2L12 20.2l-2.4-1.8-3 .2-.9-2.9-2.5-1.7.9-2.9-.9-2.9 2.5-1.7.9-2.9 3 .2z"/><path d="M8 12.2l2.7 2.6L16.2 9" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
   function norm(t){

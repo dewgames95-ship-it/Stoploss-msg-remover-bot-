@@ -18,7 +18,7 @@ const live = (m = VIEW) => m === curMode();
 const rawKey = m => m === "real" ? "novatrade_real_v1" : "novatrade_v1";
 let RC = {};
 const skeleton = () => ({balance:0, wallets:{}, positions:[], history:[], tx:[], notifs:[], unread:0, balHist:[], fut:{positions:[], orders:[], history:[]}, spot:{hold:{}, orders:[], history:[]}, opt:{positions:[], history:[]},
-  earn:{locked:[]}, vault:{bal:0, since:Date.now()}, rewards:{checkins:[], claimed:{}, xp:0, used:{}}, settings:JSON.parse(JSON.stringify(store.s.settings || {})), alerts:[], bots:{}, profile:{}});
+  earn:{locked:[]}, vault:{bal:0, since:Date.now()}, rewards:{checkins:[], claimed:{}, xp:0, used:{}}, settings:JSON.parse(JSON.stringify(store.s.settings || {})), alerts:[], profile:{}});
 function fill(o){
   const d = skeleton(), r = Object.assign(d, o || {});
   ["fut", "spot", "opt", "earn", "vault", "rewards"].forEach(k => { r[k] = Object.assign(skeleton()[k], (o && o[k]) || {}); });

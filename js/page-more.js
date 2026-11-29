@@ -280,146 +280,9 @@ Pages.earn = () => {
 };
 
 
-/* ---------- Bots (BingX style) ---------- */
-const BOT_TAG = {usdcgrid:"Spot Grid", grid:"Spot Grid", combo:"Futures Martingale", gold:"Futures Grid", fx:"Futures Grid", dca:"DCA Perp"};
-const STRATS = [
-  {k:"fgrid", g:"perp", name:"Futures Grid", def:"gold", hot:true, desc:"Profit from price swings inside a range, with leverage"},
-  {k:"fmart", g:"perp", name:"Futures Martingale", def:"combo", hot:true, desc:"Scale into dips to lower your average entry price"},
-  {k:"dcap", g:"perp", name:"DCA Perp", def:"dca", hot:false, desc:"Average into a perpetual position at regular intervals with safety orders"},
-  {k:"auto", g:"binary", bin:true, name:"Auto Trade", hot:true, desc:"Signal bot: places binary Up / Down trades for you automatically, one at a time"},
-  {k:"bmart", g:"binary", bin:true, name:"Up / Down Martingale", hot:false, desc:"Counter-trend entries on 60s expiries, stake doubles after a loss to recover it"},
-  {k:"trend", g:"binary", bin:true, name:"Trend Follower", hot:false, desc:"Follows momentum and opens trades in the direction of the trend"},
-  {k:"sgrid", g:"spot", name:"Spot Grid", def:"grid", hot:true, desc:"Buys low and sells high inside a price range, 24/7"},
-  {k:"sdca", g:"spot", name:"Smart DCA", def:"dca", hot:false, desc:"Dollar-cost averages into dips with safety orders"},
-  {k:"ugrid", g:"spot", name:"USDC ⇄ USDT Grid", def:"usdcgrid", hot:true, desc:"Grid-trades USDC/USDT in a tight range: buy low, sell high. 0 trading fee"},
-  {k:"rebal", g:"spot", name:"Rebalancing", soon:true, desc:"Keeps your coins at target weights by trading the difference automatically"},
-  {k:"twap", g:"spot", name:"TWAP / Smart Order", soon:true, desc:"Splits one big order into small slices over time to get a better average price"}
-];
-const demoInv = k => { const h = HM.hash(k); return fmt2(420000 + (h % 8600000) + (h % 100) / 100); };
-const fmt2 = v => v.toLocaleString("en-US", {minimumFractionDigits:2, maximumFractionDigits:2});
-const demoUsers = k => (640 + HM.hash(k + "u") % 8900).toLocaleString("en-US");
-const avs = k => `<span class="bt-avs">${[0,1,2].map(i => `<span>${HM.avatar(k + i, 22)}</span>`).join("")}</span>`;
-
-Pages.bots = (params) => {
-  let view = "bots", tab = /[?&]t=(binary|spot|perp)/.test(location.hash) ? RegExp.$1 : (sessionStorage.getItem("btTab") || "perp");
-  const html = `<div class="bt-page"><header class="bt-head"><button class="icon-btn" data-back aria-label="Go back">${ic("back",22)}</button><h1>Bots</h1><button class="icon-btn" data-dots aria-label="More">${ic("dots",22)}</button></header>
-    <section class="bt-sum"><button class="bt-lbl" data-eye>Total Assets (USDT) <span data-ey>${ic(S().settings.hideBal ? "eyeoff" : "eye",15)}</span></button><div class="bt-big num" data-ta></div><div class="bt-pn"><u>Today's PnL</u> <b class="num" data-tp></b></div></section>
-    <div id="btBody"></div>
-    <nav class="bt-fnav" aria-label="Bots sections"><button data-v="bots" class="on">${ic("bot",18)}<span>Bots</span></button><button data-v="inv">${ic("wallet",18)}<span>My Investment</span></button></nav></div>`;
-  return {html, title:"Trading Bots", mount(r){
-    const $ = q => r.querySelector(q);
-    const pnlCls = v => v >= 0 ? "up" : "down";
-    const defOf = id => E.BOTS.find(x => x.id === id);
-    const sum = () => {
-      let inv = 0, tot = 0; E.BOTS.forEach(d => { const b = S().bots[d.id]; if (b?.running){ inv += b.invest; tot += E.botPnl(d.id); } });
-      const hide = S().settings.hideBal;
-      $("[data-ta]").textContent = hide ? "******" : money(S().balance + inv + tot);
-      const tp = $("[data-tp]"); tp.textContent = hide ? "****" : signed(tot) + " USDT"; tp.className = "num " + (tot > 0 ? "up" : tot < 0 ? "down" : "");
-    };
-    const card = s => { const d = s.def && defOf(s.def), on = s.bin ? !!E.binCfg(s.k)?.on : d && S().bots[d.id]?.running;
-      return `<div class="bt-card"><div class="bt-ch"><b>${esc(s.name)}</b>${s.hot ? `<span class="bt-hot">Hot</span>` : ""}</div><p>${esc(s.desc)}</p>
-        <div class="bt-ti"><span>Total Investment</span><b class="num">${demoInv(s.k)} USDT</b></div>${s.g === "perp" || s.k === "ugrid" ? `<div class="bt-roi" data-roi="${s.k}"></div>` : ""}
-        <div class="bt-cf"><div><span>Users</span><div class="bt-us">${avs(s.k)}<b class="num">${demoUsers(s.k)}</b></div></div>${s.soon ? `<button class="bt-cb" disabled aria-disabled="true">Coming soon</button>` : on ? `<span class="bt-run">Running</span>` : `<button class="bt-cb" data-create="${s.k}">${s.bin && E.binCfg(s.k)?.created ? "Edit" : "Create"}</button>`}</div></div>`; };
-    const drawBots = () => {
-      $("#btBody").innerHTML = `<div class="bt-tabs"><button data-t="spot" class="${tab === "spot" ? "on" : ""}">Spot</button><button data-t="perp" class="${tab === "perp" ? "on" : ""}">Perp</button><button data-t="binary" class="${tab === "binary" ? "on" : ""}">Up / Down</button></div>
-        <div class="bt-list">${STRATS.filter(s => s.g === tab).map(card).join("")}</div>
-        <p class="pm-risk" style="margin-top:12px">Bots trade on live prices. Past performance does not guarantee future results.</p>`;
-      if (window.BOTX) setTimeout(() => $("#btBody") && BOTX.fill($("#btBody")), 60);
-    };
-    const drawInv = () => {
-      const run = E.BOTS.filter(d => S().bots[d.id]?.running), hist = E.BOTS.filter(d => { const b = S().bots[d.id]; return b && !b.running && b.stopped; }).sort((a,b) => S().bots[b.id].stopped - S().bots[a.id].stopped);
-      const bins = E.binBots(), binRun = bins.filter(x => x.cfg.on);
-      const binCard = x => { const a = x.cfg, p = M.get(a.pair), wr = (a.wins || 0) + (a.losses || 0) ? Math.round((a.wins || 0) / ((a.wins || 0) + (a.losses || 0)) * 100) + "%" : "--";
-        return `<div class="bt-card" data-binbot="${x.id}"><div class="bt-ch">${UI.pairIcon(p, 26)}<b>${esc(a.name || x.kind.name)}</b><span class="bt-pill">Up / Down</span><span class="bt-sp"><span class="bt-st ${a.on ? "on" : ""}">${a.on ? "Running" : "Stopped"}</span></span></div>
-          <div class="bt-g"><div><span>Trades</span><b class="num">${a.count || 0}</b></div><div><span>PnL (USDT)</span><b class="num ${pnlCls(a.pnl || 0)}">${signed(a.pnl || 0)}</b></div><div><span>Win rate</span><b class="num">${wr}</b></div></div>
-          <div class="bt-sub">${esc(p ? M.label(p) : a.pair)} · ${money(a.amount)} USDT · ${UI.expLabel(a.expiry)} · wait ${a.interval}s</div>
-          <div class="bt-btns"><button class="bt-edit" data-binedit="${x.id}">Edit</button>${a.on ? `<button class="bt-stop" data-binstop="${x.id}">Stop</button>` : `<button class="bt-start" data-binstart="${x.id}">Start</button>`}</div></div>`; };
-      $("#btBody").innerHTML = `<h3 class="bt-h">Running (${run.length + binRun.length})</h3>` + (run.length + binRun.length ? binRun.map(binCard).join("") + run.map(d => { const b = S().bots[d.id], p = M.get(d.pair);
-        return `<div class="bt-card" data-bot="${d.id}"><div class="bt-ch">${UI.pairIcon(p, 26)}<b>${esc(d.name)}</b><span class="bt-pill">${BOT_TAG[d.id] || d.tag || "Bot"}</span><span class="bt-sp" data-sp></span></div>
-          <div class="bt-g"><div><span>PnL (USDT)</span><b class="num" data-pnl>--</b></div><div><span>Invested</span><b class="num">${money(b.invest)}</b></div><div><span>Runtime</span><b data-rt>--</b></div></div>
-          <div class="bt-btns"><button class="bt-stop" data-stop>Stop</button></div></div>`; }).join("") : pemp("No running bots", "Create a bot from the Bots tab."))
-        + (bins.filter(x => !x.cfg.on).length ? `<h3 class="bt-h">Stopped binary bots</h3>` + bins.filter(x => !x.cfg.on).map(binCard).join("") : "")
-        + `<h3 class="bt-h">History</h3>` + (hist.length ? hist.map(d => { const b = S().bots[d.id];
-        return `<div class="bt-card"><div class="bt-ch">${UI.pairIcon(M.get(d.pair), 26)}<b>${esc(d.name)}</b><span class="bt-pill">${BOT_TAG[d.id] || d.tag || "Bot"}</span></div>
-          <div class="bt-g"><div><span>PnL (USDT)</span><b class="num ${pnlCls(b.pnl)}">${signed(b.pnl)}</b></div><div><span>Invested</span><b class="num">${money(b.invest)}</b></div><div><span>Stopped</span><b>${fdate(b.stopped)}</b></div></div></div>`; }).join("") : pemp("No history yet", "Stopped bots show up here."));
-      tick();
-    };
-    const tick = () => { sum();
-      if (view !== "inv") return;
-      E.BOTS.forEach(d => { const b = S().bots[d.id]; if (!b?.running) return; const c = r.querySelector(`[data-bot="${d.id}"]`); if (!c) return; const v = E.botPnl(d.id);
-        const el = c.querySelector("[data-pnl]"); el.textContent = signed(v) + " (" + pct(v / b.invest * 100) + ")"; el.className = "num " + pnlCls(v);
-        c.querySelector("[data-rt]").textContent = runtime(b.since); c.querySelector("[data-sp]").innerHTML = spark(b.series.concat(v), 72, 26); });
-    };
-    const draw = () => { r.querySelectorAll("[data-v]").forEach(b => b.classList.toggle("on", b.dataset.v === view)); view === "bots" ? drawBots() : drawInv(); sum(); };
-    draw();
-    $("[data-dots]").onclick = () => U.sheet("About Bots", `<p class="pm-s" style="font-size:13px;line-height:1.6;margin:0 0 12px">Trading bots follow a fixed strategy on live prices. Funds are returned to your Trading account with PnL when you stop a bot. Results depend on market conditions.</p><a class="btn btn-primary pm-cta" href="#/academy" data-x>Learn more</a>`, el => el.querySelector("[data-x]").addEventListener("click", () => U.closeLayer()));
-    $("[data-eye]").onclick = () => { S().settings.hideBal = !S().settings.hideBal; store.save(); $("[data-ey]").innerHTML = ic(S().settings.hideBal ? "eyeoff" : "eye", 15); sum(); };
-    r.addEventListener("click", async e => {
-      const vb = e.target.closest("[data-v]"); if (vb){ view = vb.dataset.v; return draw(); }
-      const tb = e.target.closest("[data-t]"); if (tb){ tab = tb.dataset.t; try { sessionStorage.setItem("btTab", tab); } catch {} return draw(); }
-      const be = e.target.closest("[data-binedit]"); if (be) return UI.binBotEdit(be.dataset.binedit, () => draw());
-      const bs = e.target.closest("[data-binstart]"); if (bs){ const id = bs.dataset.binstart, a = E.binCfg(id), err = UI.binBotCheck(a); if (err){ toast(err, "bad"); UI.walletErr && UI.walletErr(err); return; } E.startAuto({pair:a.pair, amount:a.amount, expiry:a.expiry, strategy:a.strategy, interval:a.interval, max:a.max}, id); toast("Bot started", "ok"); return draw(); }
-      const bp = e.target.closest("[data-binstop]"); if (bp){ if (await U.confirmBox("Stop bot?", "It will not open new trades. Trades that are already open finish normally.", "Stop bot", true)){ E.stopAuto("Stopped by you.", bp.dataset.binstop); toast("Bot stopped", "info"); draw(); } return; }
-      const cr = e.target.closest("[data-create]");
-      if (cr){
-        const s = STRATS.find(x => x.k === cr.dataset.create);
-        if (s.bin) return UI.binBotEdit(s.k, () => { view = "inv"; draw(); });
-        if (window.BOTX && s.k === "ugrid") return BOTX.openUgrid(() => { view = "inv"; draw(); });
-        if (window.BOTX && s.g === "perp") return BOTX.open(s, () => { view = "inv"; draw(); });
-        const d = defOf(s.def), p = M.get(d.pair);
-        return U.sheet("Create " + s.name, `<div class="pm-kv" style="padding-top:2px"><span>Strategy</span><b>${esc(s.name)}</b></div><div class="pm-kv"><span>Pair</span><b>${esc(M.label(p || {type:"crypto", base:d.pair}))}</b></div><div class="pm-kv"><span>Risk</span><b>${d.risk}</b></div><div class="pm-kv"><span>Est. APY</span><b class="num up">${esc(d.apy)}</b></div>
-          <p class="pm-s" style="margin:6px 0 0">${esc(s.desc)}</p>
-          <span class="pm-lbl">Investment</span><div class="pm-fld" id="pmBf"><input id="pmBa" type="number" inputmode="decimal" min="10" value="100" aria-label="Investment amount"><span class="u">USDT</span><button type="button" class="mx" data-max>Max</button></div>
-          <div class="pm-kv" style="margin-top:8px"><span>Avbl (${d.wallet === "spot" ? "Spot" : "Futures"})</span><b class="num">${money(store.wb(d.wallet))} USDT <button class="wl-plus" data-wlto="${d.wallet}" aria-label="Transfer in">${ic("plus",13,3)}</button></b></div><div class="pm-kv"><span>Minimum</span><b class="num">10 USDT</b></div>
-          <div class="pm-err" id="pmBe"></div><button class="btn btn-primary pm-cta" data-ok>Start bot</button>`, el => {
-          el.querySelector("[data-max]").onclick = () => el.querySelector("#pmBa").value = Math.floor(store.wb(d.wallet) * 100) / 100;
-          el.querySelector("[data-ok]").onclick = () => { const err = E.startBot(d.id, parseFloat(el.querySelector("#pmBa").value));
-            el.querySelector("#pmBe").textContent = err || ""; if (err) UI.walletErr(err); el.querySelector("#pmBf").classList.toggle("err", !!err); if (err) return;
-            U.closeLayer(); toast("Bot started", "ok"); view = "inv"; draw(); };
-        });
-      }
-      const st = e.target.closest("[data-stop]"), c = st && st.closest("[data-bot]");
-      if (c && await U.confirmBox("Stop bot?", "Your investment plus PnL will be returned to your Trading account.", "Stop bot", true)){ const v = E.stopBot(c.dataset.bot); toast(`Bot stopped: ${signed(v)} USDT`, v >= 0 ? "ok" : "info"); draw(); }
-    });
-    const iv = setInterval(tick, 2000), off = bus.on("bots", tick), off2 = bus.on("balance", sum), off3 = bus.on("auto", () => { if (view === "inv" && document.body.contains(r)) drawInv(); });
-    this.unmount = () => { clearInterval(iv); off(); off2(); off3(); };
-  }};
-};
-
-/* ---------- Binary bots (Auto Trade lives inside Trading Bots now; #/auto redirects there) ---------- */
-Pages.auto = () => ({html: `<div style="padding:40px 16px;text-align:center" class="sub">Opening Trading Bots…</div>`, title: "Trading Bots", mount(){ location.replace("#/bots?t=binary"); }});
-const BCOOL = [5, 10, 30, 60, 120, 300], cdLabel = x => x < 60 ? x + "s" : x / 60 + "m";
-/* validation shared by the Start buttons (Bots page and the Bots tab of the Binary page) */
-UI.binBotCheck = a => { const p = M.get(a.pair);
-  return !(a.amount >= 1) ? "Minimum amount is 1 USDT." : a.amount > store.wb("binary") + 1e-9 ? "Insufficient Up / Down balance" : !(a.max >= 1 && a.max <= 500) ? "Stop after must be between 1 and 500." : !p ? "Choose a pair." : p.closed ? "Market closed for this pair. Choose a crypto pair." : M.isStale(p) ? "Market data offline for this pair. Try again shortly." : ""; };
-/* create / edit sheet for a binary bot. Editing a running bot applies the new values from its next trade. */
-UI.binBotEdit = (id, done) => {
-  const kind = E.BIN_KINDS[id] || E.BIN_KINDS.auto, a0 = E.binCfg(id) || {}, running = !!a0.on;
-  const cfg = {pair: a0.pair || S().auto.pair || "BTCUSDT", amount: a0.amount || 10, expiry: a0.expiry || kind.expiry, strategy: a0.strategy || kind.strategy, interval: a0.interval || 20, max: a0.max || 20};
-  if (!M.get(cfg.pair) || !M.get(cfg.pair).tradable) cfg.pair = "BTCUSDT";
-  const exps = UI.binExps || C.EXPIRIES, seg = (g, items, cur) => `<div class="seg" data-g="${g}">${items.map(([v, n]) => `<button type="button" data-v="${v}" class="${cur === v ? "on" : ""}">${n}</button>`).join("")}</div>`;
-  U.sheet((running ? "Edit " : a0.created ? "Edit " : "Create ") + kind.name, `<div class="bb-sheet"><p class="pm-s" style="margin:0 0 10px">${esc(kind.desc)} <button type="button" class="bx-q" data-info="bbot" aria-label="How bots trade">?</button></p>
-    <span class="pm-lbl">Pair</span>${UI.pairField("bbPair", cfg.pair, "Pair")}
-    <span class="pm-lbl">Amount per trade</span><div class="pm-fld" id="bbAf"><input id="bbAmt" type="number" inputmode="decimal" min="1" value="${cfg.amount}" aria-label="Amount per trade in USDT"><span class="u">USDT</span></div>
-    <span class="pm-lbl">Expiry <button type="button" class="bx-q" data-info="bexp" aria-label="What is expiry?">?</button></span>${seg("expiry", exps.map(x => [x, UI.expLabel(x)]), cfg.expiry)}
-    <span class="pm-lbl">Strategy</span>${seg("strategy", [["trend", "Trend follow"], ["reversal", "Reversal"], ["random", "Random"]], cfg.strategy)}
-    <span class="pm-lbl">Wait after each trade <button type="button" class="bx-q" data-info="bwait" aria-label="Why wait?">?</button></span>${seg("interval", BCOOL.map(x => [x, cdLabel(x)]), cfg.interval)}
-    <span class="pm-lbl">Stop after (trades)</span><div class="pm-fld"><input id="bbMax" type="number" inputmode="numeric" min="1" max="500" value="${cfg.max}" aria-label="Stop after trades"></div>
-    <div class="pm-kv" style="margin-top:8px"><span>Avbl (Up / Down)</span><b class="num">${money(store.wb("binary"))} USDT <button class="wl-plus" data-wlto="binary" aria-label="Transfer in">${ic("plus", 13, 3)}</button></b></div>
-    <div class="pm-err" id="bbErr"></div>
-    <button class="btn btn-primary pm-cta" data-ok>${running ? "Save changes" : "Start bot"}</button>${running ? `<button class="btn btn-block bb-stop" data-stop style="margin-top:8px">Stop bot</button>` : a0.created ? `<button class="btn btn-block" data-save style="margin-top:8px">Save without starting</button>` : ""}</div>`, el => {
-    const $ = q => el.querySelector(q);
-    el.querySelectorAll("[data-g]").forEach(g => g.querySelectorAll("button").forEach(b => b.onclick = () => { cfg[g.dataset.g] = isNaN(b.dataset.v) ? b.dataset.v : +b.dataset.v; g.querySelectorAll("button").forEach(x => x.classList.toggle("on", x === b)); }));
-    $("#bbPair").onclick = () => UI.pairPopup({cur: cfg.pair, payout: true, title: "Select pair", list: [...M.pairs.values()].filter(p => p.tradable).sort((x, y) => (x.type === "crypto" ? x.rank || 999 : 500) - (y.type === "crypto" ? y.rank || 999 : 500)).slice(0, 120), onPick: sym => { cfg.pair = sym; UI.pairFieldSet($("#bbPair"), sym); }});
-    const read = () => Object.assign(cfg, {amount: parseFloat($("#bbAmt").value), max: parseInt($("#bbMax").value)});
-    const fail = err => { $("#bbErr").textContent = err; $("#bbAf").classList.toggle("err", !!err); if (err){ toast(err, "bad"); UI.walletErr && UI.walletErr(err); } return !!err; };
-    $("[data-ok]").onclick = () => { read();
-      if (running){ if (fail(!(cfg.amount >= 1) ? "Minimum amount is 1 USDT." : !(cfg.max >= 1 && cfg.max <= 500) ? "Stop after must be between 1 and 500." : "")) return; E.updateBinBot(id, cfg); U.closeLayer(); toast("Bot updated", "ok"); return done && done(); }
-      if (fail(UI.binBotCheck(cfg))) return; E.startAuto(cfg, id); U.closeLayer(); toast("Bot started", "ok"); done && done(); };
-    const sv = $("[data-save]"); if (sv) sv.onclick = () => { read(); if (fail(!(cfg.amount >= 1) ? "Minimum amount is 1 USDT." : "")) return; E.updateBinBot(id, cfg); U.closeLayer(); toast("Bot saved", "ok"); done && done(); };
-    const st = $("[data-stop]"); if (st) st.onclick = () => { E.stopAuto("Stopped by you.", id); U.closeLayer(); toast("Bot stopped", "info"); done && done(); };
-  });
-};
+/* ---------- Trading Bots feature removed: old links go to AI Copy Trading ---------- */
+Pages.bots = () => ({html:`<div class="pm-page"></div>`, title:"AI Copy Trading", mount(){ location.replace("#/copy"); }});
+Pages.auto = Pages.bots;
 /* ---------- VIP signals: feature removed; old links go home ---------- */
 Pages.vip = () => ({html:`<div class="pm-page"></div>`, title:"Home", mount(){ location.replace("#/home"); }});
 
@@ -580,7 +443,7 @@ Pages.profile = () => {
       <div class="row pf-r2" style="gap:6px 8px;margin-top:6px"><button class="pf-uid" data-uid>UID:<span id="pu"></span> ${ic("copy",13)}</button><span class="pf-main">Main Account</span></div></div><a class="pf-go" href="#/profileedit" aria-label="Open profile">${ic("chev",22,2)}</a></section>
     <div class="pf-tiles">${tile("share","Refer",'href="#/referral"')}${tile("gift","Vouchers",'data-vou')}${tile("cal","Events",'href="#/rewards"')}</div>
     <section class="pf-card"><h3 class="pf-h">Trade</h3>
-    ${G([["chart","Markets","#/markets"],["swap","Spot","#/spot"],["candle","Futures","#/futures"],["clock","Up / Down","#/trade"],["layers","Options","#/options"],["users","Copy Trading","#/copy"],["bot","Trading Bots","#/bots"]])}</section>
+    ${G([["chart","Markets","#/markets"],["swap","Spot","#/spot"],["candle","Futures","#/futures"],["clock","Up / Down","#/trade"],["layers","Options","#/options"],["users","Copy Trading","#/copy"]])}</section>
     <section class="pf-card"><h3 class="pf-h">Earn &amp; Rewards</h3>
     ${G([["earn","Earn","#/earn"],["wallet","Assets","#/assets"],["pie","PnL Analysis","#/pnl"],["trophy","Rewards Hub","#/rewards"],["ring","Price Alerts","#/alerts"],["book","Tutorial","#/academy"]])}</section>
     <h3 class="pf-h">Account</h3>
@@ -609,7 +472,7 @@ Pages.profile = () => {
       el.querySelectorAll("[data-x]").forEach(a => a.addEventListener("click", () => U.closeLayer()));
       el.querySelector("[data-tx]").onclick = () => U.sheet("Transactions", txList());
       el.querySelector("[data-th2]").onclick = () => { const h = S().history.slice(0, 100); U.sheet("Trade history", h.length ? h.map(x => { const p = M.get(x.sym); return `<div class="pm-row">${UI.pairIcon(p, 28)}<div class="pm-main"><div class="pm-t">${esc(p ? M.label(p) : x.sym)} · ${x.dir === "up" ? "Up" : "Down"}</div><div class="pm-s">${U.dateStr(x.closed)} · ${money(x.amount)} USDT</div></div><b class="mono ${x.profit > 0 ? "up" : x.profit < 0 ? "down" : ""}">${signed(x.profit)}</b></div>`; }).join("") : pemp("No trades yet")); };
-      if (el.querySelector("[data-reset]")) el.querySelector("[data-reset]").onclick = async () => { if (await U.confirmBox("Reset demo account?", `Balance returns to ${money(C.START_BALANCE)} USDT. Open positions, history and bots are cleared. Your settings are kept.`, "Reset", true)){ if (S().auto.on) E.stopAuto("Account reset."); store.reset(); render(); toast(`Balance reset to ${money(C.START_BALANCE)} USDT`, "ok"); } };
+      if (el.querySelector("[data-reset]")) el.querySelector("[data-reset]").onclick = async () => { if (await U.confirmBox("Reset demo account?", `Balance returns to ${money(C.START_BALANCE)} USDT. Open positions and history are cleared. Your settings are kept.`, "Reset", true)){ store.reset(); render(); toast(`Balance reset to ${money(C.START_BALANCE)} USDT`, "ok"); } };
     }); };
     const offs = [bus.on("theme", syncTh)]; this.unmount = () => offs.forEach(f => f());
   }};
@@ -681,10 +544,10 @@ Pages.settings = () => {
         if (path === "haptic" && v && navigator.vibrate) { /* no vibration on toggle by design */ }
         return saved();
       }
-      if (e.target.closest("[data-reset]") && await U.confirmBox("Reset demo account?", `Balance returns to ${money(C.START_BALANCE)} USDT. Open positions, history, bots and Earn positions are cleared. Your settings are kept.`, "Reset account", true)){
-        if (S().auto.on) E.stopAuto("Account reset."); store.reset(); toast(`Account reset to ${money(C.START_BALANCE)} USDT`, "ok");
+      if (e.target.closest("[data-reset]") && await U.confirmBox("Reset demo account?", `Balance returns to ${money(C.START_BALANCE)} USDT. Open positions, history and Earn positions are cleared. Your settings are kept.`, "Reset account", true)){
+        store.reset(); toast(`Account reset to ${money(C.START_BALANCE)} USDT`, "ok");
       }
-      if (e.target.closest("[data-wipe]") && await U.confirmBox("Clear all data?", "This deletes balance, history, bots and settings from this device.", "Delete everything", true)) store.wipe();
+      if (e.target.closest("[data-wipe]") && await U.confirmBox("Clear all data?", "This deletes balance, history and settings from this device.", "Delete everything", true)) store.wipe();
     });
   }};
 };
@@ -693,9 +556,9 @@ Pages.settings = () => {
 Pages.about = () => {
   const html = pwrap("About Us", `
     <section class="pm-sec"><div class="pm-pad"><div class="row" style="gap:10px"><img src="favicon.svg" alt="" width="32" height="32"><div><div class="pm-t" style="font-size:16px;font-weight:600">${esc(C.APP_NAME)}</div><div class="pm-s">Version ${esc(C.APP_VERSION)}</div></div></div>
-      <p class="sub" style="margin-top:12px;font-size:14px;line-height:1.55">A mobile-first trading platform for binary options, futures, spot, options and prediction markets, with real-time prices, pro charts, indicators, bots and risk tools in one app.</p></div></section>
+      <p class="sub" style="margin-top:12px;font-size:14px;line-height:1.55">A mobile-first trading platform for binary options, futures, spot, options and prediction markets, with real-time prices, pro charts, indicators, AI copy trading and risk tools in one app.</p></div></section>
     <div class="pm-stats">${pstat("Markets", "120+")}${pstat("Tradable pairs", "20")}${pstat("Max leverage", "125x")}${pstat("Up / Down payout", "+92%")}</div>
-    ${psec("What you can do", [["chart", "Live charts", "Tick line and candles from 5s to 4h on real Binance and biquote.io data."], ["zap", "Up / Down trades", "Predict Up or Down over 30s, 1m or 5m and earn +92% on a win."], ["bot", "Bots and auto trading", "Run strategy bots and an automatic trade engine."], ["shield", "Secure account", "Your data is stored on your device and protected by your security settings."]].map(([i, a, b]) => `<div class="pm-row" style="align-items:flex-start;padding:12px 0"><span class="pm-ico" style="margin-top:1px">${ic(i, 18)}</span><div class="pm-main"><div class="pm-t">${a}</div><div class="pm-s" style="font-size:13px">${b}</div></div></div>`).join(""))}
+    ${psec("What you can do", [["chart", "Live charts", "Tick line and candles from 5s to 4h on real Binance and biquote.io data."], ["zap", "Up / Down trades", "Predict Up or Down over 30s, 1m or 5m and earn +92% on a win."], ["users", "AI Copy Trading", "Follow top AI-ranked traders and copy their trades automatically."], ["shield", "Secure account", "Your data is stored on your device and protected by your security settings."]].map(([i, a, b]) => `<div class="pm-row" style="align-items:flex-start;padding:12px 0"><span class="pm-ico" style="margin-top:1px">${ic(i, 18)}</span><div class="pm-main"><div class="pm-t">${a}</div><div class="pm-s" style="font-size:13px">${b}</div></div></div>`).join(""))}
     ${psec("Market data sources", [["chart", "Crypto spot and perpetuals", "Live prices, order flow and candles come from the Binance public market data API (REST and WebSocket)."], ["layers", "TradFi 24/7 perpetuals", "Round-the-clock perpetual contracts on traditional assets use Binance Futures TradFi market data."], ["globe", "Stocks, forex, metals, indices and commodities", "Quotes and charts for these markets are provided by biquote.io."], ["target", "Prediction markets", "Event markets, odds and order books come from Polymarket (Gamma and CLOB APIs)."], ["clock", "Update and fallback", "Prices refresh in real time. If a feed is unavailable the app shows the last known quote and marks the market as offline instead of guessing."]].map(([i, a, b]) => `<div class="pm-row" style="align-items:flex-start;padding:12px 0"><span class="pm-ico" style="margin-top:1px">${ic(i, 18)}</span><div class="pm-main"><div class="pm-t">${a}</div><div class="pm-s" style="font-size:13px">${b}</div></div></div>`).join(""))}
     ${psec("FAQ", faq([["How does my balance work?", "Your balance is held in USDT across separate wallets for Funding, Spot, Futures, Up / Down, Options and Earn. Move funds between them any time with Transfer."], ["Where do prices come from?", "Crypto prices stream from Binance public market data. Forex, gold and silver stream from biquote.io."], ["Why is a forex pair closed?", "Forex and metals markets close on weekends. Those pairs show Market closed until they reopen."], ["How is a trade settled?", "At expiry the live price is compared with your entry. Up wins if the price is higher, Down wins if it is lower. Equal price is a refund."], ["Can I reset my balance?", "Yes. Go to Settings, Data, Reset demo account to restore " + money(C.START_BALANCE) + " USDT."]]))}
     <p class="pm-risk">Trading involves risk. Up / Down trades can lose 100% of the stake. This app is educational and is not financial advice.</p>`);
@@ -712,7 +575,7 @@ Pages.support = () => {
       <a class="pm-row tap" href="mailto:${C.SUPPORT_EMAIL}?subject=${encodeURIComponent(C.APP_NAME + " support")}"><span class="pm-ico">${ic("mail", 18)}</span><span class="pm-main"><span class="pm-t">Email us</span><span class="pm-s" style="display:block">${esc(C.SUPPORT_EMAIL)}</span></span><span class="chev">${ic("chev", 16)}</span></a>
       <div class="pm-row"><span class="pm-ico">${ic("clock", 18)}</span><span class="pm-main"><span class="pm-t">Support hours</span><span class="pm-s" style="display:block">24/7, average reply under 2 hours</span></span></div></section>
     <section class="pm-sec"><h3 class="pm-st">Submit a ticket</h3><form id="tf" novalidate style="padding:4px 0 14px">
-      <span class="pm-lbl" style="margin-top:4px">Topic</span><select id="ts" class="pm-sel"><option value="">Choose a topic</option><option>Trading</option><option>Deposit / Withdraw</option><option>Earn</option><option>Bots &amp; Auto trading</option><option>Account</option><option>Other</option></select>
+      <span class="pm-lbl" style="margin-top:4px">Topic</span><select id="ts" class="pm-sel"><option value="">Choose a topic</option><option>Trading</option><option>Deposit / Withdraw</option><option>Earn</option><option>AI Copy Trading</option><option>Account</option><option>Other</option></select>
       <span class="pm-lbl">Your email</span><input id="te" class="pm-in" type="email" autocomplete="email" placeholder="name@example.com">
       <span class="pm-lbl">Message</span><textarea id="tm" class="pm-ta" rows="4" placeholder="Describe your issue (min. 10 characters)"></textarea>
       <div class="pm-err" id="tee"></div><button class="btn btn-primary pm-cta" type="submit">Submit ticket</button></form></section>
@@ -742,7 +605,7 @@ Pages.community = () => {
     announce:[["NovaTrade Team", "New: 4h candles for gold & silver are live."], ["NovaTrade Team", "Tip: use the Tick chart for 30s trades and 1m candles for 5m trades."]],
     crypto:[["Arjun", "BTC holding the range. Waiting for a breakout before going Up."], ["Mia", "SOL momentum looks strong on 15s candles."], ["Leo", "Don't over-trade. 2% of balance per trade max."]],
     forex:[["Sara", "EUR/USD quiet in the Asian session, better moves at London open."], ["Kenji", "USD/JPY respecting the high of the day."]],
-    strategy:[["Priya", "Trend follow on 1m + 5m expiry has been my best combo so far."], ["Omar", "Testing reversal strategy with a binary bot with 5 USDT size."]]
+    strategy:[["Priya", "Trend follow on 1m + 5m expiry has been my best combo so far."], ["Omar", "Testing a reversal strategy with 5 USDT size."]]
   };
   const LEAD = [["CryptoQueen", 18420], ["PipHunter", 12960], ["Satoshi_Jr", 9875], ["GoldBug", 7340], ["TrendRider", 6210]];
   const html = pwrap("Community", `
@@ -773,7 +636,7 @@ Pages.community = () => {
 
 /* ---------- 404 ---------- */
 /* ---------- route aliases: no link may reach the 404 page ---------- */
-[["transfer","assets"],["notifications","profile"],["notifs","profile"],["me","profile"],["menu","profile"],["account","profile"],["pnl-analysis","pnl"],["analysis","pnl"],["wallet","assets"],["funds","assets"],["portfolio","assets"],["perp","futures"],["perpetual","futures"],["binary","trade"],["bot","bots"],["copytrading","copy"],["copy-trading","copy"],["reward","rewards"],["tasks","rewards"],["alert","alerts"],["learn","academy"],["help","support"],["faq","support"],["signals","vip"],["preferences","settings"],["trades","history"],["orders","history"],["staking","earn"],["savings","earn"],["market","markets"],["exchange","spot"]].forEach(([a, b]) => { if (!Pages[a]) Pages[a] = (p) => Pages[b](p); });
+[["transfer","assets"],["notifications","profile"],["notifs","profile"],["me","profile"],["menu","profile"],["account","profile"],["pnl-analysis","pnl"],["analysis","pnl"],["wallet","assets"],["funds","assets"],["portfolio","assets"],["perp","futures"],["perpetual","futures"],["binary","trade"],["bot","copy"],["copytrading","copy"],["copy-trading","copy"],["reward","rewards"],["tasks","rewards"],["alert","alerts"],["learn","academy"],["help","support"],["faq","support"],["signals","vip"],["preferences","settings"],["trades","history"],["orders","history"],["staking","earn"],["savings","earn"],["market","markets"],["exchange","spot"]].forEach(([a, b]) => { if (!Pages[a]) Pages[a] = (p) => Pages[b](p); });
 Pages.notfound = () => ({title:"Page not found", html:`<div class="nf"><div class="big">404</div><div class="h1" style="margin:8px 0">Page not found</div><p class="sub" style="margin-bottom:24px">The page you’re looking for doesn’t exist or was moved.</p><a class="btn btn-primary" href="#/home">${ic("home",18)} Back to Home</a></div>${UI.footer()}`});
 })();
 

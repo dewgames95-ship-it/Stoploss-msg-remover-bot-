@@ -1,13 +1,12 @@
 /* NovaTrade v5.3 polish: edge glow (dark) + crisp borders (light). Load last. No layout changes. */
-.card,.hm-ban,.bt-card,.pf-tile,.px-promo,.px-lc,.px-hero,.px-kpis>div,.px-acc,.px-notice,.op-os,.pm-strip{border:1px solid #ECEEF2}
-.card,.hm-ban,.bt-card,.pf-tile,.px-promo,.px-lc,.px-hero{box-shadow:0 1px 2px rgba(16,24,40,.04)}
+.card,.hm-ban,.pf-tile,.px-promo,.px-lc,.px-hero,.px-kpis>div,.px-acc,.px-notice,.op-os,.pm-strip{border:1px solid #ECEEF2}
+.card,.hm-ban,.pf-tile,.px-promo,.px-lc,.px-hero{box-shadow:0 1px 2px rgba(16,24,40,.04)}
 .sheet{box-shadow:0 -6px 24px -10px rgba(16,24,40,.12)}
 .tile .ic,.px-acts a span,.px-acts button span,.as-acts span{border:1px solid #ECEEF2}
 .pm-strip{border-left:0;border-right:0}
 
 html[data-theme="dark"] .card,
 html[data-theme="dark"] .hm-ban,
-html[data-theme="dark"] .bt-card,
 html[data-theme="dark"] .pf-tile,
 html[data-theme="dark"] .px-promo,
 html[data-theme="dark"] .px-lc,
