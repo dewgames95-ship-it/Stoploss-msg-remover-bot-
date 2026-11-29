@@ -171,3 +171,6 @@ html body .bin-page .bb-v{justify-content:center;align-items:baseline;gap:3px}
 html body .bin-page .bb-v input{flex:0 0 auto;max-width:100%;text-align:center;padding:0;font-size:var(--amt-fs,20px);line-height:1.15;transition:font-size .12s}
 /* expiry labels sit at the foot of the price pane (above the volume pane / time axis), never at the top under the AI pill */
 html body .ovl2 .exp-line>span.lb{top:var(--lt)!important;bottom:auto!important}
+/* v7.6: open-trade tag sits ON its entry line at the right (anchored by its right edge, left of the price axis), smaller text */
+.ovl2 .bin-card.rt{transform:translate(-100%,-50%);height:18px;gap:4px;padding:0 6px 0 3px;border-radius:6px;font-size:10px}
+.ovl2 .bin-card.rt .bc-ic{width:12px;height:12px}.ovl2 .bin-card.rt .bc-ic svg{width:8px;height:8px}

@@ -293,6 +293,38 @@ function annSheet(x, cat){
   });
 }
 
+/* v7.6 Language picker (UI only: stores the choice, app text stays English). Also used from Profile / Settings via window.LangPicker. */
+const LANGS = [
+  ["en","🇺🇸","English","English"],["hi-en","🇮🇳","Hinglish","Hindi + English"],["zh-TW","🇹🇼","繁體中文","Traditional Chinese"],["zh-CN","🇨🇳","简体中文","Simplified Chinese"],
+  ["pt-BR","🇧🇷","Português (Brasil)","Portuguese (Brazil)"],["pt","🇵🇹","Português","Portuguese"],["pt-AO","🇦🇴","Português (Angola)","Portuguese (Angola)"],["ru","🇷🇺","Русский","Russian"],["ru-KZ","🇰🇿","Русский (Казахстан)","Russian (Kazakhstan)"],
+  ["si","🇱🇰","සිංහල","Sinhala"],["uk","🇺🇦","Українська","Ukrainian"],["uz","🇺🇿","O‘zbekcha","Uzbek"],["vi","🇻🇳","Tiếng Việt","Vietnamese"],["hy","🇦🇲","Հայերեն","Armenian"],["id","🇮🇩","Bahasa Indonesia","Indonesian"],
+  ["ja","🇯🇵","日本語","Japanese"],["kk","🇰🇿","Қазақша","Kazakh"],["km","🇰🇭","ភាសាខ្មែរ","Khmer"],["ky","🇰🇬","Кыргыз","Kyrgyz"],["lo","🇱🇦","ລາວ","Lao"],["my","🇲🇲","မြန်မာ","Burmese"],
+  ["en-KZ","🇰🇿","English (Kazakhstan)","English (Kazakhstan)"],["en-JP","🇯🇵","English (Japan)","English (Japan)"],["en-TR","🇹🇷","English (Türkiye)","English (Türkiye)"],["en-PH","🇵🇭","English (Philippines)","English (Philippines)"],
+  ["es-419","🌎","Español (Latinoamérica)","Spanish (Latin America)"],["es","🇪🇸","Español","Spanish"],["es-AR","🇦🇷","Español (Argentina)","Spanish (Argentina)"],["fr","🇫🇷","Français","French"],["fr-AF","🌍","Français (Afrique)","French (Africa)"],
+  ["hi","🇮🇳","हिंदी","Hindi"],["en-IN","🇮🇳","English (India)","English (India)"],["am","🇪🇹","አማርኛ","Amharic"],["ar","🇸🇦","العربية","Arabic"],["az","🇦🇿","Azərbaycan","Azerbaijani"],["bn","🇧🇩","বাংলা","Bengali"],
+  ["de-CH","🇨🇭","Deutsch (Schweiz)","German (Switzerland)"],["en-AF","🌍","English (Africa)","English (Africa)"]
+];
+const langCur = () => { try { return localStorage.getItem("nt.lang") || "en"; } catch (e) { return "en"; } };
+window.LangPicker = {
+  LANGS, current: () => (LANGS.find(l => l[0] === langCur()) || LANGS[0]),
+  open(onPick){
+    const cur = langCur(); document.getElementById("lgPop")?.remove();
+    const o = document.createElement("div"); o.id = "lgPop"; o.className = "lg-ov"; o.setAttribute("role", "dialog"); o.setAttribute("aria-modal", "true"); o.setAttribute("aria-label", "Select language");
+    o.innerHTML = `<div class="lg-card"><header class="lg-h"><h3>Select language</h3><button type="button" class="lg-x" aria-label="Close">${ic("close", 20)}</button></header><div class="lg-l">${LANGS.map(l => `<button type="button" class="lg-r${l[0] === cur ? " on" : ""}" data-l="${l[0]}"><span class="lg-f">${l[1]}</span><span class="lg-n"><b>${esc(l[2])}</b><small>${esc(l[3])}</small></span><i class="lg-c">${l[0] === cur ? ic("check", 18, 2.2) : ""}</i></button>`).join("")}</div></div>`;
+    const close = () => { o.remove(); document.removeEventListener("keydown", key); };
+    const key = e => { if (e.key === "Escape") close(); };
+    o.addEventListener("click", e => {
+      if (e.target === o || e.target.closest(".lg-x")) return close();
+      const b = e.target.closest("[data-l]"); if (!b) return;
+      const l = LANGS.find(x => x[0] === b.dataset.l);
+      try { localStorage.setItem("nt.lang", l[0]); } catch (er) {}
+      close(); U.toast("Language set to " + l[2], "ok"); if (onPick) onPick(l);
+    });
+    document.addEventListener("keydown", key); document.body.appendChild(o);
+    const on = o.querySelector(".on"); if (on) on.scrollIntoView({block: "center"});
+  }
+};
+
 Pages.home = () => {
   let offs = [], timers = [], ml;
   const s = S();
@@ -300,8 +332,9 @@ Pages.home = () => {
   <header class="hm-top">
     <a class="hm-av" href="#/profile" aria-label="Profile">${window.UserAvatar ? window.UserAvatar(34) : avatar(s.profile.name, 34)}</a>
     <label class="hm-search" id="hs">${ic("flame",16)}<span class="hm-rot"><span class="hm-rot-in" id="rot">${[...HOT, HOT[0]].map(x => `<span>${x} Hot Searched</span>`).join("")}</span></span><input id="q" type="search" aria-label="Search markets" autocomplete="off" enterkeyhint="search"></label>
-    <a class="hm-ib hm-ai" href="#/ai" aria-label="AI assistant"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 3l1.9 5.1L18 10l-5.1 1.9L11 17l-1.9-5.1L4 10l5.1-1.9z"/><path d="M19 14l.8 2.2L22 17l-2.2.8L19 20l-.8-2.2L16 17l2.2-.8z"/></svg></a>
-    <a class="hm-ib" href="#/support" aria-label="Support">${ic("headset",21)}<i></i></a>
+    <a class="hm-ib hm-ai hm-lb" href="#/ai" aria-label="AI assistant"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 3l1.9 5.1L18 10l-5.1 1.9L11 17l-1.9-5.1L4 10l5.1-1.9z"/><path d="M19 14l.8 2.2L22 17l-2.2.8L19 20l-.8-2.2L16 17l2.2-.8z"/></svg><em>AI</em></a>
+    <a class="hm-ib hm-lb" href="#/support" aria-label="Support">${ic("headset",21)}<i></i><em>Support</em></a>
+    <button class="hm-ib hm-lb" data-lang aria-label="Language"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.6 2.6 3.8 5.6 3.8 9S14.6 18.4 12 21c-2.6-2.6-3.8-5.6-3.8-9S9.4 5.6 12 3z"/></svg><em>Language</em></button>
     <button class="hm-ib" data-bell aria-label="Notifications">${ic("bell",21)}<b class="hide" id="nb"></b></button>
   </header>
   <section class="hm-assets" aria-label="Total assets">
@@ -344,6 +377,7 @@ Pages.home = () => {
       if (ri === HOT.length) setTimeout(() => { rot.classList.remove("anim"); rot.style.transform = "translateY(0)"; ri = 0; }, 480); }, 3000);
     timers.push(() => clearInterval(rv));
     root.querySelector("[data-bell]").onclick = UI.openNotifs;
+    root.querySelector("[data-lang]").onclick = () => window.LangPicker.open();
     root.querySelector("[data-scmore]").onclick = moreSheet;
     root.querySelector("[data-eye]").onclick = () => { s.settings.hideBal = !s.settings.hideBal; store.save(); root.querySelector("#ey").style.transform = s.settings.hideBal ? "rotate(180deg)" : ""; renderBal(); };
     root.querySelector("#ey").style.display = "inline-flex";

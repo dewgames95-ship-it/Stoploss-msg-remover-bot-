@@ -887,16 +887,17 @@ function overlay(){
     const cls = win == null ? "n" : win ? "g" : "r", up = pos.dir === "up";
     if (xs != null && xs > 0 && xs < axisX){ h += `<div class="start-line" style="left:${xs}px"></div><div class="bin-dot ${up ? "g" : "r"}" style="left:${xs}px;top:${ye0}px"></div>`; }
     let xex = null; if (xe != null && okT){ xex = Math.min(Math.max(xe, 34), axisX - 38); h += `<div class="exp-line" style="left:${xex}px"><span class="cd lb" style="--lt:${HH - 24 - used.length * 18}px">⏱ ${mmss(lft)}</span></div>`; }   // v7.5: countdown at the foot of the line, never under the AI pill
-    const amt = (win == null ? "+" + money(pos.amount) : win ? "+" + money(pnl) : "-" + money(pos.amount)) + " USDT", txt = amt, pw = Math.round((amt.length + (up ? 5 : 7)) * 6.7 + 34);
-    let L;
-    if (xs != null && xs > 0 && xs < axisX && xs - 8 - pw >= 4) L = xs - 8 - pw;                      // left of the start line
-    else if (xex != null && xex + 10 + pw <= axisX - 2) L = xex + 10;                                 // a bit to the side of the expiry line
-    else if (xs != null && xs > 0 && xs < axisX) L = Math.min(xs + 8, axisX - pw - 2);
-    else L = 6;
-    let cy = ye0 + (up ? -19 : 19); if (y != null && Math.abs(cy - y) < 15) cy = ye0 + (up ? 19 : -19);   // keep the live price line free
-    while (used.some(u => Math.abs(u - cy) < 26)) cy += 26; used.push(cy);
-    cy = Math.max(14, Math.min(HH - 14, cy));
-    h += `<div class="bin-card ${cls} ${up ? "u" : "d"}" style="left:${L}px;top:${cy}px" aria-label="${up ? "Up" : "Down"} trade ${txt}"><i class="bc-ic">${up ? '<svg viewBox="0 0 12 12"><path d="M6 1.5l5 8H1z"/></svg>' : '<svg viewBox="0 0 12 12"><path d="M6 10.5l5-8H1z"/></svg>'}</i><em class="bc-d">${up ? "Up" : "Down"}</em><b class="num">${amt}</b></div>`;
+    // v7.6: the tag shows the TOTAL payout (stake + profit: 10 → 19.20) while winning, the stake lost (-10.00) while losing.
+    // Small, stuck ON the trade's entry line, right corner just left of the price-axis label; never over the live candle.
+    const amt = (win == null ? money(pos.amount) : win ? money(pos.amount + pnl) : "-" + money(pos.amount)) + " USDT", txt = amt, pw = Math.round((amt.length + (up ? 3 : 5)) * 5.6 + 30);
+    let R = axisX - 6;
+    const xl = chart.timeScale().logicalToCoordinate(L); let bsp = 6; try { bsp = chart.timeScale().options().barSpacing || 6; } catch {}
+    if (xl != null && xl + bsp / 2 + 6 > R - pw) R = Math.min(R, xl - bsp / 2 - 6);                       // live candle at the right: keep the tag left of it
+    while (used.some(u => Math.abs(u.y - ye0) < 18 && R > u.l - 4 && R - pw < u.r + 4)) R = used.find(u => Math.abs(u.y - ye0) < 18 && R > u.l - 4 && R - pw < u.r + 4).l - 6;
+    if (R - pw < 2) R = pw + 2;
+    used.push({y:ye0, l:R - pw, r:R});
+    const cy = Math.max(10, Math.min(HH - 10, ye0));
+    h += `<div class="bin-card rt ${cls} ${up ? "u" : "d"}" style="left:${R}px;top:${cy}px" aria-label="${up ? "Up" : "Down"} trade ${txt}"><i class="bc-ic">${up ? '<svg viewBox="0 0 12 12"><path d="M6 1.5l5 8H1z"/></svg>' : '<svg viewBox="0 0 12 12"><path d="M6 10.5l5-8H1z"/></svg>'}</i><em class="bc-d">${up ? "Up" : "Down"}</em><b class="num">${amt}</b></div>`;
   });
   // Support / Resistance zones: thin translucent rectangles from the first touch to the price axis
   if (srOn && srZones.length && !(tf === "tick" || type === "line")){

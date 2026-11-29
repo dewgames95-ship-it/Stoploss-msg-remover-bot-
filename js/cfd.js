@@ -17,8 +17,8 @@ const W = "cfd", LAST_KEY = "nt_cfd_last", STOP_OUT = 20, MAX_POS = 30;
 
 /* ---------- instruments ---------- */
 const CATS = [["forex", "Forex"], ["commodities", "Commodities"], ["indices", "Indices"], ["crypto", "Crypto"]];
-const LEV = {forex: [10, 50, 100, 200, 500, 1000], commodities: [10, 50, 100, 200, 500, 1000], indices: [10, 50, 100, 200, 500, 1000], crypto: [5, 10, 20, 50, 100, 200]};
-const LEV_DEF = {forex: 500, commodities: 500, indices: 200, crypto: 20};
+const LEV = {forex: [10, 50, 100, 200, 500, 1000], commodities: [10, 50, 100, 200, 500, 1000], indices: [10, 50, 100, 200, 500, 1000], crypto: [10, 50, 100, 200, 500, 1000]};
+const LEV_DEF = {forex: 1000, commodities: 1000, indices: 1000, crypto: 1000};
 const LOTS = [.01, .02, .1, .5, 1], LOT_DEF = .01;
 const CUT = .2;                        // our spread = 20% of the typical broker spread
 const SP = {}, ORDER = {};
