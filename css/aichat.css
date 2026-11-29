@@ -160,3 +160,9 @@
   .ai-pk{min-width:48px}
   .ai-btns{grid-template-columns:1fr 1.2fr}
 }
+
+/* v7.6 follow-up suggestions above the composer */
+.ai-sgs{display:flex;gap:8px;overflow-x:auto;padding:2px 12px 8px;scrollbar-width:none}.ai-sgs::-webkit-scrollbar{display:none}
+.ai-sgs[hidden]{display:none}
+.ai-sgs button{flex:none;padding:7px 12px;border-radius:999px;font-size:12.5px;font-weight:500;color:var(--text);background:var(--card);border:1px solid var(--line);white-space:nowrap}
+.ai-sgs button:active{background:var(--hover)}

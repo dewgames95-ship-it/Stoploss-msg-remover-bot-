@@ -526,7 +526,8 @@ function open(prefill){
   location.hash = "#/ai";
 }
 const relT = ts => { const d = Date.now() - ts; if (d < 60e3) return "Just now"; if (d < 3600e3) return Math.floor(d / 60e3) + "m ago"; if (d < 86400e3) return Math.floor(d / 3600e3) + "h ago"; if (d < 604800e3) return Math.floor(d / 86400e3) + "d ago"; return U.dateStr ? U.dateStr(ts) : new Date(ts).toLocaleDateString(); };
-const CHIPS = ["My balance", "Open BTC long 10 USDT", "Explain funding", "Best performing asset today"];
+const CHIPS = ["My balance", "Open BTC long 10 USDT", "Explain funding", "Best performing asset today", "Show my open positions", "What is leverage?", "BTC price now", "How do I withdraw?", "Explain liquidation", "Top gainers today"];
+const FOLLOW = ["Show my open positions", "Explain this in simple words", "What is the risk?", "Best performing asset today", "BTC price now", "My balance", "What is leverage?", "Explain funding", "How do I withdraw?", "Top losers today"];
 
 function renderBody(m, mi){
   const mdr = md(m.text || ""); let h = mdr.html;
@@ -552,7 +553,7 @@ Pages.ai = Pages.assistant = () => {
       <div class="ai-tt">${AV(32)}<div><h1>${esc(NAME)}</h1><small>Your trading assistant</small></div></div>
       <button class="icon-btn" id="aiHist" aria-label="Chat history">${ic("history", 21)}</button><button class="icon-btn" id="aiNew" aria-label="New chat">${ic("edit", 20)}</button></header>
     <div class="ai-scroll" id="aiS"><div class="ai-list" id="aiL"></div></div>
-    <div class="ai-comp"><form class="ai-form" id="aiF"><textarea id="aiT" rows="1" maxlength="1000" placeholder="Message ${esc(NAME)}" enterkeyhint="send" aria-label="Message"></textarea><button class="ai-send" id="aiSend" type="submit" aria-label="Send" disabled>${ic("send", 18, 2)}</button></form>
+    <div class="ai-comp"><div class="ai-sgs" id="aiSg" hidden></div><form class="ai-form" id="aiF"><textarea id="aiT" rows="1" maxlength="1000" placeholder="Message ${esc(NAME)}" enterkeyhint="send" aria-label="Message"></textarea><button class="ai-send" id="aiSend" type="submit" aria-label="Send" disabled>${ic("send", 18, 2)}</button></form>
       <div class="ai-fine">${esc(NAME)} can make mistakes. Check important details before you confirm.</div></div></div>`;
   return {html, title: NAME, mount(root){
     const $ = q => root.querySelector(q), L = $("#aiL"), SC = $("#aiS"), T = $("#aiT"), SB = $("#aiSend");
@@ -563,8 +564,9 @@ Pages.ai = Pages.assistant = () => {
       <div class="ai-chips">${CHIPS.map(c => `<button data-chip="${esc(c)}">${esc(c)}</button>`).join("")}</div></div>`;
     const draw = () => {
       L.innerHTML = chat.msgs.length ? chat.msgs.map((m, i) => msgHtml(m, i, i === chat.msgs.length - 1)).join("") : welcome();
-      loadSparks(L);
+      loadSparks(L); sugs();
     };
+    const sugs = () => { const g = $("#aiSg"); if (!g) return; const n = chat.msgs.length; if (!n){ g.hidden = true; g.innerHTML = ""; return; } const o = (n >> 1) % FOLLOW.length; g.innerHTML = [0, 1, 2, 3, 4].map(i => FOLLOW[(o + i) % FOLLOW.length]).map(c => `<button type="button" data-fsg="${esc(c)}">${esc(c)}</button>`).join(""); g.hidden = false; };
     const redrawMsg = i => { const el = L.querySelector(`.ai-m[data-i="${i}"]`); if (!el) return draw(); const d = document.createElement("div"); d.innerHTML = msgHtml(chat.msgs[i], i); el.replaceWith(d.firstElementChild); loadSparks(L); };
     const save = () => { if (!chat.msgs.length) return; if (!chats.includes(chat)) chats.unshift(chat); chat.t = Date.now(); persist(); };
     const setBusy = b => { busy = b; SB.disabled = b || !T.value.trim(); };
@@ -578,7 +580,7 @@ Pages.ai = Pages.assistant = () => {
       if (gone) return;
       const wait = Math.max(0, (r.local ? 380 : 0) - (Date.now() - t0)); if (wait) await U.sleep(wait); if (gone) return;
       const nm = {r: "ai", text: r.text, cards: r.cards, acts: r.acts, t: Date.now()};
-      if (at != null){ chat.msgs[at] = nm; redrawMsg(at); } else { typing(false); chat.msgs.push(nm); L.insertAdjacentHTML("beforeend", msgHtml(nm, chat.msgs.length - 1)); loadSparks(L); }
+      if (at != null){ chat.msgs[at] = nm; redrawMsg(at); } else { typing(false); chat.msgs.push(nm); L.insertAdjacentHTML("beforeend", msgHtml(nm, chat.msgs.length - 1)); loadSparks(L); sugs(); }
       save(); setBusy(false); bottom(true);
     }
     function send(text){
@@ -598,6 +600,7 @@ Pages.ai = Pages.assistant = () => {
       a.status = "done"; a.res = res.text; redrawMsg(mi);
       const nm = {r: "ai", text: res.msg, cards: res.cards || [], t: Date.now()}; chat.msgs.push(nm); L.insertAdjacentHTML("beforeend", msgHtml(nm, chat.msgs.length - 1)); loadSparks(L); save(); bottom(true);
     }
+    $("#aiSg").addEventListener("click", e => { const b = e.target.closest("[data-fsg]"); if (b && !busy) send(b.dataset.fsg); });
     L.addEventListener("click", e => {
       const b = e.target.closest("button,a"); if (!b || !L.contains(b)) return;
       if (b.dataset.chip){ return send(b.dataset.chip); }
