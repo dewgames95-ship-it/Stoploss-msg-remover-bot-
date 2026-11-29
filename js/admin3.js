@@ -28,7 +28,7 @@ const PRODS = [
   {k:"cfd", l:"CFD Trade", ic:"candle", w:"cfd", tip:["CFD Trade", "<p>Open CFD positions (forex, gold, indices, crypto). Change TP / SL or close at market.</p>"]}
 ];
 let TAB = "futures", SUB = "open";
-const emp = t => empty(t, "Add balance", `data-adjw="${(PRODS.find(x => x.k === TAB) || PRODS[0]).w}"`);
+const emp = t => empty(t, "Add balance in the user wallet", `href="${X.walletHref()}"`);
 const pIc = (k, z = 16) => U.ic ? U.ic(k, z, 1.8) : "";
 const subSeg = (opts, cur) => `<div class="a3-sub" role="tablist">${opts.map(([v, l, c]) => `<button role="tab" class="${cur === v ? "on" : ""}" data-sub="${v}">${l}${c != null ? `<em>${c}</em>` : ""}</button>`).join("")}</div>`;
 const acts = (...b) => `<div class="a3-ac">${b.join("")}</div>`;
@@ -186,7 +186,7 @@ function cfdModify(id){
 function panelHtml(s){
   const pr = PRODS.find(x => x.k === TAB) || PRODS[0];
   const strip = `<div class="a3-stripw" id="a3sw"><div class="a2-chips row a3-strip" id="a3tabs" role="tablist">${PRODS.map(p => `<button type="button" role="tab" aria-selected="${p.k === TAB}" class="a2-chip ${p.k === TAB ? "on" : ""}" data-v="${p.k}"><i class="a3-ti">${pIc(p.ic)}</i><span>${p.l}</span></button>`).join("")}</div></div>`;
-  const head = `<div class="a3-wb"><span class="a2-hi">${pIc(pr.ic, 18)}</span><div><b>${pr.k === "copy" ? "Futures wallet (copies are funded from it)" : pr.l + " wallet"}</b><small class="num">${n2(bal(pr.w))} USDT</small></div>${tipBtn("prod")}<button class="a2-b sm" data-adjw="${pr.w}">${I("plus", 14)} Balance</button></div>`;
+  const head = `<div class="a3-wb"><span class="a2-hi">${pIc(pr.ic, 18)}</span><div><b>${pr.k === "copy" ? "Futures wallet (copies are funded from it)" : pr.l + " wallet"}</b><small class="num">${n2(bal(pr.w))} USDT</small></div>${tipBtn("prod")}<a class="a2-b sm" href="${X.walletHref()}">${I("plus", 14)} Balance</a></div>`;
   const body = TAB === "futures" ? pFut(s) : TAB === "spot" ? pSpot(s) : TAB === "binary" ? pBin(s) : TAB === "options" ? pOpt(s) : TAB === "earn" ? pEarn(s) : TAB === "game" ? pGame() : TAB === "predict" ? pPred() : TAB === "copy" ? pCopy() : pCfd();
   return strip + head + `<div class="a3-body">${body}</div>`;
 }
@@ -264,7 +264,7 @@ V.user = id => {
   const tiles = () => WK.map(k => `<button class="a3-wt" data-wt="${k}"><span class="a2-wi">${wic(k, 18)}</span><small>${esc(wname(k))}</small><b class="num">${n2(bal(k))}</b></button>`).join("");
   const html = `<div class="a2-card a3-uh"><span class="a2-av big">${esc((u.name || "?")[0].toUpperCase())}</span><div class="a3-un"><b>${esc(u.name)}</b><small>${esc(u.email)}</small><small>Joined ${dstr(u.createdAt)} · Last active ${ago(info.last)}</small><span class="a3-pl" id="a3pl">${modePill(info.mode)}${kycPill(kyc)}${u.frozen ? pill("Frozen", "warn") : ""}${u.blocked ? pill("Blocked", "bad") : ""}</span></div><span class="a2-role ${esc(u.role)}">${esc(u.role)}</span></div>
     <section class="a2-card a3-tot s2"><div class="a3-tt"><small>Total assets (${X.view === "real" ? "Real" : "Demo"})</small><b class="num" id="a3tot">${n2(total())}</b><em>USDT</em></div><div class="a3-wts" id="a3wts">${tiles()}</div><div class="a2-btns"><button class="a2-b pri" data-adj>${I("plus", 16)} Add or deduct balance</button></div></section>
-    <section class="a2-card s2">${secH(I("trade", 18), "Trading control", "usertrade")}<div id="a3p"></div></section>
+    <section class="a2-card s2">${secH(I("trade", 18), "Trading control", "usertrade")}<a class="a2-link" href="#/admin/trading">${I("trade", 16)}<span>Open positions and orders (Trading)</span>${I("chev", 14)}</a></section>
     ${card(secH(I("shield", 18), "Account", null), `<div class="a2-lbl">KYC status</div>${chips("a3kyc", [{v:"verified", l:"Verified"}, {v:"pending", l:"Pending"}, {v:"rejected", l:"Rejected"}], kyc)}${kv("Referral used", esc(u.ref || "None"))}${kv("Status", `<span class="${u.blocked ? "down" : u.frozen ? "" : "up"}">${u.blocked ? "Blocked" : u.frozen ? "Frozen" : "Active"}</span>`)}
       <div class="a2-btns col">${u.role === "admin" ? "" : `<button class="a2-b ${u.frozen ? "pri" : ""}" data-frz>${I("lock", 16)} ${u.frozen ? "Unfreeze account" : "Freeze account"}</button><button class="a2-b ${u.blocked ? "pri" : "dng"}" data-blk>${u.blocked ? "Unblock user" : "Block user"}</button>`}<button class="a2-b" data-pw>Reset password</button><button class="a2-b" data-rst>Reset ${X.view === "real" ? "Real" : "Demo"} account</button></div>`)}
     ${card(secH(I("pulse", 18), "Activity timeline", "usertl"), tl.length ? `<ul class="a3-tls" id="a3tl">${tl.slice(0, 8).map(tlRow).join("")}</ul>${tl.length > 8 ? `<button type="button" class="a2-b sm" id="a3tlm" style="margin-top:8px">Show all ${tl.length}</button>` : ""}` : empty("No activity yet for this user.", "Add balance", 'data-ea="adj"'), "s2")}
@@ -276,7 +276,7 @@ V.user = id => {
   return {title:u.name || "User", back:"#/admin/users", html, mount(r){
     const q = x => r.querySelector(x), sv = fn => { const l = A.accounts(), x = l.find(z => z.id === id); fn(x); A.saveAccounts(l); };
     const upd = () => { q("#a3tot").textContent = n2(total()); q("#a3wts").innerHTML = tiles(); q("#a3wts").querySelectorAll("[data-wt]").forEach(b => b.onclick = () => X.adjustSheet(b.dataset.wt)); };
-    mountPanel(r, upd); startLive(); upd(); try { const tb = r.querySelector("#a3tabs"), on = tb && tb.querySelector(".on"); if (on) tb.scrollLeft = Math.max(0, on.offsetLeft - (tb.clientWidth - on.offsetWidth) / 2); } catch {}
+    upd();
     q("[data-adj]").onclick = () => X.adjustSheet();
     bindChips(r, "a3kyc", v => { sv(x => x.kyc = v); toast("KYC updated", "ok"); });
     const nl = q("#a3nl"), drawN = () => { const l = notesOf(id); nl.innerHTML = l.length ? l.map(noteRow).join("") : `<p class="a2-hint">No notes yet.</p>`; nl.querySelectorAll("[data-nd]").forEach(d => d.onclick = () => { saveNotes(id, notesOf(id).filter(z => z.id !== d.dataset.nd)); toast("Note deleted", "ok"); drawN(); }); };

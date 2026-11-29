@@ -285,7 +285,7 @@ function drawCharts(r){
 function walletTable(){
   const w = readS().wallets || {}, tot = totalOf();
   return `<div class="a2-tw"><table class="a2-t a2-t-w"><thead><tr><th>Wallet</th><th class="r">Balance (USDT)</th><th class="r">Share</th></tr></thead><tbody>${WK.map(k => { const v = +w[k] || 0; return `<tr class="${v ? "" : "z"}"><td><span class="a2-wi s">${wic(k, 14)}</span> ${esc(wname(k))}</td><td class="r num">${v ? n2(v) : "-"}</td><td class="r num">${v && tot ? n2(v / tot * 100) + "%" : "-"}</td></tr>`; }).join("")}</tbody><tfoot><tr><td>Total</td><td class="r num">${n2(tot)}</td><td class="r"></td></tr></tfoot></table></div>` +
-    (tot > 0 ? "" : empty("All wallets are empty.", "Add balance", 'data-ea="adj"'));
+    (tot > 0 ? "" : empty("All wallets are empty.", "Add balance in the user wallet", `href="${walletHref()}"`));
 }
 function confirmSheet(title, box, hint, label, tone, onOk){
   U.sheet(title, `<div class="a2-sh">${box ? `<div class="a2-box">${box}</div>` : ""}${hint ? `<p class="a2-hint">${hint}</p>` : ""}<div class="a2-btns"><button class="a2-b" data-cx>Cancel</button><button class="a2-b ${tone || "pri"}" id="a2go">${label}</button></div></div>`, el => {
@@ -423,7 +423,7 @@ function drawer(){
   return `<div class="a2-dscrim" data-dclose></div><aside class="a2-drawer" role="dialog" aria-label="Admin menu"><div class="a2-dh">${logoHtml()}<div><b>${appName()}</b><small>Admin panel</small></div><button class="a2-ib" data-dclose aria-label="Close menu">${I("close", 18)}</button></div>
     <div class="a2-dl">${SECS.map(s => `<a href="#/admin${s.k ? "/" + s.k : ""}" data-dclose class="a2-di"><span class="a2-hi">${I(s.i, 18)}</span><span><b>${s.t}</b><small>${s.d}</small></span>${I("chev", 14)}</a>`).join("")}</div>
     <div class="a2-dsec">Advanced</div>
-    <div class="a2-dadv">${tog("a2dap", f.autoPay, "Auto-pay withdrawals", "Off = pay each one manually", "autopay")}${tog("a2dac", f.autoCredit, "Auto-credit deposits", "Off = approve each one", "autocredit")}</div>
+    <div class="a2-dadv"><a class="a2-link" href="#/admin/settings" data-dclose>${I("cog", 16)}<span>Auto-pay / auto-credit: ${f.autoPay ? "On" : "Off"} / ${f.autoCredit ? "On" : "Off"} (Settings)</span>${I("chev", 14)}</a></div>
     <div class="a2-dbtns"><button class="a2-b" data-toapp>${I("swap", 16)} Switch to app</button><button class="a2-b dng" data-nt-logout>${I("out", 16)} Log out</button></div></aside>`;
 }
 function setFinAutoPay(on){
@@ -491,11 +491,13 @@ V.dash = () => {
     ${kpi("Trades today", n0(k.tdy), "trade", "", "#/admin/trading")}${kpi("Open positions", n0(k.openPos), "chip", "", "#/admin/trading")}${kpi("Unread alerts", n0(unread()), "bell", "", "#/admin/notifs")}</div><p class="a2-hint">Amounts in USDT.</p>`) +
     card(secH(I("list", 18), "Sections"), `<div class="a2-secs">${SECS.filter(s => s.k !== "").map(secCard).join("")}</div>`, "a2-mob") +
     card(secH(I("trade", 18), "Trades, last 7 days"), bars(days7())) +
-    card(secH(I("wallet", 18), "Balance by wallet"), walletTable()) +
+    card(secH(I("wallet", 18), "Balance by wallet"), `<a class="a2-link" href="#/admin/finance">${I("wallet", 16)}<span>Wallet balances are in Finance</span>${I("chev", 14)}</a>`) +
     card(secH(I("pulse", 18), "Recent activity"), activity().length ? activity().map(x => actRow(x.ic, x.a, x.b, tstr(x.t))).join("") : empty("No activity yet.", "Open users", 'href="#/admin/users"'));
   return {title:"Overview", html, mount(r){ drawCharts(r); }};
 };
 
+/* the ONE place to add / deduct balance is the wallet card on the user screen; other screens link to it */
+const walletHref = () => { const m = A.me && A.me(); return m && m.id ? "#/admin/user/" + m.id : "#/admin/users"; };
 /* adjust-balance sheet: app-style wallet chips, amount, note */
 function adjustSheet(defWallet){
   let wk = defWallet || "spot", sign = 1;
@@ -577,14 +579,14 @@ let FRANGE = "7d";
 const RANGES = [{v:"today", l:"Today"}, {v:"7d", l:"7D"}, {v:"30d", l:"30D"}];
 V.finance = () => {
   const f = fin(), sort = {k:"t", d:-1};
-  const html = card(secH(I("wallet", 18), "Wallets and finance", "finance", `<button class="a2-b sm" data-csv type="button" aria-label="Export transactions to CSV">${I("copy", 14)} CSV</button>`), chips("a2rg", RANGES, FRANGE, "seg") + `<div id="a2fk"></div><button class="a2-b pri" data-adj style="margin-top:12px">${I("plus", 16)} Add or deduct balance</button>`, "s3") +
+  const html = card(secH(I("wallet", 18), "Wallets and finance", "finance", `<button class="a2-b sm" data-csv type="button" aria-label="Export transactions to CSV">${I("copy", 14)} CSV</button>`), chips("a2rg", RANGES, FRANGE, "seg") + `<div id="a2fk"></div><a class="a2-link" href="${walletHref()}" style="margin-top:12px">${I("plus", 16)}<span>Add or deduct balance (user wallet)</span>${I("chev", 14)}</a>`, "s3") +
     card(secH(I("pulse", 18), "Deposits vs withdrawals", null, `<small class="a2-sub" id="a2rl"></small>`), `<div class="a2-chw" data-dw="${FRANGE}"></div>`, "s2") +
-    card(secH(I("cog", 18), "Payment mode"), tog("a2ap", f.autoPay, "Auto-pay withdrawals", "Off: requests wait for you to pay them", "autopay") + tog("a2ac", f.autoCredit, "Auto-credit deposits", "Off: deposits wait for your approval", "autocredit") +
+    card(secH(I("cog", 18), "Payment mode"), `<div class="a2-modeln"><span>Auto-pay <b class="${f.autoPay ? "up" : "down"}">${f.autoPay ? "On" : "Off"}</b></span><span>Auto-credit <b class="${f.autoCredit ? "up" : "down"}">${f.autoCredit ? "On" : "Off"}</b></span><a href="#/admin/settings">Change in Settings</a></div>` +
       `<a class="a2-link" href="#/admin/hdw">${I("key", 16)}<span>HD wallet: deposit addresses</span>${I("chev", 14)}</a><a class="a2-link" href="#/admin/requests">${I("inbox", 16)}<span>Open requests${pendCount() ? ` (${pendCount()})` : ""}</span>${I("chev", 14)}</a>`) +
     card(secH(I("chip", 18), "Wallets"), walletTable()) +
     card(secH(I("list", 18), "Transactions"), `<div id="a2tx"></div>`, "s2");
   return {title:"Finance", html, mount(r){
-    finToggles(r); r.querySelector("[data-adj]").onclick = () => adjustSheet();
+    finToggles(r);
     const inR = x => (x.t || 0) >= rangeStart(FRANGE), txs = () => txOf().filter(x => (isDep(x) || isWd(x) || /^admin-/.test(x.kind || "")) && inR(x));
     const dn = x => isWd(x) || x.kind === "admin-debit";
     const label = x => /^admin-/.test(x.kind || "") ? "Admin " + (x.kind === "admin-debit" ? "deduct" : "credit") : isWd(x) ? "Withdrawal" : "Deposit";
@@ -715,8 +717,6 @@ Pages.admin = (p = []) => {
     gsOff = bindSearch(r);
     r.addEventListener("click", e => { const t = e.target.closest("[data-ea=adj]"); if (t){ e.preventDefault(); adjustSheet(); } });
     dr.querySelectorAll("[data-dclose]").forEach(x => x.addEventListener("click", () => openD(false)));
-    const dap = dr.querySelector("#a2dap"), dac = dr.querySelector("#a2dac");
-    dap.onchange = () => { setFinAutoPay(dap.checked); }; dac.onchange = () => { setFin({autoCredit:dac.checked}); toast(dac.checked ? "Deposits are credited automatically" : "Deposits wait for your approval", "ok"); };
     r.addEventListener("click", e => { const t = e.target.closest("[data-tip]"); if (!t) return; e.preventDefault(); e.stopPropagation(); const d = TIPS[t.dataset.tip]; if (d) showTip(d[0], d[1]); }, true);
     /* live badge + toast for new real-account activity */
     lastEv = Math.max(seenT(), Date.now());
@@ -766,5 +766,5 @@ if (A.isAdmin()){
   if ((!h || h === "home") && m === "admin") history.replaceState(null, "", "#/admin");
 }
 window.Admin2 = {ago, kfmt, downloadCsv, pill, kycPill, modePill, dtable, bindSort, confirmSheet, notifySheet, setFrozen, sendNote, uInfo, ownerId, drawCharts, V, A, I, P, esc, n2, n0, dstr, tstr, sgn, card, secH, kpi, empty, field, tog, kv, chips, bindChips, walletChips, tipBtn, showTip, TIPS, hbars, actRow, wic, wname, WK, WN, WI,
-  get view(){ return VIEW; }, setView, live, curMode, readS, run, peek, bal, totalOf, adjust, adjustSheet, userNotify, fin, setFin, toApp, toAdmin, open:openAdmin, stats, rd, wr, events};
+  get view(){ return VIEW; }, setView, live, curMode, readS, run, peek, bal, totalOf, adjust, adjustSheet, walletHref, userNotify, fin, setFin, toApp, toAdmin, open:openAdmin, stats, rd, wr, events};
 })();

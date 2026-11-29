@@ -1034,7 +1034,8 @@ function copyDetail(cid){
 Pages.copy = (params) => {
   const p0 = params && params[0], openId = p0 && leadById(p0) ? p0 : null;
   let seg = p0 === "binary" || (openId && leadById(openId).bin) ? "binary" : "perp", view = p0 === "my" ? "my" : p0 === "say" ? "say" : p0 === "how" ? "how" : "plaza", lp = 1, mp = 1, mf = "", q = "";
-  const html = `<div class="px-page px-cp-pg">${head("Copy Trading", `<button class="icon-btn" data-menu aria-label="Menu">${ic("dots",20,1.8)}</button>`)}<div id="cbody"></div>
+  const cpStrip = `<div class="tabs pd-strip" style="gap:20px;margin:0 -16px;padding:4px 16px 0;border:0"><a class="tab" href="#/futures/BTCUSDT" style="font-size:17px">USDⓈ-M</a><a class="tab" href="#/spot/BTCUSDT" style="font-size:17px">Spot</a><a class="tab" href="#/trade/BTCUSDT" style="font-size:17px">Up / Down</a><a class="tab tab-hot" href="#/predict" style="font-size:17px">Prediction</a><a class="tab tab-hot" href="#/racer" style="font-size:17px">Money Game</a><a class="tab" href="#/options" style="font-size:17px">Options</a><button class="tab" style="font-size:17px">AI Copy Trading</button></div>`;
+  const html = `<div class="px-page px-cp-pg">${cpStrip}${head("Copy Trading", `<button class="icon-btn" data-menu aria-label="Menu">${ic("dots",20,1.8)}</button>`)}<div id="cbody"></div>
     <div class="px-subnav"><div class="card"><div class="pill" id="snav"></div></div></div></div>`;
   const mkOf = () => seg === "binary" ? "binary" : "futures";
   const tagOf = () => seg === "binary" ? "Up / Down" : "Perp";
@@ -1162,7 +1163,7 @@ Pages.copy = (params) => {
         <div class="px-sec-h" style="margin:4px 0 0"><h2>ROI</h2><span class="px-mut"><i class="px-pulse"></i> Live</span></div><div class="px-big" id="droi"></div>
         ${rulesHtml(l, mk)}`; };
       const form = `<div class="px-sec" id="pf" style="margin-top:12px"><div class="px-sec-h"><h2>Copy settings</h2><button type="button" class="ax-hiw" data-htc>${ic("info", 14, 1.9)} How to copy</button></div>
-        <div class="px-fld"><label>${setLbl("inv")}<span class="px-mut">Avbl <b class="num" style="color:var(--text)">${money(bal())}</b> USDT</span></label><div class="px-inp" id="fi"><input id="inv" type="number" inputmode="decimal" value="${Math.min(500, Math.floor(bal() / 10) * 10 || 100)}"><span>USDT</span></div></div>
+        <div class="px-fld"><label>${setLbl("inv")}<span class="px-mut">Avbl <b class="num" style="color:var(--text)">${money(bal())}</b> USDT</span></label><div class="px-inp" id="fi"><input id="inv" type="number" inputmode="decimal" min="10" step="any" value="${Math.min(500, Math.floor(bal() / 10) * 10 || 100)}"><span>USDT</span></div></div>
         <div class="px-chips" style="margin-bottom:8px">${[100, 500, 1000, 5000].map(v => `<button data-v="${v}">${fmt(v, 0)}</button>`).join("")}<button data-v="max">Max</button></div>
         <div class="px-mut ax-hint">Min 10 USDT. Every trade of ${esc(l.name)} is copied with a fixed ratio, sized to your amount.</div>
         <button type="button" class="ax-adv" id="advt" aria-expanded="false" aria-controls="adv"><span>${ic("gear", 14, 1.8)} Advanced settings</span><i>${ic("chevd", 16, 2)}</i></button>
