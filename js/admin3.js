@@ -315,7 +315,7 @@ V.trading = tab => {
 };
 function bindSettings(box){
   const q = x => box.querySelector(x), cur = () => A.adminSettings();
-  const sb = q("#a3sb"); if (sb) sb.onclick = () => { const mx = parseFloat(q("#a3max").value); if (!(mx >= 1)) return toast("Max bet must be at least 1", "bad"); const pay = {}; ["crypto", "forex", "stocks"].forEach(g => { const v = parseFloat(q("#a3p_" + g).value); pay[g] = v > 0 ? Math.min(200, v) : null; }); A.saveAdmin({...cur(), maxBet:mx, payout:pay}); toast("Binary settings saved", "ok"); };
+  const sb = q("#a3sb"); if (sb) sb.onclick = () => { const mx = parseFloat(q("#a3max").value); if (!(mx >= 1)) return toast("Max bet must be at least 1", "bad"); const pay = {}; ["crypto", "forex", "stocks"].forEach(g => { const v = parseFloat(q("#a3p_" + g).value); pay[g] = v > 0 ? Math.min(200, v) : null; }); A.saveAdmin({...cur(), maxBet:mx, payout:pay}); toast("Up / Down settings saved", "ok"); };
   const sg = q("#a3sg"); if (sg){ let pw = q("#a3pw .on") ? q("#a3pw .on").dataset.v : ""; bindChips(box, "a3pw", v => { pw = v; q("#a3pcw").classList.toggle("hide", v !== "custom"); });
     sg.onclick = () => { const mn = parseFloat(q("#a3mn").value), mx = parseFloat(q("#a3mx").value), o2 = parseFloat(q("#a3o2").value), o3 = parseFloat(q("#a3o3").value);
       if (!(mn >= 0) || !(mx >= 1) || mn > mx) return toast("Check min and max bet", "bad"); if (!(o2 >= 1) || !(o3 >= 1)) return toast("Odds must be at least 1", "bad");

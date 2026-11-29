@@ -46,7 +46,7 @@ const TOURS = {
   ],
   copy: [
     {sel:".px-hero", title:"Copy trading", text:"Follow top traders and mirror their trades automatically."},
-    {sel:"#seg", title:"Perp or Binary", text:"Choose which kind of traders to browse."},
+    {sel:"#seg", title:"Perp or Up / Down", text:"Choose which kind of traders to browse."},
     {sel:".px-tabs", title:"Find traders", text:"Browse the leaderboard, smart rankings and more."},
     {sel:".px-lc .cpy", title:"Copy", text:"Tap Copy to follow a trader. Check ROI and max drawdown first."}
   ]

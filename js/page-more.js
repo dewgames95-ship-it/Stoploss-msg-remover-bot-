@@ -321,7 +321,7 @@ Pages.bots = (params) => {
         <div class="bt-ti"><span>Total Investment</span><b class="num">${demoInv(s.k)} USDT</b></div>${s.g === "perp" || s.k === "ugrid" ? `<div class="bt-roi" data-roi="${s.k}"></div>` : ""}
         <div class="bt-cf"><div><span>Users</span><div class="bt-us">${avs(s.k)}<b class="num">${demoUsers(s.k)}</b></div></div>${s.soon ? `<button class="bt-cb" disabled aria-disabled="true">Coming soon</button>` : on ? `<span class="bt-run">Running</span>` : `<button class="bt-cb" data-create="${s.k}">${s.bin && E.binCfg(s.k)?.created ? "Edit" : "Create"}</button>`}</div></div>`; };
     const drawBots = () => {
-      $("#btBody").innerHTML = `<div class="bt-tabs"><button data-t="spot" class="${tab === "spot" ? "on" : ""}">Spot</button><button data-t="perp" class="${tab === "perp" ? "on" : ""}">Perp</button><button data-t="binary" class="${tab === "binary" ? "on" : ""}">Binary</button></div>
+      $("#btBody").innerHTML = `<div class="bt-tabs"><button data-t="spot" class="${tab === "spot" ? "on" : ""}">Spot</button><button data-t="perp" class="${tab === "perp" ? "on" : ""}">Perp</button><button data-t="binary" class="${tab === "binary" ? "on" : ""}">Up / Down</button></div>
         <div class="bt-list">${STRATS.filter(s => s.g === tab).map(card).join("")}</div>
         <p class="pm-risk" style="margin-top:12px">Bots trade on live prices. Past performance does not guarantee future results.</p>`;
       if (window.BOTX) setTimeout(() => $("#btBody") && BOTX.fill($("#btBody")), 60);
