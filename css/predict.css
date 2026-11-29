@@ -692,8 +692,10 @@ html[data-theme="dark"]{--pd-g1:color-mix(in srgb,var(--brand) 8%,var(--pd-box))
 .pd-fsc .tfbar{margin:0!important;padding:0 6px!important;flex:none}
 
 /* ===== v7.0 (J6) How it works ===== */
-.pd-hiw-r{display:flex;justify-content:flex-end;margin:-4px 0 6px}
-.pd-hiw{display:inline-flex;align-items:center;gap:5px;height:32px;padding:0 4px 0 8px;font-size:12.5px;font-weight:600;color:var(--muted);flex:none;white-space:nowrap}
+.pd-hiw-r{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:-4px 0 6px}
+.pd-pt{display:inline-flex;align-items:center;gap:5px;height:32px;padding:0 2px;font-size:11px;font-weight:600;color:var(--muted);white-space:nowrap;flex:none}
+.pd-pt:active{color:var(--text)}
+.pd-hiw{display:inline-flex;align-items:center;gap:5px;height:32px;padding:0 4px 0 0;font-size:12.5px;font-weight:600;color:var(--muted);flex:none;white-space:nowrap}
 .pd-hiw:active{color:var(--text)}
 .pd-rs-sw .pd-hiw{margin-left:auto}
 .pd-hiw-pop{max-width:420px}
@@ -849,3 +851,46 @@ html body:has(#pdCats){overflow-x:clip;overflow-y:visible}
 @media (prefers-reduced-motion:reduce){.pd-fp{transition:none}}
 .pd-hc-i .nw{white-space:nowrap}
 .pd-fp-g>div{padding:9px 10px;min-width:0}.pd-fp-g b{font-size:13.5px;white-space:nowrap}
+
+/* =====================================================================================================
+   v7.6.2 Polymarket-look theme (opt-in): body.pd-poly is set only while a Prediction page is mounted, so nothing else is affected.
+   Colours only come from variables (charts and sheets read the same ones), so switching is instant and nothing moves.
+   Colour / layout style only: no logo or wordmark.
+   ===================================================================================================== */
+body.pd-poly{
+  --bg:#FFFFFF; --card:#F7F8FA; --card-2:#F1F3F6; --input:#EEF1F5; --hover:#E7EBF0; --panel:#F7F8FA; --chart-bg:#FFFFFF; --surface:#F7F8FA;
+  --text:#1D2B39; --text-2:#4A5B6B; --muted:#7D8B99; --line:#E3E8ED; --line-2:#D1D8E0;
+  --brand:#1652F0; --brand-2:#1652F0; --brand-soft:rgba(22,82,240,.09); --brand-soft-2:rgba(22,82,240,.15); --blue:#1652F0;
+  --up:#1F9D55; --down:#D64545; --up-bg:rgba(39,174,96,.13); --down-bg:rgba(235,87,87,.12);
+  --card-g1:#F7F8FA; --card-g2:#F7F8FA; --card-bd:#E3E8ED;
+  --pd-box:#F7F8FA; --pd-g1:#F7F8FA; --pd-g2:#F7F8FA;
+  --r:12px; --r-card:12px; --r-ctl:8px; --shadow:none; --shadow-lg:0 12px 32px -12px rgba(29,43,57,.28);
+  background:var(--bg);
+}
+html[data-theme="dark"] body.pd-poly{
+  --bg:#15202B; --card:#1E2936; --card-2:#1D2B39; --input:#243546; --hover:#2A3B4D; --panel:#1E2936; --chart-bg:#15202B; --surface:#1E2936;
+  --text:#F3F6F9; --text-2:#B6C2CE; --muted:#7F8F9F; --line:#2C3F4F; --line-2:#3A5166;
+  --brand:#2D9CDB; --brand-2:#2D9CDB; --brand-soft:rgba(45,156,219,.14); --brand-soft-2:rgba(45,156,219,.22); --blue:#2D9CDB;
+  --up:#27AE60; --down:#EB5757; --up-bg:rgba(39,174,96,.16); --down-bg:rgba(235,87,87,.16);
+  --card-g1:#1E2936; --card-g2:#1E2936; --card-bd:#2C3F4F;
+  --pd-box:#1E2936; --pd-g1:#1E2936; --pd-g2:#1E2936; --shadow-lg:0 16px 40px -12px rgba(0,0,0,.6);
+}
+body.pd-poly .pd-sec,body.pd-poly .pd-card,body.pd-poly .pd-bal,body.pd-poly .pd-sum-card{background:var(--pd-box);border:1px solid var(--line);border-radius:12px;box-shadow:none}
+body.pd-poly .pd-list{gap:8px}
+body.pd-poly .pd-card-q,body.pd-poly .pd-dt{font-weight:600}
+body.pd-poly .pd-ynb{font-weight:600;border-radius:8px}
+body.pd-poly .pd-ynb.yes{background:var(--up-bg);color:var(--up)}
+body.pd-poly .pd-ynb.no{background:var(--down-bg);color:var(--down)}
+body.pd-poly .pd-cf,body.pd-poly .pd-pop{background:var(--card);border-color:var(--line);border-radius:12px}
+body.pd-poly .pd-chips-row button.on{background:var(--brand);color:#fff}
+body.pd-poly .pd-sub a,body.pd-poly .pd-tabs button{font-weight:600}
+body.pd-poly .pd-xf{background:var(--brand)}
+body.pd-poly .pd-mode{border-radius:8px}
+body.pd-poly .pd-search{border:1px solid var(--line);background:var(--card)}
+body.pd-poly .pd-more-b{border-radius:8px;border:1px solid var(--line);background:transparent}
+body.pd-poly .pd-pt{color:var(--brand)}
+body.pd-poly .tabs.pd-strip{border-bottom:1px solid var(--line)}
+body.pd-poly{background-image:none}
+body.pd-poly .pd-chips-row{background:transparent}
+body.pd-poly .pd-chips-row button,body.pd-poly .pd-ibx{background:var(--input);background-image:none;border:0}
+body.pd-poly .pd-ibx{background:var(--card);border:1px solid var(--line)}

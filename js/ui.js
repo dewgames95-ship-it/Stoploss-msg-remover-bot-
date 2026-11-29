@@ -126,7 +126,7 @@ function notifCat(n){
   if (n.kind === "predict" || n.cat === "predict") return "predict";
   if (n.cat === "trade") return "trade";
   const x = (n.title + " " + (n.body || "")).toLowerCase();
-  if (/order|trade|position|liquidat|option|spot|copy trading|bot|settled|limit|tp\/sl|funding/.test(x)) return "trade";
+  if (/order|trade|position|liquidat|option|spot|copy trading|settled|limit|tp\/sl|funding/.test(x)) return "trade";
   return "system";
 }
 function openNotifs(){
@@ -154,7 +154,7 @@ function openNotifs(){
 }
 function openLang(){ U.toast("English is the only language", "info"); }
 function openMenu(){
-  const links = [["home","Home","#/home"],["chart","Markets","#/markets"],["candle","Up / Down","#/trade"],["layers","Futures","#/futures"],["swap","Spot","#/spot"],["target","Options","#/options"],["users","Copy Trading","#/copy"],["wallet","Assets","#/assets"],["gift","Rewards Hub","#/rewards"],["book","Tutorial","#/academy"],["ring","Price Alerts","#/alerts"],["bot","Trading Bots","#/bots"],["users","Referral","#/referral"],["chat","Community","#/community"],["user","Profile","#/profile"],["gear","Settings","#/settings"],["info","About Us","#/about"],["headset","Contact Support","#/support"]];
+  const links = [["home","Home","#/home"],["chart","Markets","#/markets"],["candle","Up / Down","#/trade"],["layers","Futures","#/futures"],["swap","Spot","#/spot"],["target","Options","#/options"],["users","Copy Trading","#/copy"],["wallet","Assets","#/assets"],["gift","Rewards Hub","#/rewards"],["book","Tutorial","#/academy"],["ring","Price Alerts","#/alerts"],["users","Referral","#/referral"],["chat","Community","#/community"],["user","Profile","#/profile"],["gear","Settings","#/settings"],["info","About Us","#/about"],["headset","Contact Support","#/support"]];
   const cur = location.hash.split("?")[0], p = store.s.profile, lv = E.level();
   U.drawer(`<div style="padding:20px">
       <a href="#/home" class="logo" style="margin-bottom:16px">${logo(26)}${esc(C.APP_NAME)}</a>

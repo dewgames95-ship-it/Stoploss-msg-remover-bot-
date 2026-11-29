@@ -9,7 +9,7 @@
 .pm-stats{margin:0 0 12px;overflow:hidden}
 .pm-stat{padding:12px 14px}
 .pm-tabs{margin:0 -16px 12px;border-bottom:1px solid var(--line-2)}
-.pm-tabs a.on::after,.px-tabs button.on::after,.bt-tabs button.on::after,.hm-strip.open .hm-st-t button.on::after{background:var(--grad-brand);height:2px}
+.pm-tabs a.on::after,.px-tabs button.on::after,.hm-strip.open .hm-st-t button.on::after{background:var(--grad-brand);height:2px}
 .pm-seg button.on,.pn-tabs button.on,.px-seg button.on{background:var(--card);box-shadow:0 0 0 1px var(--line-2);color:var(--text)}
 .pm-prod{padding:12px 0}
 .pm-nm{flex-wrap:wrap;row-gap:2px}
@@ -42,7 +42,7 @@
 .px-acc{padding:8px 0}
 .px-promo,.px-hero{margin-bottom:12px}
 .px-lc{margin-bottom:12px}
-.px-lc .cpy,.bt-cb,.px-btn.pri,.hm-cp .cp{background:var(--grad-brand);color:#fff}
+.px-lc .cpy,.px-btn.pri,.hm-cp .cp{background:var(--grad-brand);color:#fff}
 .px-chips button.on,.hm-chips button.on,.hm-sc2 button.on{background:var(--grad-brand-soft);color:var(--text);font-weight:700}
 .px-kpis div{border-color:var(--line)}
 .px-kpis{border-radius:var(--r-card)}
@@ -56,12 +56,6 @@
 .pn-sec>h3{margin-bottom:10px}
 .pn-hero{padding:6px 0 14px}
 
-/* bots */
-.bt-card{padding:14px 0;margin-bottom:0}
-.bt-cb{border-radius:var(--r-ctl)}
-.bt-run{border-radius:var(--r-ctl)}
-.bt-stop{border-radius:var(--r-ctl)}
-nav.bt-fnav{box-shadow:none;border-color:var(--line-2)}
 
 /* ---------- Home ---------- */
 .hm-top{padding-top:8px;padding-bottom:8px}
@@ -93,7 +87,6 @@ nav.bt-fnav{box-shadow:none;border-color:var(--line-2)}
 .hm-sh h2,.px-sec-h h2{font-size:16px}
 .hm-cp{padding:14px}
 .hm-cp .cp{border-radius:var(--r-ctl);height:30px}
-.hm-bots .hm-bot{padding:12px;border-radius:var(--r-card)}
 .hm-bi{border-radius:var(--r-ctl);background:var(--brand-soft);border-color:transparent;color:var(--brand)}
 .hm-ev{border-radius:var(--r-card)}
 .hm-strip{border-top:1px solid var(--line-2)}
@@ -146,12 +139,11 @@ nav.bt-fnav{box-shadow:none;border-color:var(--line-2)}
 .sheet .px-chips button,.sheet .sc-chips button{border-color:var(--line-2)}
 
 /* lead review fixes */
-/* floating Copy/Bots switcher must not cover the last card */
-main:has(nav.bt-fnav), #view:has(nav.bt-fnav), #app:has(nav.bt-fnav){padding-bottom:calc(var(--nav-h) + 72px + env(safe-area-inset-bottom))}
+/* floating bottom switcher must not cover the last card */
 /* settings rows: chevrons vertically centred */
 .pm-row{align-items:center}.pm-row>.chev,.pm-row .chev{display:flex;align-items:center;align-self:center;margin-top:0}
 
-/* ===== v6.9 bots: pair popup (replaces native select), field button, binary bot cards ===== */
+/* ===== v6.9 pair popup (replaces native select) and field button ===== */
 .pm-pair{display:flex;align-items:center;gap:10px;width:100%;height:46px;padding:0 12px;border-radius:10px;background:var(--input);border:1px solid var(--line);color:var(--text);text-align:left}
 .pm-pair b{font-size:15px;font-weight:700}.pm-pair svg:last-child{color:var(--muted)}
 .pm-pair:active{border-color:var(--brand)}
@@ -166,13 +158,3 @@ main:has(nav.bt-fnav), #view:has(nav.bt-fnav), #app:has(nav.bt-fnav){padding-bot
 .pp-l{overflow-y:auto;overscroll-behavior:contain;padding:0 16px 8px;flex:1;min-height:160px}
 .pp-row.on{background:var(--brand-soft);margin:0 -16px;padding-left:16px;padding-right:16px;width:calc(100% + 32px)}
 .pp-empty{padding:28px 0;text-align:center;color:var(--muted);font-size:13px}
-.bt-btns{display:flex;gap:8px;margin-top:10px}
-.bt-btns button{flex:1;height:36px;margin:0;width:auto;border-radius:var(--r-ctl);font-size:13.5px;font-weight:700;border:1px solid var(--line);background:transparent;color:var(--text)}
-.bt-btns .bt-start{background:var(--grad-brand,var(--brand));border-color:transparent;color:#fff}
-.bt-btns .bt-stop{color:var(--down);border-color:var(--down)}
-.bt-st{font-size:11px;font-weight:700;color:var(--muted);background:var(--input);padding:0 8px;border-radius:6px;line-height:20px}.bt-st.on{color:var(--up);background:var(--up-bg)}
-.bt-sub{margin-top:8px;font-size:12px;color:var(--muted)}
-.bt-cb[disabled]{background:var(--input);color:var(--muted);cursor:default;padding:0 14px;font-size:12.5px}
-.bt-sp:has(.bt-st){width:auto;height:auto}
-.bb-sheet .seg{margin-bottom:2px}.bb-sheet .bb-stop{color:var(--down);border:1px solid var(--down);background:transparent}
-.bb-sheet .bx-q{vertical-align:0}

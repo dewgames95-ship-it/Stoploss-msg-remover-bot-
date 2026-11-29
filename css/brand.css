@@ -84,7 +84,7 @@ html:root[data-theme] .px-ah{
   background:linear-gradient(180deg,var(--card-g1),var(--card-g2));border:1px solid var(--line);box-shadow:none}
 html:root[data-theme] .pm-strip,html:root[data-theme] .pm-stats,html:root[data-theme] .px-notice,html:root[data-theme] .pf-vou,
 html:root[data-theme] .hm-ev,html:root[data-theme] .hm-ban,html:root[data-theme] .px-promo,html:root[data-theme] .px-hero,
-html:root[data-theme] .hm-cp,html:root[data-theme] .hm-bot,html:root[data-theme] .hm-bots .hm-bot,html:root[data-theme] .px-nt,
+html:root[data-theme] .hm-cp,html:root[data-theme] .px-nt,
 html:root[data-theme] .pnl-mini,html:root[data-theme] .pf-tiles>.pf-tile,html:root[data-theme] .pr-card,html:root[data-theme] .wl-pair,html:root[data-theme] .sc-hero{
   background:linear-gradient(180deg,var(--surf-g1),var(--surf-g2));box-shadow:none}
 
@@ -174,10 +174,9 @@ html:root[data-theme="light"] .sheet{background:#FFFFFF}
 html:root[data-theme] .card,html:root[data-theme] .hm-assets,html:root[data-theme] .au-card,html:root[data-theme] .ad-card,html:root[data-theme] .px-ah,
 html:root[data-theme] .pm-strip,html:root[data-theme] .pm-stats,html:root[data-theme] .pn-kpis,html:root[data-theme] .px-kpis,html:root[data-theme] .sc-hero,
 html:root[data-theme] .px-notice,html:root[data-theme] .pf-vou,html:root[data-theme] .hm-ev,html:root[data-theme] .hm-ban,html:root[data-theme] .px-promo,
-html:root[data-theme] .px-hero,html:root[data-theme] .hm-cp,html:root[data-theme] .hm-bots .hm-bot,html:root[data-theme] .hm-bot,html:root[data-theme] .px-nt,
+html:root[data-theme] .px-hero,html:root[data-theme] .hm-cp,html:root[data-theme] .px-nt,
 html:root[data-theme] .bx-bet,html:root[data-theme] .bx-pay,html:root[data-theme] .pnl-mini,html:root[data-theme] .rf-hero,
-html:root[data-theme] .pr-prev,html:root[data-theme] .pr-card,html:root[data-theme] .wl-pair,html:root[data-theme] .pf-tiles>.pf-tile,
-html:root[data-theme] .bt-card,html:root[data-theme] .pn-card,html:root[data-theme] .vp-hero,html:root[data-theme] .fm-bt,html:root[data-theme] .px-lc,
+html:root[data-theme] .pr-prev,html:root[data-theme] .pr-card,html:root[data-theme] .wl-pair,html:root[data-theme] .pf-tiles>.pf-tile,html:root[data-theme] .pn-card,html:root[data-theme] .vp-hero,html:root[data-theme] .fm-bt,html:root[data-theme] .px-lc,
 html:root[data-theme] .px-sum,html:root[data-theme] .px-opn,html:root[data-theme] .kpi,html:root[data-theme] .mover,html:root[data-theme] .stats-row,
 html:root[data-theme] .pf-card,html:root[data-theme] .pf-list,html:root[data-theme] .hm-mi,html:root[data-theme] .vp-t,html:root[data-theme] .dep-card{
   background:linear-gradient(180deg,var(--card-g1),var(--card-g2));border:1px solid var(--card-bd);box-shadow:none}
@@ -234,6 +233,5 @@ html:root[data-theme] .nt-empty span{font-size:12px;color:var(--muted);opacity:.
 .uitip-b b{color:var(--text)}
 .tabs .tab .tab-vt{display:inline-block;vertical-align:-2px;margin-left:3px;flex:none}
 /* v7.1: cards that had zero/very small side padding now that they carry a border (text touched the edge) */
-html:root[data-theme] .bt-card{padding:14px 14px 12px}
 html:root[data-theme] .px-nt,html:root[data-theme] .wy-steps{padding-left:12px;padding-right:12px}
 html:root[data-theme] .pf-card{padding:12px 10px 8px}

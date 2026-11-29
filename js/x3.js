@@ -56,9 +56,9 @@ window.TRADER_AVATAR = avatar;
 
 
 /* ============================ SIMULATION ============================ */
-/* v7.5 rules (shown to users as "Strict rules"): every bot started with START (10,000) USDT of its own balance; max 2% of its
+/* v7.5 rules (shown to users as "Strict rules"): every AI trader started with START (10,000) USDT of its own balance; max 2% of its
    balance is risked per trade (stop-loss distance x size); max 10 open positions; leverage only 3x/5x/10x/20x (30x for
-   Aggressive bots); margin never exceeds the free balance. Up/Down bots: 5-minute contracts, one at a time, 5-20 min pause. */
+   Aggressive AI traders); margin never exceeds the free balance. Up/Down traders: 5-minute contracts, one at a time, 5-20 min pause. */
 const KEY = "nt_sim_v3", FEE = .0001, START = 10000, MAXOPEN = 10, MAXRISK = .02, BIN_HOLD = 5 * MIN, ANCHOR = Date.UTC(2026, 10, 27);
 const PFB = {BTC:67000, ETH:3300, SOL:160, BNB:600, XRP:.55, DOGE:.15, AVAX:35, LINK:15, XAU:2350, EUR:1.08, ASTER:1.2};
 const VOLH = {BTC:.0045, ETH:.006, SOL:.009, BNB:.005, XRP:.008, DOGE:.011, AVAX:.009, LINK:.009, XAU:.0018, EUR:.0006, ASTER:.014};
@@ -83,7 +83,7 @@ const pickSym0 = (l, rng) => { const k = rng(); if (l.bin) return k < .75 ? l.sy
   if (k < .6) return l.sym; const ex = MAJ.filter(s => s !== l.sym); return ex[Math.floor(rng() * ex.length)]; };
 const pickSym = (l, rng) => { const s = pickSym0(l, rng); return allowedSym(s) ? s : "BTCUSDT"; };   /* allowed coins only */
 const startT = l => Math.min(ANCHOR - ((l.o && l.o.days) || l.days || 90) * DAY, Date.now() - DAY);
-/* growth of the bot's balance before the simulated 90-day window (deterministic) */
+/* growth of the AI trader's balance before the simulated 90-day window (deterministic) */
 const priorPct = l => { const days = (l.o && l.o.days) || l.days || 0; if (days <= 92) return 0;
   return clamp(((l.o && l.o.roi[1]) || 10) * (.22 + hash01(l.id + "pr") * .18) * (days - 92) / 30, 8, 420); };
 
@@ -195,7 +195,7 @@ function genRange(l, tr, from, to){
   }
   return {ev, tail};
 }
-/* scale a backfilled trade (k = how hard the bot pushes its risk), still capped by the 2% / margin rules */
+/* scale a backfilled trade (k = how hard the trader pushes its risk), still capped by the 2% / margin rules */
 function scaleEv(l, tr, e, k){
   if (e.bin){ const m = binStake(tr.e0, hash01(e.id), k), f = m / e.margin; e.margin = m; e.pnl *= f; return; }
   const pr = profOf(l), cap = Math.min(tr.e0 * pr.mcap * 1.2, MAXRISK * tr.e0 / (e.lev * (e.slP || pr.sl))), m = Math.min(e.margin * k, cap), f = m / e.margin; e.margin = m; e.pnl *= f;
@@ -244,7 +244,7 @@ async function boot(){
     applyEvs(tr, evs.concat(g.ev), t1); const cap = l.bin ? 1 : Math.min(MAXOPEN, profOf(l).cap); g.tail.forEach(x => { if (tr.open.length < cap) tr.open.push(mkOpen(l, tr, x.t, x.hold, x.sym, x.p0, x.rn)); });
     tr.lastT = t1; tr.nextAt = l.bin ? Math.max(t1 + 15e3, (tr.lc || t1) + binGap(Math.random())) : t1 + 15e3 + Math.random() * 90e3; trim(tr);
   } catch (e) { console.warn("sim catchup", l.id, e); } });
-  /* a fresh simulation replaces every bot position, so mirrored copies start clean (their realized PnL stays) */
+  /* a fresh simulation replaces every AI trader position, so mirrored copies start clean (their realized PnL stays) */
   if (fresh && window.COPYX){ try { const st = COPYX.cstate(); st.active.forEach(c => { if (c.mir) c.mir.open = []; }); COPYX.save(); } catch {} }
   dirty = true; save(true); SER = {};
   ready = true; refresh(); readyCbs.splice(0).forEach(f => { try { f(); } catch {} }); emit("ready");
@@ -265,7 +265,7 @@ function wob(id, t, amp){
   return amp * (vn(95 * MIN, "w1") * 1.1 + vn(7 * HR, "w2") * .8 + vn(31 * MIN, "w3") * .45);
 }
 const wobAmp = (l, eq) => eq * (l.bin ? .0035 : l.risk === "aggressive" ? .0075 : l.risk === "conservative" ? .0032 : .005);
-/* balance (USDT) of a bot at time t: before the simulated window it grows from START along a gentle path */
+/* balance (USDT) of an AI trader at time t: before the simulated window it grows from START along a gentle path */
 function eqAt(l, tr, t, now){
   const st = startT(l), s0 = Math.max(tr.t0, tr.eq0), e0x = tr.e0 + (tr.eq0 > tr.t0 && tr.eq.length ? tr.eq[0] : 0);
   if (t <= st) return START;
@@ -344,7 +344,7 @@ function tick(){
 U.bus.on("sec", tick);
 
 /* ============================ COPY MIRRORING ============================ */
-/* the copier gets the same trade, sized to their amount: fixed ratio (default 1x) = bot margin x (your amount / bot balance) */
+/* the copier gets the same trade, sized to their amount: fixed ratio (default 1x) = trader margin x (your amount / trader balance) */
 function userMargin(c, tr, p){
   let um = c.sizing === "ratio" ? p.margin * c.modeVal * (c.amt / Math.max(1, eqOf(tr))) : c.modeVal;
   if (c.maxOrder > 0) um = Math.min(um, c.maxOrder);

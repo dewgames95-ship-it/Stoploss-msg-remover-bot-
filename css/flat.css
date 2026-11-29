@@ -6,7 +6,7 @@ html[data-theme="dark"]{--surface:#262E3A}
 /* ---------- 1. FLAT lists / sections: no box, no border, hairline between rows ---------- */
 :root[data-theme] .card,:root[data-theme] .pm-sec,:root[data-theme] .pf-tile,:root[data-theme] .pf-grid,:root[data-theme] .pf-list,
 :root[data-theme] .px-ah,:root[data-theme] .px-coin,:root[data-theme] .px-acc,:root[data-theme] .px-sec,:root[data-theme] .px-lc,
-:root[data-theme] .px-xrow,:root[data-theme] .px-xprev,:root[data-theme] .bt-card,:root[data-theme] .pn-sec,:root[data-theme] .sp-card,
+:root[data-theme] .px-xrow,:root[data-theme] .px-xprev,:root[data-theme] .pn-sec,:root[data-theme] .sp-card,
 :root[data-theme] .op-os,:root[data-theme] .mover,:root[data-theme] .kpi,:root[data-theme] .stats-row,:root[data-theme] .pm-tabs.card,
 :root[data-theme] .px-page>#ll:not(:empty),:root[data-theme] .cf-rows,
 :root[data-theme] .fx-page .pc,:root[data-theme] .bin-page .pc,:root[data-theme] .fxr .pc,:root[data-theme] .pc{
@@ -25,8 +25,6 @@ html[data-theme="dark"]{--surface:#262E3A}
 :root[data-theme] .px-page .px-sec:last-child{border-bottom:0}
 :root[data-theme] .px-coin,:root[data-theme] .px-acc{margin:0;border-bottom:1px solid var(--line)}
 :root[data-theme] .px-ah{margin:6px 0 4px;padding:6px 0 0}
-:root[data-theme] .bt-card{padding:14px 0;margin:0;border-bottom:1px solid var(--line)}
-:root[data-theme] .bt-card:last-child{border-bottom:0}
 /* futures / binary position cards: divider between positions */
 :root[data-theme] .pc{padding:14px 0;margin:0;border-bottom:1px solid var(--line)}
 :root[data-theme] .pc:last-child{border-bottom:0}
@@ -35,7 +33,7 @@ html[data-theme="dark"]{--surface:#262E3A}
 /* ---------- 2. FILLED surface (soft tint, no border, no shadow) ---------- */
 :root[data-theme] .pm-strip,:root[data-theme] .pm-stats,:root[data-theme] .pn-kpis,:root[data-theme] .px-kpis,:root[data-theme] .sc-hero,
 :root[data-theme] .px-notice,:root[data-theme] .pf-vou,:root[data-theme] .hm-ev,:root[data-theme] .hm-ban,:root[data-theme] .px-promo,
-:root[data-theme] .px-hero,:root[data-theme] .hm-cp,:root[data-theme] .hm-bots .hm-bot,:root[data-theme] .hm-bot,:root[data-theme] .px-nt,
+:root[data-theme] .px-hero,:root[data-theme] .hm-cp,:root[data-theme] .px-nt,
 :root[data-theme] .hm-kp div,:root[data-theme] .bin-page .bx-trow,:root[data-theme] .bx-bet,:root[data-theme] .bx-pay,:root[data-theme] .pnl-mini,
 :root[data-theme] .rf-dark,:root[data-theme] .rf-hero,:root[data-theme] .nt-empty,:root[data-theme] .pm-empty,:root[data-theme] .empty,
 :root[data-theme] .pr-prev,:root[data-theme] .pr-card,:root[data-theme] .wl-pair{
@@ -57,23 +55,22 @@ html[data-theme="dark"]{--surface:#262E3A}
 
 /* ---------- 3. ONE shape ---------- */
 /* containers */
-.hm-ban,.px-promo,.px-hero,.hm-cp,.hm-bot,.px-nt,.hm-ev,.pm-strip,.pm-stats,.px-kpis,.pn-kpis,.rf-dark,.rf-hero,.px-lv,.rw-lv,.pf-vou,.sc-hero,.tour-card,.tr-card,.sh-card,
+.hm-ban,.px-promo,.px-hero,.hm-cp,.px-nt,.hm-ev,.pm-strip,.pm-stats,.px-kpis,.pn-kpis,.rf-dark,.rf-hero,.px-lv,.rw-lv,.pf-vou,.sc-hero,.tour-card,.tr-card,.sh-card,
 .slide,.hero,.cf-rows,.pr-prev,.pr-card,.px-notice,.wl-pair,.bx-bet,.bx-pay,.bx-trow,.pnl-mini,.hm-kp div,.pop,.menu,.dd{border-radius:var(--r-card)}
 .px-lv,.rw-lv,.tour-card,.tr-card,.sh-card{border-radius:var(--r-card)}
 .hm-strip.open{border-radius:var(--r-sheet) var(--r-sheet) 0 0}
 .sheet,.drawer{border-radius:var(--r-sheet) var(--r-sheet) 0 0}
 .modal{border-radius:var(--r-sheet)}
 /* controls */
-.btn,.btn-primary,.btn-ghost,.btn-up,.btn-down,.fbtn2,.sp-go,.op-go,.px-btn,.pm-btn,.pm-cta,.shr-b,.pf-save,.tr-next,.rf-go,.bt-cb,.bt-run,.bt-stop,.hm-dep,.hm-more,.hm-search,
+.btn,.btn-primary,.btn-ghost,.btn-up,.btn-down,.fbtn2,.sp-go,.op-go,.px-btn,.pm-btn,.pm-cta,.shr-b,.pf-save,.tr-next,.rf-go,.hm-dep,.hm-more,.hm-search,
 .px-lc .cpy,.hm-cp .cp,.cpy,.icon-btn,.rpnl,.wl-ok,.wl-inp,.wl-max,.nt-clear,.pf-sw,.pf-lv,.pf-main,.hm-bi,.hm-chg,.bb-max,.bb-chips button,.bx-step,.bb-top .bx-step,
 .seg,.pm-seg,.pr-seg,.px-seg,.pn-tabs,.pm-step,.pm-fld,.pm-in,.pm-sel,.pm-ta,.pm-num,.fsel,.famt,.input,.sc-in,select,textarea,
 input[type=text],input[type=number],input[type=search],input[type=email],input[type=password],input:not([type]),
 .chips button,.chip-s,.hm-chips button,.hm-sc2 button,.px-chips button,.sc-chips button,.pill,.pr-pills button,.exp-chip,.tfbar .tfs button,.tf-more,.ptabs button,
-.fx-row button,.lev-btn button,.pc-btns button,.oc button,.mode-sw button,.ob-prec,.ptc,.px-tag,.pm-pill,.hm-cnt,.perp,.side-b,.bt-hot,.nt-clear,
-.px-seg button,.pm-seg button,.pr-seg button,.seg button,.pn-tabs button,.px-strip>div,.bt-fnav,nav.bt-fnav,.bt-fnav button{border-radius:var(--r-ctl)}
-.hm-cnt,.perp,.side-b,.px-tag,.pm-pill,.bt-hot,.hm-chg,.pf-main{border-radius:var(--r-chip)}
+.fx-row button,.lev-btn button,.pc-btns button,.oc button,.mode-sw button,.ob-prec,.ptc,.px-tag,.pm-pill,.hm-cnt,.perp,.side-b,.nt-clear,
+.px-seg button,.pm-seg button,.pr-seg button,.seg button,.pn-tabs button,.px-strip>div{border-radius:var(--r-ctl)}
+.hm-cnt,.perp,.side-b,.px-tag,.pm-pill,.hm-chg,.pf-main{border-radius:var(--r-chip)}
 .switch{border-radius:13px}.switch::after{border-radius:50%}
-.bt-fnav .on,.bt-fnav button.on{border-radius:var(--r-ctl)}
 .pbox,.pbox.pu,.pbox.pd{border-radius:var(--r-chip)!important}
 .hm-ev em,.pp,.i.go,i.go,.px-lc .cpy{border-radius:var(--r-chip)}
 .hm-ev em{border-radius:var(--r-chip)}
@@ -100,8 +97,6 @@ input[type=text],input[type=number],input[type=search],input[type=email],input[t
 .seg button.on,.oc button.on{outline:0}
 html[data-theme="dark"] .seg button.on,html[data-theme="dark"] .oc button.on{background:var(--hover)}
 html[data-theme="light"] .seg button.on,html[data-theme="light"] .oc button.on{background:var(--card);box-shadow:0 0 0 1px var(--line)}
-.bt-fnav,nav.bt-fnav{border:0;background:var(--surface);box-shadow:none}
-.bt-fnav button.on{background:var(--hover)}
 .hm-cnt{border:0;background:var(--input)}
 :root[data-theme] .tile .ic,:root[data-theme] .px-acts a span,:root[data-theme] .px-acts button span,:root[data-theme] .as-acts span,:root[data-theme] .as-acts a>span,
 :root[data-theme] .px-ico,:root[data-theme] .list-item .ic{border:0;background-image:none;box-shadow:none;background-color:var(--input)}
@@ -115,7 +110,7 @@ html[data-theme="light"] .sheet{border-top:0}
 :root[data-theme] .px-strip>div{border-radius:var(--r-ctl)}
 
 /* ---------- leftovers ---------- */
-.hm-sc a,.px-chip-g button,.px-sg button,.chs button,.px-subnav .pill,.px-subnav .pill button,.px-subnav button.rnd,.ptc,.bt-fnav button,.px-sg,.chs{border-radius:var(--r-ctl)}
+.hm-sc a,.px-chip-g button,.px-sg button,.chs button,.px-subnav .pill,.px-subnav .pill button,.px-subnav button.rnd,.ptc,.px-sg,.chs{border-radius:var(--r-ctl)}
 .px-acts a span,.px-acts button span,.as-acts span,.as-acts a>span{border-radius:var(--r-card)}
 .px-chip-g button,.chs button,.px-subnav .pill{border:0;background:var(--input)}
 .px-chip-g button.on,.chs button.on,.px-subnav .pill button.on{background:var(--grad-brand-soft);color:var(--text);font-weight:700}
@@ -126,7 +121,7 @@ html[data-theme="light"] .sheet{border-top:0}
 .pbox,.pbox.pu,.pbox.pd{border-width:1px!important}
 
 /* ---------- spot / options / rewards ---------- */
-.sp-seg,.sp-sel,.sp-in,.sp-seg button,.op-tg,.op-amts button,.op-exp,.op-und,.op-up,.op-dn,.op-amt,.op-sum,.px-strip>div,.px-task .px-btn,.px-btn.sm,nav.bt-fnav button,.bt-fnav a{border-radius:var(--r-ctl)}
+.sp-seg,.sp-sel,.sp-in,.sp-seg button,.op-tg,.op-amts button,.op-exp,.op-und,.op-up,.op-dn,.op-amt,.op-sum,.px-strip>div,.px-task .px-btn,.px-btn.sm{border-radius:var(--r-ctl)}
 .op-amts button,.op-exp,.op-tg,.op-und{border:0;background:var(--input)}
 .op-amts button.on,.op-exp.on,.op-tg.on,.op-und.on{background:var(--grad-brand-soft);box-shadow:inset 0 0 0 1px var(--brand)}
 .px-strip>div{border-color:var(--line)}
