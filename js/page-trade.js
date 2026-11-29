@@ -519,7 +519,7 @@ Pages.futures = (params) => {
   const unitLbl = () => coinU ? (P().base || "COIN") : "USDT";
   const $ = q => root.querySelector(q);
   const html = `<div class="fxr o-${LY.order === "right" ? "r" : "l"} k-${kl}${LY.bstab === false ? " nobs" : ""}">
-  <div class="tabs" style="gap:20px;margin:0 -16px;padding:4px 16px 0;border:0"><button class="tab on" style="font-size:17px">USDⓈ-M</button><a class="tab" href="#/spot/${sym}" style="font-size:17px">Spot</a><a class="tab" href="#/trade/${sym}" style="font-size:17px">Up / Down</a><a class="tab tab-hot" href="#/predict" style="font-size:17px">Prediction</a><a class="tab tab-hot" href="#/racer" style="font-size:17px">Money Game</a><a class="tab" href="#/options" style="font-size:17px">Options</a><a class="tab" href="#/copy" style="font-size:17px">Copy</a><a class="tab" href="#/bots" style="font-size:17px">Bots</a></div>
+  <div class="tabs" style="gap:20px;margin:0 -16px;padding:4px 16px 0;border:0"><button class="tab on" style="font-size:17px">USDⓈ-M</button><a class="tab" href="#/spot/${sym}" style="font-size:17px">Spot</a><a class="tab" href="#/trade/${sym}" style="font-size:17px">Up / Down</a><a class="tab tab-hot" href="#/predict" style="font-size:17px">Prediction</a><a class="tab tab-hot" href="#/racer" style="font-size:17px">Money Game</a><a class="tab" href="#/options" style="font-size:17px">Options</a><a class="tab" href="#/copy" style="font-size:17px">Copy</a></div>
   <header class="fx-head"><div class="grow"><button class="nm" data-pick>${esc(fsym(P()))} <span class="perp">Perp</span>${ic("chevd",16)}</button><div class="fx-sub"><span class="fx-off" id="foff"></span><span class="num" id="fchg" style="font-size:13px"></span><span class="fx-nm">${esc(UI.fullName(P()))}</span><span id="fbdg">${mkBdg(P())}</span></div></div>
     <a class="icon-btn" href="#/chart/${sym}" aria-label="Chart">${ic("candle",22,1.6)}</a><button class="icon-btn" data-menu aria-label="More">${ic("dots",22)}</button></header>
   ${kl === "top" ? `<section class="fxc-top" id="cch-top">${miniChartBlock(sym)}</section>` : ""}
@@ -553,7 +553,7 @@ Pages.futures = (params) => {
     </div>
     <div class="fbook" id="fbook"></div>
   </div>
-  <div class="ptabs"><button data-pt="pos">Positions (<span id="pc">0</span>)</button><button data-pt="ord">Open Orders (<span id="oc">0</span>)</button><a class="ptb-l" href="#/bots">Bots</a><span class="grow"></span><button class="ptb-i" data-pt="hist" aria-label="Position history">${ic("clockh",19,1.7)}</button></div>
+  <div class="ptabs"><button data-pt="pos">Positions (<span id="pc">0</span>)</button><button data-pt="ord">Open Orders (<span id="oc">0</span>)</button><a class="ptb-l" href="#/copy">AI Copy Trading</a><span class="grow"></span><button class="ptb-i" data-pt="hist" aria-label="Position history">${ic("clockh",19,1.7)}</button></div>
   <div class="ptools" id="ptools"><label class="fchk" style="margin:0"><input type="checkbox" id="hide"${hideOther ? " checked" : ""}> Hide Other Symbols</label><span class="grow"></span><button class="ptc" data-closeall>Close All</button><button class="ptb-i" data-sort aria-label="Sort">${ic("sort",18,1.7)}</button></div>
   <div id="plist"></div>
 
@@ -944,16 +944,14 @@ window.UI.historyHtml = historyHtml;
 Object.assign(window.UI, {bindChart, miniChartBlock, pickSheet, alertSheet, candleDetail, MINI_TFS});
 
 /* ---------------- Binary Options (#/trade/SYM) ---------------- */
-/* ---- Binary helpers: expiry choices, clock text, bot tags, beginner help ---- */
+/* ---- Binary helpers: expiry choices, clock text, beginner help ---- */
 const BIN_EXPS = [30, 60, 120, 180, 300, 600, 900, 1800, 3600], QUICK_EXPS = [30, 60, 300, 900];
 const expLabel = x => x < 60 ? x + "s" : x < 3600 ? x / 60 + "m" : x / 3600 + "h";
 const expLong = x => x < 60 ? x + " sec" : x < 3600 ? x / 60 + " min" : x / 3600 + " hour";
 const clock = t => new Date(t).toLocaleTimeString("en-US", {hour12: false});
-const STRAT_N = {trend: "Trend follow", reversal: "Reversal", random: "Random"};
-const botTag = x => x.bot ? `<span class="perp bot-tag" title="Placed by a bot">${ic("bot", 11)} ${esc(x.bot)}${x.strat ? " · " + (STRAT_N[x.strat] || x.strat) : ""}</span>` : x.source === "auto" ? `<span class="perp bot-tag">${ic("bot", 11)} Auto Trade</span>` : "";
-Object.assign(window.UI, {binExps: BIN_EXPS, expLabel, expLong, binClock: clock, botTag});
+Object.assign(window.UI, {binExps: BIN_EXPS, expLabel, expLong, binClock: clock});
 let curPay = 0.92;
-const BIN_TIPS = ["bpay", "bexp", "beven", "bwait", "bbot"];
+const BIN_TIPS = ["bpay", "bexp", "beven"];
 const qBtn = k => `<button type="button" class="bx-q" data-info="${k}" aria-label="What does this mean?">?</button>`;
 Object.assign(INFO, {
   bpay: () => { const pc = Math.round(curPay * 100), w = (10 * curPay).toFixed(2);
@@ -964,8 +962,6 @@ Object.assign(INFO, {
       <p class="info-p">The time period is how long your trade stays open. It starts the moment you tap <b>Up</b> or <b>Down</b> and ends exactly that long later. For example 1m placed at 14:31:07 ends at 14:32:07.</p>
       <ul class="bq-ul"><li>At the end, the exit price is compared with your entry price.</li><li>The result and payout arrive automatically.</li><li>Tap the clock button for longer periods. Expiry time is shown on the right.</li></ul>`],
   beven: () => ["Even (tie)", `<p class="info-p">Even means the price at expiry is exactly the same as your entry price. Nobody wins or loses: your stake is returned in full. While a trade is open, <b>Even</b> in Status simply shows that the price right now equals your entry price.</p><p class="info-p"><b>Winning:</b> Up trade and the price is above entry, or Down trade and the price is below entry.</p>`],
-  bwait: () => ["Wait after each trade", `<p class="info-p">A bot never holds two trades at once. When its trade ends, it waits this long (the cooldown) before looking for the next signal. A longer wait means fewer trades and less risk of a losing streak.</p>`],
-  bbot: () => ["How Up / Down bots trade", `<p class="info-p">A bot opens a normal Up or Down trade for you using the strategy you choose. It opens one trade, waits until it expires, waits the cooldown, then repeats until it reaches the trade limit or you stop it. Every trade shows the bot name in your History.</p>`]
 });
 
 Pages.trade = (params) => {
@@ -976,7 +972,7 @@ Pages.trade = (params) => {
   let root, offs = [], timers = [], unChart, exp = s.settings.defExp || 30, ptab = "pos", cdLast = {};
   const $ = q => root.querySelector(q);
   const html = `<div class="bin-page">
-  <div class="tabs" style="gap:20px;margin:0 -16px;padding:4px 16px 0;border:0"><a class="tab" href="#/futures/${sym}" style="font-size:17px">USDⓈ-M</a><a class="tab" href="#/spot/${sym}" style="font-size:17px">Spot</a><button class="tab on" style="font-size:17px">Up / Down</button><a class="tab tab-hot" href="#/predict" style="font-size:17px">Prediction</a><a class="tab tab-hot" href="#/racer" style="font-size:17px">Money Game</a><a class="tab" href="#/options" style="font-size:17px">Options</a><a class="tab" href="#/copy" style="font-size:17px">Copy</a><a class="tab" href="#/bots" style="font-size:17px">Bots</a></div>
+  <div class="tabs" style="gap:20px;margin:0 -16px;padding:4px 16px 0;border:0"><a class="tab" href="#/futures/${sym}" style="font-size:17px">USDⓈ-M</a><a class="tab" href="#/spot/${sym}" style="font-size:17px">Spot</a><button class="tab on" style="font-size:17px">Up / Down</button><a class="tab tab-hot" href="#/predict" style="font-size:17px">Prediction</a><a class="tab tab-hot" href="#/racer" style="font-size:17px">Money Game</a><a class="tab" href="#/options" style="font-size:17px">Options</a><a class="tab" href="#/copy" style="font-size:17px">Copy</a></div>
   <header class="fx-head"><div class="grow"><button class="nm" data-pick>${esc(M.label(P()))} ${P().tradable ? `<span class="perp" style="color:var(--up)" id="hpp">92%</span>` : `<span class="perp">Chart only</span>`}${ic("chevd",16)}</button></div>
     <button class="icon-btn" data-alert aria-label="Price alert">${ic("bell",22)}</button><a class="icon-btn" href="#/chart/${sym}" aria-label="Full chart">${ic("candle",22,1.6)}</a></header>
   <div class="cp-price" style="border:0;padding-top:6px"><div><div class="lp" id="lp">--</div><div class="row num" style="gap:6px;font-size:13px"><b id="lusd"></b><span id="lc"></span></div></div>
@@ -999,7 +995,7 @@ Pages.trade = (params) => {
     <div class="bx-meta"><span>Avbl <b class="num" id="ob"></b> USDT <button class="wl-plus" data-wlto="binary" aria-label="Transfer in">${ic("plus",12,3)}</button></span><span class="label">Min 0.1 · Max ${(U.store.s.admin?.maxBet ?? 5000).toLocaleString("en-US")} USDT</span></div>
     <div id="note" style="margin-top:8px"></div><div class="err-msg" id="err" role="alert"></div>
   </section>
-  <div class="ptabs" style="margin-top:0"><button class="on" data-pt="pos">Positions (<span id="pc">0</span>)</button><button data-pt="hist">History</button><button data-pt="bots">Bots (<span id="bc">0</span>)</button></div>
+  <div class="ptabs" style="margin-top:0"><button class="on" data-pt="pos">Positions (<span id="pc">0</span>)</button><button data-pt="hist">History</button></div>
   <div id="plist"></div></div>`;
 
   function renderPx(){
@@ -1055,38 +1051,19 @@ Pages.trade = (params) => {
   }
   function setPtab(k){ ptab = k; root.querySelectorAll("[data-pt]").forEach(b => b.classList.toggle("on", b.dataset.pt === k)); renderPositions(); }
   function renderPositions(){
-    const list = $("#plist"); $("#pc").textContent = s.positions.length; $("#bc").textContent = E.binBots().filter(x => x.cfg.on).length;
-    if (ptab === "bots") return renderBots(list);
+    const list = $("#plist"); $("#pc").textContent = s.positions.length;
     if (ptab === "pos"){
-      list.innerHTML = s.positions.length ? s.positions.slice().reverse().map(pos => { const p = M.get(pos.sym); return `<div class="pc" data-id="${pos.id}"><div class="pc-h"><span class="side-b ${pos.dir==="up"?"l":"s"}">${pos.dir==="up"?"▲":"▼"}</span><button class="sym" data-open="${pos.sym}">${esc(M.label(p))}</button><span class="perp">${pos.dir==="up"?"Up":"Down"}</span><span class="perp">${expLabel(pos.expiry)}</span>${botTag(pos)}<span class="grow"></span><b class="num brand-c" data-cd></b></div>
+      list.innerHTML = s.positions.length ? s.positions.slice().reverse().map(pos => { const p = M.get(pos.sym); return `<div class="pc" data-id="${pos.id}"><div class="pc-h"><span class="side-b ${pos.dir==="up"?"l":"s"}">${pos.dir==="up"?"▲":"▼"}</span><button class="sym" data-open="${pos.sym}">${esc(M.label(p))}</button><span class="perp">${pos.dir==="up"?"Up":"Down"}</span><span class="perp">${expLabel(pos.expiry)}</span><span class="grow"></span><b class="num brand-c" data-cd></b></div>
         <div class="pc-g"><div><span>Amount (USDT)</span><b class="num">${money(pos.amount)}</b></div><div><span>Entry Price</span><b class="num">${M.fmtPx(p,pos.entry)}</b></div><div><span>PNL (USDT)</span><b class="num" data-pnl></b></div><div><span>Payout</span><b class="num">${money(pos.amount*E.RATIO)}</b></div><div><span>Mark Price</span><b class="num" data-now></b></div><div><span>Status ${qBtn("beven")}</span><b data-st></b></div></div><div class="prog"><i data-pg></i></div><div class="ph-t"><span>Expires at</span><b class="num">${clock(pos.exp)}</b></div></div>`; }).join("") : UI.emptyState("file", "No open positions");
       tick();
     } else {
       const h = s.history.slice(0, 60);
-      list.innerHTML = h.length ? h.map(x => { const p = M.get(x.sym) || {dp:2, type:"crypto", base:x.sym, quote:""}; return `<div class="pc"><div class="pc-h"><span class="side-b ${x.dir==="up"?"l":"s"}">${x.dir==="up"?"▲":"▼"}</span><span class="sym">${esc(M.label(p))}</span><span class="perp">${expLabel(x.expiry)}</span>${botTag(x)}<span class="grow"></span><span class="label">${x.early ? "Closed early" : x.result === "win" ? "Won" : x.result === "loss" ? "Lost" : "Refunded"}</span></div>
+      list.innerHTML = h.length ? h.map(x => { const p = M.get(x.sym) || {dp:2, type:"crypto", base:x.sym, quote:""}; return `<div class="pc"><div class="pc-h"><span class="side-b ${x.dir==="up"?"l":"s"}">${x.dir==="up"?"▲":"▼"}</span><span class="sym">${esc(M.label(p))}</span><span class="perp">${expLabel(x.expiry)}</span><span class="grow"></span><span class="label">${x.early ? "Closed early" : x.result === "win" ? "Won" : x.result === "loss" ? "Lost" : "Refunded"}</span></div>
         <div class="ph-g"><div><span>Payout (USDT)</span><b class="num ${x.result==="win"?"up":x.result==="loss"?"down":""}">${x.result === "loss" ? "-" + money(x.amount) : money(x.credit ?? (x.result === "win" ? x.amount * (1 + (x.payout ?? C.PAYOUT)) : x.amount))}</b></div><div><span>Entry Price</span><b class="num">${M.fmtPx(p,x.entry)}</b></div><div><span>Close Price</span><b class="num">${M.fmtPx(p,x.exit)}</b></div></div><div class="ph-t"><span>Closed</span><b>${U.dateStr(x.closed)}</b></div></div>`; }).join("") : UI.emptyState("history", "No history");
     }
   }
-  /* ---- Bots tab: binary bots with status, Stop / Start / Edit ---- */
-  const botBusy = id => s.positions.some(x => x.botId === id || (id === "auto" && x.source === "auto" && !x.botId));
-  function botStatus(){
-    const now = Date.now();
-    root.querySelectorAll("[data-bbs]").forEach(el => { const id = el.dataset.bbs, a = E.binCfg(id); if (!a) return;
-      const t = !a.on ? "Stopped" : botBusy(id) ? "Trade in progress" : a.lastEnd && now - a.lastEnd < (a.interval || 10) * 1000 ? "Next trade in " + Math.ceil((a.interval * 1000 - (now - a.lastEnd)) / 1000) + "s" : "Looking for entry…";
-      if (el.textContent !== t) el.textContent = t; });
-  }
-  function renderBots(list){
-    const bl = E.binBots(), wr = a => (a.wins || 0) + (a.losses || 0) ? Math.round((a.wins || 0) / ((a.wins || 0) + (a.losses || 0)) * 100) + "%" : "--";
-    list.innerHTML = (bl.length ? bl.map(x => { const a = x.cfg, p = M.get(a.pair);
-      return `<div class="pc bbc" data-bb="${x.id}"><div class="pc-h">${UI.pairIcon(p, 22)}<b class="sym">${esc(a.name || x.kind.name)}</b><span class="perp bb-st${a.on ? " on" : ""}">${a.on ? "Running" : "Stopped"}</span><span class="grow"></span><span class="label" data-bbs="${x.id}"></span></div>
-        <div class="pc-g"><div><span>Pair</span><b>${esc(p ? M.label(p) : a.pair)}</b></div><div><span>Trade</span><b class="num">${money(a.amount)} · ${expLabel(a.expiry)}</b></div><div><span>Wait ${qBtn("bwait")}</span><b class="num">${a.interval}s</b></div><div><span>Trades</span><b class="num">${a.count || 0}/${a.max}</b></div><div><span>PnL (USDT)</span><b class="num ${(a.pnl || 0) > 0 ? "up" : (a.pnl || 0) < 0 ? "down" : ""}">${signed(a.pnl || 0)}</b></div><div><span>Win rate</span><b class="num">${wr(a)}</b></div></div>
-        <div class="bbc-b"><button class="bb-edit" data-bba="edit" data-id="${x.id}">Edit</button>${a.on ? `<button class="bb-stp" data-bba="stop" data-id="${x.id}">Stop</button>` : `<button class="bb-go" data-bba="start" data-id="${x.id}">Start</button>`}</div></div>`; }).join("")
-      : UI.emptyState("bot", "No Up / Down bots yet")) + `<a class="bb-new" href="#/bots?t=binary">${ic("plus", 14, 2.4)} Create a bot</a>`;
-    botStatus();
-  }
   function tick(){
     if (!root) return; updExat();
-    if (ptab === "bots") return botStatus();
     if (ptab !== "pos") return; const now = Date.now();
     s.positions.forEach(pos => { const r = root.querySelector(`.pc[data-id="${pos.id}"]`); if (!r) return;
       const {win, pnl} = E.livePnl(pos), p = M.get(pos.sym), left = (pos.exp - now)/1000;
@@ -1128,13 +1105,10 @@ Pages.trade = (params) => {
     $("[data-alert]").onclick = () => alertSheet(sym);
     $("#plist").addEventListener("click", async e => {
       const o = e.target.closest("[data-open]"); if (o && o.dataset.open !== sym) location.hash = "#/trade/" + o.dataset.open;
-      const ba = e.target.closest("[data-bba]"); if (!ba) return; const id = ba.dataset.id, a = E.binCfg(id), act = ba.dataset.bba;
-      if (act === "edit") UI.binBotEdit(id, renderPositions);
-      else if (act === "stop"){ if (await U.confirmBox("Stop bot?", "It will not open new trades. A trade that is already open finishes normally.", "Stop bot", true)){ E.stopAuto("Stopped by you.", id); toast("Bot stopped", "info"); renderPositions(); } }
-      else if (act === "start"){ const err = UI.binBotCheck(a); if (err){ toast(err, "bad"); UI.walletErr && UI.walletErr(err); return; } E.startAuto({pair:a.pair, amount:a.amount, expiry:a.expiry, strategy:a.strategy, interval:a.interval, max:a.max}, id); toast("Bot started", "ok"); renderPositions(); } });
+    });
     let tT = 0;
     offs.push(bus.on("tick", x => { if (x === sym && performance.now() - tT > 150){ tT = performance.now(); renderPx(); } }), bus.on("meta", x => { if (x === sym){ renderPx(); renderOrder(); } }),
-      bus.on("sec", tick), bus.on("balance", renderOrder), bus.on("positions", renderPositions), bus.on("history", () => ptab === "hist" && renderPositions()), bus.on("auto", () => ptab === "bots" && renderPositions()), bus.on("settled", result));
+      bus.on("sec", tick), bus.on("balance", renderOrder), bus.on("positions", renderPositions), bus.on("history", () => ptab === "hist" && renderPositions()), bus.on("settled", result));
     const iv = setInterval(renderOrder, 2000); timers.push(() => clearInterval(iv));
     document.addEventListener("visibilitychange", onVis); timers.push(() => document.removeEventListener("visibilitychange", onVis));
     const sw = setInterval(TX.sweep, 2500); timers.push(() => clearInterval(sw));
@@ -1153,7 +1127,7 @@ Pages.history = () => {
       const f = S().fut, log = (f.log || []).slice().reverse();
       const box = r.querySelector("#hl");
       if (tab === "pos") box.innerHTML = historyHtml(f.history);
-      else if (tab === "bin") box.innerHTML = S().history.length ? S().history.slice(0,100).map(x => { const p = M.get(x.sym) || {dp:2,type:"crypto",base:x.sym,quote:""}; return `<div class="pc"><div class="pc-h"><span class="side-b ${x.dir==="up"?"l":"s"}">${x.dir==="up"?"▲":"▼"}</span><span class="sym">${esc(M.label(p))}</span><span class="perp">Up / Down ${UI.expLabel ? UI.expLabel(x.expiry) : x.expiry + "s"}</span>${UI.botTag ? UI.botTag(x) : ""}<span class="grow"></span><b class="num ${x.profit>0?"up":x.profit<0?"down":""}">${signed(x.profit)}</b></div><div class="ph-t"><span>${M.fmtPx(p,x.entry)} → ${M.fmtPx(p,x.exit)}</span><b>${U.dateStr(x.closed)}</b></div></div>`; }).join("") : UI.emptyState("history","No records");
+      else if (tab === "bin") box.innerHTML = S().history.length ? S().history.slice(0,100).map(x => { const p = M.get(x.sym) || {dp:2,type:"crypto",base:x.sym,quote:""}; return `<div class="pc"><div class="pc-h"><span class="side-b ${x.dir==="up"?"l":"s"}">${x.dir==="up"?"▲":"▼"}</span><span class="sym">${esc(M.label(p))}</span><span class="perp">Up / Down ${UI.expLabel ? UI.expLabel(x.expiry) : x.expiry + "s"}</span><span class="grow"></span><b class="num ${x.profit>0?"up":x.profit<0?"down":""}">${signed(x.profit)}</b></div><div class="ph-t"><span>${M.fmtPx(p,x.entry)} → ${M.fmtPx(p,x.exit)}</span><b>${U.dateStr(x.closed)}</b></div></div>`; }).join("") : UI.emptyState("history","No records");
       else box.innerHTML = log.filter(x => tab === "ord" || x.status === "Filled").length ? log.filter(x => tab === "ord" || x.status === "Filled").slice(0,100).map(x => { const p = M.get(x.sym) || {dp:2,type:"crypto",base:x.sym}; return `<div class="pc"><div class="pc-h"><span class="side-b ${x.side==="long"?"l":"s"}">${x.side==="long"?"B":"S"}</span><span class="sym">${esc(fsym(p))}</span><span class="perp">${x.type}</span><span class="grow"></span><span class="label">${x.status}</span></div>
         <div class="ph-g"><div><span>Price</span><b class="num">${M.fmtPx(p,x.price)}</b></div><div><span>Qty</span><b class="num">${fmt(x.qty,4)}</b></div><div><span>Fee (USDT)</span><b class="num">${feeU(x.fee || 0)}</b></div>${x.pnl != null ? `<div><span>Realized PNL (USDT)</span><b class="num ${x.pnl>=0?"up":"down"}">${signed(x.pnl)}</b></div>` : ""}</div><div class="ph-t"><span>Time</span><b>${new Date(x.t).toLocaleString("en-US")}</b></div></div>`; }).join("") : UI.emptyState("history","No records");
     };

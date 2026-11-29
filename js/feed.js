@@ -75,7 +75,7 @@ const PRODS = [
   ["Perp", "Long or short with leverage", `<path d="M12 3l9 5-9 5-9-5z"/><path d="M3 13l9 5 9-5"/>`],
   ["Spot", "Buy and hold real coins", `<path d="M4 20V4M4 20h16"/><path d="M8 15l4-4 3 3 5-6"/>`],
   ["Money Game", "Play and chill while making money", `<path d="M5 15l1.5-5h11L19 15"/><rect x="3" y="15" width="18" height="4" rx="2"/><circle cx="7.5" cy="19" r="1.6"/><circle cx="16.5" cy="19" r="1.6"/>`],
-  ["Trading bots", "Auto trade a fixed plan", `<rect x="5" y="8" width="14" height="11" rx="3"/><path d="M12 4v4M9 13h.01M15 13h.01M9 16.5h6"/>`],
+  ["AI Copy Trading", "Follow top AI traders and copy their trades", `<circle cx="9" cy="8" r="3.5"/><path d="M2 20a7 7 0 0 1 14 0M16 4.5a3.5 3.5 0 0 1 0 7M22 20a7 7 0 0 0-4-6.3"/>`],
   ["API Trade", "Connect your exchange API, follow Telegram channel signals", `<path d="M8 9l-4 3 4 3M16 9l4 3-4 3M13.5 6l-3 12"/>`],
   ["Prediction", "Yes or No on real events", `<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r="1"/>`]
 ];

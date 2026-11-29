@@ -80,42 +80,6 @@ function checkTpSl(sym, price){
 }
 if (!window.__spotTick){ window.__spotTick = true; bus.on("tick", (sym, price) => { try{ const sp = S().spot; if (sp?.orders?.length) checkOrders(sym, price); if (sp?.hold) checkTpSl(sym, price); }catch(e){ console.error(e); } }); }
 
-/* ---- Auto Trade Bot (spot grid): real-kline backtest + simulated running bots ---- */
-const btCache = {};
-async function klines30(sym){
-  const c = btCache[sym]; if (c && Date.now() - c.t < 300000) return c.rows;
-  let rows = null;
-  for (const host of CONFIG.BINANCE_REST){ try { const r = await fetch(`${host}/api/v3/klines?symbol=${sym}&interval=1h&limit=720`); if (r.ok){ rows = await r.json(); break; } } catch {} }
-  if (!rows || rows.length < 48) throw new Error("no data");
-  rows = rows.map(k => ({t:k[0], o:+k[1], h:+k[2], l:+k[3], c:+k[4]})); btCache[sym] = {t:Date.now(), rows}; return rows;
-}
-function gridPlan(rows, price){
-  const days = {}; rows.forEach(r => { const d = Math.floor(r.t / 864e5), x = days[d] ||= {h:r.h, l:r.l}; x.h = Math.max(x.h, r.h); x.l = Math.min(x.l, r.l); });
-  const dr = Object.values(days).map(x => (x.h - x.l) / x.l), avgRange = dr.reduce((a, b) => a + b, 0) / dr.length;
-  const last = rows.slice(-24), h24 = Math.max(...last.map(r => r.h)), l24 = Math.min(...last.map(r => r.l));
-  let lower = Math.max(Math.min(...rows.map(r => r.l)), price * 0.85), upper = Math.min(Math.max(...rows.map(r => r.h)), price * 1.15);
-  if (!(lower < price * 0.99)) lower = price * 0.9; if (!(upper > price * 1.01)) upper = price * 1.1;
-  const step = U.clamp(avgRange / 4, 0.004, 0.02), grids = U.clamp(Math.round(Math.log(upper / lower) / Math.log(1 + step)), 5, 100);
-  return {avgRange, h24, l24, lower, upper, grids, minAmt: Math.max(10, Math.ceil(grids * 5 / 10) * 10)};
-}
-function backtest(rows, plan, capital = 1000){
-  const {lower, upper, grids} = plan, r = Math.pow(upper / lower, 1 / grids), perGrid = capital / grids, FEEr = 0.0002;
-  const band = px => U.clamp(Math.floor(Math.log(px / lower) / Math.log(r)), -1, grids);   // -1 below range, grids above
-  const held = new Array(grids).fill(false), start = band(rows[0].o); for (let j = 0; j < grids; j++) held[j] = j >= start;
-  let b = start, profit = 0, trades = 0; const curve = [capital];
-  const move = px => { const nb = band(px);
-    while (b < nb){ const j = b; if (j >= 0 && j < grids && held[j]){ held[j] = false; const lo = lower * Math.pow(r, j), hi = lo * r; profit += perGrid * (hi / lo - 1) - perGrid * FEEr * (1 + hi / lo); trades++; } b++; }
-    while (b > nb){ const j = b; if (j >= 0 && j < grids) held[j] = true; b--; } };
-  rows.forEach(k => { const path = k.c >= k.o ? [k.l, k.h, k.c] : [k.h, k.l, k.c]; path.forEach(move); curve.push(capital + profit); });
-  return {profit, roi: profit / capital * 100, trades, curve};
-}
-function botProfit(b){ return b.invest * b.roiM / 100 * ((Date.now() - b.since) / (30 * 864e5)); }
-function lineSvg(curve){
-  const W = 320, H = 110, mn = Math.min(...curve), mx = Math.max(...curve), sp = (mx - mn) || 1, n = curve.length;
-  const pts = curve.filter((_, i) => i % Math.ceil(n / 160) === 0 || i === n - 1).map((v, i, a) => `${(i / (a.length - 1) * W).toFixed(1)},${(H - 6 - (v - mn) / sp * (H - 14)).toFixed(1)}`);
-  return `<svg class="bt-svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Backtest equity curve"><defs><linearGradient id="btg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--up)" stop-opacity=".28"/><stop offset="1" stop-color="var(--up)" stop-opacity="0"/></linearGradient></defs><polygon points="0,${H} ${pts.join(" ")} ${W},${H}" fill="url(#btg)"/><polyline points="${pts.join(" ")}" fill="none" stroke="var(--up)" stroke-width="2" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></svg>`;
-}
-
 function holdings(){
   const sp = spot(), out = [];
   for (const coin in sp.hold){
@@ -191,7 +155,7 @@ Pages.spot = (params) => {
     </div>
     <div class="sp-book" id="spbook"></div>
   </div>
-  <div class="sp-ptabs"><button data-pt="open">Open orders (<span id="spoc">0</span>)</button><button data-pt="hold">Holdings</button><button data-pt="hist">History</button><button data-pt="bot">Auto Trade Bot</button></div>
+  <div class="sp-ptabs"><button data-pt="open">Open orders (<span id="spoc">0</span>)</button><button data-pt="hold">Holdings</button><button data-pt="hist">History</button><a class="sp-ptl" href="#/copy">AI Copy Trading</a></div>
   <div class="sp-tools"><label class="sp-chk"><input type="checkbox" id="spcur"> Current pair</label><button class="btn btn-ghost btn-sm" data-cancelall>Cancel all</button></div>
   <div id="splist"></div>
   <div class="sp-pad"></div>
@@ -312,7 +276,6 @@ Pages.spot = (params) => {
     if (ptab === "open") list.innerHTML = ords.length ? ords.slice().reverse().map(o => { const p = M.get(o.sym);
       return `<div class="sp-card"><div class="h"><span class="side-b ${o.side === "buy" ? "l" : "s"}">${o.side === "buy" ? "B" : "S"}</span><b class="sym">${esc(lbl(p, o.sym))}</b><span class="perp">Limit</span><span class="grow"></span><button class="btn btn-ghost btn-sm" data-cancel="${o.id}">Cancel</button></div>
       <div class="g"><div><span>Price</span><b class="num">${M.fmtPx(p, o.price)}</b></div><div><span>Amount (${esc(unitOf(p, o.sym))})</span><b class="num">${fmt(o.qty, qd(o.price, p))}</b></div><div><span>Filled</span><b class="num">0%</b></div><div><span>Side</span><b class="${o.side === "buy" ? "up" : "down"}">${o.side === "buy" ? "Buy" : "Sell"}</b></div><div><span>Total (USDT)</span><b class="num">${money(o.qty * o.price)}</b></div><div><span>Time</span><b class="num">${ds(o.ts)}</b></div>${o.tp || o.sl ? `<div><span>TP / SL</span><b class="num"><em class="up">${o.tp ? M.fmtPx(p, o.tp) : "--"}</em> / <em class="down">${o.sl ? M.fmtPx(p, o.sl) : "--"}</em></b></div>` : ""}</div></div>`; }).join("") : UI.emptyState("file", "No open orders");
-    else if (ptab === "bot") renderBot(list);
     else if (ptab === "hold"){ const hs = holdings();
       list.innerHTML = hs.length ? hs.map(h => `<div class="sp-card"><div class="h">${M.get(h.sym) ? UI.pairIcon(M.get(h.sym), 26) : UI.coinImg(h.coin, 26)}<b class="sym">${esc(h.label)}</b><span class="grow"></span><a class="btn btn-ghost btn-sm" href="#/spot/${h.sym}">Trade</a></div>
         <div class="g"><div><span>Amount</span><b class="num">${fmt(h.qty, qd(h.price, M.get(h.sym)))}</b></div><div><span>Avg cost</span><b class="num">${M.fmtPx(M.get(h.sym), h.avg)}</b></div><div><span>Value (USDT)</span><b class="num">${money(h.value)}</b></div>
@@ -322,43 +285,6 @@ Pages.spot = (params) => {
         return `<div class="sp-card"><div class="h"><span class="side-b ${x.side === "buy" ? "l" : "s"}">${x.side === "buy" ? "B" : "S"}</span><b class="sym">${esc(lbl(p, x.sym))}</b><span class="perp">${x.type === "limit" ? "Limit" : "Market"}</span><span class="grow"></span><span class="label num" style="font-size:12px">${ds(x.ts)}</span></div>
         <div class="g"><div><span>Price</span><b class="num">${M.fmtPx(p, x.price)}</b></div><div><span>Amount (${esc(unitOf(p, x.sym))})</span><b class="num">${fmt(x.qty, qd(x.price, p))}</b></div><div><span>Fee (USDT)</span><b class="num">${fmt(x.fee, 4)}</b></div></div></div>`; }).join("") : UI.emptyState("history", "No trade history");
     }
-  }
-  let botBusy = false;
-  function renderBot(list){
-    const p = P(), bots = (spot().bots || []).filter(b => b.running);
-    const runHtml = bots.length ? `<div class="bt-h2">Running bots</div>` + bots.map(b => { const bp = M.get(b.sym), pr = botProfit(b);
-      return `<div class="sp-card"><div class="h"><b class="sym">${esc(M.label(bp).replace(/\/USDT$/, "/" + (b.q || "USDT")))}</b><span class="perp">Spot Grid</span><span class="grow"></span><button class="oc-cancel" data-botstop="${b.id}">Stop</button></div>
-        <div class="g"><div><span>Invested (USDT)</span><b class="num">${money(b.invest)}</b></div><div><span>Grid profit</span><b class="num up">${signed(pr)}</b></div><div><span>Grids</span><b class="num">${b.grids}</b></div><div><span>Range</span><b class="num">${M.fmtPx(bp, b.lower)} - ${M.fmtPx(bp, b.upper)}</b></div><div><span>Est. monthly ROI</span><b class="num up">${signed(b.roiM)}%</b></div><div><span>Running</span><b class="num">${U.mmss ? Math.max(1, Math.floor((Date.now() - b.since) / 60000)) + "m" : ""}</b></div></div></div>`; }).join("") : "";
-    if (!isCrypto){ list.innerHTML = runHtml + UI.emptyState("info", "Auto Trade Bot is available for crypto pairs only."); return; }
-    if (isUC){ list.innerHTML = `<div class="bt-wrap"><div class="bt-t"><b>USDC ⇄ USDT Grid</b><span class="perp">0 Fee</span></div><p class="bt-n" style="margin:8px 0 12px">Grid-trades USDC/USDT inside a tight range: buys low, sells high, fills the moment the live price touches a grid level. 0 trading fee. See the 30-day backtest with Daily ROI, Monthly ROI and APY.</p><a class="btn btn-primary btn-block btn-lg" href="#/bots?t=spot" data-ucbot>Open USDC ⇄ USDT Grid</a></div>` + runHtml; return; }
-    list.innerHTML = `<div class="bt-wrap"><div class="bt-skel"><div class="skel" style="height:18px;width:60%"></div><div class="skel" style="height:110px;margin:12px 0"></div><div class="skel" style="height:18px"></div></div></div>` + runHtml;
-    const token = ++botBusy;
-    klines30(sym).then(rows => {
-      if (botBusy !== token || ptab !== "bot" || !root?.isConnected) return;
-      const plan = gridPlan(rows, p.price), bt = backtest(rows, plan, 1000), box = list.querySelector(".bt-wrap"); if (!box) return;
-      const fp = v => M.fmtPx(p, v);
-      box.innerHTML = `<div class="bt-t"><b>Auto Trade Bot</b><span class="perp">Spot Grid</span><span class="grow"></span><span class="label">${esc(label0)}</span></div>
-        <div class="bt-g"><div><span>24h high</span><b class="num up">${fp(plan.h24)}</b></div><div><span>24h low</span><b class="num down">${fp(plan.l24)}</b></div><div><span>Avg daily range</span><b class="num">${(plan.avgRange * 100).toFixed(2)}%</b></div>
-          <div><span>Suggested range</span><b class="num">${fp(plan.lower)} - ${fp(plan.upper)}</b></div><div><span>Suggested grids</span><b class="num">${plan.grids}</b></div><div><span>Min. amount</span><b class="num">${money(plan.minAmt)} USDT</b></div></div>
-        <div class="bt-roi"><div><span>Backtest · last 30 days · $1,000</span><b class="num up">${signed(bt.profit)} USDT</b></div><div style="text-align:right"><span>Monthly ROI</span><b class="num up">${signed(bt.roi)}%</b></div></div>
-        ${lineSvg(bt.curve)}<div class="bt-ax"><span>30d ago · $1,000</span><span>${bt.trades} grid trades</span><span>Now · $${money(1000 + bt.profit)}</span></div>
-        <button class="btn btn-primary btn-block btn-lg" data-botnew>Create Auto Trade Bot</button>
-        <p class="bt-n">Backtested on the last 720 hourly Binance candles with ${Q === "USDC" ? "USDT" : "USDT"} capital and the 0.02% fee per side. Shows realised grid profit only (price change of held coins is excluded). Past performance does not guarantee future results.</p>`;
-      box.querySelector("[data-botnew]").onclick = () => botSheet(plan, bt);
-    }).catch(() => { if (botBusy === token && list.querySelector(".bt-wrap")) list.querySelector(".bt-wrap").innerHTML = UI.emptyState("info", "Backtest data is unavailable right now. Check your connection and try again."); });
-  }
-  function botSheet(plan, bt){
-    const p = P();
-    U.sheet("Create Auto Trade Bot", `<div class="kv"><span>Pair</span><b>${esc(label0)}</b></div><div class="kv"><span>Grids</span><b class="num">${plan.grids}</b></div><div class="kv"><span>Range</span><b class="num">${M.fmtPx(p, plan.lower)} - ${M.fmtPx(p, plan.upper)}</b></div><div class="kv"><span>Est. monthly ROI</span><b class="num up">${signed(bt.roi)}%</b></div>
-      <div class="field" style="margin:12px 0 6px"><input id="btA" type="number" inputmode="decimal" value="${plan.minAmt}" aria-label="Investment"><span class="unit">USDT</span></div>
-      <div class="kv" style="margin-bottom:12px"><span>Avbl (Spot)</span><b class="num">${money(store.wb("spot"))} USDT</b></div><div class="err-msg" id="btE"></div>
-      <button class="btn btn-primary btn-block btn-lg" data-ok>Create</button>`, el => {
-      el.querySelector("[data-ok]").onclick = () => { const a = parseFloat(el.querySelector("#btA").value) || 0, e = el.querySelector("#btE");
-        if (a < plan.minAmt) return e.textContent = `Minimum amount is ${money(plan.minAmt)} USDT`;
-        if (a > store.wb("spot") + 1e-9){ e.textContent = "Insufficient Spot balance"; UI.walletErr("Insufficient Spot balance"); return; }
-        store.addWallet("spot", -a, "bot"); const sp = spot(); sp.bots = sp.bots || [];
-        sp.bots.push({id:U.uid(), sym, q:Q, running:true, invest:a, grids:plan.grids, lower:plan.lower, upper:plan.upper, roiM:bt.roi, since:Date.now()}); store.save(); U.closeLayer(); U.fx("open"); toast("Auto Trade Bot started", "ok"); bus.emit("spot"); };
-    });
   }
   function toggleChart(){
     chartOpen = !chartOpen; $("#spch").classList.toggle("open", chartOpen);
@@ -391,8 +317,7 @@ Pages.spot = (params) => {
     $("#spcur").onchange = e => { curOnly = e.target.checked; renderList(); };
     $("[data-cancelall]").onclick = async () => { const l = spot().orders.filter(o => !curOnly || o.sym === sym); if (!l.length) return toast("No open orders", "info");
       if (await U.confirmBox("Cancel all orders", `Cancel ${l.length} open order${l.length > 1 ? "s" : ""}?`, "Cancel all", true)){ l.forEach(o => cancel(o.id)); toast("Orders cancelled", "ok"); } };
-    $("#splist").addEventListener("click", e => { const bs = e.target.closest("[data-botstop]"); if (bs){ const sp = spot(), b = (sp.bots || []).find(x => x.id === bs.dataset.botstop); if (b){ const pr = botProfit(b); b.running = false; store.addWallet("spot", b.invest + pr, "bot"); store.save(); toast(`Bot stopped · ${signed(pr)} USDT profit`, "ok"); bus.emit("spot"); } return; }
-      if (e.target.closest("[data-botnew]")) return; const c = e.target.closest("[data-cancel]"); if (c){ cancel(c.dataset.cancel); toast("Order cancelled", "ok"); } });
+    $("#splist").addEventListener("click", e => { const c = e.target.closest("[data-cancel]"); if (c){ cancel(c.dataset.cancel); toast("Order cancelled", "ok"); } });
     if (kl === "top"){ chartOpen = true; unChart = UI.bindChart(root, sym, "tf_spot", "1m", UI.candleDetail(sym), {mini:true, tfs:UI.MINI_TFS}); } else if ($("[data-cch]")) $("[data-cch]").onclick = toggleChart;
     try { const form = $(".sp-form"); let raf = 0, ro = new ResizeObserver(() => { cancelAnimationFrame(raf); raf = requestAnimationFrame(renderBook); }); ro.observe(form); timers.push(() => { ro.disconnect(); cancelAnimationFrame(raf); }); } catch {}   // v7.4 re-fit the book when the form height changes
     let tT = 0, bT = 0;

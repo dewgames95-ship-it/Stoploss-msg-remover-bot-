@@ -6,7 +6,7 @@ html[data-theme="dark"]{
 }
 
 /* --- flatten dark panels: no gradients / glows / inset highlights; borders are plain hairlines --- */
-html[data-theme="dark"] .card,html[data-theme="dark"] .bt-card,html[data-theme="dark"] .pf-tile,html[data-theme="dark"] .px-lc,
+html[data-theme="dark"] .card,html[data-theme="dark"] .pf-tile,html[data-theme="dark"] .px-lc,
 html[data-theme="dark"] .px-kpis>div,html[data-theme="dark"] .px-acc,html[data-theme="dark"] .px-notice,html[data-theme="dark"] .px-xrow,
 html[data-theme="dark"] .px-xprev,html[data-theme="dark"] .op-os,html[data-theme="dark"] .kpi,html[data-theme="dark"] .mover,
 html[data-theme="dark"] .stats-row,html[data-theme="dark"] .sp-card{

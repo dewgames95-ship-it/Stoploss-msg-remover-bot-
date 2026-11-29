@@ -28,7 +28,7 @@ const ROUTES = {
   futures:["Futures", "USDT-margined perpetuals up to 125x with TP/SL.", "layers"], spot:["Spot", "Buy and sell coins at the market or with limit orders.", "swap"],
   trade:["Up / Down", "Predict Up or Down over short expiries.", "clock"], options:["Options", "Call and put options settled in USDT.", "target"],
   assets:["Assets", "All your wallets, balances and PnL.", "wallet"], deposit:["Deposit", "Add USDT to your account.", "down"], withdraw:["Withdraw", "Move funds out of your account.", "up"],
-  earn:["Earn", "Earn interest on idle USDT, flexible or locked.", "earn"], bots:["Trading Bots", "Run strategy bots on live prices.", "bot"], rewards:["Rewards", "Daily check-in, tasks and badges.", "gift"],
+  earn:["Earn", "Earn interest on idle USDT, flexible or locked.", "earn"], rewards:["Rewards", "Daily check-in, tasks and badges.", "gift"],
   alerts:["Price Alerts", "Get notified when a price is reached.", "bell"], academy:["Tutorial", "Step-by-step guides for every feature, plus short lessons.", "book"], settings:["Settings", "Theme, sounds, defaults and data.", "gear"],
   profile:["Profile", "Your stats, account and security.", "users"], support:["Support", "Contact us or browse quick help.", "headset"], copy:["Copy Trading", "Follow verified traders with a single tap.", "users"],
   predict:["Prediction", "Event markets with live odds.", "predict"], racer:["Money Game", "A fast arcade game with real rewards.", "car"], history:["History", "All your past trades and orders.", "history"],
@@ -46,8 +46,8 @@ function routeMeta(route){
   return {hash, title: base[0], desc: base[1], icon: base[2]};
 }
 const PAGE_WORDS = [["futures", /futures?|perp/], ["spot", /\bspot\b/], ["markets", /markets?/], ["assets", /assets?|wallets?/], ["deposit", /deposit/], ["withdraw", /withdraw/], ["earn", /\bearn\b|savings?|vault/],
-  ["bots", /\bbots?\b/], ["rewards", /rewards?/], ["alerts", /alerts?/], ["academy", /academy|lessons?|learn/], ["settings", /settings?/], ["profile", /profile|account/], ["support", /support|help ?desk/],
-  ["options", /options?/], ["copy", /copy ?trad/], ["predict", /predict/], ["racer", /money ?game|racer|game/], ["history", /history/], ["referral", /referral|invite/], ["about", /\babout\b/], ["community", /community/], ["trade", /binary/], ["pnl", /pnl analysis|analysis/]];
+  ["rewards", /rewards?/], ["alerts", /alerts?/], ["academy", /academy|lessons?|learn/], ["settings", /settings?/], ["profile", /profile|account/], ["support", /support|help ?desk/],
+  ["options", /options?/], ["copy", /copy ?trad|\bbots?\b/], ["predict", /predict/], ["racer", /money ?game|racer|game/], ["history", /history/], ["referral", /referral|invite/], ["about", /\babout\b/], ["community", /community/], ["trade", /binary/], ["pnl", /pnl analysis|analysis/]];
 
 /* ---------------- storage ---------------- */
 let chats = (() => { const a = rd(CHAT_KEY, []); return Array.isArray(a) ? a.filter(c => c && c.id && Array.isArray(c.msgs)) : []; })();
@@ -366,8 +366,7 @@ const GLOSS = [
   [/isolated|cross/, "Cross vs Isolated", "🧱 **Isolated**: each position has its own margin, so the loss is limited to it.\n**Cross**: all your futures balance backs every position, so liquidation is further but riskier.", "#/futures"],
   [/\bearn\b|apr|interest|savings?|vault/, "Earn", "🌱 **Earn** pays interest on idle USDT. Flexible can be withdrawn any time, locked products pay a higher APR for a fixed period.", "#/earn"],
   [/predict|polymarket|odds/, "Prediction markets", "🔮 In **Prediction** you buy shares of an outcome priced from 0 to 1 USDT. If it happens a share pays **1 USDT**, otherwise 0. The price is the market's probability.", "#/predict"],
-  [/copy ?trad/, "Copy trading", "👥 **Copy trading** mirrors a trader's trades in your account in proportion to the amount you allocate. You can stop any time.", "#/copy"],
-  [/\bbots?\b|grid/, "Bots", "🤖 **Bots** trade by a strategy on live prices, for example a grid that buys dips and sells rises in a range. Set an amount and stop it any time.", "#/bots"],
+  [/copy ?trad|\bbots?\b|auto ?trad/, "AI Copy Trading", "👥 **Copy trading** mirrors a trader's trades in your account in proportion to the amount you allocate. You can stop any time.", "#/copy"],
   [/limit|market order|slippage|spread/, "Order types", "🧾 **Market** orders fill instantly at the best price. **Limit** orders wait for your price. Thin markets can fill slightly away from the quote (slippage).", "#/futures"],
   [/vip|fee/, "VIP and fees", "👑 VIP levels lower your fees based on 30-day volume or total deposits. Up / Down trades carry no fee.", "#/profile"],
   [/mark price|index price/, "Mark price", "🧮 **Mark price** is the fair price used for PnL and liquidation, so a brief spike on one order book cannot liquidate you unfairly.", "#/futures"]

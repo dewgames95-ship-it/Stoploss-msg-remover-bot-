@@ -1,4 +1,4 @@
-/* v7.5 SPARK: interactive ROI / PnL area chart used by copy trading, API trade, bots and PnL pages.
+/* v7.5 SPARK: interactive ROI / PnL area chart used by copy trading, API trade and PnL pages.
    SPARK.attach(el, pts, opts) draws into el (replaces its content) and returns {update(pts), destroy()}.
    pts  = [{t: ms, roi: %, pnl: USDT}]   opts = {h: px height (default 52), color: css colour / var(), key: "roi" | "pnl"}
    Tap or drag on the chart: dashed vertical line + dot + tooltip (date, ROI %, PnL USDT); a light haptic each time the

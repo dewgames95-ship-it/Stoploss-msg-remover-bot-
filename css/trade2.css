@@ -73,7 +73,7 @@
 .bq-ul li{margin:2px 0}.bq-ul b.up{color:var(--up)}.bq-ul b.down{color:var(--down)}
 .uitip .bq-svg{max-height:96px}
 .uitip-b b.up,.uitip-b .up{color:var(--up)}.uitip-b b.down,.uitip-b .down{color:var(--down)}
-/* gap between Positions / History / Bots tab bar and the first card */
+/* gap between Positions / History tab bar and the first card */
 .bin-page>#plist{padding-top:12px}
 .uitip .info-p{font-size:12px;line-height:1.5;margin:0 0 4px}
 .uitip .bq-ul{font-size:11.5px;line-height:1.45;padding-left:15px}

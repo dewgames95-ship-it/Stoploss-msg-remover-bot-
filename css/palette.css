@@ -81,5 +81,5 @@ html:root[data-pal] .btn-primary,html:root[data-pal] .btn.btn-primary,html:root[
   background:var(--pal-btn)!important;color:var(--pal-btn-tx)!important;border-color:transparent!important;box-shadow:0 1px 0 rgba(255,255,255,.18) inset}
 html:root[data-pal] .btn-primary *,html:root[data-pal] .px-btn.pri *{color:inherit}
 /* light-accent palettes (dark theme): anything filled with the brand colour gets dark text */
-html:root[data-pal][data-theme="dark"] :is(.hm-dep,.cp,.tr-next,.cf-xf,.pd-xf,.at-xf,.at-fbtn,.cpy,.bt-cb,.px-lv,.chips button.on,.bb-chips button.on,.pd-chips-row button.on,.btn-primary,.px-btn.pri){color:var(--pal-btn-tx)!important}
-html:root[data-pal] :is(.hm-dep,.tr-next,.cpy,.bt-cb,.cf-xf){background:var(--pal-btn)!important;border-color:transparent!important}
+html:root[data-pal][data-theme="dark"] :is(.hm-dep,.cp,.tr-next,.cf-xf,.pd-xf,.at-xf,.at-fbtn,.cpy,.px-lv,.chips button.on,.bb-chips button.on,.pd-chips-row button.on,.btn-primary,.px-btn.pri){color:var(--pal-btn-tx)!important}
+html:root[data-pal] :is(.hm-dep,.tr-next,.cpy,.cf-xf){background:var(--pal-btn)!important;border-color:transparent!important}

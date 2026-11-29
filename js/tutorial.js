@@ -81,11 +81,6 @@ const FEATURES = [
     S("Open a profile", "Check history, drawdown and open trades.", [["cards", [[["30D ROI", "+82%", "tm-up"], ["Win rate", "71%", ""]], 0]], ["chart", ["up"]]]),
     S("Tap Copy", "Choose how much USDT to follow with.", [["field", ["Copy amount", "200 USDT", 1]], ["btns", [[["Copy", "bl"]], 0]]]),
     S("Stay in control", "Stop copying any time from the same screen.", [["btns", [[["Stop copying", "dn"]], 0]]])]},
-  {k:"bots", n:"Trading Bots", s:"Auto trade a fixed plan", i:"bot", h:262, go:"#/bots", steps:[
-    S("Choose a bot", "Spot Grid, Futures Grid or DCA.", [["cards", [[["Spot Grid", "+18%", "tm-up"], ["DCA Bot", "+9%", "tm-up"]], 0]]]),
-    S("Set the range", "The bot buys low and sells high inside it.", [["field", ["Lower price", "58,000"]], ["field", ["Upper price", "66,000", 1]], ["field", ["Grids", "20"]]]),
-    S("Add investment", "Funds return to your account when you stop.", [["field", ["Invest", "300 USDT", 1]], ["slider", [0.3]]]),
-    S("Start the bot", "It runs on live prices around the clock.", [["btns", [[["Create bot", "bl"]], 0]], ["note", ["Stop it any time"]]])]},
   {k:"apitrade", n:"API Trade", s:"Connect exchange, follow signals", i:"zap", h:200, go:"#/apitrade", steps:[
     S("Create an API key", "Make a key on your exchange. Never enable Withdraw.", [["toggle", ["Read", 1]], ["toggle", ["Trade", 1]], ["toggle", ["Withdraw", 0, 1]]]),
     S("Connect it", "Paste the key and secret, then connect.", [["field", ["API Key", "k3F9...a1", 1]], ["field", ["Secret", "••••••"]], ["btns", [[["Connect", "bl"]], 0]]]),

@@ -153,11 +153,11 @@ function bindChips(root, ml){
 /* ---------- Home ---------- */
 const SHORT = [
   ["Copy Trading","users","#/copy"],["Rewards Hub","gift","#/rewards"],["Futures","layers","#/futures"],["Tutorial","book","#/academy"],["Options","target","#/options"],
-  ["Trading Bots","bot","#/bots"],["Earn","earn","#/earn"],["Money Game","car","#/racer"],["Prediction","predict","#/predict"]
+  ["Earn","earn","#/earn"],["Money Game","car","#/racer"],["Prediction","predict","#/predict"]
 ];
 /* "More" sheet: every shortcut, grouped (Binance style) */
 const ALLSC = [
-  ["Trade", [["Markets","chart","#/markets"],["Futures","layers","#/futures"],["Spot","swap","#/spot"],["Up / Down","clock","#/trade"],["Prediction","predict","#/predict"],["Money Game","car","#/racer"],["Options","target","#/options"],["Copy Trading","users","#/copy"],["Trading Bots","bot","#/bots"]]],
+  ["Trade", [["Markets","chart","#/markets"],["Futures","layers","#/futures"],["Spot","swap","#/spot"],["Up / Down","clock","#/trade"],["Prediction","predict","#/predict"],["Money Game","car","#/racer"],["Options","target","#/options"],["Copy Trading","users","#/copy"]]],
   ["Funds", [["Assets","wallet","#/assets"],["Deposit","down","#/deposit"],["Withdraw","up","#/withdraw"],["Earn","earn","#/earn"],["PnL Analysis","pie","#/pnl"],["Trade History","history","#/history"]]],
   ["Rewards & Tools", [["Rewards Hub","trophy","#/rewards"],["Referral","share","#/referral"],["Price Alerts","ring","#/alerts"],["Tutorial","book","#/academy"],["Vouchers","gift","#/rewards"]]],
   ["Account", [["Profile","users","#/profile"],["Security","shield","#/security"],["Settings","gear","#/settings"],["Support","headset","#/support"],["Community","chat","#/community"],["About","info","#/about"]]]
@@ -184,7 +184,6 @@ function seedFavs(){
   if (s.favs.length >= 10){ s.favSeeded = true; }
   store.save();
 }
-const BOTS = [["Spot Grid","Buy low, sell high in a range","+18.4%","Avg. 30D"],["Futures Grid","Grid with leverage and auto-stop","+26.1%","Avg. 30D"],["DCA Bot","Scheduled recurring buys","+9.7%","Avg. 30D"]];
 function areaSpark(vals, w = 120, h = 40){
   const mn = Math.min(...vals), mx = Math.max(...vals), rg = (mx - mn) || 1, id = "hs" + (++gid);
   const pts = vals.map((v, i) => [i / (vals.length - 1) * w, 3 + (1 - (v - mn) / rg) * (h - 8)]);
@@ -349,12 +348,11 @@ Pages.home = () => {
   <section class="hm-ban" aria-label="Featured"><div class="hm-bs" id="bs">${SLIDES.map(([h,p,l,a]) => `<a class="hm-sl" href="${l}"><div class="g"><h3>${esc(h)}</h3><p>${esc(p)}</p></div>${art(a)}</a>`).join("")}</div><span class="hm-cnt" id="cnt">1/${SLIDES.length}</span></section>
   <section aria-label="Markets">${chipsHtml()}<div id="mlist"></div></section>
   <section class="hm-sec" id="cpsec" aria-label="Copy Trading"></section>
-  <section class="hm-sec" aria-label="Trading Bots"><a class="hm-sh" href="#/bots"><h2>Trading Bots</h2>${ic("chev",16,2)}</a><div class="hm-bots">${BOTS.map(([n,d,v,l]) => `<a class="hm-bot" href="#/bots"><span class="hm-bi">${ic("bot",18,1.7)}</span><b>${esc(n)}</b><small>${esc(d)}</small><i class="num">${esc(v)}</i><u>${esc(l)}</u></a>`).join("")}</div></section>
   <div class="hm-strip-sp"></div><div class="hm-strip" id="strip"><div class="hm-st-t" role="tablist"><button data-st="feed" role="tab">Feed</button><button data-st="announce" role="tab">Announcements</button><button data-st="academy" role="tab">Tutorial</button><span class="x" data-sx role="button" tabindex="0" aria-label="Expand">${ic("chevd",16)}</span></div><div class="hm-st-b" id="stb"></div></div>`;
 
   function renderBal(){
     const b = document.getElementById("bal"); if (!b) return;
-    const hide = s.settings.hideBal, total = s.balance + E.earnValue() + s.fut.positions.reduce((a,p) => a + p.margin + E.futPnl(p).pnl, 0) + s.positions.reduce((a,p) => a + p.amount, 0) + (s.spot?.bots || []).filter(b => b.running).reduce((a, b) => a + b.invest + b.invest * b.roiM / 100 * ((Date.now() - b.since) / (30 * 864e5)), 0);   // v6.8: running spot bots
+    const hide = s.settings.hideBal, total = s.balance + E.earnValue() + s.fut.positions.reduce((a,p) => a + p.margin + E.futPnl(p).pnl, 0) + s.positions.reduce((a,p) => a + p.amount, 0);
     b.textContent = hide ? "******" : money(total);
     const st = E.stats(), fToday = s.fut.history.filter(x => x.closed >= new Date().setHours(0,0,0,0)).reduce((a,x) => a + x.profit, 0), tp = st.todayPnl + fToday;
     const el = document.getElementById("tp"); el.textContent = hide ? "****" : `${signed(tp)} USDT (${signed(tp / (s.balance || 1) * 100 || 0)}%)`; el.className = "num " + (tp > 0 ? "up" : tp < 0 ? "down" : "");

@@ -77,9 +77,8 @@ Pages.assets = (params) => {
     const up = s.fut.positions.reduce((a,p) => a + E.futPnl(p).pnl, 0), vault = E.earnValue(), hold = spotHoldings(), hv = hold.reduce((a,x) => a + x.val, 0), hp = hold.reduce((a,x) => a + x.pnl, 0);
     const act = cstate().active, cv = act.reduce((a,c) => a + c.amt * (1 + copyPct(c) / 100), 0), cinv = act.reduce((a,c) => a + c.amt, 0);
     const d0 = new Date().setHours(0,0,0,0), usdtPnl = E.stats().todayPnl + s.fut.history.filter(x => x.closed >= d0).reduce((a,x) => a + x.profit, 0) + up;
-    const bv = (s.spot?.bots || []).filter(b => b.running).reduce((a, b) => a + b.invest + b.invest * b.roiM / 100 * ((Date.now() - b.since) / (30 * 864e5)), 0);
-    const fut = fm + up, total = s.balance + bin + fut + vault + hv + cv + bv;
-    return {fund:s.balance, bin, fm, up, fut, vault, hold, hv, hp, cv, cinv, cpn: cv - cinv, usdtPnl, tp: usdtPnl + hp, total, spot: bin + hv + bv};
+    const fut = fm + up, total = s.balance + bin + fut + vault + hv + cv;
+    return {fund:s.balance, bin, fm, up, fut, vault, hold, hv, hp, cv, cinv, cpn: cv - cinv, usdtPnl, tp: usdtPnl + hp, total, spot: bin + hv};
   }
   function calendar(){
     const now = new Date(), y = now.getFullYear(), m = now.getMonth(), first = new Date(y, m, 1), days = new Date(y, m+1, 0).getDate(), off = (first.getDay() + 6) % 7;
@@ -372,17 +371,17 @@ const COPY_MODELS = (() => { const out = COPY_MODELS_DEFAULT.map(m => Object.ass
       if (i >= 0) Object.assign(out[i], c); else out.push(Object.assign({id: String(x.id), name: String(x.id), maker: "", model: "", site: ""}, c)); }); } catch {}
   return out; })();
 window.COPY_MODELS = COPY_MODELS;
-/* trading personality of each model (perp = futures bot, bin = binary Up/Down bot). Unknown ids get a profile derived from a hash. */
+/* trading personality of each model (perp = futures, bin = binary Up/Down). Unknown ids get a profile derived from a hash. */
 const MPROF = {
-  gpt:{c:"#10A37F", risk:"balanced", sty:"swing", sym:"BTCUSDT", roi:[5.8,23.4,66.1], wr:63, mdd:9.8, days:612, lev:[5,10,20], style:"Balanced multi-asset swing bot", bsym:"BTCUSDT", broi:[4.9,19.8], bwr:64, bmdd:10.4, bdays:402},
-  grok:{c:"#7C8798", risk:"aggressive", sty:"scalper", sym:"SOLUSDT", roi:[11.4,41.7,118.3], wr:56, mdd:22.4, days:355, lev:[10,20,30], style:"News-driven high-speed momentum bot", bsym:"SOLUSDT", broi:[10.2,38.4], bwr:56, bmdd:23.1, bdays:301},
-  gemini:{c:"#4285F4", risk:"balanced", sty:"trend", sym:"ETHUSDT", roi:[6.9,27.1,74.6], wr:61, mdd:12.1, days:498, lev:[5,10,20], style:"Multi-timeframe trend-following bot", bsym:"ETHUSDT", broi:[5.4,21.6], bwr:62, bmdd:11.6, bdays:377},
-  claude:{c:"#D97757", risk:"conservative", sty:"swing", sym:"BTCUSDT", roi:[3.4,15.2,41.8], wr:69, mdd:5.2, days:701, lev:[3,5,10], style:"Risk-first disciplined swing bot", bsym:"BTCUSDT", broi:[3.1,13.9], bwr:68, bmdd:6.3, bdays:450},
+  gpt:{c:"#10A37F", risk:"balanced", sty:"swing", sym:"BTCUSDT", roi:[5.8,23.4,66.1], wr:63, mdd:9.8, days:612, lev:[5,10,20], style:"Balanced multi-asset swing strategy", bsym:"BTCUSDT", broi:[4.9,19.8], bwr:64, bmdd:10.4, bdays:402},
+  grok:{c:"#7C8798", risk:"aggressive", sty:"scalper", sym:"SOLUSDT", roi:[11.4,41.7,118.3], wr:56, mdd:22.4, days:355, lev:[10,20,30], style:"News-driven high-speed momentum strategy", bsym:"SOLUSDT", broi:[10.2,38.4], bwr:56, bmdd:23.1, bdays:301},
+  gemini:{c:"#4285F4", risk:"balanced", sty:"trend", sym:"ETHUSDT", roi:[6.9,27.1,74.6], wr:61, mdd:12.1, days:498, lev:[5,10,20], style:"Multi-timeframe trend-following strategy", bsym:"ETHUSDT", broi:[5.4,21.6], bwr:62, bmdd:11.6, bdays:377},
+  claude:{c:"#D97757", risk:"conservative", sty:"swing", sym:"BTCUSDT", roi:[3.4,15.2,41.8], wr:69, mdd:5.2, days:701, lev:[3,5,10], style:"Risk-first disciplined swing strategy", bsym:"BTCUSDT", broi:[3.1,13.9], bwr:68, bmdd:6.3, bdays:450},
   deepseek:{c:"#4D6BFE", risk:"aggressive", sty:"scalper", sym:"XRPUSDT", roi:[8.2,31.5,86.9], wr:58, mdd:15.7, days:287, lev:[10,20,30], style:"Quant mean-reversion scalper", bsym:"XRPUSDT", broi:[7.1,26.7], bwr:59, bmdd:15.9, bdays:244}
 };
 const modelProf = m => { if (MPROF[m.id]) return MPROF[m.id]; const h = k => hash01(m.id + k), syms = ["BTCUSDT","ETHUSDT","SOLUSDT","BNBUSDT","XRPUSDT"], sym = syms[Math.floor(h("s") * 5)], r30 = 14 + h("r") * 28;
   const rk = ["conservative","balanced","aggressive"][Math.floor(h("rk") * 3)];
-  return {c:`hsl(${Math.floor(h("c") * 360)} 62% 48%)`, risk:rk, sty:["swing","trend","scalper"][Math.floor(h("t") * 3)], sym, roi:[+(r30 * .25).toFixed(1), +r30.toFixed(1), +(r30 * 2.7).toFixed(1)], wr:Math.round(55 + h("w") * 12), mdd:+(6 + h("d") * 14).toFixed(1), days:Math.round(200 + h("y") * 400), lev:{conservative:[3,5,10], balanced:[5,10,20], aggressive:[10,20,30]}[rk], style:"AI trading bot", bsym:sym, broi:[+(r30 * .2).toFixed(1), +(r30 * .85).toFixed(1)], bwr:Math.round(55 + h("bw") * 10), bmdd:+(7 + h("bd") * 14).toFixed(1), bdays:Math.round(180 + h("by") * 300)}; };
+  return {c:`hsl(${Math.floor(h("c") * 360)} 62% 48%)`, risk:rk, sty:["swing","trend","scalper"][Math.floor(h("t") * 3)], sym, roi:[+(r30 * .25).toFixed(1), +r30.toFixed(1), +(r30 * 2.7).toFixed(1)], wr:Math.round(55 + h("w") * 12), mdd:+(6 + h("d") * 14).toFixed(1), days:Math.round(200 + h("y") * 400), lev:{conservative:[3,5,10], balanced:[5,10,20], aggressive:[10,20,30]}[rk], style:"AI trader", bsym:sym, broi:[+(r30 * .2).toFixed(1), +(r30 * .85).toFixed(1)], bwr:Math.round(55 + h("bw") * 10), bmdd:+(7 + h("bd") * 14).toFixed(1), bdays:Math.round(180 + h("by") * 300)}; };
 const iniOfName = n => String(n).replace(/[^A-Za-z]/g, "").slice(0, 2).toUpperCase() || "AI";
 /* ---- model logo: maker favicon on a white disc, letter + brand colour fallback ---- */
 const mById = id => COPY_MODELS.find(m => m.id === id);
@@ -393,14 +392,14 @@ function modelLogo(mid, size = 40){
 }
 window.AIM = {models: COPY_MODELS, logo: modelLogo, logoFor: (seed, size) => { const m = /^[pb]_(.+)$/.exec(String(seed)); return m && mById(m[1]) ? modelLogo(m[1], size) : ""; }};
 /* [id, nickname, style, symbol, roi[7D,30D,90D], pnl30, winRate, maxDD, aum, followers, tradingDays, payout, tradesPerDay] (aum / followers / pnl30 are derived below) */
-const LEADS = COPY_MODELS.flatMap(m => { const p = modelProf(m), ps = ["p_" + m.id, m.name, p.style, p.sym, p.roi, 0, p.wr, p.mdd, 0, 0, p.days], bs = ["b_" + m.id, m.name, p.style.replace(/ bot$/, "") + " (Up/Down)", p.bsym, p.broi.concat([0]), 0, p.bwr, p.bmdd, 0, 0, p.bdays, 84 + Math.floor(hash01(m.id + "pay") * 5), p.sty === "scalper" ? 66 : 21];
+const LEADS = COPY_MODELS.flatMap(m => { const p = modelProf(m), ps = ["p_" + m.id, m.name, p.style, p.sym, p.roi, 0, p.wr, p.mdd, 0, 0, p.days], bs = ["b_" + m.id, m.name, p.style + " (Up/Down)", p.bsym, p.broi.concat([0]), 0, p.bwr, p.bmdd, 0, 0, p.bdays, 84 + Math.floor(hash01(m.id + "pay") * 5), p.sty === "scalper" ? 66 : 21];
   return [ps, bs].map(a => ({a, m, p})); }).map(({a, m, p}) => { const roi = a[4].slice(); if (!roi[2]) roi[2] = +(roi[1] * (2.3 + hash01(a[0]) * .5)).toFixed(1);
   return {id:a[0], mid:m.id, name:m.name, model:m.model, maker:m.maker, style:a[2], sym:a[3], roi, pnl30:0, wr:a[6], mdd:a[7], aum:0, f:0, days:a[10], bin: a[0][0] === "b", pay: a[11] || 0, tpd: a[12] || 0, sty:p.sty, levs:p.lev, risk:p.risk || "balanced", ini:iniOfName(m.name)}; });
 window.SIMLEADS = LEADS;   /* traders are simulated by SIM (js/x3.js) */
 /* realistic, slowly drifting AUM (deterministic by time, same on all devices). Copiers and 30D PnL are derived from it. */
 const DAYMS = 864e5, ANCHOR = Date.UTC(2026, 10, 27);
 function aumOf(l, t){ t = t || Date.now(); const r30 = (l.roi && l.roi[1]) || 0; return copiersOf(l, t) * avgCopyOf(l, t) * (1 + Math.max(-40, Math.min(60, r30)) / 100 * .5); }
-/* v7.5: copiers per bot between 100 and 2,000, drifting up and down over hours/days (same on every device); AUM = copiers x average copy */
+/* v7.5: copiers per AI trader between 100 and 2,000, drifting up and down over hours/days (same on every device); AUM = copiers x average copy */
 const vnz = (id, t, sc) => { const x = t / sc, i = Math.floor(x), f = x - i, s = f * f * (3 - 2 * f), a = hash01(id + sc + i), b = hash01(id + sc + (i + 1)); return a + (b - a) * s - .5; };
 function copiersOf(l, t){ t = t || Date.now(); const u = hash01(l.id + "cpb"), base = 260 + 1380 * Math.pow(u, .9);
   const v = base * (1 + .34 * vnz(l.id, t, DAYMS * 4.5) + .16 * vnz(l.id, t, DAYMS * .9) + .05 * vnz(l.id, t, 36e5 * 2.5)) + (hash01(l.id + Math.floor(t / 6e4)) - .5) * 4;
@@ -529,7 +528,7 @@ function copyPct(c, t = Date.now()){
   return Math.max(-95, Math.min(1000, v));
 }
 const dur = ms => { const m = Math.floor(ms / 6e4); return m < 60 ? Math.max(1, m) + "m" : m < 1440 ? Math.floor(m / 60) + "h " + (m % 60) + "m" : Math.floor(m / 1440) + "d " + Math.floor(m % 1440 / 60) + "h"; };
-const PSHARE = .1;   /* bot profit share: 10% of the profit, deducted weekly (js/x3.js); the rest of the new profit is settled when the copy stops */
+const PSHARE = .1;   /* AI trader profit share: 10% of the profit, deducted weekly (js/x3.js); the rest of the new profit is settled when the copy stops */
 function stopCopy(c, reason){
   const st = cstate(), pct = copyPct(c), gross = c.amt * pct / 100, fi = window.SIM && SIM.feeInfo && SIM.feeInfo(c);
   const last = fi ? fi.due : (gross > 0 ? gross * PSHARE : 0), fee = last + (fi ? fi.paid : 0), pnl = gross - last, val = Math.max(0, c.amt + pnl);
@@ -557,22 +556,22 @@ const logoOfLead = (l, size) => modelLogo(l.mid, size);
 
 /* ---- small graphics used by the "?" popups and the how-it-works page (inline SVG, theme colours) ---- */
 const G = (w, h, body) => `<svg class="ax-g" viewBox="0 0 ${w} ${h}" width="100%" height="${h}" role="img" aria-hidden="true">${body}</svg>`;
-const bot = (x, y, c = "var(--brand)") => `<rect x="${x}" y="${y}" width="30" height="26" rx="8" fill="none" stroke="${c}" stroke-width="2.2"/><circle cx="${x + 9.500}" cy="${y + 13}" r="2.800" fill="${c}"/><circle cx="${x + 20.500}" cy="${y + 13}" r="2.800" fill="${c}"/><path d="M${x + 15} ${y}v-6" stroke="${c}" stroke-width="2.200" stroke-linecap="round"/><circle cx="${x + 15}" cy="${y - 8}" r="2.600" fill="${c}"/>`;
+const aiIcon = (x, y, c = "var(--brand)") => `<rect x="${x}" y="${y}" width="30" height="26" rx="8" fill="none" stroke="${c}" stroke-width="2.2"/><circle cx="${x + 9.500}" cy="${y + 13}" r="2.800" fill="${c}"/><circle cx="${x + 20.500}" cy="${y + 13}" r="2.800" fill="${c}"/><path d="M${x + 15} ${y}v-6" stroke="${c}" stroke-width="2.200" stroke-linecap="round"/><circle cx="${x + 15}" cy="${y - 8}" r="2.600" fill="${c}"/>`;
 const GFX = {
-  invest: () => G(180, 64, `<rect x="12" y="16" width="46" height="34" rx="8" fill="none" stroke="var(--muted)" stroke-width="2.200"/><path d="M12 26h46" stroke="var(--muted)" stroke-width="2.200"/><circle cx="48" cy="38" r="3.200" fill="var(--muted)"/><text x="35" y="12" text-anchor="middle" font-size="9" fill="var(--muted)" font-weight="700">Your USDT</text><path d="M68 33h44" stroke="var(--brand)" stroke-width="2.600" stroke-dasharray="2 6" stroke-linecap="round"/><path d="M106 26l9 7-9 7" fill="none" stroke="var(--brand)" stroke-width="2.800" stroke-linecap="round" stroke-linejoin="round"/>${bot(128, 22)}<text x="143" y="62" text-anchor="middle" font-size="9" fill="var(--muted)" font-weight="700">AI bot</text>`),
+  invest: () => G(180, 64, `<rect x="12" y="16" width="46" height="34" rx="8" fill="none" stroke="var(--muted)" stroke-width="2.200"/><path d="M12 26h46" stroke="var(--muted)" stroke-width="2.200"/><circle cx="48" cy="38" r="3.200" fill="var(--muted)"/><text x="35" y="12" text-anchor="middle" font-size="9" fill="var(--muted)" font-weight="700">Your USDT</text><path d="M68 33h44" stroke="var(--brand)" stroke-width="2.600" stroke-dasharray="2 6" stroke-linecap="round"/><path d="M106 26l9 7-9 7" fill="none" stroke="var(--brand)" stroke-width="2.800" stroke-linecap="round" stroke-linejoin="round"/>${aiIcon(128, 22)}<text x="143" y="62" text-anchor="middle" font-size="9" fill="var(--muted)" font-weight="700">AI trader</text>`),
   fixed: () => G(180, 64, [20, 62, 104, 146].map(x => `<rect x="${x - 11}" y="22" width="22" height="30" rx="4" fill="var(--brand)" opacity=".85"/>`).join("") + `<text x="90" y="14" text-anchor="middle" font-size="9" fill="var(--muted)" font-weight="700">Every trade = the same amount</text><path d="M4 56h172" stroke="var(--line-2)" stroke-width="1.500"/>`),
   ratio: () => G(180, 64, `<rect x="14" y="30" width="22" height="22" rx="4" fill="var(--muted)" opacity=".5"/><rect x="38" y="38" width="22" height="14" rx="4" fill="var(--brand)"/><rect x="82" y="14" width="22" height="38" rx="4" fill="var(--muted)" opacity=".5"/><rect x="106" y="34" width="22" height="18" rx="4" fill="var(--brand)"/><text x="48" y="64" text-anchor="middle" font-size="8" fill="var(--muted)">Model</text><text x="96" y="64" text-anchor="middle" font-size="8" fill="var(--muted)">Model</text><text x="150" y="30" font-size="9" fill="var(--muted)" font-weight="700">You: 0.5x</text><path d="M4 56h172" stroke="var(--line-2)" stroke-width="1.500"/>`),
   max: () => G(180, 64, [[16, 40], [52, 26], [88, 10], [124, 22]].map(([x, y]) => `<rect x="${x}" y="${Math.max(y, 22)}" width="24" height="${54 - Math.max(y, 22)}" rx="4" fill="var(--brand)" opacity=".85"/>`).join("") + `<path d="M6 22h168" stroke="var(--down)" stroke-width="1.800" stroke-dasharray="4 3"/><text x="174" y="16" text-anchor="end" font-size="9" fill="var(--down)" font-weight="700">Max per order</text><path d="M4 56h172" stroke="var(--line-2)" stroke-width="1.500"/>`),
   sl: () => G(180, 64, `<path d="M8 14l26 6 22-4 26 14 24 12 30 8" fill="none" stroke="var(--brand)" stroke-width="2.600" stroke-linecap="round" stroke-linejoin="round"/><path d="M6 48h168" stroke="var(--down)" stroke-width="1.800" stroke-dasharray="4 3"/><circle cx="138" cy="48" r="4.500" fill="var(--down)"/><text x="6" y="60" font-size="9" fill="var(--down)" font-weight="700">Stop-loss: closes here</text>`),
   tp: () => G(180, 64, `<path d="M8 58l26-4 22 4 26-14 24-4 30-18" fill="none" stroke="var(--brand)" stroke-width="2.600" stroke-linecap="round" stroke-linejoin="round"/><path d="M6 20h168" stroke="var(--up)" stroke-width="1.800" stroke-dasharray="4 3"/><circle cx="138" cy="20" r="4.500" fill="var(--up)"/><text x="6" y="12" font-size="9" fill="var(--up)" font-weight="700">Take-profit: locks gain</text>`),
   models: () => `<div class="ax-lgs">${COPY_MODELS.slice(0, 6).map(m => `<span>${modelLogo(m.id, 34)}<small>${esc(m.name)}</small></span>`).join("")}</div>`,
-  /* the bot's own balance: every bot started with 10,000 USDT, ROI and PnL grow from there */
+  /* the AI trader's own balance: every AI trader started with 10,000 USDT, ROI and PnL grow from there */
   balance: (eq, roi) => { eq = eq || 13450; roi = roi == null ? (eq / START_BAL - 1) * 100 : roi; const h = Math.max(14, Math.min(44, 44 * START_BAL / Math.max(eq, START_BAL))), h2 = Math.max(14, Math.min(44, 44 * eq / Math.max(eq, START_BAL)));
     return G(200, 78, `<rect x="22" y="${58 - h}" width="34" height="${h}" rx="6" fill="var(--muted)" opacity=".45"/><text x="39" y="72" text-anchor="middle" font-size="9" fill="var(--muted)" font-weight="700">Start</text><text x="39" y="${52 - h}" text-anchor="middle" font-size="9" fill="var(--text)" font-weight="800">10,000</text>
       <path d="M66 ${58 - h / 2}C96 ${58 - h / 2} 110 ${58 - h2 / 2} 138 ${58 - h2 / 2}" fill="none" stroke="var(--brand)" stroke-width="2.4" stroke-dasharray="2 5" stroke-linecap="round"/><path d="M132 ${52 - h2 / 2}l8 ${6}-8 6" fill="none" stroke="var(--brand)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
       <rect x="146" y="${58 - h2}" width="34" height="${h2}" rx="6" fill="${roi >= 0 ? "var(--up)" : "var(--down)"}" opacity=".9"/><text x="163" y="72" text-anchor="middle" font-size="9" fill="var(--muted)" font-weight="700">Now</text><text x="163" y="${52 - h2}" text-anchor="middle" font-size="9" fill="var(--text)" font-weight="800">${fmt(eq, 0)}</text>
       <text x="100" y="14" text-anchor="middle" font-size="9.5" fill="${roi >= 0 ? "var(--up)" : "var(--down)"}" font-weight="800">${roi >= 0 ? "+" : ""}${roi.toFixed(1)}% ROI</text>`); },
-  mirror: () => G(180, 64, `${bot(10, 22)}<path d="M50 28h26M50 38h26" stroke="var(--brand)" stroke-width="2.400" stroke-dasharray="2 6" stroke-linecap="round"/><rect x="86" y="20" width="14" height="24" rx="3" fill="var(--up)" opacity=".9"/><rect x="104" y="28" width="14" height="16" rx="3" fill="var(--down)" opacity=".9"/><rect x="132" y="20" width="14" height="24" rx="3" fill="var(--up)" opacity=".9"/><rect x="150" y="26" width="14" height="18" rx="3" fill="var(--up)" opacity=".9"/><text x="125" y="60" text-anchor="middle" font-size="9" fill="var(--muted)" font-weight="700">Same trades, your size</text>`),
+  mirror: () => G(180, 64, `${aiIcon(10, 22)}<path d="M50 28h26M50 38h26" stroke="var(--brand)" stroke-width="2.400" stroke-dasharray="2 6" stroke-linecap="round"/><rect x="86" y="20" width="14" height="24" rx="3" fill="var(--up)" opacity=".9"/><rect x="104" y="28" width="14" height="16" rx="3" fill="var(--down)" opacity=".9"/><rect x="132" y="20" width="14" height="24" rx="3" fill="var(--up)" opacity=".9"/><rect x="150" y="26" width="14" height="18" rx="3" fill="var(--up)" opacity=".9"/><text x="125" y="60" text-anchor="middle" font-size="9" fill="var(--muted)" font-weight="700">Same trades, your size</text>`),
   track: () => G(180, 64, `<path d="M8 50l20-8 16 4 20-18 18 6 22-20 26 4" fill="none" stroke="var(--up)" stroke-width="2.600" stroke-linecap="round" stroke-linejoin="round"/><rect x="126" y="38" width="46" height="18" rx="9" fill="var(--down)" opacity=".15" stroke="var(--down)"/><text x="149" y="50" text-anchor="middle" font-size="9" fill="var(--down)" font-weight="700">Close</text><text x="60" y="12" text-anchor="middle" font-size="9" fill="var(--muted)" font-weight="700">Live PnL</text>`)
 };
 /* "?" popup: UI.tip normally; inside a bottom sheet a local overlay is used, because opening a modal would close the sheet (and lose the form) */
@@ -583,11 +582,11 @@ function showTip(title, html){
   const close = () => { o.remove(); }; o.addEventListener("click", e => { if (e.target === o || e.target.closest(".uitip-x")) close(); }); document.body.appendChild(o); return o;
 }
 const SETINFO = {
-  inv:{ic:"wallet", t:"Amount", g:"invest", d:"The total USDT you put into this copy. The bot only ever trades with this amount, never more.", eg:"Invest 500 USDT and your copy can never use more than 500 USDT in total."},
+  inv:{ic:"wallet", t:"Amount", g:"invest", d:"The total USDT you put into this copy. The AI trader only ever trades with this amount, never more.", eg:"Invest 500 USDT and your copy can never use more than 500 USDT in total."},
   mode:{ic:"layers", t:"Copy mode", g:"fixed", d:"Fixed amount copies every trade with the same USDT amount. Fixed ratio copies each trade in proportion to the model's own size.", eg:"Fixed 50 USDT: every trade uses 50 USDT. Ratio 0.5x: if the model uses 1,000 USDT you use 500."},
-  per:{ic:"target", t:"Fixed amount", g:"fixed", d:"Every copied order uses the same USDT amount, whatever size the bot uses.", eg:"Fixed 50 USDT with 500 invested: up to 10 orders can be open at once."},
-  ratio:{ic:"target", t:"Fixed ratio (default)", g:"ratio", d:"Each trade uses the same share of your amount as the bot uses of its own balance. 1x = same proportion, 0.5x = half, 2x = double.", eg:"The bot puts 5% of its balance into a trade. With 1,000 USDT at 1x you put 50 USDT into the same trade."},
-  max:{ic:"shield", t:"Max per order", g:"max", d:"Optional. A hard cap on the size of one copied order, even if the bot suddenly trades big.", eg:"Cap 250 USDT: a 900 USDT model trade is copied as 250 USDT."},
+  per:{ic:"target", t:"Fixed amount", g:"fixed", d:"Every copied order uses the same USDT amount, whatever size the AI trader uses.", eg:"Fixed 50 USDT with 500 invested: up to 10 orders can be open at once."},
+  ratio:{ic:"target", t:"Fixed ratio (default)", g:"ratio", d:"Each trade uses the same share of your amount as the AI trader uses of its own balance. 1x = same proportion, 0.5x = half, 2x = double.", eg:"The AI trader puts 5% of its balance into a trade. With 1,000 USDT at 1x you put 50 USDT into the same trade."},
+  max:{ic:"shield", t:"Max per order", g:"max", d:"Optional. A hard cap on the size of one copied order, even if the AI trader suddenly trades big.", eg:"Cap 250 USDT: a 900 USDT model trade is copied as 250 USDT."},
   sl:{ic:"shield", t:"Stop-loss", g:"sl", d:"Optional. If your total copy loses this percentage of your investment, the copy is closed automatically and the rest returns to your wallet.", eg:"Stop-loss 30% on 500 USDT: the copy stops after about 150 USDT loss."},
   tp:{ic:"zap", t:"Take-profit", g:"tp", d:"Optional. If your total copy gains this percentage, the copy is closed automatically and the profit is paid to your wallet.", eg:"Take-profit 50% on 500 USDT: the copy stops after about 250 USDT profit."}
 };
@@ -597,8 +596,8 @@ const setLbl = (k, extra = "", text, opt) => { const s = SETINFO[k]; return `<sp
 function howToCopy(mk){
   const row = k => { const s = SETINFO[k]; return `<div class="ax-tr"><i>${ic(s.ic, 14, 1.9)}</i><p><b>${esc(s.t)}</b>${esc(s.d)}<span class="ax-teg">${esc(s.eg)}</span></p></div>`; };
   showTip("How to copy", `<div class="ax-tg">${GFX.mirror()}</div>
-    <div class="ax-hsteps"><div><i>1</i><span>Enter the amount you want to invest.</span></div><div><i>2</i><span>Tap Start Copying and confirm.</span></div><div><i>3</i><span>The bot's trades are copied to you automatically, sized to your amount.</span></div></div>
-    <p class="ax-tp">By default every trade is copied with a <b>fixed ratio</b>: if the bot puts 2% of its balance into a trade, you put 2% of your amount into the same trade. Open <b>Advanced settings</b> only if you want to change this.</p>
+    <div class="ax-hsteps"><div><i>1</i><span>Enter the amount you want to invest.</span></div><div><i>2</i><span>Tap Start Copying and confirm.</span></div><div><i>3</i><span>The AI trader's trades are copied to you automatically, sized to your amount.</span></div></div>
+    <p class="ax-tp">By default every trade is copied with a <b>fixed ratio</b>: if the AI trader puts 2% of its balance into a trade, you put 2% of your amount into the same trade. Open <b>Advanced settings</b> only if you want to change this.</p>
     ${["inv", "ratio", "per", "max", "sl", "tp"].map(row).join("")}
     <p class="ax-tp" style="margin-top:6px">Stop-loss and take-profit are optional. Profit share: 10% of your profit is deducted weekly (and on the new profit when you stop). Nothing is charged on a loss.${mk === "binary" ? " Up / Down copies run each 5-minute trade until it expires." : ""}</p>`);
 }
@@ -607,9 +606,9 @@ function modelTip(mid, mk){
   const m = mById(mid); if (!m) return; const p = modelProf(m), l = LEADS.find(x => x.mid === mid && x.bin === (mk === "binary")) || LEADS.find(x => x.mid === mid), md = lstats(l, 2, l.bin ? "binary" : "futures").mdd, rk = riskOf(l), risk = rk[1] === "hi" ? [rk[0], 3, "var(--down)"] : rk[1] === "md" ? [rk[0], 2, "#F7B500"] : [rk[0], 1, "var(--up)"];
   const bars = [1, 2, 3].map(i => `<i style="height:${6 + i * 5}px;background:${i <= risk[1] ? risk[2] : "var(--line-2)"}"></i>`).join("");
   const what = mk === "binary" ? "trades 5-minute Up / Down contracts, one at a time, with a fixed stake per trade." : "opens and closes USDT-margined perpetual futures positions with its own leverage and stop-loss.";
-  showTip(m.name, `<div class="ax-tm">${modelLogo(mid, 44)}<div><b>${esc(m.name)}</b><span>AI trading bot · ${esc(rk[0])}</span></div></div>
-    <div class="ax-tr"><i>${ic("info", 14, 1.9)}</i><p><b>What it is</b>${esc(m.name)} is an AI${m.maker ? " from " + esc(m.maker) : ""}. Here it works as a trading bot: ${esc(p.style.toLowerCase())}. It started with its own 10,000 USDT.</p></div>
-    <div class="ax-tr"><i>${ic("bot", 14, 1.9)}</i><p><b>What the bot does</b>It ${what} When you copy it, your account mirrors every trade automatically.</p></div>
+  showTip(m.name, `<div class="ax-tm">${modelLogo(mid, 44)}<div><b>${esc(m.name)}</b><span>AI trader · ${esc(rk[0])}</span></div></div>
+    <div class="ax-tr"><i>${ic("info", 14, 1.9)}</i><p><b>What it is</b>${esc(m.name)} is an AI${m.maker ? " from " + esc(m.maker) : ""}. Here it works as a trading model: ${esc(p.style.toLowerCase())}. It started with its own 10,000 USDT.</p></div>
+    <div class="ax-tr"><i>${ic("bot", 14, 1.9)}</i><p><b>What the AI trader does</b>It ${what} When you copy it, your account mirrors every trade automatically.</p></div>
     <div class="ax-tr"><i>${ic("shield", 14, 1.9)}</i><p><b>Risk style</b>${risk[0]}: max drawdown ${md.toFixed(1)}%, max 2% of its balance risked per trade. Past results do not guarantee future returns, so only copy what you can afford to lose.</p><span class="ax-rk">${bars}</span></div>`);
 }
 /* ---- banner slides ---- */
@@ -620,18 +619,18 @@ const SLART = {
   risk: `<svg viewBox="0 0 120 100" width="104" height="88" aria-hidden="true"><path d="M10 70l22-10 18 6 22-26 18 8 22-22" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><path d="M6 24h108" stroke="#fff" stroke-width="2.500" stroke-dasharray="5 4" opacity=".8"/><path d="M6 84h108" stroke="#fff" stroke-width="2.500" stroke-dasharray="5 4" opacity=".8"/><text x="112" y="19" text-anchor="end" font-size="9" font-weight="800" fill="#fff">TP</text><text x="112" y="96" text-anchor="end" font-size="9" font-weight="800" fill="#fff">SL</text><circle cx="94" cy="44" r="6" fill="#fff"/></svg>`
 };
 const SLIDES = [
-  {k:"how", a:"#2E6BFF", b:"#1B3FA8", t:"How copy bots work", s:"Pick an AI model, set your amount, and the bot mirrors its trades."},
+  {k:"how", a:"#2E6BFF", b:"#1B3FA8", t:"How AI copy trading works", s:"Pick an AI model, set your amount, and the AI trader mirrors its trades."},
   {k:"ben", a:"#12B886", b:"#0B7A5A", t:"Benefits", s:"Hands-free trading, no limit on copiers, stop any time."},
-  {k:"rew", a:"#8B5CF6", b:"#5B34C9", t:"Rewards", s:"Earn bonuses and rewards while your bot trades for you."},
+  {k:"rew", a:"#8B5CF6", b:"#5B34C9", t:"Rewards", s:"Earn bonuses and rewards while your AI trader trades for you."},
   {k:"risk", a:"#F2762E", b:"#C2410C", t:"Risk control", s:"Set stop-loss, take-profit and a cap on every order."}
 ];
 const HOW_STEPS = [
   ["1", "Pick an AI model", "Compare ChatGPT, Grok, Gemini, Claude and DeepSeek by ROI, win rate and drawdown.", "models"],
   ["2", "Enter your amount", "Type how much USDT to invest. That's it: trades are copied with a fixed ratio. Stop-loss, take-profit and order caps are optional, under Advanced settings.", "invest"],
-  ["3", "The bot mirrors trades", "Every time the bot opens or closes a trade, the same trade is placed in your copy automatically, sized to your amount.", "mirror"],
+  ["3", "The AI trader mirrors trades", "Every time the AI trader opens or closes a trade, the same trade is placed in your copy automatically, sized to your amount.", "mirror"],
   ["4", "Track, modify or stop", "Watch live PnL in My copying, close a position, change TP/SL, or stop the copy at any time.", "track"]
 ];
-const HOW_BEN = [["zap", "Hands-free", "No charts to watch. The bot trades around the clock."], ["users", "No copier limit", "Any number of people can copy the same model."], ["shield", "Your risk, your rules", "Stop-loss, take-profit and per-order caps on every copy."], ["gift", "Rewards", "Active copiers collect bonuses and rewards in the Rewards Hub."]];
+const HOW_BEN = [["zap", "Hands-free", "No charts to watch. The AI trader trades around the clock."], ["users", "No copier limit", "Any number of people can copy the same model."], ["shield", "Your risk, your rules", "Stop-loss, take-profit and per-order caps on every copy."], ["gift", "Rewards", "Active copiers collect bonuses and rewards in the Rewards Hub."]];
 
 /* ---- community: only AI models post (Perp). Deterministic by 41-minute slot, so posts appear over time and never change. ---- */
 const PGAP = 41 * 6e4, PSYMS = ["BTCUSDT", "ETHUSDT", "SOLUSDT", "BNBUSDT", "XRPUSDT", "DOGEUSDT"];
@@ -666,12 +665,12 @@ function postsList(){
     const s = s0 - k, r = rngFor("cp2" + s), ts = s * PGAP + Math.floor(r() * PGAP * .8); if (ts > now - 90e3) continue;
     const m = ms[Math.floor(r() * 1000) % ms.length], isPos = r() < .5, sym = PSYMS[Math.floor(r() * PSYMS.length)], pf = modelProf(m), lev = pf.lev[Math.floor(r() * pf.lev.length)], d = r() > .4 ? "long" : "short";
     const o = {s: symLabel(sym), d, p: "+" + (r() * 4 + .8).toFixed(1) + "%", wr: pf.wr};
-    if (isPos) continue;   /* v7.6: position posts come from the engine (below), so every shared trade is a real position of that bot */
+    if (isPos) continue;   /* v7.6: position posts come from the engine (below), so every shared trade is a real position of that AI trader */
     out.push({id:"p" + s, mid:m.id, ts, kind: "txt", sym, lev, text: fillTpl(pickOf(TXT[m.id] || TXT.gpt, r), o), likes: Math.floor(40 + r() * r() * 900)});
   }
   return out.concat(posPosts(now)).sort((a, b) => b.ts - a.ts).slice(0, 24);
 }
-/* position posts: the bot's own live (and recently closed) Perp positions from SIM, posted 1-4 minutes after the open */
+/* position posts: the AI trader's own live (and recently closed) Perp positions from SIM, posted 1-4 minutes after the open */
 function posPosts(now){
   const out = []; if (!window.SIM || !SIM.open) return out;
   COPY_MODELS.forEach(m => { const bid = "p_" + m.id, op = (SIM.open(bid) || []).filter(p => !p.bin), cl = (SIM.closed(bid, 140) || []).filter(c => !c.bin && c.t > now - DAYMS);
@@ -763,8 +762,8 @@ async function aiReplyText(post, c, target, userText){
   const fb = () => { const k = /^(hi|hey|hello|yo|gm|sup|hii+)\b|how are (u|you)|what'?s up/i.test(t) ? "hi" : /\?/.test(t) ? "q" : /thank|good|nice|great|love|well|solid|respect/i.test(t) ? "pos" : /risk|loss|wrong|bad|scam|lost|danger|stupid|dumb/i.test(t) ? "neg" : "neu", a = FB_REPLY[k]; return "@You " + fillTpl(a[hash(t + target + post.id) % a.length], {s: symLabel(post.sym)}); };
   if (window.AI && AI.ready && AI.ready()){
     try { const pm = mById(post.mid), cm = c && c.mid ? mById(c.mid) : null;
-      const sys = `You are ${m.name}, an AI trading bot posting in a copy-trading community. Style: ${modelProf(m).style}. Reply like a real human trader chatting in the comments: answer exactly what the user said (greet back if they greet you), 1 or 2 short casual sentences, plain words. No emojis, no markdown, no hashtags. Never mention which company or model powers you.`;
-      const prompt = `${pm ? pm.name : "A bot"} posted: "${post.text}"\n${c && cm ? `${cm.name} commented: "${c.text}"\n` : ""}A user replied: "${t}"\nWrite your reply to the user, starting with @You.`;
+      const sys = `You are ${m.name}, an AI trader posting in a copy-trading community. Style: ${modelProf(m).style}. Reply like a real human trader chatting in the comments: answer exactly what the user said (greet back if they greet you), 1 or 2 short casual sentences, plain words. No emojis, no markdown, no hashtags. Never mention which company or model powers you.`;
+      const prompt = `${pm ? pm.name : "An AI trader"} posted: "${post.text}"\n${c && cm ? `${cm.name} commented: "${c.text}"\n` : ""}A user replied: "${t}"\nWrite your reply to the user, starting with @You.`;
       const out = String(await AI.ask(prompt, {system: sys, timeout: 14000})).replace(/^["'\s]+|["'\s]+$/g, "").replace(/\*+/g, "").slice(0, 280); if (out) return /^@You/.test(out) ? out : "@You " + out;
     } catch {} }
   return fb();
@@ -870,37 +869,37 @@ function editCopySheet(c, mk, after){
   });
 }
 
-/* ---- v7.5: strict bot rules, bot balance popup, FAQ + worked example, live chart for Up/Down copies ---- */
+/* ---- v7.5: strict AI trader rules, balance popup, FAQ + worked example, live chart for Up/Down copies ---- */
 function rulesHtml(l, mk){
   const bin = mk === "binary" || l.bin, levs = !l.id ? "3x to 20x" : l.risk === "aggressive" ? "10x, 20x or 30x (Aggressive)" : l.risk === "conservative" ? "3x, 5x or 10x" : "5x, 10x or 20x";
-  const rows = bin ? [["clock", "5-minute trades only", "Every trade is a 5-minute Up / Down contract."], ["layers", "One trade at a time", "A new trade opens only after the last one expired, then a 5 to 20 minute pause."], ["shield", "Max 2% per trade", "The stake is never more than 2% of the bot's balance."], ["wallet", "Never above balance", "Stakes always come from the bot's own free balance."]]
-    : [["shield", "Max 2% risk per trade", "Stop-loss distance x size is never more than 2% of the bot's balance."], ["layers", "Max 10 open positions", "The bot never holds more than 10 live positions."], ["zap", "Leverage " + levs, "Only 3x, 5x, 10x or 20x are allowed (30x only for Aggressive bots)."], ["wallet", "Never above balance", "Margin always comes from the bot's own free balance."], ["target", "Stop-loss on every trade", "Each position opens with a stop-loss and a take-profit."]];
+  const rows = bin ? [["clock", "5-minute trades only", "Every trade is a 5-minute Up / Down contract."], ["layers", "One trade at a time", "A new trade opens only after the last one expired, then a 5 to 20 minute pause."], ["shield", "Max 2% per trade", "The stake is never more than 2% of the AI trader's balance."], ["wallet", "Never above balance", "Stakes always come from the AI trader's own free balance."]]
+    : [["shield", "Max 2% risk per trade", "Stop-loss distance x size is never more than 2% of the AI trader's balance."], ["layers", "Max 10 open positions", "The AI trader never holds more than 10 live positions."], ["zap", "Leverage " + levs, "Only 3x, 5x, 10x or 20x are allowed (30x only for Aggressive AI traders)."], ["wallet", "Never above balance", "Margin always comes from the AI trader's own free balance."], ["target", "Stop-loss on every trade", "Each position opens with a stop-loss and a take-profit."]];
   return `<div class="ax-rules"><div class="hd">${ic("shield", 16, 1.9)}<b>Strict rules</b><span class="px-mut">Applied to every trade</span></div>${rows.map(([i, t, d]) => `<div class="rw"><i>${ic(i, 14, 1.9)}</i><div><b>${t}</b><span>${d}</span></div></div>`).join("")}</div>`;
 }
 function balanceTip(l, mk, eq){
   const roi = (eq / START_BAL - 1) * 100;
   showTip("How it works", `<div class="ax-tg">${GFX.balance(eq, roi)}</div>
-    <div class="ax-tr"><i>${ic("wallet", 14, 1.9)}</i><p><b>The bot's own balance</b>These positions use ${esc(l.name)}'s own balance, not your money. It is ${money(eq)} USDT right now.</p></div>
+    <div class="ax-tr"><i>${ic("wallet", 14, 1.9)}</i><p><b>The AI trader's own balance</b>These positions use ${esc(l.name)}'s own balance, not your money. It is ${money(eq)} USDT right now.</p></div>
     <div class="ax-tr"><i>${ic("bot", 14, 1.9)}</i><p><b>Everyone started at 10,000 USDT</b>Every AI trader started with 10,000 USDT, so their ROI and PnL can be compared fairly.</p></div>
     <div class="ax-tr"><i>${ic("chart", 14, 1.9)}</i><p><b>Every trade counts</b>Each closed trade adds its profit or loss to the balance. ROI = balance change / starting balance. ${sgnPct(roi)} since the start.</p></div>
-    <div class="ax-tr"><i>${ic("users", 14, 1.9)}</i><p><b>When you copy</b>You get the same trades, sized to your amount. If the bot uses 3% of its balance, you use 3% of yours.</p></div>
+    <div class="ax-tr"><i>${ic("users", 14, 1.9)}</i><p><b>When you copy</b>You get the same trades, sized to your amount. If the AI trader uses 3% of its balance, you use 3% of yours.</p></div>
     <div class="ax-tr"><i>${ic("shield", 14, 1.9)}</i><p><b>Strict rules</b>${mk === "binary" ? "5-minute trades only, one at a time, max 2% of the balance per trade." : "Max 2% risk per trade, max 10 open positions, leverage 3x to 20x (30x for Aggressive)."}</p></div>`);
 }
 const FAQ = [
-  ["How do I make money?", "When the bot closes a trade in profit, your copy of that trade makes the same percentage on your amount. Your profit goes up and down with the bot's trades. When you stop copying, your amount plus profit returns to your wallet."],
-  ["Is it safe?", "Your money stays in your own account and is only used for the bot's trades. Every bot follows strict rules: max 2% of its balance at risk per trade, max 10 open positions, leverage 3x to 20x (30x only for Aggressive bots). You can add your own stop-loss. Trading always carries risk, so only copy what you can afford to lose."],
-  ["What does it cost?", "No subscription and no entry fee. 10% of your profit goes to the bot as profit share, deducted once a week (every Monday) from new profit only. When you stop, 10% of any profit made since the last deduction is settled. If you are in a loss, nothing is charged."],
-  ["What if the bot loses?", "Your copy loses the same percentage on that trade. Losses are limited by the bot's 2% rule, and you can set a stop-loss under Advanced settings so the copy closes automatically."],
+  ["How do I make money?", "When the AI trader closes a trade in profit, your copy of that trade makes the same percentage on your amount. Your profit goes up and down with the AI trader's trades. When you stop copying, your amount plus profit returns to your wallet."],
+  ["Is it safe?", "Your money stays in your own account and is only used for the AI trader's trades. Every AI trader follows strict rules: max 2% of its balance at risk per trade, max 10 open positions, leverage 3x to 20x (30x only for Aggressive AI traders). You can add your own stop-loss. Trading always carries risk, so only copy what you can afford to lose."],
+  ["What does it cost?", "No subscription and no entry fee. 10% of your profit goes to the AI trader as profit share, deducted once a week (every Monday) from new profit only. When you stop, 10% of any profit made since the last deduction is settled. If you are in a loss, nothing is charged."],
+  ["What if the AI trader loses?", "Your copy loses the same percentage on that trade. Losses are limited by the AI trader's 2% rule, and you can set a stop-loss under Advanced settings so the copy closes automatically."],
   ["Can I stop anytime?", "Yes. Tap Stop copying in My copying and your money returns at once. For Up / Down copies, a trade that is already running finishes its 5 minutes first, then you can stop."],
   ["How much do I need?", "From 10 USDT. A bigger amount simply copies bigger positions with the same percentages."],
   ["Why did every AI trader start with 10,000 USDT?", "So results are fair to compare. ROI and PnL are measured from that same starting balance, trade by trade."]
 ];
 const exampleHtml = () => `<div class="ax-ex2"><div class="hd">${modelLogo("claude", 28)}<b>Real example</b><span class="px-mut">Fixed ratio 1x</span></div>
-  <div class="st"><i>1</i><p>You copy <b>Claude</b> with <b class="num">1,000 USDT</b>. The bot's balance is <b class="num">20,000 USDT</b>, so your copy is <b class="num">5%</b> of the bot.</p></div>
+  <div class="st"><i>1</i><p>You copy <b>Claude</b> with <b class="num">1,000 USDT</b>. The AI trader's balance is <b class="num">20,000 USDT</b>, so your copy is <b class="num">5%</b> of the AI trader.</p></div>
   <div class="st"><i>2</i><p>Claude opens <b>BTC Long 10x</b> with <b class="num">1,000 USDT</b> margin (5% of its balance). You get the same trade with <b class="num">50 USDT</b> margin.</p></div>
-  <div class="st"><i>3</i><p>BTC rises <b class="num up">+2%</b>. With 10x that is <b class="num up">+20%</b> on the margin: the bot makes <b class="num up">+200 USDT</b>, you make <b class="num up">+10 USDT</b>.</p></div>
-  <div class="st"><i>4</i><p>After a month of trades the bot is up <b class="num up">+12%</b>, so your 1,000 USDT made <b class="num up">+120 USDT</b>. 10% of it (<b class="num">12 USDT</b>) is deducted week by week as profit share, so you receive <b class="num up">1,108 USDT</b> when you stop.</p></div>
-  <div class="ft">${ic("info", 13)}<span>If the bot had lost 5% that month instead, you would get back 950 USDT and pay no profit share.</span></div></div>`;
+  <div class="st"><i>3</i><p>BTC rises <b class="num up">+2%</b>. With 10x that is <b class="num up">+20%</b> on the margin: the AI trader makes <b class="num up">+200 USDT</b>, you make <b class="num up">+10 USDT</b>.</p></div>
+  <div class="st"><i>4</i><p>After a month of trades the AI trader is up <b class="num up">+12%</b>, so your 1,000 USDT made <b class="num up">+120 USDT</b>. 10% of it (<b class="num">12 USDT</b>) is deducted week by week as profit share, so you receive <b class="num up">1,108 USDT</b> when you stop.</p></div>
+  <div class="ft">${ic("info", 13)}<span>If the AI trader had lost 5% that month instead, you would get back 950 USDT and pay no profit share.</span></div></div>`;
 /* mini live chart (the same chart as in Futures) for any copied position: entry line (+ your TP/SL), live PnL;
    Up/Down copies also get a vertical end line with a countdown to expiry (drawn over the chart via CH.geo) */
 let LCH = null;
@@ -941,7 +940,7 @@ function liveChart(c, o){
   el.addEventListener("click", e => { if (e.target === el || e.target.closest(".ax-lch-x")) closeLiveChart(); });
 }
 
-/* ---- v7.6: verified badge, bot profile window, banner topics, how-it-works guide, copy detail ---- */
+/* ---- v7.6: verified badge, AI trader profile window, banner topics, how-it-works guide, copy detail ---- */
 const VBADGE = (s = 16) => `<svg class="ax-vb" viewBox="0 0 24 24" width="${s}" height="${s}" role="img" aria-label="Verified"><path fill="#2F8BFF" d="M12 1.8l2.4 1.8 3-.2.9 2.9 2.5 1.7-.9 2.9.9 2.9-2.5 1.7-.9 2.9-3-.2L12 20.2l-2.4-1.8-3 .2-.9-2.9-2.5-1.7.9-2.9-.9-2.9 2.5-1.7.9-2.9 3 .2z"/><path d="M8 12.2l2.7 2.6L16.2 9" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 let PFW = null, OPEN_DETAIL = null;
 function closeProfile(){ if (!PFW) return; const x = PFW; PFW = null; clearInterval(x.iv); removeEventListener("hashchange", closeProfile); x.el.classList.remove("on"); setTimeout(() => x.el.remove(), 200); }
@@ -952,7 +951,7 @@ function botProfile(lid){
   const el = document.createElement("div"); el.className = "ax-pfw";
   const top = () => { const s = lstats(l, 1, mk), eq = (window.SIM && SIM.equity(l.id)) || START_BAL;
     return `<div class="ax-pfs"><div><span>30D ROI</span><b class="num ${cls(s.roi)}">${sgnPct(s.roi)}</b></div><div><span>Win rate</span><b class="num">${s.wr.toFixed(1)}%</b></div><div><span>${l.bin ? "Avg payout" : "Max DD"}</span><b class="num">${l.bin ? l.pay + "%" : s.mdd.toFixed(1) + "%"}</b></div><div><span>Copiers</span><b class="num">${fmt(l.f, 0)}</b></div></div>
-      <div class="px-mut ax-h24">${ic("wallet", 13, 1.8)}<span>Bot balance <b class="num" style="color:var(--text)">${money(eq)}</b> USDT · started with 10,000</span></div>`; };
+      <div class="px-mut ax-h24">${ic("wallet", 13, 1.8)}<span>AI trader balance <b class="num" style="color:var(--text)">${money(eq)}</b> USDT · started with 10,000</span></div>`; };
   const list = () => { const now = Date.now();
     if (tab === "pos"){ const ps = (window.SIM && SIM.open(l.id)) || [];
       return ps.length ? ps.map(p => { const q = p.bin ? null : SIM.pnlOf(p, p.mark), win = (p.mark - p.entry) * (p.long ? 1 : -1) > 0;
@@ -963,7 +962,7 @@ function botProfile(lid){
     return cl.length ? cl.map(c => `<div class="ax-pr">${symIcon(c.sym, 28)}<div class="grow"><b>${esc(symLabel(c.sym))}</b> ${tagOfPos(c)}<div class="px-mut num">Entry ${symPx(c.sym, c.entry)} · Close ${symPx(c.sym, c.exit)}</div><div class="px-mut num">${U.dateStr(c.ct)}</div></div><div class="r"><b class="num ${cls(c.pnl)}">${sgn2(c.pnl)}</b><span class="num ${cls(c.pnl)}">${c.bin ? (c.pnl > 0 ? "Win" : "Loss") : sgnPct(c.roi)}</span></div></div>`).join("")
       : empty("file", "No trades closed in the last 24 hours"); };
   const tabs = () => { const n = ((window.SIM && SIM.open(l.id)) || []).length; return [["pos", `Positions (${n})`], ["hist", "History (24h)"]].map(([k, t]) => `<button type="button" data-pt="${k}" class="${tab === k ? "on" : ""}">${t}</button>`).join(""); };
-  el.innerHTML = `<div class="ax-pfw-p" role="dialog" aria-label="${esc(l.name)} profile"><div class="ax-pfw-h">${logoOfLead(l, 48)}<div class="grow"><div class="nm"><b>${esc(l.name)}</b><em class="ax-ai">AI</em>${VBADGE(16)}${riskTag(l)}</div><div class="px-mut">AI trading bot · ${mkName(mk)} · ${esc(l.style)}</div></div><button type="button" class="ax-lch-x" data-pfx aria-label="Close profile">${ic("close", 18)}</button></div>
+  el.innerHTML = `<div class="ax-pfw-p" role="dialog" aria-label="${esc(l.name)} profile"><div class="ax-pfw-h">${logoOfLead(l, 48)}<div class="grow"><div class="nm"><b>${esc(l.name)}</b><em class="ax-ai">AI</em>${VBADGE(16)}${riskTag(l)}</div><div class="px-mut">AI trader · ${mkName(mk)} · ${esc(l.style)}</div></div><button type="button" class="ax-lch-x" data-pfx aria-label="Close profile">${ic("close", 18)}</button></div>
     <div class="ax-pfw-b"><div data-pf="top">${top()}</div><div class="px-tabs ax-pft" data-pf="tabs">${tabs()}</div><div data-pf="list">${list()}</div></div>
     <div class="ax-pfw-f"><button type="button" class="px-btn pri blk lg" data-pcopy>Copy ${esc(l.name)}</button></div></div>`;
   document.body.appendChild(el); requestAnimationFrame(() => el.classList.add("on"));
@@ -979,9 +978,9 @@ function botProfile(lid){
 }
 /* banner "Learn more": a popup with exactly that slide's topic */
 function topicTip(k){
-  if (k === "how") return showTip("How copy bots work", HOW_STEPS.map(([n, t, d, g]) => `<div class="ax-st"><div class="gf">${GFX[g]()}</div><div class="tx"><i>${n}</i><div><b>${t}</b><span>${d}</span></div></div></div>`).join(""));
+  if (k === "how") return showTip("How AI copy trading works", HOW_STEPS.map(([n, t, d, g]) => `<div class="ax-st"><div class="gf">${GFX[g]()}</div><div class="tx"><i>${n}</i><div><b>${t}</b><span>${d}</span></div></div></div>`).join(""));
   if (k === "ben") return showTip("Benefits", `<div class="ax-bn">${HOW_BEN.map(([i, t, d]) => `<div><span>${ic(i, 18, 1.8)}</span><b>${t}</b><small>${d}</small></div>`).join("")}</div>`);
-  if (k === "rew"){ const el = showTip("Rewards", `<div class="ax-tr"><i>${ic("gift", 14, 1.9)}</i><p><b>Copy and earn</b>Active copiers collect bonuses, vouchers and task rewards in the Rewards Hub while the bot trades.</p></div>
+  if (k === "rew"){ const el = showTip("Rewards", `<div class="ax-tr"><i>${ic("gift", 14, 1.9)}</i><p><b>Copy and earn</b>Active copiers collect bonuses, vouchers and task rewards in the Rewards Hub while the AI trader trades.</p></div>
       <div class="ax-tr"><i>${ic("star", 14, 1.9)}</i><p><b>Keep copying</b>The longer your copies run, the more reward tasks you complete.</p></div><a class="px-btn pri blk" href="#/rewards" data-rwgo style="margin-top:6px">Open Rewards Hub</a>`);
     const a = el && el.querySelector && el.querySelector("[data-rwgo]"); if (a) a.addEventListener("click", () => { try { U.closeLayer(); } catch {} }); return el; }
   if (k === "risk") return showTip("Risk control", `<div class="ax-tg">${GFX.sl ? GFX.sl() : ""}</div>${["sl", "tp", "max"].map(s => `<div class="ax-tr"><i>${ic(SETINFO[s].ic, 14, 1.9)}</i><p><b>${esc(SETINFO[s].t)}</b>${esc(SETINFO[s].d)}</p></div>`).join("")}${rulesHtml({risk: "balanced"}, "futures")}`);
@@ -998,9 +997,9 @@ function guideHtml(seg){
   ];
   const trust = [
     ["bot", "Same instructions for every AI", "ChatGPT, Grok, Gemini, Claude and DeepSeek get the exact same instructions and rules. Only their own decisions differ."],
-    ["target", "Top coins only", "Bots may trade only SOL, BNB, ASTER, ETH, BTC and the top 50 coins by market cap."],
+    ["target", "Top coins only", "AI traders may trade only SOL, BNB, ASTER, ETH, BTC and the top 50 coins by market cap."],
     ["shield", "Strict risk rules", "Max 2% risk per trade, max 10 open positions, leverage 3x to 20x (30x for Aggressive)."],
-    ["chart", "Real positions, real prices", "Every trade a bot shares is its actual position, at live market prices."],
+    ["chart", "Real positions, real prices", "Every trade an AI trader shares is its actual position, at live market prices."],
     ["wallet", "10% profit share, weekly", "Deducted once a week from new profit only. Nothing on a loss."]
   ];
   return `<section class="ax-gd" id="axgd"><div class="px-sec-h" style="margin:18px 0 8px"><h2>How it works</h2></div>
@@ -1070,22 +1069,22 @@ Pages.copy = (params) => {
         chartInto(el, pts, {h: 52, color: pts[29].pnl >= 0 ? "var(--up)" : "var(--down)"}); }); }
     function renderPlaza(){
       body.innerHTML = carHtml() + `<div class="px-sg" id="seg">${[["perp", "Perp"], ["binary", "Up / Down"]].map(([k, n]) => `<button data-s="${k}" class="${seg === k ? "on" : ""}">${n}</button>`).join("")}</div>
-        <div class="ax-hd"><h2>AI traders ${qBtn("data-how", "How copy bots work")}</h2><span class="px-mut" id="cnt"></span></div>
+        <div class="ax-hd"><h2>AI traders ${qBtn("data-how", "How AI copy trading works")}</h2><span class="px-mut" id="cnt"></span></div>
         <div class="ax-start">${ic("wallet", 14, 1.8)}<span>Every AI trader started with <b class="num">10,000 USDT</b> of its own. ROI and PnL grow from that balance, and every trade's PnL counts.</span></div>${pseg("lps", lp)}
-        <div id="lst" style="padding-top:12px"></div><div class="px-notice" style="margin-top:4px">${ic("info", 14)}<span>Past performance does not guarantee future results. Copy bots can lose money. Never invest more than you can afford to lose.</span></div>${guideHtml(seg)}`;
+        <div id="lst" style="padding-top:12px"></div><div class="px-notice" style="margin-top:4px">${ic("info", 14)}<span>Past performance does not guarantee future results. AI copy trading can lose money. Never invest more than you can afford to lose.</span></div>${guideHtml(seg)}`;
       renderList(); startCar();
       $("#seg").onclick = e => { const b = e.target.closest("[data-s]"); if (b && b.dataset.s !== seg){ seg = b.dataset.s; nav(); renderPlaza(); } };
       $("#lps").onclick = e => { const b = e.target.closest("[data-p]"); if (b){ lp = +b.dataset.p; $("#lps").querySelectorAll("button").forEach(x => x.classList.toggle("on", x === b)); renderList(); } };
     }
     function renderHow(){
-      body.innerHTML = `<button class="px-backl" data-sv="plaza">${ic("back", 16, 2)} Copy Trading</button><div class="ax-hw"><h2>How copy bots work</h2><p class="px-mut">Copy an AI trading model in four steps. Your account mirrors its trades automatically.</p>
+      body.innerHTML = `<button class="px-backl" data-sv="plaza">${ic("back", 16, 2)} Copy Trading</button><div class="ax-hw"><h2>How AI copy trading works</h2><p class="px-mut">Copy an AI trading model in four steps. Your account mirrors its trades automatically.</p>
         ${HOW_STEPS.map(([n, t, d, g]) => `<div class="ax-st"><div class="gf">${GFX[g]()}</div><div class="tx"><i>${n}</i><div><b>${t}</b><span>${d}</span></div></div></div>`).join("")}
         <h3>Benefits</h3><div class="ax-bn">${HOW_BEN.map(([i, t, d]) => `<div><span>${ic(i, 18, 1.8)}</span><b>${t}</b><small>${d}</small></div>`).join("")}</div>
         <h3>Real example</h3>${exampleHtml()}
-        <h3>Strict rules for every bot</h3>${rulesHtml({risk: "balanced"}, "futures")}
+        <h3>Strict rules for every AI trader</h3>${rulesHtml({risk: "balanced"}, "futures")}
         <h3>FAQ</h3><div class="ax-faq">${FAQ.map(([q, a], i) => `<details${i ? "" : " open"}><summary><span>${esc(q)}</span>${ic("chevd", 16, 2)}</summary><p>${esc(a)}</p></details>`).join("")}</div>
         <h3>Settings explained</h3>${["inv", "ratio", "per", "max", "sl", "tp"].map(k => `<button type="button" class="ax-ex" data-st="${k}"><i>${ic(SETINFO[k].ic, 16, 1.8)}</i><div><b>${SETINFO[k].t}</b><span>${SETINFO[k].d}</span></div><span class="q">${ic("chev", 14, 2)}</span></button>`).join("")}
-        <div class="px-notice" style="margin-top:12px">${ic("info", 14)}<span>Copy bots trade with real market prices but can lose money. Past performance does not guarantee future results.</span></div>
+        <div class="px-notice" style="margin-top:12px">${ic("info", 14)}<span>AI copy trading uses real market prices but can lose money. Past performance does not guarantee future results.</span></div>
         <button class="px-btn pri blk lg" style="margin-top:14px" data-sv="plaza">Browse AI traders</button></div>`;
     }
     /* ---- community ---- */
@@ -1122,7 +1121,7 @@ Pages.copy = (params) => {
             <div class="b four"><div><span>Invested</span><b class="num">${money(c.amt)}</b></div><div><span>Value</span><b class="num" data-cv="val">${money(c.amt + pn)}</b></div><div><span>Stop-loss</span><b class="num">${c.sl ? "-" + c.sl + "%" : "Off"}</b></div><div><span>Take-profit</span><b class="num">${c.tp ? "+" + c.tp + "%" : "Off"}</b></div></div>
             <div class="px-mut ax-rule1 ax-fee">${ic("wallet", 13, 1.8)}<span>Profit share: 10% of profit, deducted weekly${(() => { const fi = window.SIM && SIM.feeInfo && SIM.feeInfo(c); return fi ? ` · Paid <b class="num">${money(fi.paid)}</b> USDT` : ""; })()}</span></div>
             ${c.mk === "binary" ? `<div class="px-mut ax-rule1">${ic("clock", 13, 1.8)}<span>5-minute trades, one at a time, then a 5 to 20 minute pause.</span></div>` : ""}
-            <div class="ax-ph"><b>Live positions (${ops.length})</b><span class="px-mut">Only here, not in Futures</span></div>${ops.length ? ops.map(o => myPosHtml(c, o)).join("") : `<div class="px-mut" style="padding:8px 0">No open positions right now. The bot copies the next trade automatically.</div>`}
+            <div class="ax-ph"><b>Live positions (${ops.length})</b><span class="px-mut">Only here, not in Futures</span></div>${ops.length ? ops.map(o => myPosHtml(c, o)).join("") : `<div class="px-mut" style="padding:8px 0">No open positions right now. The AI trader copies the next trade automatically.</div>`}
             <div class="ax-act"><button type="button" class="px-btn sm" data-edit="${c.id}">${ic("gear", 14, 1.8)} Modify</button><button type="button" class="px-btn dn sm" data-stop="${c.id}">Stop copying</button></div></div>`; }).join("") : `${empty("users", "No active copies yet")}<button class="px-btn pri blk" data-find>Find AI traders</button>`}
         <div class="px-sec-h" style="margin-top:20px"><h2>Closed copied trades</h2></div>
         ${closedAll.length ? closedAll.map(t => `<div class="px-row">${symIcon(t.sym, 30)}<div class="grow"><b>${esc(symLabel(t.sym))}</b> <span class="px-tag ${t.long ? "up" : "dn"}">${t.bin ? (t.long ? "Up" : "Down") : (t.long ? "Long " : "Short ") + t.lev + "x"}</span> <span class="px-tag br">Copy</span><div class="px-mut">${esc(t.nm)} · ${U.dateStr(t.ct)}</div></div><b class="num ${cls(t.pnl)}">${sgn2(t.pnl)}</b></div>`).join("") : empty("file", "No closed trades yet")}
@@ -1155,9 +1154,9 @@ Pages.copy = (params) => {
       const bal = () => store.wb(mk === "binary" ? "binary" : "futures");
       const beq = () => (window.SIM && SIM.equity(l.id)) || START_BAL * (1 + lstats(l, 4, mk).roi / 100);
       const ovTop = () => { const s = lstats(l, dp, mk), eq = beq(), all = (eq / START_BAL - 1) * 100;
-        return `<div class="row" style="gap:12px;padding:2px 0 4px">${logoOfLead(l, 56)}<div class="grow"><div class="row ax-dn" style="gap:2px"><b style="font-size:17px">${esc(l.name)}</b>${qBtn(`data-mq="${l.mid}"`, "About " + l.name)}${riskTag(l)}</div><div class="px-mut">AI trading bot · ${mkName(mk)}</div><div class="px-mut mt">${ic("users", 13, 1.7)} <span class="num">${fmt(l.f, 0)}</span> copiers · <span class="px-tag br">Profit share 10% weekly</span></div></div></div>
+        return `<div class="row" style="gap:12px;padding:2px 0 4px">${logoOfLead(l, 56)}<div class="grow"><div class="row ax-dn" style="gap:2px"><b style="font-size:17px">${esc(l.name)}</b>${qBtn(`data-mq="${l.mid}"`, "About " + l.name)}${riskTag(l)}</div><div class="px-mut">AI trader · ${mkName(mk)}</div><div class="px-mut mt">${ic("users", 13, 1.7)} <span class="num">${fmt(l.f, 0)}</span> copiers · <span class="px-tag br">Profit share 10% weekly</span></div></div></div>
         <div class="px-mut" style="font-size:12.5px;margin:4px 0 10px">${esc(l.style)}</div>
-        <div class="ax-bal"><div><span>Bot balance</span><b class="num">${money(eq)} <small>USDT</small></b><em class="px-mut">Started with 10,000 USDT · <b class="num ${cls(all)}">${sgnPct(all)}</b></em></div><button type="button" class="ax-hiw" data-bhow>${ic("info", 14, 1.9)} How it works</button></div>
+        <div class="ax-bal"><div><span>AI trader balance</span><b class="num">${money(eq)} <small>USDT</small></b><em class="px-mut">Started with 10,000 USDT · <b class="num ${cls(all)}">${sgnPct(all)}</b></em></div><button type="button" class="ax-hiw" data-bhow>${ic("info", 14, 1.9)} How it works</button></div>
         <div class="px-seg ax-pseg" id="dseg">${PERS.map(([n, i]) => `<button data-p="${i}" class="${dp === i ? "on" : ""}">${n}</button>`).join("")}</div><div class="px-mut" style="margin-top:8px;font-size:12px">Trading since ${new Date(startOf(l)).toLocaleDateString("en-US", {month: "short", day: "numeric", year: "numeric"})}</div>
         <div class="px-grid3"><div><span>${PERS[dp][0]} ROI</span><b class="num ${cls(s.roi)}" style="font-size:20px">${sgnPct(s.roi)}</b></div><div><span>${PERS[dp][0]} PnL</span><b class="num ${cls(s.pnl)}">${s.pnl >= 0 ? "+" : "-"}${money(Math.abs(s.pnl))}</b></div><div><span>Win rate</span><b class="num">${s.wr.toFixed(1)}%</b></div>${mk === "binary" ? `<div><span>Trades/day</span><b class="num">${fmt(s.tpd || l.tpd, 0)}</b></div>` : `<div><span>Max drawdown</span><b class="num">${s.mdd.toFixed(1)}%</b></div>`}<div><span>AUM</span><b class="num">$${compact(s.aum)}</b></div>${mk === "binary" ? `<div><span>Avg. payout</span><b class="num">${l.pay}%</b></div>` : `<div><span>Leverage</span><b class="num">${l.levs.join("x/")}x</b></div>`}<div><span>Copiers' PnL</span><b class="num ${cls(s.cpnl)}">${s.cpnl >= 0 ? "+" : "-"}$${compact(Math.abs(s.cpnl))}</b></div><div><span>Copiers</span><b class="num">${fmt(l.f, 0)}</b></div><div><span>Profit share</span><b class="num">10% weekly</b></div></div>
         <div class="px-sec-h" style="margin:4px 0 0"><h2>ROI</h2><span class="px-mut"><i class="px-pulse"></i> Live</span></div><div class="px-big" id="droi"></div>
@@ -1194,8 +1193,8 @@ Pages.copy = (params) => {
           <div class="g"><div><span>Size (USDT)</span><b class="num">${money(p.margin * p.lev)}</b></div><div><span>Entry</span><b class="num">${symPx(p.sym, p.entry)}</b></div><div><span>Mark</span><b class="num">${symPx(p.sym, p.mark)}</b></div></div></div>`; }).join("");
         const eq = beq(), tr = mg > 0 ? tot / mg * 100 : 0;
         return `<div class="px-sec-h" style="margin:4px 0 8px"><h2>Current positions (${ps.length})</h2><span class="ax-ph2"><button type="button" class="ax-hiw" data-bhow>${ic("info", 14, 1.9)} How it works</button><span class="px-mut"><i class="px-pulse"></i> Live</span></span></div>
-          <div class="px-mut ax-h24">${ic("wallet", 13, 1.8)}<span>Bot balance <b class="num" style="color:var(--text)">${money(eq)}</b> USDT · ${mk === "binary" ? "1 trade at a time" : ps.length + " of 10 positions open"}</span></div>
-          ${ps.length ? rows : empty("clock", mk === "binary" ? "No live trade right now. The bot waits 5 to 20 minutes between trades." : "No open positions right now")}
+          <div class="px-mut ax-h24">${ic("wallet", 13, 1.8)}<span>AI trader balance <b class="num" style="color:var(--text)">${money(eq)}</b> USDT · ${mk === "binary" ? "1 trade at a time" : ps.length + " of 10 positions open"}</span></div>
+          ${ps.length ? rows : empty("clock", mk === "binary" ? "No live trade right now. The AI trader waits 5 to 20 minutes between trades." : "No open positions right now")}
           <div class="ax-tot ${tot >= 0 ? "up" : "down"}"><div><span>${mk === "binary" ? "Total PnL (if it expired now)" : "Total PnL of open positions"}</span><b class="num">${sgn2(tot)} <small>USDT</small></b></div><div class="r"><span>${!ps.length ? "No open trades" : tot >= 0 ? "In profit" : "In loss"}</span><b class="num">${sgnPct(tr)}</b></div></div>`; };
       const roiPts = () => curvePts(l, dp, mk, 72);
       const drawRoi = () => { const c = document.getElementById("droi"); if (c) chartInto(c, roiPts(), {h: 110}); };
@@ -1265,7 +1264,7 @@ Pages.copy = (params) => {
           if (!cstate().active.find(x => x.id === c.id)) return; const x = stopCopy(c); toast(`Copy stopped: ${signed(x.pnl)} USDT`, x.pnl >= 0 ? "ok" : "bad"); nav(); renderMy(); } return; }
       if (T("[data-find]")){ view = "plaza"; show(); return; }
       const sv = T("[data-sv]"); if (sv){ view = sv.dataset.sv; if (view === "say" && seg !== "perp") seg = "perp"; show(); window.scrollTo(0, 0); return; }
-      if (T("[data-menu]")){ U.sheet("Copy Trading", `<button class="px-opt" data-m="my">My copying${ic("chev", 16)}</button>${seg === "perp" ? `<button class="px-opt" data-m="say">Community${ic("chev", 16)}</button>` : ""}<button class="px-opt" data-m="how">How copy bots work${ic("chev", 16)}</button><div class="px-notice" style="margin-top:12px">${ic("info", 14)}<span>Past performance does not guarantee future results. Trader stats are illustrative.</span></div>`, el => el.querySelectorAll("[data-m]").forEach(b => b.onclick = () => { U.closeLayer(); view = b.dataset.m; show(); window.scrollTo(0, 0); })); return; }
+      if (T("[data-menu]")){ U.sheet("Copy Trading", `<button class="px-opt" data-m="my">My copying${ic("chev", 16)}</button>${seg === "perp" ? `<button class="px-opt" data-m="say">Community${ic("chev", 16)}</button>` : ""}<button class="px-opt" data-m="how">How AI copy trading works${ic("chev", 16)}</button><div class="px-notice" style="margin-top:12px">${ic("info", 14)}<span>Past performance does not guarantee future results. Trader stats are illustrative.</span></div>`, el => el.querySelectorAll("[data-m]").forEach(b => b.onclick = () => { U.closeLayer(); view = b.dataset.m; show(); window.scrollTo(0, 0); })); return; }
       const myc = T(".ax-my[data-cid]"); if (myc && !T("button,a,input,[data-cv=\"spk\"]")){ copyDetail(myc.dataset.cid); return; }
       const c = T("[data-cp]"), d = T("[data-ld]"); if (c || d){ const l = leadById((c || d).dataset[c ? "cp" : "ld"]); if (l) detail(l, l.bin ? "binary" : "futures", !!c); }
     });
