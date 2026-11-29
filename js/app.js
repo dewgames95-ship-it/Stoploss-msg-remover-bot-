@@ -88,14 +88,14 @@ M.start();
       const w = (b.w && b.w in S.wallets) ? b.w : (b.def && b.def.wallet in S.wallets ? b.def.wallet : (W[id] || "futures"));
       const invest = +b.invest || 0, last = Array.isArray(b.series) && b.series.length ? +b.series[b.series.length - 1] : +b.pnl;
       const back = Math.max(0, Math.round((invest + (isFinite(last) ? last : 0)) * 100) / 100);
-      if (back > 0){ store.addWallet(w, back, "bot"); (S.tx ||= []).unshift({id:U.uid(), kind:"deposit", amount:back, method:"Bot closed – funds returned", t:Date.now()}); }
+      if (back > 0){ store.addWallet(w, back, "bot"); (S.tx ||= []).unshift({id:U.uid(), kind:"deposit", amount:back, method:"Strategy closed – funds returned", t:Date.now()}); }
     });
     const sb = S.spot && Array.isArray(S.spot.bots) ? S.spot.bots : [];
     sb.forEach(b => {
       if (!b || !b.running) return;
       const inv = +b.invest || 0, pr = inv * (+b.roiM || 0) / 100 * ((Date.now() - (b.since || Date.now())) / (30 * 864e5));
       const back = Math.max(0, Math.round((inv + (isFinite(pr) ? pr : 0)) * 100) / 100);
-      if (back > 0){ store.addWallet("spot", back, "bot"); (S.tx ||= []).unshift({id:U.uid(), kind:"deposit", amount:back, method:"Bot closed – funds returned", t:Date.now()}); }
+      if (back > 0){ store.addWallet("spot", back, "bot"); (S.tx ||= []).unshift({id:U.uid(), kind:"deposit", amount:back, method:"Strategy closed – funds returned", t:Date.now()}); }
     });
     if (S.spot) delete S.spot.bots;
     const had = sb.length || Object.keys(old).length || "bots" in S || "auto" in S || "binBots" in S;
