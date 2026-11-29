@@ -5236,13 +5236,7 @@ html.mr-pop, html.mr-pop body { overflow: hidden !important; overscroll-behavior
     </div>
 
     <div id="v17ChatWrap" aria-label="Quick chat">
-      <div id="v17ChatTray" role="menu">
-        <button type="button" tabindex="-1" role="menuitem" class="v17c-chip" data-say="Let's gooo 🚀"><svg class="ic ic-green"><use href="#ic-rocket"/></svg><span>Let's gooo 🚀</span></button>
-        <button type="button" tabindex="-1" role="menuitem" class="v17c-chip" data-say="Catch me if you can 😂"><svg class="ic ic-gold"><use href="#ic-bolt"/></svg><span>Catch me if you can 😂</span></button>
-        <button type="button" tabindex="-1" role="menuitem" class="v17c-chip" data-say="Nice try buddy"><svg class="ic ic-blue"><use href="#ic-crown"/></svg><span>Nice try buddy</span></button>
-        <button type="button" tabindex="-1" role="menuitem" class="v17c-chip" data-say="GG, well played 🤝"><svg class="ic ic-cyan"><use href="#ic-users"/></svg><span>GG, well played 🤝</span></button>
-        <button type="button" tabindex="-1" role="menuitem" class="v17c-chip" data-say="That was close"><svg class="ic ic-white"><use href="#ic-gauge"/></svg><span>That was close</span></button>
-      </div>
+      <div id="v17ChatTray" role="menu"></div>
       <button type="button" tabindex="-1" id="v17ChatBtn" aria-label="Quick chat" aria-expanded="false"><svg class="ic ic-white v17c-ic"><use href="#ic-chat"/></svg><svg class="v17c-ring" viewBox="0 0 44 44"><circle cx="22" cy="22" r="20"/></svg></button>
     </div>
     <div class="controls-grid" id="manualControlsGrid" style="display:none;">
@@ -6294,13 +6288,13 @@ window.dispatchEvent(new Event('tr-three'));
   // v7.0: every collision type has its own soft sound and its own short, light vibration (one pulse pattern per hit, never continuous).
   // Vibration happens only when the player's own car is involved (and the haptic setting is on, see triggerHaptic).
   const HIT_PATTERN = {
-    cone: [10],                         // tiny tap
-    land: [16, 30, 8],                  // jump landing: soft thump
-    barrel: [20, 24, 12],
+    cone: [16],                         // tiny tap
+    land: [18, 30, 10],                  // jump landing: soft thump
+    barrel: [24, 24, 14],
     barrier: [26, 40, 18, 40, 12],
-    bump: [14, 34, 14],                 // car-to-car rear bump
-    slam: [20, 30, 20, 30, 14],         // car-to-car side hit
-    scrape: [8, 20, 8, 20, 8],          // guard rail
+    bump: [18, 30, 14],                 // car-to-car rear bump
+    slam: [22, 30, 22, 30, 16],         // car-to-car side hit
+    scrape: [10, 20, 10, 20, 10],          // guard rail
     crash: [60, 40, 45, 40, 90]         // heavy crash: the strongest one
   };
   const HIT_W = { cone: 1, scrape: 1, land: 2, bump: 3, barrel: 3, slam: 4, barrier: 4, crash: 6 };
@@ -7401,6 +7395,9 @@ window.dispatchEvent(new Event('tr-three'));
   btnRight.addEventListener('pointerdown', (e) => { e.preventDefault(); btnRight.classList.add('pressed'); setSteer(1, true); });
   for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) btnRight.addEventListener(ev, () => { btnRight.classList.remove('pressed'); setSteer(1, false); });
 
+  let _accelTickMs = 0;
+  function accelTick() { const n = performance.now(); if (n - _accelTickMs < 220) return; _accelTickMs = n; triggerHaptic(12, 'press'); } // light, fast tick when accelerating starts (throttled)
+  window._trAccelTick = accelTick;
   btnAccel.addEventListener('pointerdown', (e) => {
     e.preventDefault();
     btnAccel.classList.add('pressed');
@@ -7408,7 +7405,7 @@ window.dispatchEvent(new Event('tr-three'));
     if (gameState === 'IDLE') {
       showCrToast('Tap the middle green circle to start the race!');
     }
-    triggerHaptic(18, 'press');
+    accelTick();
   });
   const stopAccel = () => { btnAccel.classList.remove('pressed'); keys.accel = false; };
   btnAccel.addEventListener('pointerup', stopAccel);
@@ -7487,7 +7484,7 @@ window.dispatchEvent(new Event('tr-three'));
     if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') { btnLeft.classList.add('pressed'); setSteer(-1, true); }
     else if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') { btnRight.classList.add('pressed'); setSteer(1, true); }
     else if (e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W' || e.key === ' ') {
-      btnAccel.classList.add('pressed'); keys.accel = true;
+      btnAccel.classList.add('pressed'); keys.accel = true; accelTick();
     } else if (e.key === 'ArrowDown' || e.key === 's' || e.key === 'S') { btnBrake.classList.add('pressed'); keys.brake = true; }
   });
   window.addEventListener('keyup', (e) => {
@@ -9114,6 +9111,7 @@ window.dispatchEvent(new Event('tr-three'));
               car.hopT = car.hopDur = 0.38; car.kickT = 0.4;
               if (window._trBoostLog) window._trBoostLog.push({ id: car.id, t: +(RACE_DURATION_SEC - timeRemaining).toFixed(2), v0: Math.round(car.speed), hopT: car.hopT });
               if (car.isPlayer || Math.abs(car.z - player.z) < 25) sfxBoost();
+              if (car.isPlayer) { try { triggerHaptic([14, 24, 10], 'press'); } catch (e) {} }
             }
             continue;
           }
@@ -13959,8 +13957,27 @@ window.dispatchEvent(new Event('tr-three'));
     const wrap = document.getElementById('v17ChatWrap'), btn = document.getElementById('v17ChatBtn'), tray = document.getElementById('v17ChatTray');
     if (!wrap || !btn || !tray) return;
     let cdUntil = 0;
+    // v7.6.5: 30-line pool, a fresh random 5 (no repeats) on every open, never the same set twice in a row
+    const POOL = [["Let's gooo 🚀","rocket","green"],["Catch me if you can 😂","bolt","gold"],["Nice try buddy 😏","crown","blue"],["GG, well played 🤝","users","cyan"],["That was close 😅","gauge","white"],
+      ["Eat my dust 💨","bolt","gold"],["Pedal to the metal 🔥","rocket","green"],["Too slow! 🐢","gauge","white"],["Here I come 🏎️","rocket","green"],["Nitro time ⚡","bolt","gold"],
+      ["Smooth drive 😎","crown","blue"],["Is that all? 😜","bolt","gold"],["Wow, what a move! 🤯","users","cyan"],["Watch the corner! 👀","gauge","white"],["Full throttle! 🚀","rocket","green"],
+      ["See you at the end 🏁","crown","blue"],["Rematch? 🔁","users","cyan"],["Oops, my bad 🙈","gauge","white"],["Speed is life 💫","bolt","gold"],["Not today, buddy 😤","crown","blue"],
+      ["Engines roaring! 🔊","rocket","green"],["Good luck out there 🍀","users","cyan"],["Drifting into first 🌀","gauge","white"],["Burning rubber 🔥","bolt","gold"],["Respect, nice one 👏","crown","blue"],
+      ["Chasing the win 🏆","rocket","green"],["Don't blink 👁️","gauge","white"],["Hold on tight! 🎢","users","cyan"],["Victory lap time 🥇","crown","blue"],["Let's race again 🤙","bolt","gold"]];
+    let lastSet = '';
+    const fillTray = () => {
+      let pick, key, tries = 0;
+      do { pick = POOL.slice().sort(() => Math.random() - 0.5).slice(0, 5); key = pick.map(x => x[0]).sort().join('|'); } while (key === lastSet && ++tries < 5);
+      lastSet = key;
+      tray.innerHTML = '';
+      for (const [t, ic, col] of pick) {
+        const b = document.createElement('button'); b.type = 'button'; b.tabIndex = -1; b.setAttribute('role', 'menuitem'); b.className = 'v17c-chip'; b.setAttribute('data-say', t);
+        b.innerHTML = '<svg class="ic ic-' + col + '"><use href="#ic-' + ic + '"/></svg><span></span>'; b.lastChild.textContent = t; tray.appendChild(b);
+      }
+    };
+    fillTray();
     const feel = () => { try { _lastHapticMs = 0; triggerHaptic(40); } catch (e) {} try { playTone(880, 1180, 0.04, 'sine', 0.07); } catch (e) {} };
-    const setOpen = (on) => { tray.classList.toggle('open', !!on); btn.setAttribute('aria-expanded', on ? 'true' : 'false'); };
+    const setOpen = (on) => { if (on && !tray.classList.contains('open')) fillTray(); tray.classList.toggle('open', !!on); btn.setAttribute('aria-expanded', on ? 'true' : 'false'); };
     const sync = () => {
       const show = gameState === 'RACING' && RACE_DURATION_SEC > 30; // v7.1: in bet mode too (YOU car bubbles come only from this button)
       wrap.classList.toggle('show', show);

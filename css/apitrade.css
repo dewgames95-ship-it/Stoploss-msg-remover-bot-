@@ -252,3 +252,6 @@ a.at-card{display:flex;text-decoration:none}
 .at-bn-d i{width:6px;height:6px;border-radius:3px;background:var(--line-2,#888);opacity:.6;transition:width .2s,opacity .2s,background .2s;cursor:pointer}
 .at-bn-d i.on{width:18px;background:var(--brand);opacity:1}
 @media (prefers-reduced-motion:reduce){.at-bn-d i{transition:none}}
+/* v7.6.5 product tab strip (replaces the back header on the API Trade root screens) */
+.at-strip{gap:20px;margin:0 -16px 8px;padding:4px 16px 0;border:0}
+.at-strip .tab{font-size:17px!important}
