@@ -24,6 +24,7 @@ const PRODS = [
   {k:"earn", l:"Earn", ic:"earn", w:"earn", tip:["Earn", "<p>Flexible savings and locked subscriptions. Shown for review.</p>"]},
   {k:"game", l:"Money Game", ic:"car", w:"games", tip:["Money Game", "<p>Bets placed in the racing game, with its limits and win chance.</p>"]},
   {k:"predict", l:"Prediction", ic:"predict", w:"predict", tip:["Prediction", "<p>Prediction-market orders, positions and history, with its limits.</p>"]},
+  {k:"copy", l:"Copy Trading", ic:"users", w:"futures", tip:["Copy Trading", "<p>The user's AI-trader copies: invested amount, live PnL and how long each copy runs, plus closed copies with the 10% profit share taken. Read only.</p>"]},
   {k:"cfd", l:"CFD Trade", ic:"candle", w:"cfd", tip:["CFD Trade", "<p>Open CFD positions (forex, gold, indices, crypto). Change TP / SL or close at market.</p>"]}
 ];
 let TAB = "futures", SUB = "open";
@@ -161,6 +162,21 @@ function pCfd(){
   const body = sub === "open" ? (pos.length ? pos.map(c).join("") : emp("No open CFD positions.")) : (hist.length ? hist.slice(0, 30).map(h => histRow("candle", `${esc(h.sym)} ${h.side === "buy" ? "Buy" : "Sell"} ${fp(h.lots)} lot`, tstr(h.closed), sgn(h.pnl || 0), cls(h.pnl))).join("") : emp("No history yet."));
   return subSeg([["open", "Positions", pos.length], ["hist", "History"]], sub) + body;
 }
+/* v7.5: copy trading (read only) */
+function pCopy(){
+  if (!window.COPYX) return empty("Copy trading is not loaded.");
+  const sub = SUB === "hist" ? "hist" : "open"; let act = [], hist = [];
+  try { const st = peek(() => COPYX.cstate()); act = (st && st.active) || []; hist = (st && st.history) || []; } catch {}
+  const pct = c => { try { const v = window.SIM && SIM.copyPct ? SIM.copyPct(c, Date.now()) : null; return v == null ? 0 : v; } catch { return 0; } };
+  const mk = c => c.mk === "binary" ? "Up / Down" : c.mk === "spot" ? "Spot" : "Perp";
+  const ago = t => { const m = Math.max(1, Math.floor((Date.now() - t) / 6e4)); return m < 60 ? m + "m" : m < 1440 ? Math.floor(m / 60) + "h" : Math.floor(m / 1440) + "d"; };
+  const card = c => { const p = pct(c), pnl = (c.amt || 0) * p / 100;
+    return `<div class="a3-pc"><div class="a3-ph2"><div class="a3-pt"><b>${esc(c.name || "AI trader")}</b><span><i class="a3-tag">${mk(c)}</i> running ${ago(c.since || Date.now())}</span></div><div class="a3-pp"><b class="num ${cls(pnl)}">${sgn(pnl)}</b><small class="${cls(p)}">${sgn(p)}%</small></div></div>
+    <div class="a3-g">${tile("Invested", n2(c.amt || 0))}${tile("Value", n2((c.amt || 0) + pnl))}${tile("Stop-loss", c.sl ? "-" + c.sl + "%" : "Off")}${tile("Take-profit", c.tp ? "+" + c.tp + "%" : "Off")}</div></div>`; };
+  const body = sub === "open" ? (act.length ? act.map(card).join("") : emp("No active copies."))
+    : (hist.length ? hist.slice(0, 30).map(h => histRow("users", `${esc(h.name || "AI trader")} · ${mk(h)}`, `${tstr(h.end)} · ${esc(h.reason || "")}${h.fee ? " · share " + n2(h.fee) : ""}`, sgn(h.pnl || 0), cls(h.pnl))).join("") : emp("No closed copies yet."));
+  return subSeg([["open", "Active", act.length], ["hist", "Closed"]], sub) + body;
+}
 function cfdModify(id){
   const p = peek(() => CFD.positions()).find(x => x.id === id); if (!p) return;
   U.sheet("Modify CFD position", `<div class="a2-sh"><div class="a2-box">${kv("Symbol", esc(p.sym))}${kv("Side", p.side === "buy" ? "Buy" : "Sell")}${kv("Entry", fp(p.entry))}</div><div class="a2-g2">${field("Take profit price", "a3tp", p.tp || "", {step:"any", min:0, ph:"None"})}${field("Stop loss price", "a3sl", p.sl || "", {step:"any", min:0, ph:"None"})}</div><button class="a2-b pri" id="a3go">Save changes</button></div>`, el => {
@@ -170,8 +186,8 @@ function cfdModify(id){
 function panelHtml(s){
   const pr = PRODS.find(x => x.k === TAB) || PRODS[0];
   const strip = `<div class="a3-stripw" id="a3sw"><div class="a2-chips row a3-strip" id="a3tabs" role="tablist">${PRODS.map(p => `<button type="button" role="tab" aria-selected="${p.k === TAB}" class="a2-chip ${p.k === TAB ? "on" : ""}" data-v="${p.k}"><i class="a3-ti">${pIc(p.ic)}</i><span>${p.l}</span></button>`).join("")}</div></div>`;
-  const head = `<div class="a3-wb"><span class="a2-hi">${pIc(pr.ic, 18)}</span><div><b>${pr.l} wallet</b><small class="num">${n2(bal(pr.w))} USDT</small></div>${tipBtn("prod")}<button class="a2-b sm" data-adjw="${pr.w}">${I("plus", 14)} Balance</button></div>`;
-  const body = TAB === "futures" ? pFut(s) : TAB === "spot" ? pSpot(s) : TAB === "binary" ? pBin(s) : TAB === "options" ? pOpt(s) : TAB === "earn" ? pEarn(s) : TAB === "game" ? pGame() : TAB === "predict" ? pPred() : pCfd();
+  const head = `<div class="a3-wb"><span class="a2-hi">${pIc(pr.ic, 18)}</span><div><b>${pr.k === "copy" ? "Futures wallet (copies are funded from it)" : pr.l + " wallet"}</b><small class="num">${n2(bal(pr.w))} USDT</small></div>${tipBtn("prod")}<button class="a2-b sm" data-adjw="${pr.w}">${I("plus", 14)} Balance</button></div>`;
+  const body = TAB === "futures" ? pFut(s) : TAB === "spot" ? pSpot(s) : TAB === "binary" ? pBin(s) : TAB === "options" ? pOpt(s) : TAB === "earn" ? pEarn(s) : TAB === "game" ? pGame() : TAB === "predict" ? pPred() : TAB === "copy" ? pCopy() : pCfd();
   return strip + head + `<div class="a3-body">${body}</div>`;
 }
 let ROOT = null, onChange = null;
