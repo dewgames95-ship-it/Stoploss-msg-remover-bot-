@@ -85,7 +85,7 @@ const ePrice = c => { if (c === "USDT") return 1; const p = M.get(c + "USDT"); r
 const eDp = c => c === "BTC" ? 6 : c === "ETH" ? 5 : c === "SOL" ? 3 : 2;
 const eFmt = (v, c) => (+v || 0).toLocaleString("en-US", {minimumFractionDigits:0, maximumFractionDigits:eDp(c)});
 const eFloor = (v, c) => { const k = Math.pow(10, eDp(c)); return Math.floor(v * k + 1e-9) / k; };
-const earnS = () => { const s = S(); s.earn = Object.assign({locked:[], flexInt:0, lockedInt:0}, s.earn || {}); if (!Array.isArray(s.earn.locked)) s.earn.locked = []; return s.earn; };
+const earnS = () => { const s = S(); if (!s.earn || typeof s.earn !== "object") s.earn = {}; const d = {locked:[], flexInt:0, lockedInt:0}; for (const k in d) if (s.earn[k] == null) s.earn[k] = d[k]; if (!Array.isArray(s.earn.locked)) s.earn.locked = []; return s.earn; };
 const YR = 365 * DAY, r6 = v => Math.round(v * 1e6) / 1e6;
 const posEnd = p => p.flex ? Infinity : p.start + p.days * DAY;
 /* interest accrued since the last daily payout (paid at 00:00 UTC) */
