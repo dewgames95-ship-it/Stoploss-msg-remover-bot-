@@ -431,9 +431,11 @@ function aggQv(rows, sec){
     else out.push(Object.assign({}, b, {time:t})); }
   return out;
 }
-async function history(sym, tf, endSec){
+async function history(sym, tf, endSec, fut){
   const p = pairs.get(sym), sec = TF_SEC[tf]; if (!p || !sec) return null;
   const endMs = endSec ? endSec * 1000 - 1 : 0, eq = endMs ? `&endTime=${endMs}` : "";
+  // v7.6: the Futures page chart reads USDⓈ-M futures klines (same candles as the exchange's futures chart); fapi has no 1s klines → sub-minute stays spot
+  if (fut && p.type === "crypto" && sec >= 60) return (await fapi(`/fapi/v1/klines?symbol=${sym}&interval=${tf}&limit=1000${eq}`)).map(KQ).filter(b => b.open > 0);
   if (p.type === "crypto"){
     if (sec < 60){
       // pages are contiguous (Binance returns a 1s kline for every second, trades or not) → fetch them in parallel

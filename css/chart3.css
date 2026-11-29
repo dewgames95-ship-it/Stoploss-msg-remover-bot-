@@ -360,3 +360,6 @@ html body .lqbox .lqb-r i{width:5px;height:5px}
 html body .lqbox .lqb-i{width:12px;height:12px;margin:-1px -1px -1px 0}
 html body .lqbox .lqb-i svg{width:10px;height:10px}
 html body .lqbox.sm{width:auto;padding:3px 5px 4px}
+/* v7.6: last-price dotted line only between the live candle and the price axis (Binance style) */
+.ovl2 .plive{position:absolute;height:0;border-top:1px dashed #B7BDC6;pointer-events:none;z-index:1}
+html[data-theme="light"] .ovl2 .plive{border-top-color:#474D57}

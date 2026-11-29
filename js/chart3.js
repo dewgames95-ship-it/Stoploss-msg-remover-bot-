@@ -342,19 +342,34 @@ function armMeasure(){
 function snapT(t){ const bs = CH.bars, sc = CH.sec || 60; if (!bs || !bs.length) return t; const L = bs.length - 1, lt = bs[L].time;
   if (t >= lt) return lt + Math.round((t - lt) / sc) * sc; let lo = 0, hi = L; while (lo < hi){ const m = (lo + hi) >> 1; if (bs[m].time < t) lo = m + 1; else hi = m; }
   return lo > 0 && t - bs[lo - 1].time < bs[lo].time - t ? bs[lo - 1].time : bs[lo].time; }
-function msPt(e){ const g = CH.geo(); if (!g || !MS.layer) return null; const r = MS.layer.getBoundingClientRect(), x = Math.min(e.clientX - r.left, g.pw - 1), y = Math.max(0, Math.min(e.clientY - r.top, g.h - 1));
+function msPt(e){ const g = CH.geo(); if (!g || !MS.layer) return null; const r = MS.layer.getBoundingClientRect(); return msXY(e.clientX - r.left, e.clientY - r.top); }
+function msXY(x, y){ const g = CH.geo(); if (!g) return null; x = Math.max(0, Math.min(x, g.pw - 1)); y = Math.max(0, Math.min(y, g.h - 1));
   const t = g.x2t(x), p = g.y2p(y); return t == null || p == null ? null : {t:snapT(t), p}; }
+/* v7.6: pixel position of a measure point (for relative finger drags) */
+function msPx(q){ const g = CH.geo(); if (!g || !q) return null; const x = g.t2x(q.t), y = g.p2y(q.p); return x == null || y == null ? null : {x, y}; }
 function initMeasure(wrap){
   wrap.querySelector(".msr")?.remove(); msClear();
   const L = MS.layer = document.createElement("div"); L.className = "msr"; wrap.appendChild(L);
-  L.addEventListener("pointerdown", e => { if (MS.phase !== 1 && MS.phase !== 2) return; e.preventDefault(); e.stopPropagation(); const q = msPt(e); if (!q) return;
+  /* v7.6 flow: ruler → crosshair (finger drag moves ONLY the crosshair, relative like TradingView mobile; a mouse just hovers it) →
+     a tap places the start point at the crosshair → tap-and-drag draws the measurement from that start (a mouse moves the end by hovering) →
+     release (or a mouse click) = final box → the next tap anywhere removes it. */
+  L.addEventListener("pointerdown", e => { if (MS.phase !== 1 && MS.phase !== 2) return; e.preventDefault(); e.stopPropagation();
     try { L.setPointerCapture(e.pointerId); } catch {}
-    MS.st = {x:e.clientX, y:e.clientY, moved:false};
-    if (MS.phase === 1){ MS.a = q; MS.b = q; MS.phase = 2; MS.st.start = true; U.buzz(10); } else MS.b = q; });
-  L.addEventListener("pointermove", e => { if (MS.phase === 1){ if (e.pointerType === "mouse"){ const q = msPt(e); if (q) MS.c = q; } return; } if (MS.phase !== 2) return; if (MS.st && Math.hypot(e.clientX - MS.st.x, e.clientY - MS.st.y) > 8) MS.st.moved = true;
-    if (MS.st || e.pointerType === "mouse"){ const q = msPt(e); if (q) MS.b = q; } });
-  L.addEventListener("pointerup", e => { if (MS.phase !== 2 || !MS.st) return; e.stopPropagation(); const s0 = MS.st; MS.st = null; const q = msPt(e); if (q) MS.b = q;
-    if (s0.start && !s0.moved) return;   // first tap only set the start point: wait for the end point
+    const mouse = e.pointerType === "mouse";
+    if (mouse){ const q = msPt(e); if (q){ if (MS.phase === 1) MS.c = q; else MS.b = q; } }
+    MS.st = {x:e.clientX, y:e.clientY, moved:false, mouse, o:msPx(MS.phase === 1 ? MS.c : MS.b)}; });
+  L.addEventListener("pointermove", e => { if (MS.phase !== 1 && MS.phase !== 2) return; const s0 = MS.st;
+    if (s0 && Math.hypot(e.clientX - s0.x, e.clientY - s0.y) > 8) s0.moved = true;
+    let q = null;
+    if (e.pointerType === "mouse") q = msPt(e);
+    else if (s0 && s0.moved && s0.o) q = msXY(s0.o.x + e.clientX - s0.x, s0.o.y + e.clientY - s0.y);
+    if (!q) return; if (MS.phase === 1) MS.c = q; else MS.b = q; });
+  L.addEventListener("pointerup", e => { const s0 = MS.st; if ((MS.phase !== 1 && MS.phase !== 2) || !s0) return; e.stopPropagation(); MS.st = null;
+    if (MS.phase === 1){ if (s0.moved && !s0.mouse) return;   // finger drag only moved the crosshair
+      if (!MS.c) return; MS.a = {...MS.c}; MS.b = {...MS.c}; MS.phase = 2; U.buzz(10); return; }   // tap / click = place the start point
+    if (s0.mouse){ const q = msPt(e); if (q) MS.b = q; }
+    if (!s0.moved && !s0.mouse) return;   // a plain tap after placing: wait for the drag
+    if (!s0.moved && s0.mouse && MS.b.t === MS.a.t && MS.b.p === MS.a.p) return;
     MS.phase = 3; L.classList.remove("armed"); U.buzz(14); msBtns(); });
   L.addEventListener("pointercancel", () => { MS.st = null; });
   L.addEventListener("touchstart", e => { if (MS.phase === 1 || MS.phase === 2) e.preventDefault(); }, {passive:false});

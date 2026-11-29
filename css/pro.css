@@ -77,3 +77,8 @@ html:root[data-theme] .fxr .pc,html:root[data-theme] .bin-page .pc{margin-left:-
 .spk-on .spk-v,.spk-on .spk-d,.spk-on .spk-tt{opacity:1}
 .spk-sm .spk-tt{flex-direction:row;gap:6px;padding:3px 7px;top:-2px}
 .spk-lo .spk-tt{top:auto;bottom:0}.spk-sm.spk-lo .spk-tt{bottom:-2px}
+
+/* ===== v7.6: no accidental text selection / copy menu on long press (exchange-app feel).
+   Text stays selectable only in inputs, popup/sheet text, AI chat answers and posts/comments (.sel-ok). ===== */
+html:root body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+html:root :is(input,textarea,[contenteditable="true"],.sel-ok,.sel-ok *,.ai-bub,.ai-bub *,.uitip-b,.uitip-b *,.sheet-b p,.modal p,.ps-cm,.ps-cm *,[class*="comment"],[class*="cmt"],[class*="-post-t"]){-webkit-user-select:text;user-select:text;-webkit-touch-callout:default}
