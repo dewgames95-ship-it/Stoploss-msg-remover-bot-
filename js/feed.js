@@ -15,9 +15,15 @@ const live = s => hash(s, 1) < PROB;
 const priceOf = c => { if (c[0] === "USDT" || c[0] === "USDC") return 1; try { const p = window.M && M.get(c[0] + "USDT"); if (p && p.price > 0) return p.price; } catch (e) {} return c[4]; };
 function evt(s){
   const t = s * SLOT + SLOT * (0.05 + 0.9 * hash(s, 2));
-  let w = hash(s, 6) * WSUM, c = COINS[0]; for (const x of COINS){ if ((w -= x[2]) < 0){ c = x; break; } }
+  /* v7.6: coin = 80% USDT (BEP20/TRC20), 20% one of XRP/TRX/BTC/ETH/SOL/BNB */
+  const OTH = ["XRP","TRX","BTC","ETH","SOL","BNB"];
+  let c;
+  if (hash(s, 6) < 0.8) c = COINS[hash(s, 11) < 0.85 ? 0 : 1];
+  else { const k = OTH[Math.floor(hash(s, 12) * OTH.length) % OTH.length]; c = COINS.find(x => x[0] === k); }
   const d = c[3], px = priceOf(c), min = c[0] === "USDT" ? 1 : ((STD()[c[0]] || {}).min || 0);
-  let usd = Math.pow(10, 5 * Math.pow(hash(s, 4), 2.2));          // $1 .. $100,000, most of the mass at the small end
+  /* v7.6: 40% $1-100, 30% $100-1,000, 20% $1,000-10,000, 10% above $10,000 (up to $100,000); log-spread inside each band */
+  const bu = hash(s, 4), bl = bu < 0.4 ? [0, 2] : bu < 0.7 ? [2, 3] : bu < 0.9 ? [3, 4] : [4, 5];
+  let usd = Math.pow(10, bl[0] + (bl[1] - bl[0]) * hash(s, 10));
   if (hash(s, 5) < 0.4){ const st = usd >= 5000 ? 1000 : usd >= 1000 ? 500 : usd >= 200 ? 100 : usd >= 50 ? 50 : usd >= 10 ? 10 : 1; usd = Math.max(st, Math.round(usd / st) * st); }
   usd = Math.min(100000, Math.max(1, usd));
   let amt = usd / px;

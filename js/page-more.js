@@ -584,7 +584,7 @@ Pages.profile = () => {
     <section class="pf-card"><h3 class="pf-h">Earn &amp; Rewards</h3>
     ${G([["earn","Earn","#/earn"],["wallet","Assets","#/assets"],["pie","PnL Analysis","#/pnl"],["trophy","Rewards Hub","#/rewards"],["ring","Price Alerts","#/alerts"],["book","Tutorial","#/academy"]])}</section>
     <h3 class="pf-h">Account</h3>
-    <section class="pf-list">${L("shield","Verification",'<span class="pf-ok">Verified</span>',"data-ver")}${L("lock","Security Center","",'href="#/security"')}${L("history","Trade History","",'href="#/history"')}${L("gear","Settings & Preferences","",'href="#/settings"')}${L("grid","Practical Functions","","data-prac")}</section>
+    <section class="pf-list">${L("shield","Verification",'<span class="pf-ok">Verified</span>',"data-ver")}${L("lock","Security Center","",'href="#/security"')}${L("history","Trade History","",'href="#/history"')}${L("gear","Settings & Preferences","",'href="#/settings"')}${L("grid","Language",`<span class="pf-ok" style="color:var(--muted)">${window.LangPicker ? esc(LangPicker.current()[2]) : "English"}</span>`,"data-lang")}${L("grid","Practical Functions","","data-prac")}</section>
     <h3 class="pf-h">Help</h3>
     <section class="pf-list">${L("headset","Support","",'href="#/support"')}${L("users","Community","",'href="#/community"')}${L("chat","Feedback","","data-fb")}${L("info","About NovaTrade","",'href="#/about"')}</section>
     <button class="pf-sw" data-switch>Switch Account</button><button class="pf-sw pf-adm" data-adm-switch>Switch to Admin Panel</button></div>`;
@@ -604,6 +604,7 @@ Pages.profile = () => {
     $("[data-fb]").onclick = () => U.sheet("Feedback", `<textarea class="pm-ta" id="fbt" placeholder="Tell us what to improve" aria-label="Feedback"></textarea><div class="pm-err" id="fbe"></div><button class="btn btn-primary pm-cta" data-sv>Submit</button>`, el => {
       el.querySelector("[data-sv]").onclick = () => { if (el.querySelector("#fbt").value.trim().length < 3){ el.querySelector("#fbe").textContent = "Please write a few words."; return; } U.closeLayer(); toast("Thanks for your feedback", "ok"); };
     });
+    $("[data-lang]").onclick = () => window.LangPicker && LangPicker.open(l => { const b = $("[data-lang] .pf-r"); if (b) b.textContent = l[2]; });
     $("[data-prac]").onclick = () => { U.sheet("Practical Functions", `<div class="pf-list" style="margin:0">${L("ring","Price alerts","",'href="#/alerts" data-x')}${L("history","Trade history","","data-th2")}${L("wallet","Transactions","","data-tx")}${L("trophy","Rewards Hub","",'href="#/rewards" data-x')}${window.ACCT && ACCT.isReal() ? "" : L("reset","Reset demo account","","data-reset")}</div>`, el => {
       el.querySelectorAll("[data-x]").forEach(a => a.addEventListener("click", () => U.closeLayer()));
       el.querySelector("[data-tx]").onclick = () => U.sheet("Transactions", txList());
@@ -629,6 +630,7 @@ Pages.settings = () => {
     ${psec("Appearance",
       prow("Theme", "", sg("data-th", st0.theme, [["light", "Light"], ["dark", "Dark"], ["system", "System"]])) +
       prow("Price colour", `<span id="pmCmS">${st0.colorMode === "ru" ? "Red up / Green down" : "Green up / Red down"}</span>`, sg("data-cm", st0.colorMode, [["gu", "Green up"], ["ru", "Red up"]])))}
+    ${psec("Language", prow("Language", "App text stays English for now", `<span class="pm-s" id="pmLg">${window.LangPicker ? esc(LangPicker.current()[1] + " " + LangPicker.current()[2]) : "English"}</span>`, "data-lang", "tap"))}
     ${psec("Guide & tips",
       prow("Show tips on new screens", "A short walkthrough the first time you open a screen", swb("tips", st0.tips !== false), "data-rsw") +
       `<button class="pm-row tap" data-guides><span class="pm-main"><span class="pm-t">Guides · 6</span><span class="pm-s" style="display:block">Replay the walkthrough of any screen.</span></span><span class="chev">${ic("chev", 16)}</span></button>` +
@@ -652,6 +654,7 @@ Pages.settings = () => {
   return {html, title:"Settings", mount(r){
     const st = () => S().settings, saved = () => { store.save(); toast("Saved", "ok", 1000); };
     const seg = (attr, fn) => r.querySelectorAll(`[${attr}]`).forEach(b => b.onclick = () => { fn(b.getAttribute(attr)); r.querySelectorAll(`[${attr}]`).forEach(x => x.classList.toggle("on", x === b)); saved(); });
+    r.querySelector("[data-lang]")?.addEventListener("click", () => window.LangPicker && LangPicker.open(l => { const g = r.querySelector("#pmLg"); if (g) g.textContent = l[1] + " " + l[2]; }));
     seg("data-th", v => applyTheme(v));
     seg("data-cm", v => { st().colorMode = v; document.documentElement.dataset.cm = v; U.bus.emit("theme"); r.querySelector("#pmCmS").textContent = v === "ru" ? "Red up / Green down" : "Green up / Red down"; });
     seg("data-mm", v => { st().marginMode = v; });

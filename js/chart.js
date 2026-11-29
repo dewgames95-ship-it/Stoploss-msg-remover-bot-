@@ -123,9 +123,9 @@ function build(){
   S = {};
   const lineMode = tf === "tick" || type === "line";
   if (lineMode){
-    S.main = chart.addSeries(LW.AreaSeries, {lineColor:"#2E6BFF", topColor:"rgba(46,107,255,.30)", bottomColor:"rgba(46,107,255,0)", lineWidth:1.5, lineType: tf === "tick" ? 2 : 0, priceFormat:pf, autoscaleInfoProvider:fitInfo, lastPriceAnimation:1, lastValueVisible:false, priceLineVisible:(store.s.settings.chart || {}).pl !== false, priceLineColor: dark() ? "#B7BDC6" : "#474D57", priceLineStyle:2, crosshairMarkerRadius:3});
+    S.main = chart.addSeries(LW.AreaSeries, {lineColor:"#2E6BFF", topColor:"rgba(46,107,255,.30)", bottomColor:"rgba(46,107,255,0)", lineWidth:1.5, lineType: tf === "tick" ? 2 : 0, priceFormat:pf, autoscaleInfoProvider:fitInfo, lastPriceAnimation:1, lastValueVisible:false, priceLineVisible:false, priceLineColor: dark() ? "#B7BDC6" : "#474D57", priceLineStyle:2, crosshairMarkerRadius:3});
   } else {
-    S.main = chart.addSeries(LW.CandlestickSeries, {upColor:UP, downColor:DN, borderVisible:false, wickUpColor:UP, wickDownColor:DN, priceFormat:pf, autoscaleInfoProvider:fitInfo, lastValueVisible:false, priceLineVisible:(store.s.settings.chart || {}).pl !== false, priceLineColor: dark() ? "#B7BDC6" : "#474D57", priceLineStyle:2});
+    S.main = chart.addSeries(LW.CandlestickSeries, {upColor:UP, downColor:DN, borderVisible:false, wickUpColor:UP, wickDownColor:DN, priceFormat:pf, autoscaleInfoProvider:fitInfo, lastValueVisible:false, priceLineVisible:false, priceLineColor: dark() ? "#B7BDC6" : "#474D57", priceLineStyle:2});
   }
   chart.priceScale("right").applyOptions({mode: pctMode ? 2 : 0});
   try { LW.createTextWatermark(chart.panes()[0], {horzAlign:"center", vertAlign:"center", lines:[{text:"NovaTrade", color: dark() ? "rgba(148,163,184,.07)" : "rgba(100,116,139,.07)", fontSize:28, fontStyle:"700"}]}); } catch {}
@@ -583,7 +583,7 @@ function aiDraw(now, axisX){
     sv.style.cssText = "position:absolute;left:0;top:0;pointer-events:none;z-index:3;overflow:hidden"; sv._d = ""; ui.aiSvg = sv;
   }
   const L = bars.length - 1, ts = chart.timeScale(), xl = ts.logicalToCoordinate(L); if (xl == null) return clear();
-  const bw = Math.max(1, (ts.logicalToCoordinate(L + 1) ?? xl + 7) - xl), x0 = xl + Math.max(7, bw * 0.5 + 5);
+  const bw = Math.max(1, (ts.logicalToCoordinate(L + 1) ?? xl + 7) - xl), x0 = xl + Math.max(24, bw * 0.5 + 20);   // v7.6: a clear gap after the live candle
   let x1, frac = 1;
   if (ui.mode === "bin"){ const te = binExpFn ? binExpFn() : 0, xe = te ? timeToX(te / 1000) : null;   // stops a little before the expiry line
     x1 = xe == null ? axisX - 8 : xe - Math.min(10, Math.max(4, (xe - x0) * 0.15)); x1 = Math.min(x1, axisX - 8);
@@ -636,6 +636,7 @@ let qvTm = 0;
 async function restJSON(hosts, path){ for (const h of hosts || []){ try { const r = await fetch(h + path, {cache:"no-store"}); if (r.ok) return await r.json(); } catch {} } throw new Error("rest"); }
 const kq = r => ({time: Math.floor(r[0]/1000), open:+r[1], high:+r[2], low:+r[3], close:+r[4], volume:+r[5], qv:+r[7]});
 async function candlesQ(s, t){
+  if (kfFut(s, t)){ try { const r = await M.history(s, t, null, true); if (r && r.length){ r.bn = true; r.fut = true; return r; } } catch {} }   // v7.6: Futures page = futures klines
   try { const r = await M.history(s, t); if (r && r.length){ r.bn = true; return r; } } catch {}   // v7.5: Binance klines with USDT volume (1,000 candles; 5s / 15s / 30s built from 1s)
   return M.candles(s, t);
 }
@@ -651,7 +652,7 @@ function moreCheck(){
 async function loadOlder(){
   const seq = loadSeq, s0 = sym, t0 = tf, first = bars[0].time, subMin = sec < 60;
   more.busy = true; let rows = null;
-  try { rows = await M.history(s0, t0, subMin ? first + sec : first); } catch {}   // sub-minute: re-read the first (maybe partial) bucket too
+  try { rows = await M.history(s0, t0, subMin ? first + sec : first, kf.fut); } catch {}   // sub-minute: re-read the first (maybe partial) bucket too
   more.busy = false;
   if (seq !== loadSeq || s0 !== sym || t0 !== tf || !chart || !bars.length) return;
   if (!rows){ more.wait = Date.now() + 5000; return; }   // network hiccup: try again on the next pan after 5 s
@@ -665,10 +666,76 @@ async function loadOlder(){
   if (vr) ts.setVisibleLogicalRange({from: vr.from + n, to: vr.to + n});
   if (rows.length < 50) more.end = true;
 }
+/* ---- v7.6: LIVE candle = the exchange's own kline, not sampled ticks. Binance kline websocket (spot: data-stream / stream.binance.com,
+   futures page: fstream) for the open symbol + interval; while the socket is silent (blocked / reconnecting) the last 2 klines are read over REST
+   every 1.5 s. Every update overwrites the forming candle's open / high / low / close / volume with Binance's values, and the final update of a
+   candle that just closed fixes it too, so candles match Binance for the same pair, interval and time (UTC boundaries, like the API).
+   Sub-minute charts use the 1s kline (5s / 15s / 30s are built from it). Ticks still move the close in between (spot) for a smooth price. ---- */
+let kf = {ws:null, tm:0, poll:0, at:0, key:"", fut:false, iv:"", m1:null, retry:0};
+const KF_IV = {"1s":1, "5s":1, "15s":1, "30s":1, "1m":1, "5m":1, "15m":1, "1h":1, "4h":1, "1d":1, "3d":1, "1w":1, "1M":1};
+function kfFut(s, t){ const p = M.get(s); return !!p && p.type === "crypto" && /^#\/futures/.test(location.hash) && M.TF_SEC[t] >= 60; }
+function kfStop(){ clearTimeout(kf.tm); clearInterval(kf.poll); if (kf.ws){ kf.ws.onclose = kf.ws.onmessage = kf.ws.onerror = null; try { kf.ws.close(); } catch {} } kf = {ws:null, tm:0, poll:0, at:0, key:"", fut:false, iv:"", m1:null, retry:0}; }
+function kfApply(k, E){   // k = {time, open, high, low, close, volume, qv} of interval kf.iv · E = exchange time of this update (ms)
+  if (!bars.length) return; const L = bars.length - 1, last = bars[L];
+  if (kf.iv === "1s" && sec > 1){   // build the 5s / 15s / 30s bucket from its 1s klines
+    const t = Math.floor(k.time / sec) * sec; if (t < last.time) return; if (kf.k1 && k.time > kf.k1 + 1) kfFill(); kf.k1 = Math.max(kf.k1 || 0, k.time);
+    let b = t === last.time ? last : null;
+    if (!b){ b = {time:t, open:k.open, high:k.high, low:k.low, close:k.close, volume:0, qv:0}; bars.push(b); kf.m1 = null; }
+    if (!kf.m1 || kf.m1.t !== k.time || kf.m1.b !== b) kf.m1 = {t:k.time, b, h:b.time === k.time ? -Infinity : b.high, l:b.time === k.time ? Infinity : b.low, v:b.time === k.time ? 0 : b.volume || 0, q:b.time === k.time ? 0 : b.qv || 0};
+    const m = kf.m1, tc = kfTc(b, E); if (b.time === k.time) b.open = k.open;
+    b.close = tc != null ? tc : k.close; b.high = Math.max(m.h, k.high, b.close); b.low = Math.min(m.l, k.low, b.close); b.volume = m.v + k.volume; if (b.qv != null || k.qv != null) b.qv = m.q + (k.qv || 0);
+    dirty = true; return;
+  }
+  if (kf.iv === "1s"){ if (kf.k1 && k.time > kf.k1 + 1) kfFill(); kf.k1 = Math.max(kf.k1 || 0, k.time); }   // a skipped 1s kline → repair over REST
+  if (k.time > last.time){ bars.push(Object.assign({}, k)); dirty = true; return; }
+  if (k.time === last.time){ const tc = kfTc(last, E); Object.assign(last, k); if (tc != null){ last.close = tc; last.high = Math.max(last.high, tc); last.low = Math.min(last.low, tc); } dirty = true; return; }
+  const i = findIdx(k.time);
+  if (i < 0){ if (k.time < bars[0].time) return; let j = L; while (j > 0 && bars[j - 1].time > k.time) j--; bars.splice(j, 0, Object.assign({}, k)); kf.all = true; dirty = true; return; }   // a candle the tick feed skipped
+  const b = bars[i];
+  if (b.open !== k.open || b.high !== k.high || b.low !== k.low || b.close !== k.close || b.volume !== k.volume){ Object.assign(b, k); kf.all = true; dirty = true; }
+}
+/* a 1s kline the socket skipped (it pushes about once a second) → re-read the last minute of 1s klines over REST and repair those candles */
+function kfFill(){
+  if (kf.filling){ kf.again = true; return; } kf.filling = true; kf.again = false; const s0 = sym, t0 = tf, key = kf.key, C0 = window.CONFIG || {};
+  setTimeout(async () => { try { const rows = (await restJSON(C0.BINANCE_REST, `/api/v3/klines?symbol=${s0}&interval=1s&limit=60`)).map(kq);
+      if (kf.key !== key || sym !== s0 || tf !== t0 || !bars.length) return; const lastT = rows.length ? rows[rows.length - 1].time : 0;
+      const bk = new Map(); rows.forEach(r => { const t = Math.floor(r.time / sec) * sec, a = bk.get(t); if (!a) bk.set(t, Object.assign({}, r, {time:t})); else { a.high = Math.max(a.high, r.high); a.low = Math.min(a.low, r.low); a.close = r.close; a.volume += r.volume; a.qv += r.qv; } });
+      [...bk.values()].forEach(a => { if (a.time + sec > lastT || a.time < bars[0].time) return;   // closed candles only (the forming one stays on the socket)
+        const i = findIdx(a.time); if (i >= 0){ if (sec > 1 && bk.size && a.time === Math.floor(rows[0].time / sec) * sec) return; Object.assign(bars[i], a); }
+        else { let j = bars.length; while (j > 0 && bars[j - 1].time > a.time) j--; bars.splice(j, 0, a); }
+        kf.all = true; dirty = true; });
+    } catch {} finally { if (kf.key === key){ kf.filling = false; if (kf.again) kfFill(); } } }, 1200);
+}
+/* the latest real trade (spot aggTrade of this chart's pair) when it is NEWER than the kline update and inside this candle: the live close
+   never steps back to the ~1-2 s older kline close; otherwise null (= the kline's own close) */
+function kfTc(b, E){ if (kf.fut || !E || b !== bars[bars.length - 1] || !M.book || M.book.sym !== sym) return null; const tr = (M.trades || [])[0];
+  return tr && tr.t > E && Math.floor(tr.t / 1000 / sec) * sec === b.time ? tr.p : null; }
+function kfStart(){
+  kfStop(); const p = M.get(sym); if (!chart || !p || tf === "tick" || !KF_IV[tf]) return;
+  const fut = kfFut(sym, tf) && !!(bars.fut), spot = p.type === "crypto" && !fut, bnf = p.src === "bnf" && sec >= 60;
+  if (!fut && !spot && !bnf) return;   // FX / stocks / metals keep their own live source
+  const C0 = window.CONFIG || {}, iv = sec < 60 ? "1s" : tf, s0 = sym, t0 = tf, key = s0 + "|" + t0, useF = fut || bnf;
+  kf.key = key; kf.fut = fut; kf.iv = iv;
+  const mine = () => kf.key === key && sym === s0 && tf === t0 && !!chart;
+  const rest = async () => { if (!mine() || document.hidden || Date.now() - kf.at < 2500) return;
+    const t0q = Date.now(); try { const rows = useF ? await restJSON(C0.BINANCE_FAPI, `/fapi/v1/klines?symbol=${s0}&interval=${iv}&limit=2`) : await restJSON(C0.BINANCE_REST, `/api/v3/klines?symbol=${s0}&interval=${iv}&limit=2`);
+      if (mine() && Date.now() - kf.at >= 2500) rows.map(kq).forEach(k => kfApply(k, t0q)); } catch {} };
+  kf.poll = setInterval(rest, 1500);
+  const hosts = useF ? (C0.BINANCE_FWS || []) : (C0.BINANCE_WS || []); if (!hosts.length || typeof WebSocket === "undefined") return;
+  const open = () => { if (!mine()) return; let w;
+    try { w = kf.ws = new WebSocket(hosts[kf.retry % hosts.length] + `/ws/${s0.toLowerCase()}@kline_${iv}`); } catch { return; }
+    let got = false;
+    w.onmessage = ev => { if (!mine()) return; let d; try { d = JSON.parse(ev.data); } catch { return; } const k = d && d.k; if (!k) return; got = true; kf.at = Date.now();
+      kfApply({time: Math.floor(k.t / 1000), open:+k.o, high:+k.h, low:+k.l, close:+k.c, volume:+k.v, qv:+k.q}, +d.E || 0); };
+    w.onerror = () => { try { w.close(); } catch {} };
+    w.onclose = () => { if (!mine() || kf.ws !== w) return; kf.retry++; kf.tm = setTimeout(open, got ? 1000 : Math.min(20000, 1500 * kf.retry)); };
+  };
+  open();
+}
 async function qvPoll(){
-  if (document.hidden || !bars.length || sec < 60) return; const s0 = sym, t0 = tf, p = M.get(s0), C0 = window.CONFIG || {};
+  if (document.hidden || !bars.length || sec < 60) return; if (Date.now() - kf.at < 6000) return;   // v7.6: the kline feed already carries Binance volume const s0 = sym, t0 = tf, p = M.get(s0), C0 = window.CONFIG || {};
   try {
-    const rows = p.type === "crypto" ? await restJSON(C0.BINANCE_REST, `/api/v3/klines?symbol=${s0}&interval=${t0}&limit=2`) : p.src === "bnf" ? await restJSON(C0.BINANCE_FAPI, `/fapi/v1/klines?symbol=${s0}&interval=${t0}&limit=2`) : null;
+    const rows = p.type === "crypto" && kf.fut ? await restJSON(C0.BINANCE_FAPI, `/fapi/v1/klines?symbol=${s0}&interval=${t0}&limit=2`) : p.type === "crypto" ? await restJSON(C0.BINANCE_REST, `/api/v3/klines?symbol=${s0}&interval=${t0}&limit=2`) : p.src === "bnf" ? await restJSON(C0.BINANCE_FAPI, `/fapi/v1/klines?symbol=${s0}&interval=${t0}&limit=2`) : null;
     if (!rows || s0 !== sym || t0 !== tf) return;
     rows.map(kq).forEach(k => { const i = findIdx(k.time); if (i >= 0){ const b = bars[i]; if (k.volume >= b.volume || i < bars.length - 1){ b.volume = k.volume; b.qv = k.qv; } } });
     dirty = true; if (hover != null) crossBox();
@@ -677,7 +744,7 @@ async function qvPoll(){
 async function load(s, timeframe){
   sym = s; tf = timeframe; sec = M.TF_SEC[tf];
   const seq = ++loadSeq;
-  more = {busy:false, end:false, src:false, wait:0};
+  more = {busy:false, end:false, src:false, wait:0}; kfStop();
   bars = []; aiSt = null; closeMk(); build(); msg("Loading…");
   let data = [];
   for (let i=0;i<5;i++){
@@ -692,25 +759,29 @@ async function load(s, timeframe){
   setAll();
   chart.timeScale().scrollToRealTime();
   msg(bars.length ? "" : "Waiting for live data…");
+  if (data.fut) bars.fut = true;
   clearInterval(qvTm); qvTm = bars.length && bars[0].qv != null && sec >= 60 ? setInterval(qvPoll, 5000) : 0;
+  kfStart();
   if (p?.price) onTick(sym, p.price);
 }
 function msg(t){ if (ui.msg) ui.msg.innerHTML = !t ? "" : t === "Loading…" && U.skel ? `<div class="sk-chart">${U.skel(1, "card")}</div>` : `<span>${t}</span>`; }
 
+/* v7.6: on a Binance kline-fed chart a new candle opens at its first trade (like Binance), not at the previous close */
 function onTick(s, price){
   if (s !== sym || !price || !chart) return;
+  if (kf.fut) return;   // v7.6: futures chart = futures klines only (websocket, or REST every 1.5 s): the spot tick feed is never mixed in
   const now = Math.floor(Date.now()/1000), l0 = bars[bars.length-1], bt = sec > 86400 && l0 && now < l0.time + sec ? l0.time : Math.floor(now/sec)*sec, l = l0;
   if (l && bt < l.time) return;
   const nonC = M.get(sym).type !== "crypto";
   if (l && l.time === bt){ l.high = Math.max(l.high, price); l.low = Math.min(l.low, price); l.close = price; if (nonC) l.volume += 1; }
-  else bars.push(Object.assign({time:bt, open: l ? l.close : price, high:price, low:price, close:price, volume: nonC ? 1 : 0}, l && l.qv != null ? {qv:0} : {}));
+  else bars.push(Object.assign({time:bt, open: l && !kf.key ? l.close : price, high:price, low:price, close:price, volume: nonC ? 1 : 0}, l && l.qv != null ? {qv:0} : {}));
   dirty = true; msg("");
 }
-function onTrade(s, tr){ if (s !== sym || !bars.length) return; const bt = Math.floor(tr.t/1000/sec)*sec, l = bars[bars.length-1]; if (l.time === bt){ l.volume += tr.q; if (l.qv != null) l.qv += tr.q * tr.p; } }
+function onTrade(s, tr){ if (s !== sym || !bars.length || kf.fut || Date.now() - kf.at < 4000) return; const bt = Math.floor(tr.t/1000/sec)*sec, l = bars[bars.length-1]; if (l.time === bt){ l.volume += tr.q; if (l.qv != null) l.qv += tr.q * tr.p; } }
 function loop(){
   raf = requestAnimationFrame(loop);
   const n = performance.now();
-  if (dirty && n - lastRender >= 120){ dirty = false; lastRender = n; renderLast(); }
+  if (dirty && n - lastRender >= 120){ dirty = false; lastRender = n; if (kf.all){ kf.all = false; setAll(); } else renderLast(); }
   if (aiOn && n - aiLast > 500){ aiLast = n; aiSync(); }
   overlay(); drawGrid(); renderDraw(); if (CH.frame) CH.frame();   // every frame → HTML labels move in sync with the canvas while panning
 }
@@ -815,6 +886,10 @@ function overlay(){
   if (y != null){
     const left = tf !== "tick" && cp.cd !== false ? Math.max(0, last.time + sec - now/1000) : null;
     const cd = left == null ? "" : sec < 60 ? mmss(Math.min(left, sec)) : left >= 3600 ? `${Math.floor(left/3600)}:${String(Math.floor(left%3600/60)).padStart(2,"0")}:${String(Math.floor(left%60)).padStart(2,"0")}` : mmss(left);
+    // v7.6: the last-price dotted line runs only from the live candle to the price axis (like Binance), never through the candles
+    if (cp.pl !== false){ const ts0 = chart.timeScale(), xl0 = ts0.logicalToCoordinate(L); let bs0 = 6; try { bs0 = ts0.options().barSpacing || 6; } catch {}
+      const x0 = xl0 == null ? null : Math.max(0, xl0 + ((tf === "tick" || type === "line") ? 2 : bs0 / 2 + 2));
+      if (x0 != null && x0 < axisX - 2) h += `<div class="plive" style="left:${Math.round(x0)}px;width:${Math.round(axisX - x0)}px;top:${Math.round(y * 2) / 2}px"></div>`; }
     h += `<div class="pbox ${last.close >= last.open ? "pu" : "pd"}" style="top:${y}px">${M.fmtPx(p, last.close)}${cd ? `<br>${cd}` : ""}</div>`;
     // "+" next to the live price: drag it up/down to create TP (profit side) or SL (loss side) for the latest position
     const tradeable = ui.mode !== "bin" && ui.mode !== "none", myPos = tradeable ? s.fut.positions.filter(x => x.sym === sym).slice(-1)[0] : null;
@@ -887,16 +962,17 @@ function overlay(){
     const cls = win == null ? "n" : win ? "g" : "r", up = pos.dir === "up";
     if (xs != null && xs > 0 && xs < axisX){ h += `<div class="start-line" style="left:${xs}px"></div><div class="bin-dot ${up ? "g" : "r"}" style="left:${xs}px;top:${ye0}px"></div>`; }
     let xex = null; if (xe != null && okT){ xex = Math.min(Math.max(xe, 34), axisX - 38); h += `<div class="exp-line" style="left:${xex}px"><span class="cd lb" style="--lt:${HH - 24 - used.length * 18}px">⏱ ${mmss(lft)}</span></div>`; }   // v7.5: countdown at the foot of the line, never under the AI pill
-    const amt = (win == null ? "+" + money(pos.amount) : win ? "+" + money(pnl) : "-" + money(pos.amount)) + " USDT", txt = amt, pw = Math.round((amt.length + (up ? 5 : 7)) * 6.7 + 34);
-    let L;
-    if (xs != null && xs > 0 && xs < axisX && xs - 8 - pw >= 4) L = xs - 8 - pw;                      // left of the start line
-    else if (xex != null && xex + 10 + pw <= axisX - 2) L = xex + 10;                                 // a bit to the side of the expiry line
-    else if (xs != null && xs > 0 && xs < axisX) L = Math.min(xs + 8, axisX - pw - 2);
-    else L = 6;
-    let cy = ye0 + (up ? -19 : 19); if (y != null && Math.abs(cy - y) < 15) cy = ye0 + (up ? 19 : -19);   // keep the live price line free
-    while (used.some(u => Math.abs(u - cy) < 26)) cy += 26; used.push(cy);
-    cy = Math.max(14, Math.min(HH - 14, cy));
-    h += `<div class="bin-card ${cls} ${up ? "u" : "d"}" style="left:${L}px;top:${cy}px" aria-label="${up ? "Up" : "Down"} trade ${txt}"><i class="bc-ic">${up ? '<svg viewBox="0 0 12 12"><path d="M6 1.5l5 8H1z"/></svg>' : '<svg viewBox="0 0 12 12"><path d="M6 10.5l5-8H1z"/></svg>'}</i><em class="bc-d">${up ? "Up" : "Down"}</em><b class="num">${amt}</b></div>`;
+    // v7.6: the tag shows the TOTAL payout (stake + profit: 10 → 19.20) while winning, the stake lost (-10.00) while losing.
+    // Small, stuck ON the trade's entry line, right corner just left of the price-axis label; never over the live candle.
+    const amt = (win == null ? money(pos.amount) : win ? money(pos.amount + pnl) : "-" + money(pos.amount)) + " USDT", txt = amt, pw = Math.round((amt.length + (up ? 3 : 5)) * 5.6 + 30);
+    let R = axisX - 6;
+    const xl = chart.timeScale().logicalToCoordinate(L); let bsp = 6; try { bsp = chart.timeScale().options().barSpacing || 6; } catch {}
+    if (xl != null && xl + bsp / 2 + 6 > R - pw) R = Math.min(R, xl - bsp / 2 - 6);                       // live candle at the right: keep the tag left of it
+    while (used.some(u => Math.abs(u.y - ye0) < 18 && R > u.l - 4 && R - pw < u.r + 4)) R = used.find(u => Math.abs(u.y - ye0) < 18 && R > u.l - 4 && R - pw < u.r + 4).l - 6;
+    if (R - pw < 2) R = pw + 2;
+    used.push({y:ye0, l:R - pw, r:R});
+    const cy = Math.max(10, Math.min(HH - 10, ye0));
+    h += `<div class="bin-card rt ${cls} ${up ? "u" : "d"}" style="left:${R}px;top:${cy}px" aria-label="${up ? "Up" : "Down"} trade ${txt}"><i class="bc-ic">${up ? '<svg viewBox="0 0 12 12"><path d="M6 1.5l5 8H1z"/></svg>' : '<svg viewBox="0 0 12 12"><path d="M6 10.5l5-8H1z"/></svg>'}</i><em class="bc-d">${up ? "Up" : "Down"}</em><b class="num">${amt}</b></div>`;
   });
   // Support / Resistance zones: thin translucent rectangles from the first touch to the price axis
   if (srOn && srZones.length && !(tf === "tick" || type === "line")){
@@ -1095,13 +1171,13 @@ function setInds(list){
   const aiCh = added.includes("AI") || (inds.includes("AI") && !list.includes("AI"));
   inds = list.slice(); if (ui.mode === "bin") store.s.settings.aiFc = inds.includes("AI"); else store.s.settings.aiFc2 = inds.includes("AI"); store.s.settings.inds = inds.filter(k => k !== "AI"); store.save();   // AI Forecast (binary only) keeps its own on/off flag
   const keep = chart ? chart.timeScale().getVisibleLogicalRange() : null; build(); if (aiCh) chart.timeScale().scrollToRealTime(); else if (keep) chart.timeScale().setVisibleLogicalRange(keep); return true; }
-function applyPrefs(){ if (!S.main) return; try { S.main.applyOptions({priceLineVisible:(store.s.settings.chart || {}).pl !== false}); } catch {} syncLines(); if (ui.ovl2) ui.ovl2._h = null; }
+function applyPrefs(){ if (!S.main) return; try { S.main.applyOptions({priceLineVisible:false}); } catch {} syncLines(); if (ui.ovl2) ui.ovl2._h = null; }
 function refresh(){ if (!chart) return; const keep = chart.timeScale().getVisibleLogicalRange(); srKey = ""; liqData = null; build(); if (keep) chart.timeScale().setVisibleLogicalRange(keep); }
 function setType(t){ type = t; store.s.settings.chartType = t; store.save(); build(); chart.timeScale().scrollToRealTime(); }
 function zoom(f){ if (!chart) return; const ts = chart.timeScale(), cur = ts.options().barSpacing; ts.applyOptions({barSpacing: U.clamp(cur * f, 1, 60)}); }
 function reset(){ chart?.timeScale().scrollToRealTime(); chart?.priceScale("right").applyOptions({autoScale:true}); checkAuto(); }
 function resize(){ if (chart && el) chart.applyOptions({width: el.clientWidth, height: el.clientHeight}); }
-function destroy(){ liqLiveOff(); clearInterval(qvTm); qvTm = 0; closeMk(); aiOn = false; aiSt = null; aiSum = null; extraSpec = []; offs.forEach(f => f()); offs = []; ro?.disconnect(); cancelAnimationFrame(raf); if (chart) chart.remove(); chart = null; S = {}; lines.clear(); loadSeq++; bars = []; draw = {tool:null, temp:null}; ui.xlab?.remove(); }
+function destroy(){ kfStop(); liqLiveOff(); clearInterval(qvTm); qvTm = 0; closeMk(); aiOn = false; aiSt = null; aiSum = null; extraSpec = []; offs.forEach(f => f()); offs = []; ro?.disconnect(); cancelAnimationFrame(raf); if (chart) chart.remove(); chart = null; S = {}; lines.clear(); loadSeq++; bars = []; draw = {tool:null, temp:null}; ui.xlab?.remove(); }
 async function perfStats(s){
   const out = {}; try {
     const d = await M.candles(s, "1d"); if (!d.length) return out; const last = d[d.length-1].close;
@@ -1109,5 +1185,5 @@ async function perfStats(s){
   } catch {} return out;
 }
 
-window.CH = {setExtra: l => { extraSpec = Array.isArray(l) ? l : []; syncLines(); }, liqState: () => liqData, geo: () => chart && S.main && bars.length ? {sym, el, tf, sec, pw: chart.timeScale().width(), h: chart.panes()[0].getHeight(), t2x: timeToX, x2t: xToTime, p2y: p => S.main.priceToCoordinate(p), y2p: y => S.main.coordinateToPrice(y)} : null, IDEF, IS, refresh, MAXI, setBinExp: f => { binExpFn = f; }, mount, load, zoom, reset, destroy, setInds, setType, resize, syncLines, setTool, undoDraw, clearDraw, performance: perfStats, get tool(){ return draw.tool; }, get mode(){ return ui.mode; }, aiState: () => ({on:aiOn, st:aiSt, sum:aiSum}), get inds(){ return inds; }, get type(){ return type; }, get bars(){ return bars; }, get sec(){ return sec; }, applyPrefs, fmtVol};
+window.CH = {setExtra: l => { extraSpec = Array.isArray(l) ? l : []; syncLines(); }, liqState: () => liqData, geo: () => chart && S.main && bars.length ? {sym, el, tf, sec, pw: chart.timeScale().width(), h: chart.panes()[0].getHeight(), t2x: timeToX, x2t: xToTime, p2y: p => S.main.priceToCoordinate(p), y2p: y => S.main.coordinateToPrice(y)} : null, IDEF, IS, refresh, MAXI, setBinExp: f => { binExpFn = f; }, mount, load, zoom, reset, destroy, setInds, setType, resize, syncLines, setTool, undoDraw, clearDraw, performance: perfStats, get tool(){ return draw.tool; }, get mode(){ return ui.mode; }, aiState: () => ({on:aiOn, st:aiSt, sum:aiSum}), get inds(){ return inds; }, get type(){ return type; }, get bars(){ return bars; }, get feed(){ return {fut:kf.fut, iv:kf.iv, ws:!!kf.ws, live:Date.now() - kf.at < 5000}; }, get sec(){ return sec; }, applyPrefs, fmtVol};
 })();

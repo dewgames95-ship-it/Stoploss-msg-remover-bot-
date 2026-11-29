@@ -15,3 +15,16 @@
 .shr-cp{display:flex;align-items:center;justify-content:center;gap:6px;width:100%;height:40px;margin-top:6px;font-size:13px;font-weight:600;color:var(--muted);background:none}
 .shr-cp:active{color:var(--text)}
 .shr-b{font-size:12.5px;padding:0 4px}
+
+/* v7.6 swipeable card designs */
+.shr{max-height:calc(100dvh - 24px);overflow-y:auto}
+.shr-cv{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;width:min(100%,calc(56vh * .8085));margin:0 auto;overscroll-behavior-x:contain}
+.shr-cv::-webkit-scrollbar{display:none}
+.shr-cv .shr-c{flex:0 0 100%;width:100%;height:auto;aspect-ratio:760/940;max-height:none;scroll-snap-align:center;display:block}
+.shr-dots button{width:8px;height:8px;border:0;box-shadow:none;background:var(--line-2,#555);transition:width .2s,background .2s;border-radius:4px}
+.shr-dots button.on{width:22px;background:var(--brand,#2E6BFF);border:0;box-shadow:none}
+.shr-dots{margin:12px 0}
+.shr-act .shr-b svg{width:17px;height:17px;flex:0 0 17px}
+.shr-act .shr-b span{overflow:hidden;text-overflow:ellipsis}
+.shr-act{gap:6px}.shr-act .shr-b{font-size:12px;gap:4px;padding:0 2px}.shr-act .shr-b svg{width:16px;height:16px;flex:0 0 16px}
+.shr-act .shr-b[data-save]{flex-grow:1.35}
