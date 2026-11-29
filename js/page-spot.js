@@ -252,7 +252,7 @@ Pages.spot = (params) => {
     const tb = bids.reduce((a, b) => a + val(b), 0), ta = asks.reduce((a, b) => a + val(b), 0), bp = tb + ta ? tb / (tb + ta) * 100 : 50;
     box.innerHTML = `<div class="fh"><span>Price<br>(${Q})</span><span>Amount<br>(${esc(unit)})</span></div>
       ${asks.some(Boolean) ? asks.map(a => row(a, "down")).join("") : '<div class="skel" style="height:100px"></div>'}
-      <div class="mid" data-bp="${p.price}"><b class="num ${p.dir >= 0 ? "up" : "down"}">${M.fmtPx(p)}</b><small class="num">≈ $${money(p.price * (p.quote === "USDT" ? M.usdtUsd() : 1))}</small></div>
+      <div class="mid" data-bp="${p.price}"><b class="num ${p.dir >= 0 ? "up" : "down"}">${M.fmtPx(p)}</b><small class="num">$${money(p.price * (p.quote === "USDT" ? M.usdtUsd() : 1))}</small></div>
       ${bids.map(b => row(b, "up")).join("")}${outside ? `<div class="ob-out">${ic("info",11)} ${outside} of your orders outside the visible book</div>` : ""}
       <div class="sp-ratio num"><span class="up">${bp.toFixed(0)}%</span><div class="bar"><i style="width:${bp}%"></i></div><span class="down">${(100 - bp).toFixed(0)}%</span></div>
       <button class="sp-prec" data-prec type="button"><span class="num">${M.fmtPx(p, stp)}</span>${ic("chevd",13)}</button>`;

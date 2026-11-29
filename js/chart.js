@@ -540,18 +540,25 @@ const AI_MIN = 120, AI_N = 40;
 const aiDur = s => s < 60 ? Math.round(s) + "s" : s < 3600 ? Math.round(s / 60) + "m" : s < 86400 ? (Math.round(s / 360) / 10) + "h" : Math.round(s / 86400) + "d";
 function aiHash(str){ let h = 2166136261; for (let i = 0; i < str.length; i++){ h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
 function aiRng(seed){ let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ t >>> 15, t | 1); t ^= t + Math.imul(t ^ t >>> 7, t | 61); return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
-function aiMtr(){   // median relative range of the last ~30 candles
-  const L = bars.length - 1, tr = [];
-  for (let i = Math.max(0, L - 30); i <= L; i++){ const b = bars[i], r = b.open || b.close; if (r) tr.push((b.high - b.low) / r); }
-  tr.sort((x, y) => x - y); return Math.max(tr[tr.length >> 1] || 0, 0.00004);
+/* v7.6.3: the call is the SAME for every user and survives refresh — seeded only by symbol + interval + a fixed time anchor
+   (Up / Down: the selected expiry; other charts: a fixed clock bucket of the horizon), and momentum / range are read from
+   candles that had already CLOSED at that anchor (identical Binance data for everybody). Held until the expiry / bucket end. */
+function aiIdx(tsec){ let i = bars.length - 1; while (i > 0 && +bars[i].time + sec > tsec) i--; return i; }
+let aiBinP = {t: 0, P: 0};
+function aiAnchor(now){
+  if (ui.mode === "bin"){ const te = binExpFn ? binExpFn() : 0; if (!te) return null; const tes = Math.round(te / 1000);
+    /* the expiry is "now + period", so it shifts by a few seconds on every refresh: anchor on a clock bucket of the period
+       length instead, so the same call shows after a refresh and for everyone who opens it in the same window */
+    if (aiBinP.t !== tes) aiBinP = {t: tes, P: Math.max(AI_MIN, Math.ceil(Math.max(1, (te - now) / 1000) / 30) * 30)};   // period frozen per expiry
+    const P = aiBinP.P, b0 = Math.floor(tes / P) * P;
+    return {key: "bin|" + P + "|" + b0, ref: b0 - P, until: tes * 1000, span: P}; }
+  const B = Math.max(AI_MIN, sec * 20), t0 = Math.floor(now / 1000 / B) * B;
+  return {key: "x|" + B + "|" + t0, ref: t0, until: (t0 + B) * 1000, span: B};
 }
-function aiSpan(now){   // seconds the line covers: Up / Down = up to the expiry line of the selected time period
-  if (ui.mode === "bin"){ const te = binExpFn ? binExpFn() : 0; return te ? Math.max(1, Math.round((te - now) / 1000)) : 0; }
-  return Math.max(AI_MIN, sec * 20);
-}
-function aiBuild(span, now){
-  const L = bars.length - 1, last = bars[L], mtr = aiMtr(), hold = Math.max(AI_MIN, span);
-  const r = aiRng(aiHash(sym + "|" + tf + "|" + span + "|" + Math.floor(now / 1000)));
+function aiBuild(an){
+  const L = aiIdx(an.ref), last = bars[L], span = an.span, hold = Math.max(AI_MIN, span);
+  let mtr; { const tr = []; for (let i = Math.max(0, L - 30); i <= L; i++){ const b = bars[i], q = b.open || b.close; if (q) tr.push((b.high - b.low) / q); } tr.sort((x, y) => x - y); mtr = Math.max(tr[tr.length >> 1] || 0, 0.00004); }
+  const r = aiRng(aiHash(sym + "|" + tf + "|" + an.key));
   const k = Math.min(20, L), mom = k ? (last.close - bars[L - k].close) / (last.close || 1) / (mtr * Math.sqrt(k)) : 0;
   const pUp = 0.5 + 0.16 * Math.tanh(mom * 1.5), dir = r() < 0.12 ? 0 : r() < pUp ? 1 : -1;
   const move = Math.min(4, Math.max(0.7, Math.sqrt(span / sec) * 0.75)) * mtr;   // relative size of the whole projected move
@@ -561,15 +568,15 @@ function aiBuild(span, now){
   const wN = w[AI_N], cyc = 1.5 + r() * 2, ph = r() * Math.PI * 2, sw = move * (0.16 + r() * 0.12), nz = move * 0.5 / Math.sqrt(AI_N);
   const pts = w.map((v, i) => { const f = i / AI_N; return end * f + (v - f * wN) * nz + sw * Math.sin(2 * Math.PI * cyc * f + ph) * Math.sin(Math.PI * f); });
   pts[0] = 0; pts[AI_N] = end;
-  return {sym, tf, mode: ui.mode, span, hold, until: now + hold * 1000, pts, bias: dir > 0 ? "Long" : dir < 0 ? "Short" : "Neutral"};
+  return {sym, tf, mode: ui.mode, key: an.key, span, hold, until: an.until, pts, bias: dir > 0 ? "Long" : dir < 0 ? "Short" : "Neutral"};
 }
 function aiSync(){
   if (!aiOn || !chart || bars.length < 3){ if (aiSum){ aiSum = null; aiBoxSync(); } return; }
-  const now = Date.now(), span = aiSpan(now);
-  if (!span){ if (aiSum){ aiSum = null; aiBoxSync(); } return; }
+  const now = Date.now(), an = aiAnchor(now);
+  if (!an){ if (aiSum){ aiSum = null; aiBoxSync(); } return; }
   let st = aiSt;
-  if (!st || st.sym !== sym || st.tf !== tf || st.mode !== ui.mode || st.span !== span || now >= st.until) st = aiSt = aiBuild(span, now);
-  const h = aiDur(st.hold);
+  if (!st || st.sym !== sym || st.tf !== tf || st.mode !== ui.mode || st.key !== an.key) st = aiSt = aiBuild(an);
+  const h = aiDur(ui.mode === "bin" ? Math.max(1, Math.round((st.until - now) / 1000)) : st.hold);
   if (!aiSum || aiSum.bias !== st.bias || aiSum.h !== h || aiSum.tf !== tf){ aiSum = {bias: st.bias, h, tf}; aiBoxSync(); }
 }
 /* the line itself: own SVG layer over the candles (works on every timeframe — a 2-minute path never needs future candle slots) */

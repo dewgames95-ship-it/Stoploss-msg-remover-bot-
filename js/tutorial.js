@@ -76,7 +76,7 @@ const FEATURES = [
     S("Place your bet", "Choose a stake and confirm.", [["field", ["Bet", "10 USDT", 1]], ["btns", [[["Place bet", "bl"]], 0]]]),
     S("Watch the race", "The 3D race runs live. First car home wins.", [["race", []], ["note", ["Good luck"]]]),
     S("Get paid", "Winning bets are credited right away.", [["win", ["You won", "+18.00 USDT"]]])]},
-  {k:"copy", n:"Copy Trading", s:"Follow top traders", i:"users", h:300, go:"#/copy", steps:[
+  {k:"copy", n:"AI Copy Trading", s:"Follow top traders", i:"users", h:300, go:"#/copy", steps:[
     S("Browse traders", "Compare ROI, win rate and risk.", [["rows", [3, 0, [["Trader A", "+82% ROI", "tm-up"], ["Trader B", "+41% ROI", "tm-up"], ["Trader C", "+27% ROI", "tm-up"]]]]]),
     S("Open a profile", "Check history, drawdown and open trades.", [["cards", [[["30D ROI", "+82%", "tm-up"], ["Win rate", "71%", ""]], 0]], ["chart", ["up"]]]),
     S("Tap Copy", "Choose how much USDT to follow with.", [["field", ["Copy amount", "200 USDT", 1]], ["btns", [[["Copy", "bl"]], 0]]]),
