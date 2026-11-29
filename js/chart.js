@@ -675,24 +675,26 @@ let kf = {ws:null, tm:0, poll:0, at:0, key:"", fut:false, iv:"", m1:null, retry:
 const KF_IV = {"1s":1, "5s":1, "15s":1, "30s":1, "1m":1, "5m":1, "15m":1, "1h":1, "4h":1, "1d":1, "3d":1, "1w":1, "1M":1};
 function kfFut(s, t){ const p = M.get(s); return !!p && p.type === "crypto" && /^#\/futures/.test(location.hash) && M.TF_SEC[t] >= 60; }
 function kfStop(){ clearTimeout(kf.tm); clearInterval(kf.poll); if (kf.ws){ kf.ws.onclose = kf.ws.onmessage = kf.ws.onerror = null; try { kf.ws.close(); } catch {} } kf = {ws:null, tm:0, poll:0, at:0, key:"", fut:false, iv:"", m1:null, retry:0}; }
-function kfApply(k){   // k = {time, open, high, low, close, volume, qv} of interval kf.iv
+function kfApply(k, E){   // k = {time, open, high, low, close, volume, qv} of interval kf.iv · E = exchange time of this update (ms)
   if (!bars.length) return; const L = bars.length - 1, last = bars[L];
   if (kf.iv === "1s" && sec > 1){   // build the 5s / 15s / 30s bucket from its 1s klines
     const t = Math.floor(k.time / sec) * sec; if (t < last.time) return;
     let b = t === last.time ? last : null;
     if (!b){ b = {time:t, open:k.open, high:k.high, low:k.low, close:k.close, volume:0, qv:0}; bars.push(b); kf.m1 = null; }
     if (!kf.m1 || kf.m1.t !== k.time || kf.m1.b !== b) kf.m1 = {t:k.time, b, h:b.time === k.time ? -Infinity : b.high, l:b.time === k.time ? Infinity : b.low, v:b.time === k.time ? 0 : b.volume || 0, q:b.time === k.time ? 0 : b.qv || 0};
-    const m = kf.m1, tc = kfTc(b); if (b.time === k.time) b.open = k.open;
-    b.close = tc != null && k.time + 1 >= Math.floor(Date.now() / 1000) ? tc : k.close; b.high = Math.max(m.h, k.high, b.close); b.low = Math.min(m.l, k.low, b.close); b.volume = m.v + k.volume; if (b.qv != null || k.qv != null) b.qv = m.q + (k.qv || 0);
+    const m = kf.m1, tc = kfTc(b, E); if (b.time === k.time) b.open = k.open;
+    b.close = tc != null ? tc : k.close; b.high = Math.max(m.h, k.high, b.close); b.low = Math.min(m.l, k.low, b.close); b.volume = m.v + k.volume; if (b.qv != null || k.qv != null) b.qv = m.q + (k.qv || 0);
     dirty = true; return;
   }
   if (k.time > last.time){ bars.push(Object.assign({}, k)); dirty = true; return; }
-  if (k.time === last.time){ const tc = kfTc(last); Object.assign(last, k); if (tc != null){ last.close = tc; last.high = Math.max(last.high, tc); last.low = Math.min(last.low, tc); } dirty = true; return; }
+  if (k.time === last.time){ const tc = kfTc(last, E); Object.assign(last, k); if (tc != null){ last.close = tc; last.high = Math.max(last.high, tc); last.low = Math.min(last.low, tc); } dirty = true; return; }
   const i = findIdx(k.time); if (i < 0) return; const b = bars[i];
   if (b.open !== k.open || b.high !== k.high || b.low !== k.low || b.close !== k.close || b.volume !== k.volume){ Object.assign(b, k); kf.all = true; dirty = true; }
 }
-/* close of the forming candle from a trade tick newer than the kline push (spot only): keeps the live price from stepping back ~1-2 s */
-function kfTc(b){ return !kf.fut && kf.tk && Date.now() - kf.tk < 2000 && b === bars[bars.length - 1] ? b.close : null; }
+/* the latest real trade (spot aggTrade of this chart's pair) when it is NEWER than the kline update and inside this candle: the live close
+   never steps back to the ~1-2 s older kline close; otherwise null (= the kline's own close) */
+function kfTc(b, E){ if (kf.fut || !E || b !== bars[bars.length - 1] || !M.book || M.book.sym !== sym) return null; const tr = (M.trades || [])[0];
+  return tr && tr.t > E && Math.floor(tr.t / 1000 / sec) * sec === b.time ? tr.p : null; }
 function kfStart(){
   kfStop(); const p = M.get(sym); if (!chart || !p || tf === "tick" || !KF_IV[tf]) return;
   const fut = kfFut(sym, tf) && !!(bars.fut), spot = p.type === "crypto" && !fut, bnf = p.src === "bnf" && sec >= 60;
@@ -701,15 +703,15 @@ function kfStart(){
   kf.key = key; kf.fut = fut; kf.iv = iv;
   const mine = () => kf.key === key && sym === s0 && tf === t0 && !!chart;
   const rest = async () => { if (!mine() || document.hidden || Date.now() - kf.at < 2500) return;
-    try { const rows = useF ? await restJSON(C0.BINANCE_FAPI, `/fapi/v1/klines?symbol=${s0}&interval=${iv}&limit=2`) : await restJSON(C0.BINANCE_REST, `/api/v3/klines?symbol=${s0}&interval=${iv}&limit=2`);
-      if (mine() && Date.now() - kf.at >= 2500) rows.map(kq).forEach(kfApply); } catch {} };
+    const t0q = Date.now(); try { const rows = useF ? await restJSON(C0.BINANCE_FAPI, `/fapi/v1/klines?symbol=${s0}&interval=${iv}&limit=2`) : await restJSON(C0.BINANCE_REST, `/api/v3/klines?symbol=${s0}&interval=${iv}&limit=2`);
+      if (mine() && Date.now() - kf.at >= 2500) rows.map(kq).forEach(k => kfApply(k, t0q)); } catch {} };
   kf.poll = setInterval(rest, 1500);
   const hosts = useF ? (C0.BINANCE_FWS || []) : (C0.BINANCE_WS || []); if (!hosts.length || typeof WebSocket === "undefined") return;
   const open = () => { if (!mine()) return; let w;
     try { w = kf.ws = new WebSocket(hosts[kf.retry % hosts.length] + `/ws/${s0.toLowerCase()}@kline_${iv}`); } catch { return; }
     let got = false;
     w.onmessage = ev => { if (!mine()) return; let d; try { d = JSON.parse(ev.data); } catch { return; } const k = d && d.k; if (!k) return; got = true; kf.at = Date.now();
-      kfApply({time: Math.floor(k.t / 1000), open:+k.o, high:+k.h, low:+k.l, close:+k.c, volume:+k.v, qv:+k.q}); };
+      kfApply({time: Math.floor(k.t / 1000), open:+k.o, high:+k.h, low:+k.l, close:+k.c, volume:+k.v, qv:+k.q}, +d.E || 0); };
     w.onerror = () => { try { w.close(); } catch {} };
     w.onclose = () => { if (!mine() || kf.ws !== w) return; kf.retry++; kf.tm = setTimeout(open, got ? 1000 : Math.min(20000, 1500 * kf.retry)); };
   };
@@ -749,15 +751,15 @@ async function load(s, timeframe){
 }
 function msg(t){ if (ui.msg) ui.msg.innerHTML = !t ? "" : t === "Loading…" && U.skel ? `<div class="sk-chart">${U.skel(1, "card")}</div>` : `<span>${t}</span>`; }
 
+/* v7.6: on a Binance kline-fed chart a new candle opens at its first trade (like Binance), not at the previous close */
 function onTick(s, price){
   if (s !== sym || !price || !chart) return;
-  if (kf.fut && Date.now() - kf.at < 8000) return;   // v7.6: futures chart = futures klines only (the spot tick feed is not mixed in)
-  kf.tk = Date.now();
+  if (kf.fut) return;   // v7.6: futures chart = futures klines only (websocket, or REST every 1.5 s): the spot tick feed is never mixed in
   const now = Math.floor(Date.now()/1000), l0 = bars[bars.length-1], bt = sec > 86400 && l0 && now < l0.time + sec ? l0.time : Math.floor(now/sec)*sec, l = l0;
   if (l && bt < l.time) return;
   const nonC = M.get(sym).type !== "crypto";
   if (l && l.time === bt){ l.high = Math.max(l.high, price); l.low = Math.min(l.low, price); l.close = price; if (nonC) l.volume += 1; }
-  else bars.push(Object.assign({time:bt, open: l ? l.close : price, high:price, low:price, close:price, volume: nonC ? 1 : 0}, l && l.qv != null ? {qv:0} : {}));
+  else bars.push(Object.assign({time:bt, open: l && !kf.key ? l.close : price, high:price, low:price, close:price, volume: nonC ? 1 : 0}, l && l.qv != null ? {qv:0} : {}));
   dirty = true; msg("");
 }
 function onTrade(s, tr){ if (s !== sym || !bars.length || kf.fut || Date.now() - kf.at < 4000) return; const bt = Math.floor(tr.t/1000/sec)*sec, l = bars[bars.length-1]; if (l.time === bt){ l.volume += tr.q; if (l.qv != null) l.qv += tr.q * tr.p; } }

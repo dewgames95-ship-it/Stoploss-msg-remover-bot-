@@ -565,7 +565,8 @@ html:root[data-theme] body .ax-lc .nm>.ellipsis{flex:0 1 auto;max-width:100%}
 .ax-mk.row{flex-direction:row;align-items:center}.ax-mk .grow{min-width:0}.ax-mk b{font-size:12px}
 .ax-mk small{display:flex;align-items:center;gap:3px;font-size:10px;color:var(--muted)}.ax-mk small.up{color:var(--up)}
 .ax-mk-b{display:inline-grid;place-items:center;height:24px;padding:0 10px;border-radius:7px;background:var(--brand);color:#fff;font-weight:700;font-size:11px;flex:none}
-.ax-mk-b.blk{width:100%;box-sizing:border-box}
+.ax-mk-b.ax-mk-w{width:100%;box-sizing:border-box}
+.ax-mk .px-tag{font-size:9.5px;padding:0 4px;line-height:15px;white-space:nowrap}
 .ax-mk-i{display:flex;align-items:center;justify-content:space-between;height:26px;padding:0 8px;border-radius:7px;background:var(--input,var(--bg));font-weight:700}.ax-mk-i em{font-style:normal;color:var(--muted);font-size:10px}
 .ax-mk-o{flex:1;display:inline-flex;align-items:center;justify-content:center;gap:3px;height:24px;border-radius:7px;background:var(--card);font-weight:600;font-size:10.5px;white-space:nowrap}.ax-mk-o.dn{color:var(--down)}
 .ax-mk svg{flex:none}

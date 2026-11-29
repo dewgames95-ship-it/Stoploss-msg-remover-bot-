@@ -24,7 +24,7 @@ const PRODS = [
   {k:"earn", l:"Earn", ic:"earn", w:"earn", tip:["Earn", "<p>Flexible savings and locked subscriptions. Shown for review.</p>"]},
   {k:"game", l:"Money Game", ic:"car", w:"games", tip:["Money Game", "<p>Bets placed in the racing game, with its limits and win chance.</p>"]},
   {k:"predict", l:"Prediction", ic:"predict", w:"predict", tip:["Prediction", "<p>Prediction-market orders, positions and history, with its limits.</p>"]},
-  {k:"copy", l:"Copy Trading", ic:"users", w:"futures", tip:["Copy Trading", "<p>The user's AI-trader copies: invested amount, live PnL and how long each copy runs, plus closed copies with the 10% profit share taken. Read only.</p>"]},
+  {k:"copy", l:"Copy Trading", ic:"users", w:"futures", tip:["Copy Trading", "<p>The user's AI-trader copies: invested amount, live PnL and how long each copy runs, plus closed copies with the 10% weekly profit share. Read only.</p>"]},
   {k:"cfd", l:"CFD Trade", ic:"candle", w:"cfd", tip:["CFD Trade", "<p>Open CFD positions (forex, gold, indices, crypto). Change TP / SL or close at market.</p>"]}
 ];
 let TAB = "futures", SUB = "open";
