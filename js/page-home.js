@@ -151,13 +151,14 @@ function bindChips(root, ml){
 }
 
 /* ---------- Home ---------- */
+const VTICK = '<svg class="hm-vt" viewBox="0 0 24 24" width="12" height="12" aria-label="Verified"><path fill="#2F8BFF" d="M12 1.8l2.4 1.8 3-.2.9 2.9 2.5 1.7-.9 2.9.9 2.9-2.5 1.7-.9 2.9-3-.2L12 20.2l-2.4-1.8-3 .2-.9-2.9-2.5-1.7.9-2.9-.9-2.9 2.5-1.7.9-2.9 3 .2z"/><path d="M8 12.2l2.7 2.6L16.2 9" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const SHORT = [
-  ["Copy Trading","users","#/copy"],["Rewards Hub","gift","#/rewards"],["Futures","layers","#/futures"],["Tutorial","book","#/academy"],["Options","target","#/options"],
-  ["Earn","earn","#/earn"],["Money Game","car","#/racer"],["Prediction","predict","#/predict"]
+  ["AI Copy Trading","users","#/copy"],["Rewards Hub","gift","#/rewards"],["Futures","layers","#/futures"],["Tutorial","book","#/academy"],["Options","target","#/options"],
+  ["Earn","earn","#/earn"],["Money Game","car","#/racer"],["Prediction","predict","#/predict"],["Up / Down","clock","#/trade"]
 ];
 /* "More" sheet: every shortcut, grouped (Binance style) */
 const ALLSC = [
-  ["Trade", [["Markets","chart","#/markets"],["Futures","layers","#/futures"],["Spot","swap","#/spot"],["Up / Down","clock","#/trade"],["Prediction","predict","#/predict"],["Money Game","car","#/racer"],["Options","target","#/options"],["Copy Trading","users","#/copy"]]],
+  ["Trade", [["Markets","chart","#/markets"],["Futures","layers","#/futures"],["Spot","swap","#/spot"],["Up / Down","clock","#/trade"],["Prediction","predict","#/predict"],["Money Game","car","#/racer"],["Options","target","#/options"],["AI Copy Trading","users","#/copy"]]],
   ["Funds", [["Assets","wallet","#/assets"],["Deposit","down","#/deposit"],["Withdraw","up","#/withdraw"],["Earn","earn","#/earn"],["PnL Analysis","pie","#/pnl"],["Trade History","history","#/history"]]],
   ["Rewards & Tools", [["Rewards Hub","trophy","#/rewards"],["Referral","share","#/referral"],["Price Alerts","ring","#/alerts"],["Tutorial","book","#/academy"],["Vouchers","gift","#/rewards"]]],
   ["Account", [["Profile","users","#/profile"],["Security","shield","#/security"],["Settings","gear","#/settings"],["Support","headset","#/support"],["Community","chat","#/community"],["About","info","#/about"]]]
@@ -205,7 +206,7 @@ function drawCopy(root){
   const box = root.querySelector("#cpsec"); if (!box) return;
   const L = (window.COPY_LEADERS || []).slice().sort((a,b) => b.roi - a.roi).slice(0, 8);
   if (!L.length){ box.hidden = true; return; }
-  box.innerHTML = `<a class="hm-sh" href="#/copy"><h2>Copy Trading</h2>${ic("chev",16,2)}</a><div class="hm-cps">${L.map(l => `<div class="hm-cp" data-ld="${l.id}" role="button" tabindex="0">
+  box.innerHTML = `<a class="hm-sh" href="#/copy"><h2>AI Copy Trading${VTICK.replace('width="12" height="12"','width="15" height="15"')}</h2>${ic("chev",16,2)}</a><div class="hm-cps">${L.map(l => `<div class="hm-cp" data-ld="${l.id}" role="button" tabindex="0">
     <div class="hd">${window.ART && ART.avatar ? ART.avatar(l.id, 40) : avatar(l.name, 40)}<div class="nm"><b class="ellipsis">${esc(l.name)}</b><span>${esc(l.tag)} <i></i> ${ic("users",12,1.7)} <span class="num">${Number(l.f || 0).toLocaleString("en-US")} copiers</span></span></div></div>
     <div class="lb">30D PnL${riskTag(l.id)}</div><div class="roi num">+${l.roi.toFixed(2)}%</div><div class="sp">${areaSpark(l.getSpark(28))}</div>
     <div class="ft"><span>AUM <b class="num">${cmp(l.aum)}</b></span><button class="cp" tabindex="-1">Copy</button></div></div>`).join("")}</div>`;
@@ -213,7 +214,7 @@ function drawCopy(root){
   box.onkeydown = e => { const c = e.target.closest("[data-ld]"); if (c && e.key === "Enter") c.click(); };
 }
 const HOT = ["BTC","SOL","ETH","XRP","DOGE","BNB"];
-const EVENTS = [["Futures Trading Competition","Share a 100,000 USDT prize pool","#/futures","Live","podium"],["Rewards Hub","Daily check-in, tasks and badges","#/rewards","Daily","trophy"],["Copy Trading Carnival","Follow top traders and share profit bonuses","#/copy","Hot","rocket"],["Invite Friends","Earn up to 40% commission","#/referral","Ongoing","gift"],["Earn Boost","Up to 12% APR on idle USDT","#/earn","New","coins"],["Options Launch","Calls and puts with capped risk","#/options","New","shield"]];
+const EVENTS = [["Futures Trading Competition","Share a 100,000 USDT prize pool","#/futures","Live","podium"],["Rewards Hub","Daily check-in, tasks and badges","#/rewards","Daily","trophy"],["AI Copy Trading Carnival","Follow top traders and share profit bonuses","#/copy","Hot","rocket"],["Invite Friends","Earn up to 40% commission","#/referral","Ongoing","gift"],["Earn Boost","Up to 12% APR on idle USDT","#/earn","New","coins"],["Options Launch","Calls and puts with capped risk","#/options","New","shield"]];
 const LG = {up:"#12B886", dn:"#F0435A", b:"#2E6BFF", l:"#5AA9FF"};
 const candles = (n = 5) => [[8,22,14,LG.up],[22,18,12,LG.dn],[36,14,16,LG.up],[50,20,10,LG.dn],[64,8,20,LG.up]].slice(0, n).map(([x,y,h,c]) => `<line x1="${x+3}" x2="${x+3}" y1="${y-5}" y2="${y+h+5}" stroke="${c}" stroke-width="1.5"/><rect x="${x}" y="${y}" width="6" height="${h}" rx="1.5" fill="${c}"/>`).join("");
 const LGX = {
@@ -344,10 +345,10 @@ Pages.home = () => {
     </div>
     <a class="hm-dep" href="#/deposit">Deposit</a>
   </section>
-  <nav class="hm-sc" aria-label="Shortcuts">${SHORT.map(([n,i,h]) => `<a href="${h}"${/racer|predict/.test(h) ? ' class="hm-hot"' : ""}>${ic(i,22,1.7)}<span>${esc(n)}</span></a>`).join("")}<button type="button" class="hm-scm" data-scmore aria-label="More shortcuts">${ic("grid",22,1.7)}<span>More</span></button></nav>
+  <nav class="hm-sc" aria-label="Shortcuts">${SHORT.map(([n,i,h]) => `<a href="${h}"${/racer|predict/.test(h) ? ' class="hm-hot"' : ""}>${ic(i,22,1.7)}<span>${esc(n)}${n === "AI Copy Trading" ? VTICK : ""}</span></a>`).join("")}<button type="button" class="hm-scm" data-scmore aria-label="More shortcuts">${ic("grid",22,1.7)}<span>More</span></button></nav>
   <section class="hm-ban" aria-label="Featured"><div class="hm-bs" id="bs">${SLIDES.map(([h,p,l,a]) => `<a class="hm-sl" href="${l}"><div class="g"><h3>${esc(h)}</h3><p>${esc(p)}</p></div>${art(a)}</a>`).join("")}</div><span class="hm-cnt" id="cnt">1/${SLIDES.length}</span></section>
   <section aria-label="Markets">${chipsHtml()}<div id="mlist"></div></section>
-  <section class="hm-sec" id="cpsec" aria-label="Copy Trading"></section>
+  <section class="hm-sec" id="cpsec" aria-label="AI Copy Trading"></section>
   <div class="hm-strip-sp"></div><div class="hm-strip" id="strip"><div class="hm-st-t" role="tablist"><button data-st="feed" role="tab">Feed</button><button data-st="announce" role="tab">Announcements</button><button data-st="academy" role="tab">Tutorial</button><span class="x" data-sx role="button" tabindex="0" aria-label="Expand">${ic("chevd",16)}</span></div><div class="hm-st-b" id="stb"></div></div>`;
 
   function renderBal(){

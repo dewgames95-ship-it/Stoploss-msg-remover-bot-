@@ -242,3 +242,7 @@ a.hm-bxl{width:auto;height:38px;display:inline-flex;gap:8px;align-items:center;p
 .lg-n small{font-size:11.5px;color:var(--muted)}
 .lg-c{width:20px;flex:none;color:var(--brand,#2E6BFF);display:grid;place-items:center;font-style:normal}
 .lg-r.on .lg-n b{color:var(--brand,#2E6BFF)}
+
+/* v7.6.3 AI Copy Trading verified tick */
+.hm-vt{display:inline-block;vertical-align:-2px;margin-left:3px;flex:none}
+.hm-sh h2 .hm-vt{vertical-align:-2px;margin-left:5px}

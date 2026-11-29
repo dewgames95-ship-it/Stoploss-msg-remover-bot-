@@ -29,8 +29,7 @@ function bar(id, likes, cm, meta){
   const on = isLiked(id);
   return `<div class="sc-bar" data-sid="${esc(id)}" data-bl="${likes}" data-bc="${cm}" data-pts="${+meta.ts || 0}" data-who="${esc(meta.who || "")}" data-text="${esc(meta.text || "")}" data-url="${esc(meta.url || "")}">
     <button class="sc-b sc-like${on ? " on" : ""}" data-sa="like" aria-pressed="${on}" aria-label="Like"><span class="sc-ic">${ic("heart", 15, 1.7)}</span><span class="sc-n num">${likeCount(id, likes)}</span></button>
-    <button class="sc-b" data-sa="cm" aria-label="Comments">${ic("chat", 15, 1.7)}<span class="sc-c num">${cmCount(id, cm)}</span></button>
-    <button class="sc-b" data-sa="share" aria-label="Share">${ic("share", 15, 1.7)}</button></div>`;
+    </div>`;
 }
 
 function share(b){

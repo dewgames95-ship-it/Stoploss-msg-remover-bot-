@@ -308,6 +308,7 @@ a.px-row:active,button.px-row:active{background:var(--hover)}
 .sc-b{display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:0 8px;border-radius:999px;font-size:12px;color:var(--muted);background:none;border:0;cursor:pointer;transition:background .15s}
 .sc-b:active{background:var(--hover)}
 .sc-b .sc-ic{display:inline-flex}
+.sc-b .sc-n{margin:0;font-size:12px;line-height:1;text-align:left;color:inherit}
 .sc-like.on{color:var(--down)}.sc-like.on svg{fill:var(--down);stroke:var(--down)}
 .sc-like.pop .sc-ic{animation:scpop .35s cubic-bezier(.3,1.6,.5,1)}
 @keyframes scpop{0%{transform:scale(1)}40%{transform:scale(1.45)}100%{transform:scale(1)}}

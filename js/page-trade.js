@@ -447,7 +447,7 @@ Pages.chart = (params) => {
       ${row("ch", "Chart height", CHH[cd.ch], seg("ch", cd.ch, [["s", "Small"], ["m", "Medium"], ["l", "Large"]]))}
       <div class="cd-mr cd-tg"><span class="cd-t">News display</span>${sw("news", cd.news)}</div>
       <div class="cd-mh">Shortcuts</div>
-      ${[["ring","Price alerts","#/alerts"],["book","Tutorial","#/academy"],["users","Copy Trading","#/copy"],["crown","VIP Signals","#/apitrade"],["chart","Markets","#/markets"]].map(([i, n, h]) => `<a class="list-item" href="${h}"><span class="ic">${ic(i,18)}</span><span class="grow">${n}</span>${ic("chev",16)}</a>`).join("")}</div>`;
+      ${[["ring","Price alerts","#/alerts"],["book","Tutorial","#/academy"],["users","AI Copy Trading","#/copy"],["crown","VIP Signals","#/apitrade"],["chart","Markets","#/markets"]].map(([i, n, h]) => `<a class="list-item" href="${h}"><span class="ic">${ic(i,18)}</span><span class="grow">${n}</span>${ic("chev",16)}</a>`).join("")}</div>`;
     U.sheet("More Settings", html(), el => {
       const pv = root.querySelector("#cpPrice");
       el.addEventListener("click", e => { const q = e.target.closest("[data-cdq2]"); if (q){ (UI.tip || UI.help)("Multiple change(%)", `<p class="info-p">Shows the Today, 7 Days, 30 Days, 90 Days, 180 Days and 1 Year change under the chart.</p>`); } });
@@ -684,7 +684,7 @@ Pages.futures = (params) => {
     box.innerHTML = `<div class="fund" data-info="funding"><u>Funding (8h) / Countdown</u><br><b class="num">${FR[sym] && FR[sym].rate != null ? frPct(FR[sym].rate, 4) : "0.0100%"}/${String(Math.floor(left/3600)).padStart(2,"0")}:${String(Math.floor(left%3600/60)).padStart(2,"0")}:${String(Math.floor(left%60)).padStart(2,"0")}</b></div>
       <div class="fh"><span>Price<br>(USDT)</span><span>Amount<br>(USDT)</span></div>
       ${asks.some(Boolean) ? asks.map((a, i) => !a ? em("down") : `<div class="r${mine(a) ? " me" : ""}"${mine(a) ? ' title="Your open order"' : ""} data-bp="${+a[0]}"><i style="width:${val(a)/mx*100}%;background:var(--down)"></i><span class="down">${M.fmtPx(p,+a[0])}</span><span>${v(val(a))}</span></div>`).join("") : '<div class="skel" style="height:110px"></div>'}
-      <div class="mid" data-bp="${p.price}"><b class="num ${p.dir>=0?"up":"down"}">${M.fmtPx(p)}</b><small class="num">${M.fmtPx(p)}</small></div>
+      <div class="mid" data-bp="${p.price}"><b class="num ${p.dir>=0?"up":"down"}">${M.fmtPx(p)}</b><small class="num">$${usdPx(p)}</small></div>
       ${bids.map((b, i) => !b ? em("up") : `<div class="r${mine(b) ? " me" : ""}"${mine(b) ? ' title="Your open order"' : ""} data-bp="${+b[0]}"><i style="width:${val(b)/mx*100}%;background:var(--up)"></i><span class="up">${M.fmtPx(p,+b[0])}</span><span>${v(val(b))}</span></div>`).join("")}${outside ? `<div class="ob-out">${ic("info",11)} ${outside} of your orders outside the visible book</div>` : ""}<div class="ob-foot"><button class="ob-prec" data-prec><span class="num">${M.fmtPx(p, prec || Math.pow(10, -(p.dp ?? 2)))}</span>${ic("chevd",13)}</button><span class="ob-src">${p.type === "crypto" ? "Binance" : "Indicative"}</span></div>
       <div class="ratio num" style="margin:8px 0 0;font-size:11.5px"><span class="up">${bp.toFixed(2)}%</span><div class="bar" style="height:4px"><i style="width:${bp}%;background:var(--up)"></i><i style="flex:1;background:var(--down)"></i></div><span class="down">${(100-bp).toFixed(2)}%</span></div>`;
     if (bkDepth < 2 && TX.fitBook(box, box.parentNode.firstElementChild, bkSt)){ bkDepth++; try { return renderBook(); } finally { bkDepth--; } }

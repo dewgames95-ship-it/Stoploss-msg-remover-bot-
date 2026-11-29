@@ -443,7 +443,7 @@ Pages.profile = () => {
       <div class="row pf-r2" style="gap:6px 8px;margin-top:6px"><button class="pf-uid" data-uid>UID:<span id="pu"></span> ${ic("copy",13)}</button><span class="pf-main">Main Account</span></div></div><a class="pf-go" href="#/profileedit" aria-label="Open profile">${ic("chev",22,2)}</a></section>
     <div class="pf-tiles">${tile("share","Refer",'href="#/referral"')}${tile("gift","Vouchers",'data-vou')}${tile("cal","Events",'href="#/rewards"')}</div>
     <section class="pf-card"><h3 class="pf-h">Trade</h3>
-    ${G([["chart","Markets","#/markets"],["swap","Spot","#/spot"],["candle","Futures","#/futures"],["clock","Up / Down","#/trade"],["layers","Options","#/options"],["users","Copy Trading","#/copy"]])}</section>
+    ${G([["chart","Markets","#/markets"],["swap","Spot","#/spot"],["candle","Futures","#/futures"],["clock","Up / Down","#/trade"],["layers","Options","#/options"],["users","AI Copy Trading","#/copy"]])}</section>
     <section class="pf-card"><h3 class="pf-h">Earn &amp; Rewards</h3>
     ${G([["earn","Earn","#/earn"],["wallet","Assets","#/assets"],["pie","PnL Analysis","#/pnl"],["trophy","Rewards Hub","#/rewards"],["ring","Price Alerts","#/alerts"],["book","Tutorial","#/academy"]])}</section>
     <h3 class="pf-h">Account</h3>
