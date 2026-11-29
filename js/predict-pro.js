@@ -231,10 +231,23 @@ function openProfile(wallet, meta = {}){
 /* =====================================================================================================
    Item 2: copy trading — state, engine, set-up layer, screen
    ===================================================================================================== */
+const MIN_COPY = 10, MIN_ORD = .01, TV_TTL = 300e3;
+const SIZES = [["ratio", "Fixed ratio"], ["fixed", "Fixed amount"], ["mult", "Multiplier"]];
+const sizeName = k => (SIZES.find(x => x[0] === k) || SIZES[0])[1];
+/* per-copy settings (v7.6.4): amt = copy amount (= max allocation) · size ratio|fixed|mult · fix $/order · mult x · maxOrd $ (0 = none) ·
+   tp / sl % (0 = off) · sells (copy their sells). v7.6.3 copies ({mode, amt per trade, pct, max}) are migrated once. */
+function norm(c){
+  if (!c || c.v2) return c;
+  const per = +c.amt || 0, old = c.mode;
+  c.amt = r2(Math.max(MIN_COPY, +c.max || 100)); c.size = old === "fixed" ? "fixed" : "ratio"; c.fix = old === "fixed" && per > 0 ? per : 1;
+  c.mult = 1; c.maxOrd = 0; c.tp = 0; c.sl = 0; c.sells = true; c.v2 = 1; delete c.mode; delete c.pct; delete c.max;
+  return c;
+}
 function ST(){
   const s = store.s; let c = s.pdCopy;
   if (!c || typeof c !== "object") c = s.pdCopy = {copies: [], log: []};
   if (!Array.isArray(c.copies)) c.copies = []; if (!Array.isArray(c.log)) c.log = [];
+  c.copies.forEach(norm);
   return c;
 }
 const persist = () => { try { store.save(); } catch {} };
@@ -245,8 +258,52 @@ const holdsOf = c => Object.entries(c.hold || {}).filter(([, h]) => h && h.sh > 
 function holdPx(tk, h){ const p = B.findPos(tk); if (p && p.shares > 0){ const v = B.posValue(p) / p.shares; if (v > 0){ h.px = v; return v; } } return h.px || h.avg || 0; }
 function copyStats(c){
   let cost = 0, val = 0; holdsOf(c).forEach(([tk, h]) => { cost += h.cost; val += h.sh * holdPx(tk, h); });
-  const pnl = (c.realized || 0) + val - cost; return {alloc: cost, val, pnl, roi: (c.spent || 0) > 0 ? pnl / c.spent * 100 : 0};
+  const pnl = (c.realized || 0) + val - cost; return {alloc: cost, val, pnl, upnl: val - cost, roi: (c.spent || 0) > 0 ? pnl / c.spent * 100 : 0, room: Math.max(0, (+c.amt || 0) - cost)};
 }
+
+/* ---- their portfolio value = open positions (Data API) + cash (pUSD / USDC.e on Polygon, public RPC; optional) ---- */
+const RPC = "https://polygon-bor-rpc.publicnode.com", COLL = ["0xc011a7e12a19f7b1f670d46f03b03f3342e82dfb", "0x2791bca1f2de4661ed88a30c99a7a9449aa84174"];
+async function cashOf(w){
+  const one = t => getJ(RPC, {method: "POST", headers: {"content-type": "application/json"}, body: JSON.stringify({jsonrpc: "2.0", id: 1, method: "eth_call", params: [{to: t, data: "0x70a08231" + w.slice(2).padStart(64, "0")}, "latest"]})}, 8000)
+    .then(j => j && typeof j.result === "string" && /^0x[0-9a-f]*$/i.test(j.result) ? parseInt(j.result.slice(2) || "0", 16) / 1e6 : null).catch(() => null);
+  const v = await Promise.all(COLL.map(one)); return v.every(x => x == null) ? null : v.reduce((a, x) => a + (x || 0), 0);
+}
+const TVC = {};
+function portfolio(w, force){
+  const c = TVC[w]; if (c && !force && now() - c.t < TV_TTL) return c.p;
+  const p = (async () => {
+    const [pos, cash] = await Promise.all([getJ(`${DAPI}/value?user=${w}`, {}, 9000).then(d => +((d.data || {}).value)).catch(() => null), cashOf(w)]);
+    if (!(pos >= 0) && cash == null) throw new Error("value");
+    const P = pos >= 0 ? pos : 0; return {pos: P, cash, total: P + (cash || 0), t: now()};
+  })();
+  TVC[w] = {t: now(), p}; p.catch(() => { if (TVC[w] && TVC[w].p === p) delete TVC[w]; }); return p;
+}
+async function theirValue(c, force){
+  if (!force && c.tv > 0 && now() - (c.tvT || 0) < TV_TTL) return c.tv;
+  const v = await portfolio(c.w, force); if (v.total > 0){ c.tv = v.total; c.tpos = v.pos; c.tcash = v.cash; c.tvT = now(); persist(); }
+  return c.tv;
+}
+/* my order for a trade of `usd` (before the copy-amount / balance limits) */
+function wantFor(c, usd, tv){
+  let a = c.size === "fixed" ? +c.fix || 0 : tv > 0 ? usd * (+c.amt || 0) / tv * (c.size === "mult" ? Math.min(5, Math.max(.1, +c.mult || 1)) : 1) : 0;
+  if (+c.maxOrd > 0) a = Math.min(a, +c.maxOrd);
+  return a;
+}
+const tinyUsd = v => v >= .01 ? usd(v) : v > 0 ? "<$0.01" : "$0.00";
+const ratioTxt = (amt, tv) => { if (!(tv > 0 && amt > 0)) return "--"; const k = tv >= amt ? tv / amt : amt / tv, d = k >= 100 || Math.abs(k - Math.round(k)) < .005 ? 0 : 2; return tv >= amt ? "1 : " + fmt(k, d) : fmt(k, d) + " : 1"; };
+
+/* ---- notifications (default on) ---- */
+const nOn = () => store.s.pdCopyNotif !== false;
+const shortQ = (q, n = 44) => { q = String(q || "Market").trim(); if (q.length <= n) return q; const qm = /\?$/.test(q); return q.slice(0, n - 1).replace(/[\s,.;:-]+$/, "") + "…" + (qm ? "?" : ""); };
+function cpNote(title, body, tone){
+  if (!nOn()) return;
+  try { if (U.pushNotif){ U.pushNotif("predict", title, body, tone); const n = (store.s.notifs || [])[0]; if (n && n.title === title){ n.cp = 1; persist(); } } else B.notif(title, body, tone); } catch {}
+  toast(`${title} · ${body}`, tone === "bad" ? "info" : "ok", 3800);
+}
+const noteOpen = (amt, out, q, px) => cpNote(`Copied BUY ${usd(amt)} · ${out}`, `${shortQ(q)} @ ${cents(px)}`, "ok");
+const noteClose = (pnl, out, q, px, why, full) => cpNote(`${full ? "Closed" : "Sold"} ${usdS(pnl)} · ${out}`, `${shortQ(q)} @ ${cents(px)}${why === "tp" ? " · Take profit" : why === "sl" ? " · Stop loss" : why === "settle" ? " · Resolved" : ""}`, pnl >= -0.004 ? "ok" : "bad");
+
+function logIt(e){ const S = ST(); S.log.unshift(Object.assign({id: U.uid(), t: now()}, e)); if (S.log.length > 200) S.log.length = 200; }
 /* positions closed outside the copy (manual sell, cash-out, market resolved): move that part of the hold to realized */
 function reconcile(c){
   if (ENG.ordering) return false;   /* the engine's own order is in flight: it books the change itself */
@@ -254,54 +311,76 @@ function reconcile(c){
   holdsOf(c).forEach(([tk, h]) => {
     const p = B.findPos(tk), have = p ? p.shares : 0; if (h.sh <= have + 1e-4) return;
     const gone = h.sh - Math.max(0, have), last = d.history.find(x => x.token === tk && /^(sell|won|lost|fill)$/.test(x.kind) && x.t >= (h.t || 0));
-    const px = last ? +last.price || 0 : holdPx(tk, h), basis = h.cost * gone / h.sh;
-    c.realized = r2((c.realized || 0) + gone * px - basis); h.cost = Math.max(0, h.cost - basis); h.sh = Math.max(0, h.sh - gone); ch = true;
+    const px = last ? +last.price || 0 : holdPx(tk, h), basis = h.cost * gone / h.sh, pnl = gone * px - basis;
+    c.realized = r2((c.realized || 0) + pnl); h.cost = Math.max(0, h.cost - basis); h.sh = Math.max(0, h.sh - gone); ch = true;
+    if (last && (last.kind === "won" || last.kind === "lost")){
+      logIt({w: c.w, name: c.name, kind: "settle", q: h.q || last.q, outcome: h.outcome || last.outcome, shares: gone, price: px, amount: gone * px, pnl, slug: h.slug || last.slug, tk});
+      noteClose(pnl, h.outcome || last.outcome || "", h.q || last.q, px, "settle", true);
+    }
     if (h.sh < 1e-4) delete c.hold[tk];
   });
   return ch;
 }
-function logIt(e){ const S = ST(); S.log.unshift(Object.assign({id: U.uid(), t: now()}, e)); if (S.log.length > 200) S.log.length = 200; }
 const tKey = x => [x.transaction_hash || "", x.token_id || "", x.side || "", x.size || "", x.price || "", x.timestamp || ""].join("|");
 async function mirrorBuy(c, g){
-  const x = g.rows[g.rows.length - 1], cp = {name: c.name, w: c.w}, title = x.title || "Market", out = x.outcome || "";
-  let amt = c.mode === "pct" ? g.usd * (c.pct || 0) / 100 : +c.amt || 0;
-  const room = (+c.max || 0) - copyStats(c).alloc, cap = B.cfg().maxBet;
-  /* skipped trade: line in the copy log + (except tiny trades) a "Skipped" note in the prediction history; repeated reasons are noted once per 10 min */
-  const skip = (why, k) => { const sk = c.sk || (c.sk = {}); if (k !== "err" && now() - (sk[k] || 0) < 600e3) return; sk[k] = now();
-    if (k !== "min") B.note({q: title, note: why, cp: cp.name, cpw: cp.w, amount: 0, slug: x.event_slug || x.slug});
-    logIt({w: c.w, name: c.name, kind: "skip", q: title, outcome: out, note: why, tt: +x.timestamp || 0, slug: x.event_slug || x.slug}); };
-  amt = r2(Math.min(amt, room, cap));
-  if (room < 1) return skip(`Not copied: max allocation of ${usd(c.max)} reached`, "max");
-  if (!(amt >= 1)) return skip(`Not copied: ${usd(Math.max(0, amt))} is below the $1 minimum`, "min");
-  if (B.bal() + 1e-9 < amt) return skip(`Not copied: insufficient balance for ${usd(amt)}`, "bal");
+  const x = g.rows[g.rows.length - 1], cp = {name: c.name, w: c.w}, title = x.title || "Market", out = x.outcome || "", slug = x.event_slug || x.slug;
+  /* skipped trade: line in the copy log (+ a "Skipped" note in the prediction history when `hist`); repeated reasons once per 10 min */
+  const skip = (why, k, hist = true) => { const sk = c.sk || (c.sk = {}); if (k !== "err" && now() - (sk[k] || 0) < 600e3) return; sk[k] = now();
+    if (hist) B.note({q: title, note: why, cp: cp.name, cpw: cp.w, amount: 0, slug});
+    logIt({w: c.w, name: c.name, kind: "skip", q: title, outcome: out, note: why, tt: +x.timestamp || 0, slug}); };
+  let tv = c.tv;
+  if (c.size !== "fixed"){ try { tv = await theirValue(c); } catch {} if (!(tv > 0)) return skip("Not copied: couldn't read the trader's portfolio value", "tv"); }
+  const want = wantFor(c, g.usd, tv), room = copyStats(c).room;
+  if (room < MIN_ORD){ c.full = now(); return; }   /* copy amount fully in use: buys resume as soon as a copied position closes */
+  let amt = Math.min(want, room, B.cfg().maxBet), scaled = want - amt > .005 ? "room" : "";
+  const bal = B.bal(); if (bal < MIN_ORD) return skip("Not copied: your Prediction balance is empty", "bal");
+  if (amt > bal){ amt = bal; scaled = "bal"; }
+  amt = Math.floor(amt * 100 + 1e-6) / 100;   /* floor to the cent: never above the copy amount or the balance */
+  if (amt < MIN_ORD) return skip(`Skipped: their ${usd(g.usd)} buy is ${tinyUsd(want)} at your ratio (min $0.01)`, "min", false);
   try {
-    ENG.ordering = true; let r; try { r = await B.buy({eslug: x.event_slug || x.slug, cid: x.condition_id, token: String(x.token_id), oi: x.outcome_index, amount: amt, cp}); } finally { ENG.ordering = false; }
-    const f = r.fill || {};
+    ENG.ordering = true; let r; try { r = await B.buy({eslug: slug, cid: x.condition_id, token: String(x.token_id), oi: x.outcome_index, amount: amt, cp}); } finally { ENG.ordering = false; }
+    const f = r.fill || {}, paid = +f.amount || amt;
     const h = (c.hold[r.token] ||= {sh: 0, cost: 0, tsz: 0, t: now(), q: r.q, outcome: r.outcome});
-    h.sh += +f.shares || 0; h.cost = r2(h.cost + (+f.amount || amt)); h.tsz += g.size; h.avg = h.sh ? h.cost / h.sh : 0; h.px = +f.avg || h.px;
-    c.n = (c.n || 0) + 1; c.spent = r2((c.spent || 0) + (+f.amount || amt));
-    logIt({w: c.w, name: c.name, kind: "buy", q: r.q || title, outcome: r.outcome || out, shares: +f.shares || 0, price: +f.avg || 0, amount: +f.amount || amt, tsh: g.size, tpx: g.size ? g.usd / g.size : 0, tt: +x.timestamp || 0, slug: r.slug});
-    U.fx && U.fx("open"); toast(`Copied ${c.name}: Bought ${shr(+f.shares || 0)} ${r.outcome} at ${cents(+f.avg || 0)} · ${usd(+f.amount || amt)}`, "ok", 3600);
-    B.notif("Trade copied", `${c.name}: Bought ${shr(+f.shares || 0)} ${r.outcome} at ${cents(+f.avg || 0)} · ${r.q}`, "ok");
+    h.sh += +f.shares || 0; h.cost = r2(h.cost + paid); h.tsz += g.size; h.avg = h.sh ? h.cost / h.sh : 0; h.px = +f.avg || h.px; h.slug = r.slug || slug; if (!h.img && x.icon) h.img = x.icon;
+    c.n = (c.n || 0) + 1; c.spent = r2((c.spent || 0) + paid); c.full = 0;
+    logIt({w: c.w, name: c.name, kind: "buy", q: r.q || title, outcome: r.outcome || out, shares: +f.shares || 0, price: +f.avg || 0, amount: paid, want: r2(want), scaled, tsh: g.size, tpx: g.size ? g.usd / g.size : 0, tusd: g.usd, tt: +x.timestamp || 0, slug: r.slug, tk: r.token});
+    U.fx && U.fx("open"); noteOpen(paid, r.outcome || out, r.q || title, +f.avg || 0);
   } catch (e){ skip("Not copied: " + (e && e.message || "order failed"), "err"); }
 }
+/* sell `frac` of a copied hold (trader sold, take profit, stop loss) */
+async function sellHold(c, tk, h, frac, why, g){
+  const want = h.sh * Math.min(1, frac), cp = {name: c.name, w: c.w}, before = h.sh;
+  ENG.ordering = true; let r; try { r = await B.sell({token: tk, shares: want, cp}); } finally { ENG.ordering = false; }
+  const f = r.fill || {}, sold = Math.min(before, +f.shares || 0), basis = before ? h.cost * sold / before : 0, got = +f.amount || 0, pnl = got - basis;
+  h.sh = Math.max(0, before - sold); h.cost = Math.max(0, h.cost - basis); if (g) h.tsz = Math.max(0, h.tsz - g.size); c.realized = r2((c.realized || 0) + pnl);
+  const full = h.sh < 1e-4; if (full) delete c.hold[tk]; c.n = (c.n || 0) + 1;
+  const x = g ? g.rows[g.rows.length - 1] : {};
+  logIt({w: c.w, name: c.name, kind: "sell", why, q: r.q || h.q || x.title, outcome: r.outcome || h.outcome || x.outcome, shares: sold, price: +f.avg || 0, amount: got, pnl, tsh: g ? g.size : 0, tpx: g && g.size ? g.usd / g.size : 0, tt: +x.timestamp || 0, slug: h.slug || x.event_slug || x.slug, tk});
+  U.fx && U.fx(pnl >= 0 ? "claim" : "close"); noteClose(pnl, r.outcome || h.outcome || "", r.q || h.q, +f.avg || 0, why, full);
+}
 async function mirrorSell(c, g){
+  if (c.sells === false) return;
   const x = g.rows[g.rows.length - 1], tk = String(x.token_id), h = c.hold[tk]; if (!h || !(h.sh > 0)) return;
   let frac = 1;
   try { const d = await getJ(`${DAPI}/positions?user=${c.w}&condition=${x.condition_id}&limit=20`, {}, 9000), p = (d.data || []).find(r => String(r.token_id) === tk);
     const rest = p ? Math.max(0, +p.current_size || 0) : 0; frac = g.size / (g.size + rest); } catch { frac = h.tsz > 0 ? Math.min(1, g.size / h.tsz) : 1; }
   if (!(frac > 0)) return; if (frac > .98) frac = 1;
-  const want = h.sh * frac, cp = {name: c.name, w: c.w};
-  try {
-    const before = h.sh; ENG.ordering = true; let r; try { r = await B.sell({token: tk, shares: want, cp}); } finally { ENG.ordering = false; }
-    const f = r.fill || {}, sold = Math.min(before, +f.shares || 0), basis = before ? h.cost * sold / before : 0;
-    h.sh = Math.max(0, before - sold); h.cost = Math.max(0, h.cost - basis); h.tsz = Math.max(0, h.tsz - g.size); c.realized = r2((c.realized || 0) + (+f.amount || 0) - basis);
-    if (h.sh < 1e-4) delete c.hold[tk]; c.n = (c.n || 0) + 1;
-    logIt({w: c.w, name: c.name, kind: "sell", q: r.q || x.title, outcome: r.outcome || x.outcome, shares: sold, price: +f.avg || 0, amount: +f.amount || 0, pnl: (+f.amount || 0) - basis, tsh: g.size, tpx: g.size ? g.usd / g.size : 0, tt: +x.timestamp || 0, slug: x.event_slug || x.slug});
-    U.fx && U.fx((+f.amount || 0) - basis >= 0 ? "claim" : "close"); toast(`Copied ${c.name}: Sold ${shr(sold)} ${r.outcome} at ${cents(+f.avg || 0)} · ${usd(+f.amount || 0)}`, "ok", 3600);
-    B.notif("Trade copied", `${c.name}: Sold ${shr(sold)} ${r.outcome} at ${cents(+f.avg || 0)} · ${r.q}`, "ok");
-  } catch (e){ B.note({q: x.title || "Market", note: "Sell not copied: " + (e && e.message || "order failed"), cp: c.name, cpw: c.w, slug: x.event_slug || x.slug}); }
+  try { await sellHold(c, tk, h, frac, "trader", g); }
+  catch (e){ B.note({q: x.title || "Market", note: "Sell not copied: " + (e && e.message || "order failed"), cp: c.name, cpw: c.w, slug: x.event_slug || x.slug}); }
 }
+/* take profit / stop loss per copied position, against the live price */
+const hPct = (tk, h) => h.cost > 0 ? (h.sh * holdPx(tk, h) - h.cost) / h.cost * 100 : 0;
+async function checkExits(only){
+  if (ENG.ordering || ENG.exiting) return; ENG.exiting = true; let ch = false;
+  try {
+    for (const c of ST().copies){ if (!c.active || !(+c.tp > 0 || +c.sl > 0)) continue;
+      for (const [tk, h] of holdsOf(c)){ if (only && tk !== only) continue;
+        const pc = hPct(tk, h), why = +c.tp > 0 && pc >= +c.tp ? "tp" : +c.sl > 0 && pc <= -c.sl ? "sl" : "";
+        if (!why || (h.xt && now() - h.xt < 30e3)) continue; h.xt = now();
+        try { await sellHold(c, tk, h, 1, why); ch = true; } catch (e){ console.warn("copy exit", e && e.message); } } }
+  } finally { ENG.exiting = false; if (ch) changed(); }
+}
+const exitToks = () => { const t = []; ST().copies.forEach(c => { if (c.active && (+c.tp > 0 || +c.sl > 0)) holdsOf(c).forEach(([tk]) => { const p = B.findPos(tk); t.push(...(p && p.tokens ? p.tokens : [tk])); }); }); return t; };
 async function pollCopy(c){
   const d = await getJ(`${DAPI}/activity?user=${c.w}&limit=50`, {}, 12000);
   const seen = new Set(c.seen || []), rows = (d.data || []).filter(x => String(x.type || "TRADE").toUpperCase() === "TRADE" && (+x.timestamp || 0) * 1000 > c.start && !seen.has(tKey(x)) && x.token_id);
@@ -318,8 +397,11 @@ const ENG = window.__pdxEngine || (window.__pdxEngine = {iv: 0, busy: false});
 async function engineTick(){
   if (ENG.busy || document.hidden) return; const list = ST().copies.filter(c => c.active); if (!list.length){ engine(); return; }
   ENG.busy = true;
-  try { for (const c of list){ try { await pollCopy(c); } catch {} } let ch = false; ST().copies.forEach(c => { if (reconcile(c)) ch = true; }); if (ch) changed(); }
-  finally { ENG.busy = false; }
+  try {
+    for (const c of list){ if (c.size !== "fixed" && now() - (c.tvT || 0) > TV_TTL) await theirValue(c, true).catch(() => {}); try { await pollCopy(c); } catch {} }
+    let ch = false; ST().copies.forEach(c => { if (reconcile(c)) ch = true; }); if (ch) changed();
+    const xt = exitToks(); if (xt.length){ await B.loadBooks(xt).catch(() => {}); await checkExits(); }
+  } finally { ENG.busy = false; }
 }
 function engine(){
   const any = ST().copies.some(c => c.active);
@@ -329,40 +411,128 @@ function engine(){
 if (!ENG.started){ ENG.started = true;
   document.addEventListener("visibilitychange", () => { if (!document.hidden && ENG.iv) setTimeout(() => engineTick().catch(() => {}), 600); });
   B.onChange(() => { let ch = false; ST().copies.forEach(c => { if (reconcile(c)) ch = true; }); if (ch){ persist(); bus.emit("pdxcopy"); } });
+  /* live price ticks: TP / SL of the copied positions (throttled) */
+  let xT = 0; B.onPx(tk => { if (xT || ENG.busy) return; if (!ST().copies.some(c => c.active && (+c.tp > 0 || +c.sl > 0) && c.hold && c.hold[tk])) return; xT = setTimeout(() => { xT = 0; checkExits().catch(() => {}); }, 800); });
   setTimeout(engine, 2500);
 }
 function startCopy(w, meta, set){
   const S = ST(); let c = findCopy(w);
-  if (c && c.active){ Object.assign(c, set); changed(); toast("Copy settings updated", "ok"); return c; }
-  if (c){ S.copies = S.copies.filter(x => x !== c); Object.assign(c, set, {active: true, start: now(), stopped: null}); }   /* copy again: keeps its copied positions and PnL */
+  if (c && c.active){ Object.assign(c, set); c.full = 0; changed(); toast("Copy settings updated", "ok"); return c; }
+  if (c){ S.copies = S.copies.filter(x => x !== c); Object.assign(c, set, {active: true, start: now(), stopped: null, full: 0}); }   /* copy again: keeps its copied positions and PnL */
   else c = Object.assign({id: U.uid(), w, name: meta.name || wShort(w), img: meta.img || "", start: now(), active: true, n: 0, spent: 0, realized: 0, hold: {}, seen: [], last: 0}, set);
   S.copies.unshift(c); changed(); engine(); U.fx && U.fx("notify");
+  if (c.size !== "fixed") theirValue(c, true).then(() => changed()).catch(() => {});
   toast(`Copying ${c.name}. New trades from now on are mirrored`, "ok", 3400); return c;
 }
 function stopCopy(c){ c.active = false; c.stopped = now(); changed(); engine(); toast(`Stopped copying ${c.name}. Your positions stay open`, "info", 3200); }
 
+/* =====================================================================================================
+   Bottom sheet (above the full-screen layers): How copy works, notifications
+   ===================================================================================================== */
+let shN = 0;
+function xsheet(title, html, onMount, cls = ""){
+  const id = "s" + (++shN) + now(), el = document.createElement("div");
+  el.className = "pdx-shw " + cls; el.style.zIndex = String(462 + LAY.length * 2);
+  el.innerHTML = `<div class="pdx-sh" role="dialog" aria-modal="true" aria-label="${esc(title)}"><i class="pdx-sh-g" aria-hidden="true"></i><div class="pdx-sh-h"><b>${esc(title)}</b><span data-shr></span><button type="button" class="pdx-sh-x" data-shx aria-label="Close">${ic("close", 18)}</button></div><div class="pdx-sh-b">${html}</div></div>`;
+  document.body.appendChild(el); requestAnimationFrame(() => el.classList.add("show"));
+  let pushed = false, done = false; try { history.pushState(Object.assign({}, history.state, {pdxs: id}), "", location.href); pushed = true; } catch {}
+  const onP = () => { if (!(history.state && history.state.pdxs === id)) close(true); };
+  const onK = e => { if (e.key === "Escape"){ e.stopImmediatePropagation(); close(); } };
+  const onH = () => close(true);
+  function close(silent){ if (done) return; done = true; removeEventListener("popstate", onP); removeEventListener("hashchange", onH); document.removeEventListener("keydown", onK, true);
+    el.classList.remove("show"); setTimeout(() => el.remove(), 220);
+    if (!silent && pushed && history.state && history.state.pdxs === id) history.back(); }
+  addEventListener("popstate", onP); addEventListener("hashchange", onH); document.addEventListener("keydown", onK, true);
+  el.addEventListener("click", e => { if (e.target === el || e.target.closest("[data-shx]")){ hap(6); close(); } });
+  /* drag the grabber / header down to close */
+  const sh = el.querySelector(".pdx-sh"), hd = el.querySelector(".pdx-sh-h"); let y0 = null, dy = 0;
+  const down = e => { if (e.target.closest("button")) return; y0 = e.clientY; dy = 0; sh.style.transition = "none"; };
+  const move = e => { if (y0 == null) return; dy = Math.max(0, e.clientY - y0); sh.style.transform = dy ? `translateY(${dy}px)` : ""; };
+  const up = () => { if (y0 == null) return; y0 = null; sh.style.transition = ""; sh.style.transform = ""; if (dy > 70) close(); };
+  [hd, el.querySelector(".pdx-sh-g")].forEach(t => t.addEventListener("pointerdown", down)); el.addEventListener("pointermove", move); el.addEventListener("pointerup", up); el.addEventListener("pointercancel", up);
+  onMount && onMount(el, close); return {el, close};
+}
+
+/* "How copy works": diagram (trader -> ratio -> you) with the worked example + short rules */
+function openHow(){
+  const svg = `<svg class="pdx-how-d" viewBox="0 0 320 132" role="img" aria-label="Example: the trader has a 100 dollar portfolio and buys 1 dollar. You copy with 10 dollars, so your order is 10 cents.">
+    <defs><marker id="pdxAr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 10 5 0 10z" class="pdx-hd-ah"/></marker></defs>
+    <rect x="4" y="18" width="96" height="96" rx="14" class="pdx-hd-b"/><rect x="220" y="18" width="96" height="96" rx="14" class="pdx-hd-b me"/>
+    <circle cx="52" cy="40" r="9" class="pdx-hd-p"/><path d="M38 60a14 14 0 0 1 28 0" class="pdx-hd-pl"/>
+    <circle cx="268" cy="40" r="9" class="pdx-hd-p me"/><path d="M254 60a14 14 0 0 1 28 0" class="pdx-hd-pl me"/>
+    <text x="52" y="80" class="pdx-hd-t">Trader</text><text x="52" y="96" class="pdx-hd-s">Portfolio $100</text><text x="52" y="108" class="pdx-hd-v">Buys $1.00</text>
+    <text x="268" y="80" class="pdx-hd-t">You</text><text x="268" y="96" class="pdx-hd-s">Copy amount $10</text><text x="268" y="108" class="pdx-hd-v me">Buy $0.10</text>
+    <path d="M106 66H140" class="pdx-hd-a" marker-end="url(#pdxAr)"/><path d="M180 66H214" class="pdx-hd-a" marker-end="url(#pdxAr)"/>
+    <circle cx="160" cy="66" r="21" class="pdx-hd-r"/><text x="160" y="63" class="pdx-hd-rt">× 0.1</text><text x="160" y="76" class="pdx-hd-rs">ratio</text>
+    <text x="160" y="118" class="pdx-hd-f">$10 ÷ $100 = 0.1</text></svg>`;
+  const step = (icn, t, s) => `<li><span class="pdx-hs-i">${icn}</span><div><b>${t}</b><small>${s}</small></div></li>`;
+  const html = `<div class="pdx-how">${svg}
+    <p class="pdx-how-f"><b>Your order</b> = their trade × (your copy amount ÷ their portfolio)</p>
+    <ul class="pdx-hs">
+      ${step(ic("percent", 16, 2.2), "Same share of the portfolio", "They put 1% of their portfolio in a trade, you put 1% of your copy amount. Orders can be tiny, down to $0.01.")}
+      ${step(ic("swap", 16, 2.2), "Sells are mirrored", "They sell 40% of a position, you sell 40% of your copied shares.")}
+      ${step(ic("wallet", 16, 2.2), "Never above your copy amount", "A buy that would go over it is scaled down to what's left.")}
+      ${step(ic("target", 16, 2.2), "Take profit / Stop loss", "Optional in Advanced: a copied position is sold at +X% or −Y%.")}
+      ${step(ic("close", 16, 2.4), "Stop any time", "No new trades are copied. Your positions stay open.")}
+    </ul>
+    <p class="pdx-how-n">Their portfolio = open positions value + cash, refreshed every 5 min. Only trades made after you start are copied, at the live order-book price.</p></div>`;
+  return xsheet("How copy trading works", html, null, "pdx-how-sh");
+}
+
 /* copy set-up: analysed profile card + settings + Start copying */
 function openCopy(wallet, meta = {}){
   const w = walletOf(wallet); if (!isW(w)) return toast("Enter a valid Polymarket wallet address", "bad");
-  const ex = findCopy(w, true), L = layer(ex ? "Copy settings" : "Copy trader", "pdx-cpl"), q = s => L.el.querySelector(s);
-  const st = {mode: ex ? ex.mode : "fixed", amt: ex ? String(ex.amt) : "10", pct: ex ? String(ex.pct) : "10", max: ex ? String(ex.max) : "100"};
-  let A = null, alive = true; L.offs.push(() => { alive = false; });
+  const ex = findCopy(w, true), pre = findCopy(w), L = layer(ex ? "Copy settings" : "Copy trader", "pdx-cpl"), q = s => L.el.querySelector(s);
+  const b0 = B.bal(), defAmt = pre ? pre.amt : Math.max(MIN_COPY, Math.min(100, Math.floor(b0) || 100));
+  const st = {amt: String(defAmt), size: pre ? pre.size : "ratio", fix: String(pre ? pre.fix : 1), mult: String(pre ? pre.mult : 1), maxOrd: pre && pre.maxOrd > 0 ? String(pre.maxOrd) : "",
+    tp: pre && pre.tp > 0 ? String(pre.tp) : "", sl: pre && pre.sl > 0 ? String(pre.sl) : "", sells: pre ? pre.sells !== false : true, adv: !!(pre && (pre.size !== "ratio" || pre.maxOrd > 0 || pre.tp > 0 || pre.sl > 0 || pre.sells === false))};
+  const SMAX = Math.min(100000, Math.max(500, Math.ceil(Math.max(b0, defAmt) / 100) * 100));
+  let A = null, TV = null, alive = true; L.offs.push(() => { alive = false; });
+  const fld = (lab, id, attr, val, unit, ph = "") => `<div class="pdx-f"><label class="pdx-fl" for="${id}">${lab}</label><div class="pdx-in"><input id="${id}" ${attr} inputmode="decimal" autocomplete="off" value="${esc(val)}" placeholder="${esc(ph)}"><span>${unit}</span></div></div>`;
   L.body.innerHTML = `<section class="pd-sec pdx-card" data-ca>${spin(150)}</section>
-    <section class="pd-sec pdx-set"><h3 class="pd-h3">Copy settings</h3>
-      <div class="pdx-seg" role="radiogroup" aria-label="Amount per trade"><button type="button" role="radio" data-mode="fixed">Fixed amount</button><button type="button" role="radio" data-mode="pct">% of their trade</button></div>
-      <label class="pdx-fl" for="pdxAmt" data-al></label><div class="pdx-in"><input id="pdxAmt" data-amt inputmode="decimal" autocomplete="off"><span data-au></span></div><small class="pdx-hint" data-ah></small>
-      <label class="pdx-fl" for="pdxMax">Max total allocation</label><div class="pdx-in"><input id="pdxMax" data-max inputmode="decimal" autocomplete="off" value="${esc(st.max)}"><span>USDT</span></div><small class="pdx-hint">Copying pauses buying when the open copied positions reach this amount.</small>
-      <div class="pdx-balr"><span>Prediction balance <b class="num" data-cbal>${usd(B.bal())}</b></span><button type="button" data-cadd>${ic("plus", 14, 2.4)}Add funds</button></div>
+    <section class="pd-sec pdx-set"><div class="pdx-sech"><h3 class="pd-h3">Copy settings</h3><button type="button" class="pdx-ib" data-xhow aria-label="How copy trading works">${ic("info", 18, 2)}</button></div>
+      <label class="pdx-fl" for="pdxAmt">Copy amount</label><div class="pdx-in pdx-amt"><b>$</b><input id="pdxAmt" data-amt inputmode="decimal" autocomplete="off" value="${esc(st.amt)}"><span>USDT</span></div>
+      <input type="range" class="pd-slider pdx-rng" data-amtr min="${MIN_COPY}" max="${SMAX}" step="5" value="${Math.min(SMAX, +st.amt)}" aria-label="Copy amount">
+      <div class="pdx-rl"><span>$${MIN_COPY} min</span><span>${kUsd(SMAX)}</span></div>
+      <div class="pdx-prev" data-cpv aria-live="polite"></div>
+      <div class="pdx-balr"><span>Prediction balance <b class="num" data-cbal>${usd(b0)}</b></span><button type="button" data-cadd>${ic("plus", 14, 2.4)}Add funds</button></div>
+      <div class="pdx-adv${st.adv ? " open" : ""}" data-adv>
+        <button type="button" class="pdx-adv-t" data-advt aria-expanded="${st.adv}" aria-controls="pdxAdvB"><span>${ic("gear", 16, 2)}Advanced</span><small data-advs></small>${ic("chevd", 16, 2.2)}</button>
+        <div class="pdx-adv-w" id="pdxAdvB"><div class="pdx-adv-b">
+          <label class="pdx-fl">Order size</label>
+          <div class="pdx-seg pdx-seg3" role="radiogroup" aria-label="Order size">${SIZES.map(([k, l]) => `<button type="button" role="radio" data-size="${k}">${l}</button>`).join("")}</div>
+          <small class="pdx-hint" data-szh></small>
+          <div data-szf="fixed">${fld("Amount per order", "pdxFix", "data-fix", st.fix, "USDT")}</div>
+          <div data-szf="mult"><label class="pdx-fl" for="pdxMul">Multiplier</label><div class="pdx-mul"><div class="pdx-in"><input id="pdxMul" data-mult inputmode="decimal" autocomplete="off" value="${esc(st.mult)}"><span>×</span></div><input type="range" class="pd-slider" data-multr min="0.1" max="5" step="0.1" value="${esc(st.mult)}" aria-label="Multiplier"></div></div>
+          ${fld("Max per order <i>optional</i>", "pdxMaxO", "data-maxo", st.maxOrd, "USDT", "No limit")}
+          <div class="pdx-f2">${fld("Take profit", "pdxTp", "data-tp", st.tp, "%", "Off")}${fld("Stop loss", "pdxSl", "data-sl", st.sl, "%", "Off")}</div>
+          <small class="pdx-hint">Per copied position: sold automatically when its PnL reaches +TP% or −SL%.</small>
+          <div class="pdx-swr"><div><b>Copy sells</b><small>When they sell, sell the same share of your copied position.</small></div><button type="button" class="switch" data-sells role="switch" aria-label="Copy sells"></button></div>
+        </div></div></div>
       <p class="pdx-err" data-cerr role="alert" hidden></p>
       <button type="button" class="btn btn-primary pdx-go" data-cgo>${ex ? "Save settings" : "Start copying"}</button>
       ${ex ? `<button type="button" class="btn btn-ghost pdx-go" data-cstop>Stop copying</button>` : ""}
-      <p class="pd-fine">Only new trades are copied, starting now. Buys are placed at the live order-book price; when the trader sells, the same share of your copied position is sold. Copied trades show in your Portfolio and History. You can lose the amount you copy.</p></section>`;
+      <p class="pd-fine">Only new trades are copied, starting now, at the live order-book price. Copied trades show in your Portfolio and History. You can lose the amount you copy.</p></section>`;
   const num = v => parseFloat(String(v).replace(/,/g, ""));
-  function modeUi(){
-    L.el.querySelectorAll("[data-mode]").forEach(b => { const on = b.dataset.mode === st.mode; b.classList.toggle("on", on); b.setAttribute("aria-checked", on); });
-    q("[data-al]").textContent = st.mode === "pct" ? "Percent of each of their trades" : "Amount per trade";
-    const i = q("[data-amt]"); i.value = st.mode === "pct" ? st.pct : st.amt; q("[data-au]").textContent = st.mode === "pct" ? "%" : "USDT";
-    q("[data-ah]").textContent = st.mode === "pct" ? "Example: they buy $500 and you copy 10% = $50 (minimum $1 per trade)." : "Each new buy of this trader is copied with this amount.";
+  const fill = r => { const lo = +r.min, hi = +r.max, v = Math.min(hi, Math.max(lo, +r.value)); r.style.setProperty("--p", ((v - lo) / (hi - lo) * 100) + "%"); };
+  function preview(){
+    const box = q("[data-cpv]"); if (!box) return; const amt = num(st.amt) || 0, set = {amt, size: st.size, fix: num(st.fix) || 0, mult: num(st.mult) || 1, maxOrd: num(st.maxOrd) || 0};
+    if (st.size === "fixed"){ box.innerHTML = `<div><span>Each copied buy</span><b class="num">${usd(wantFor(set, 0, 1))}</b></div><div><span>Stops buying at</span><b class="num">${usd(amt)}</b></div>`; return; }
+    if (TV === null){ box.innerHTML = `<div><span>Their portfolio</span><b><span class="pd-spin" style="width:14px;height:14px"></span></b></div>`; return; }
+    if (TV === false || !(TV.total > 0)){ box.innerHTML = `<div><span>Their portfolio</span><b>--</b></div><small>Couldn't read their portfolio value. It is retried when they trade.</small>`; return; }
+    const one = TV.total / 100;
+    box.innerHTML = `<div><span>Their portfolio</span><b class="num">${kUsd(TV.total)}</b></div>
+      <div><span>Ratio${st.size === "mult" ? ` × ${fmt(Math.min(5, Math.max(.1, set.mult)), 1)}` : ""}</span><b class="num">${esc(ratioTxt(amt, TV.total))}</b></div>
+      <div><span>Their ${kUsd(one)} buy (1%)</span><b class="num up">→ you ${tinyUsd(wantFor(set, one, TV.total))}</b></div>
+      ${TV.cash == null ? `<small>Open positions value only: their cash balance is not available right now.</small>` : ""}`;
+  }
+  function advSum(){ const s = [sizeName(st.size)]; if (num(st.tp) > 0) s.push("TP " + fmt(num(st.tp), 0) + "%"); if (num(st.sl) > 0) s.push("SL " + fmt(num(st.sl), 0) + "%"); if (!st.sells) s.push("Sells off"); q("[data-advs]").textContent = s.join(" · "); }
+  function sizeUi(){
+    L.el.querySelectorAll("[data-size]").forEach(b => { const on = b.dataset.size === st.size; b.classList.toggle("on", on); b.setAttribute("aria-checked", on); });
+    L.el.querySelectorAll("[data-szf]").forEach(f => { f.hidden = f.dataset.szf !== st.size; });
+    q("[data-szh]").textContent = st.size === "fixed" ? "Every copied buy uses the same amount, whatever they trade." : st.size === "mult" ? "Fixed ratio × multiplier: 2× copies twice their share of the portfolio." : "Default. Your order is their trade × (copy amount ÷ their portfolio).";
+    const sw = q("[data-sells]"); sw.classList.toggle("on", st.sells); sw.setAttribute("aria-checked", st.sells);
+    advSum(); preview();
   }
   function card(){
     const box = q("[data-ca]"); if (!box) return;
@@ -376,32 +546,123 @@ function openCopy(wallet, meta = {}){
     categories(w).then(c => { const b = q("[data-ccat]"); if (b) b.innerHTML = catChips(c); }).catch(() => { const b = q("[data-ccat]"); if (b) b.innerHTML = `<div class="pd-fine">No category data yet.</div>`; });
   }
   const err = t => { const e = q("[data-cerr]"); e.textContent = t || ""; e.hidden = !t; };
-  q("[data-amt]").addEventListener("input", e => { const v = e.target.value.replace(/[^\d.]/g, ""); e.target.value = v; if (st.mode === "pct") st.pct = v; else st.amt = v; err(""); });
-  q("[data-max]").addEventListener("input", e => { e.target.value = e.target.value.replace(/[^\d.]/g, ""); st.max = e.target.value; err(""); });
+  const clean = v => v.replace(/[^\d.]/g, "").replace(/(\..*)\./g, "$1");
+  const amtR = q("[data-amtr]"), mulR = q("[data-multr]"); fill(amtR); fill(mulR);
+  q("[data-amt]").addEventListener("input", e => { e.target.value = clean(e.target.value); st.amt = e.target.value; amtR.value = Math.min(SMAX, Math.max(MIN_COPY, num(st.amt) || MIN_COPY)); fill(amtR); err(""); preview(); });
+  amtR.addEventListener("input", () => { st.amt = String(+amtR.value); q("[data-amt]").value = st.amt; fill(amtR); err(""); preview(); });
+  q("[data-mult]").addEventListener("input", e => { e.target.value = clean(e.target.value); st.mult = e.target.value; mulR.value = Math.min(5, Math.max(.1, num(st.mult) || 1)); fill(mulR); err(""); preview(); });
+  mulR.addEventListener("input", () => { st.mult = String(+(+mulR.value).toFixed(1)); q("[data-mult]").value = st.mult; fill(mulR); err(""); preview(); });
+  [["[data-fix]", "fix"], ["[data-maxo]", "maxOrd"], ["[data-tp]", "tp"], ["[data-sl]", "sl"]].forEach(([s, k]) => q(s).addEventListener("input", e => { e.target.value = clean(e.target.value); st[k] = e.target.value; err(""); advSum(); preview(); }));
+  /* Advanced: tap, or slide the header down / up */
+  const adv = q("[data-adv]"), advT = q("[data-advt]");
+  const setAdv = on => { st.adv = on; adv.classList.toggle("open", on); advT.setAttribute("aria-expanded", on); };
+  let ay = null, moved = false;
+  advT.addEventListener("pointerdown", e => { ay = e.clientY; moved = false; });
+  advT.addEventListener("pointermove", e => { if (ay == null) return; const d = e.clientY - ay; if (Math.abs(d) > 18){ moved = true; setAdv(d > 0); ay = null; } });
+  ["pointerup", "pointercancel", "pointerleave"].forEach(t => advT.addEventListener(t, () => { ay = null; }));
   L.el.addEventListener("click", e => {
-    const t = e.target, m = t.closest("[data-mode]");
-    if (m){ st.mode = m.dataset.mode; hap(6); modeUi(); return; }
+    const t = e.target, m = t.closest("[data-size]");
+    if (m){ st.size = m.dataset.size; hap(6); err(""); sizeUi(); return; }
+    if (t.closest("[data-advt]")){ if (moved){ moved = false; return; } hap(6); setAdv(!st.adv); return; }
+    if (t.closest("[data-sells]")){ st.sells = !st.sells; hap(6); sizeUi(); return; }
+    if (t.closest("[data-xhow]")){ hap(6); openHow(); return; }
     if (t.closest("[data-cadd]")){ B.transfer(); return; }
     if (t.closest("[data-cprof]")){ openProfile(w, {name: (A && A.name) || meta.name, img: (A && A.img) || meta.img}); return; }
     if (t.closest("[data-xretry]")){ load(true); return; }
     if (t.closest("[data-cstop]")){ const c = findCopy(w, true); if (c){ stopCopy(c); L.back(); } return; }
     if (t.closest("[data-cgo]")){
-      const amt = num(st.amt), pct = num(st.pct), max = num(st.max);
-      if (st.mode === "fixed" && !(amt >= 1)) return err("Amount per trade must be at least 1 USDT.");
-      if (st.mode === "pct" && !(pct > 0 && pct <= 100)) return err("Percent must be between 0.1 and 100.");
-      if (!(max >= 1)) return err("Max total allocation must be at least 1 USDT.");
-      if (st.mode === "fixed" && max < amt) return err("Max total allocation must be at least the amount per trade.");
-      if (st.mode === "fixed" && amt > B.cfg().maxBet) return err(`Max per order is ${usd(B.cfg().maxBet)}.`);
+      const amt = num(st.amt), fix = num(st.fix), mult = num(st.mult), mo = st.maxOrd.trim() ? num(st.maxOrd) : 0, tp = st.tp.trim() ? num(st.tp) : 0, sl = st.sl.trim() ? num(st.sl) : 0;
+      const bad = (msg, open) => { if (open) setAdv(true); err(msg); hap(20); };
+      if (!(amt >= MIN_COPY)) return bad(`Copy amount must be at least $${MIN_COPY}.`);
+      if (st.size === "fixed" && !(fix >= MIN_ORD)) return bad("Amount per order must be at least $0.01.", true);
+      if (st.size === "fixed" && fix > amt) return bad("Amount per order can't be more than the copy amount.", true);
+      if (st.size === "mult" && !(mult >= .1 && mult <= 5)) return bad("Multiplier must be between 0.1 and 5.", true);
+      if (st.maxOrd.trim() && !(mo >= MIN_ORD)) return bad("Max per order must be at least $0.01, or empty for no limit.", true);
+      if (st.tp.trim() && !(tp >= 1 && tp <= 1000)) return bad("Take profit must be between 1% and 1,000%, or empty.", true);
+      if (st.sl.trim() && !(sl >= 1 && sl <= 99)) return bad("Stop loss must be between 1% and 99%, or empty.", true);
       hap(12); const name = (A && A.name) || meta.name || wShort(w), img = (A && A.img) || meta.img || "";
-      startCopy(w, {name, img}, {mode: st.mode, amt: st.mode === "fixed" ? r2(amt) : +(findCopy(w) || {}).amt || 10, pct: st.mode === "pct" ? pct : +(findCopy(w) || {}).pct || 10, max: r2(max), name, img});
+      const c = startCopy(w, {name, img}, {v2: 1, amt: r2(amt), size: st.size, fix: r2(fix >= MIN_ORD ? fix : 1), mult: Math.min(5, Math.max(.1, +(mult || 1).toFixed(1))), maxOrd: r2(mo), tp: r2(tp), sl: r2(sl), sells: st.sells, name, img});
+      if (TV && TV.total > 0 && c){ c.tv = TV.total; c.tpos = TV.pos; c.tcash = TV.cash; c.tvT = TV.t; persist(); }
       if (B.bal() < 1) setTimeout(() => toast("Add funds to your Prediction wallet so trades can be copied", "info", 3600), 600);
       L.back();
     }
   });
   const ob = bus.on("balance", () => { const b = q("[data-cbal]"); if (b) b.textContent = usd(B.bal()); }); L.offs.push(ob);
   function load(force){ A = null; card(); analyse(w, force).then(a => { if (alive){ A = a; card(); } }).catch(() => { if (alive){ A = false; card(); } }); }
-  modeUi(); load();
+  portfolio(w).then(v => { if (alive){ TV = v; preview(); } }).catch(() => { if (alive){ TV = false; preview(); } });
+  sizeUi(); load();
   return L;
+}
+
+/* my copied positions of one trader (live, at my size) + the closed copied trades */
+function logRow(x, from = true){
+  const why = x.why === "tp" ? `<i class="pdx-why up">Take profit</i>` : x.why === "sl" ? `<i class="pdx-why down">Stop loss</i>` : "";
+  let line;
+  if (x.kind === "skip") line = `<em class="pdx-skip">${esc(x.note || "Not copied")}</em>`;
+  else if (x.kind === "settle") line = `Resolved <em class="num ${x.pnl >= 0 ? "up" : "down"}">${shr(x.shares || 0)} ${esc(x.outcome || "")}</em> paid <span class="num">${usd(x.amount || 0)}</span> · <span class="num ${sgn(x.pnl)}">${usdS(x.pnl || 0)}</span>`;
+  else line = `${x.kind === "sell" ? "Sold" : "Bought"} <em class="num ${x.kind === "sell" ? "down" : "up"}">${shr(x.shares || 0)} ${esc(x.outcome || "")}</em> worth <span class="num">${usd(x.amount || 0)}</span> at <span class="num">${cents(x.price || 0)}</span>${x.kind === "sell" && x.pnl != null ? ` · <span class="num ${sgn(x.pnl)}">${usdS(x.pnl)}</span>` : ""}${why}`;
+  const sub = x.kind === "buy" && x.scaled ? `<small class="pdx-sc">Scaled to ${usd(x.amount || 0)} to stay within your ${x.scaled === "bal" ? "balance" : "copy amount"}</small>` : "";
+  return `<a ${x.slug ? `href="#/predict/m/${encodeURIComponent(x.slug)}"` : ""}><span><b class="pdx-hl-t">${esc(x.q || "Market")}</b><span>${line}</span>${sub}${from ? `<small class="pdx-from">Copied from ${esc(x.name || "")}</small>` : ""}</span><small>${ago(x.t)}</small></a>`;
+}
+function openCopyPos(wallet){
+  const w = walletOf(wallet), c0 = findCopy(w); if (!c0) return;
+  const L = layer(c0.name || wShort(w), "pdx-cpp"), q = s => L.el.querySelector(s); let alive = true, logN = 20; L.offs.push(() => { alive = false; });
+  L.body.innerHTML = `<section class="pd-sec" data-ps></section><section class="pd-sec"><h3 class="pd-h3">Open copied positions <small data-pn></small></h3><div data-pp></div></section><section class="pd-sec"><h3 class="pd-h3">Closed copied trades</h3><div data-pcl></div></section>`;
+  function sum(){
+    const c = findCopy(w); if (!c) return; reconcile(c); const s = copyStats(c), box = q("[data-ps]");
+    box.innerHTML = `<div class="pdx-cc-h">${avPic(c.name, c.img, 44)}<div class="pdx-cc-m"><b>${esc(c.name)}</b><small>${c.active ? `<i class="pdx-dot"></i>Copying since ${esc(ago(c.start))}` : "Stopped"} · ${esc(sizeName(c.size))}${c.tp > 0 ? " · TP " + fmt(c.tp, 0) + "%" : ""}${c.sl > 0 ? " · SL " + fmt(c.sl, 0) + "%" : ""}</small></div><button type="button" class="pdx-lnk" data-pprof>Profile ${ic("chev", 14)}</button></div>
+      <div class="pd-stats pdx-stats pdx-ps">${cell("Copy amount", usd(c.amt))}${cell("Invested", usd(s.alloc))}${cell("Value", usd(s.val))}${cell("Open PnL", usdS(s.upnl), sgn(s.upnl))}${cell("Total PnL", usdS(s.pnl), sgn(s.pnl))}${cell("Copied trades", fmt(c.n || 0, 0))}</div>
+      ${c.size !== "fixed" && c.tv > 0 ? `<div class="pd-fine">Ratio ${esc(ratioTxt(c.amt, c.tv))} · their portfolio ${kUsd(c.tv)}${c.size === "mult" ? " · × " + fmt(c.mult, 1) : ""}</div>` : ""}
+      ${c.active && s.room < MIN_ORD ? `<div class="pdx-full">${ic("info", 14, 2.2)}Copy amount fully in use. New buys resume when a copied position closes.</div>` : ""}
+      <div class="pdx-cc-b">${c.active ? `<button type="button" class="pdx-sb" data-pset>Settings</button><button type="button" class="pdx-sb stop" data-pstop>Stop</button>` : `<button type="button" class="pdx-sb" data-pset>Copy again</button>`}</div>`;
+    const H = holdsOf(c), pb = q("[data-pp]"); q("[data-pn]").textContent = H.length ? String(H.length) : "";
+    pb.innerHTML = H.length ? `<div class="pdx-pl">${H.map(([tk, h]) => { const p = B.findPos(tk), px = holdPx(tk, h), val = h.sh * px, pnl = val - h.cost, pc = h.cost > 0 ? pnl / h.cost * 100 : 0, im = h.img || (p && p.img) || "", slug = h.slug || (p && p.slug), o = p ? p.oi : 0;
+      return `<a class="pdx-pr" data-tk="${esc(tk)}" ${slug ? `href="#/predict/m/${encodeURIComponent(slug)}"` : ""}>${im ? `<img class="pd-img sm" src="${esc(im)}" alt="" loading="lazy" decoding="async" onerror="this.style.visibility='hidden'">` : `<span class="pd-img sm pd-img-ph">${ic("target", 16)}</span>`}
+        <div class="pdx-pr-m"><b>${esc(h.q || (p && p.q) || "Market")}</b><span><span class="pd-pill ${o ? "no" : "yes"}">${esc(h.outcome || (p && p.outcome) || "")}</span><span class="num">${shr(h.sh)} sh · ${cents(h.avg || (h.sh ? h.cost / h.sh : 0))} → ${cents(px)}</span></span></div>
+        <div class="pdx-pr-r"><b class="num">${usd(val)}</b><small class="num ${sgn(pnl)}">${usdS(pnl)} (${pctS(pc)})</small></div></a>`; }).join("")}</div>`
+      : emptyBox("pie", "No open copied positions", c.active ? "New buys of this trader show up here, at your size." : "");
+    const cl = ST().log.filter(x => x.w === w && (x.kind === "sell" || x.kind === "settle")), cb = q("[data-pcl]");
+    cb.innerHTML = cl.length ? `<div class="pd-pf-r pdx-hl">${cl.slice(0, logN).map(x => logRow(x, false)).join("")}</div>${cl.length > logN ? `<div class="pd-foot"><button type="button" class="pd-more-b" data-pmore>Show more</button></div>` : ""}`
+      : emptyBox("history", "No closed copied trades yet");
+  }
+  const tick = B.raf(() => { if (alive) sum(); });
+  const books = () => { const c = findCopy(w); if (!c) return; const t = []; holdsOf(c).forEach(([tk]) => { const p = B.findPos(tk); t.push(...(p && p.tokens ? p.tokens : [tk])); }); if (t.length) B.loadBooks(t).then(tick).catch(() => {}); };
+  L.el.addEventListener("click", e => {
+    const t = e.target, c = findCopy(w);
+    if (t.closest("[data-pprof]")){ hap(6); openProfile(w, {name: c && c.name, img: c && c.img}); return; }
+    if (t.closest("[data-pset]")){ hap(6); openCopy(w, {name: c && c.name, img: c && c.img}); return; }
+    if (t.closest("[data-pstop]")){ const a = findCopy(w, true); if (!a) return; hap(8); U.confirmBox(`Stop copying ${a.name}?`, "New trades of this trader will no longer be copied. Your copied positions stay open in your Portfolio.", "Stop").then(ok => { if (ok) stopCopy(a); }); return; }
+    if (t.closest("[data-pmore]")){ logN += 30; sum(); }
+  });
+  L.offs.push(bus.on("pdxcopy", tick), B.onChange(tick), B.onPx(tk => { const c = findCopy(w); if (c && c.hold && c.hold[tk]) tick(); }));
+  const iv = setInterval(() => { if (!document.hidden){ books(); tick(); } }, 15000); L.offs.push(() => clearInterval(iv));
+  sum(); books();
+  return L;
+}
+
+/* Prediction notifications (copy trading + orders / settlements): newest first, unread styling, mark all read, copy-trading switch */
+const isPd = n => n && (n.cat === "predict" || n.kind === "predict");
+const seenT = () => Math.max(+store.s.pdNotifSeen || 0, +store.s.notifSeen || 0);
+function unread(){ const t = seenT(); return (store.s.notifs || []).filter(n => isPd(n) && n.t > t).length; }
+function openNotif(){
+  const S = store.s, t0 = seenT(), fresh = new Set((S.notifs || []).filter(n => isPd(n) && n.t > t0).map(n => n.id));
+  /* opening clears the badge (the rows keep their unread look until "Mark all read" or the next opening) */
+  if (fresh.size){ S.pdNotifSeen = now(); S.unread = Math.max(0, (S.unread || 0) - fresh.size); persist(); bus.emit("notifs"); }
+  const rel = ts => { const d = now() - ts; return d < 60e3 ? "Just now" : ago(ts); };
+  const row = n => { const un = fresh.has(n.id), cp = n.cp || /^(Copied|Closed|Sold) /.test(n.title || "");
+    return `<div class="pdx-nr${un ? " unread" : ""}"><span class="pdx-ni ${n.kind === "bad" ? "bad" : n.kind === "ok" ? "ok" : "info"}">${cp ? cpIc(15, 2.2) : ic(n.kind === "ok" ? "check" : n.kind === "bad" ? "x" : "info", 15, 2.2)}</span><div class="pdx-nb"><b>${esc(n.title || "")}</b><span>${esc(n.body || "")}</span></div><div class="pdx-nt">${esc(rel(n.t))}${un ? `<i class="pdx-nd" aria-label="Unread"></i>` : ""}</div></div>`; };
+  const body = () => { const L = (S.notifs || []).filter(isPd); return L.length ? L.map(row).join("") : `<div class="pdx-nemp">${ic("bell", 30, 1.5)}<b>No notifications yet</b><span>Copied trades, closed positions and filled orders show up here.</span></div>`; };
+  const html = `<div class="pdx-swr pdx-nsw"><div><b>Copy trading notifications</b><small>When a copied order opens or a copied position closes.</small></div><button type="button" class="switch${nOn() ? " on" : ""}" data-nsw role="switch" aria-checked="${nOn()}" aria-label="Copy trading notifications"></button></div>
+    <div class="pdx-nl" data-nl>${body()}</div>`;
+  return xsheet("Notifications", html, el => {
+    const rr = el.querySelector("[data-shr]"), list = el.querySelector("[data-nl]");
+    const ra = () => { rr.innerHTML = fresh.size ? `<button type="button" class="pdx-nra" data-nra>${ic("check", 13, 2.4)}Mark all read</button>` : ""; }; ra();
+    el.addEventListener("click", e => {
+      if (e.target.closest("[data-nra]")){ hap(6); fresh.clear(); S.pdNotifSeen = now(); persist(); bus.emit("notifs"); list.innerHTML = body(); ra(); return; }
+      const sw = e.target.closest("[data-nsw]"); if (sw){ hap(6); S.pdCopyNotif = !nOn(); persist(); sw.classList.toggle("on", nOn()); sw.setAttribute("aria-checked", nOn()); toast(nOn() ? "Copy trading notifications on" : "Copy trading notifications off", "info", 1800); }
+    });
+    const off = bus.on("notifs", () => { if (!el.isConnected){ off(); return; } (S.notifs || []).forEach(n => { if (isPd(n) && n.t > (S.pdNotifSeen || 0) && !fresh.has(n.id)){ fresh.add(n.id); } }); list.innerHTML = body(); ra(); });
+  }, "pdx-ntf");
 }
 
 /* =====================================================================================================
@@ -468,7 +729,7 @@ function mountCopy(root){
   let alive = true, top = null, topErr = false, logN = 30;
   const offs = [], q = s => root.querySelector(s);
   root.innerHTML = `<div class="pdx pdx-cp">
-    <section class="pd-sec"><h3 class="pd-h3">${ic("copy", 18, 2)}Copy a trader</h3>
+    <section class="pd-sec"><div class="pdx-sech"><h3 class="pd-h3">${cpIc(18, 2)}Copy a trader</h3><button type="button" class="pdx-ib" data-xhow aria-label="How copy trading works">${ic("info", 18, 2)}</button></div>
       <p class="pdx-lead">Mirror the new trades of any Polymarket trader into your Prediction portfolio, at the live price.</p>
       <form class="pdx-addf" data-addf novalidate><div class="pdx-in pdx-addr-in"><input data-addr placeholder="Paste wallet address 0x…" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Polymarket wallet address"></div><button type="submit" class="btn btn-primary">Analyse</button></form>
       <p class="pdx-err" data-aerr role="alert" hidden></p></section>
@@ -480,9 +741,10 @@ function mountCopy(root){
     S.copies.forEach(reconcile);
     const list = S.copies.filter(c => c.active || holdsOf(c).length || c.n);
     q("[data-acn]").textContent = list.filter(c => c.active).length ? `${list.filter(c => c.active).length} running` : "";
-    box.innerHTML = list.length ? `<div class="pdx-cl">${list.map(c => { const s = copyStats(c);
-      return `<div class="pdx-cc${c.active ? "" : " off"}" data-cw="${esc(c.w)}"><div class="pdx-cc-h">${avPic(c.name, c.img, 40)}<div class="pdx-cc-m"><b>${esc(c.name)}</b><small>${c.active ? `<i class="pdx-dot"></i>Copying since ${esc(ago(c.start))}` : "Stopped"} · ${c.mode === "pct" ? fmt(c.pct, c.pct % 1 ? 1 : 0) + "% of their trade" : usd(c.amt) + " per trade"} · max ${usd(c.max)}</small></div></div>
+    box.innerHTML = list.length ? `<div class="pdx-cl">${list.map(c => { const s = copyStats(c), nh = holdsOf(c).length;
+      return `<div class="pdx-cc${c.active ? "" : " off"}" data-cw="${esc(c.w)}" data-copen="${esc(c.w)}"><div class="pdx-cc-h" role="button" tabindex="0" aria-label="${esc(c.name)}: view my copied positions">${avPic(c.name, c.img, 40)}<div class="pdx-cc-m"><b>${esc(c.name)}</b><small>${c.active ? `<i class="pdx-dot"></i>Copying since ${esc(ago(c.start))}` : "Stopped"} · ${usd(c.amt)} copy amount · ${esc(sizeName(c.size))}</small></div><span class="pdx-cc-go">${nh ? `<em class="num">${nh}</em>` : ""}${ic("chev", 16, 2.2)}</span></div>
         <div class="pdx-cg">${cell("Allocated", usd(s.alloc))}${cell("PnL", usdS(s.pnl), sgn(s.pnl))}${cell("Copied trades", fmt(c.n || 0, 0))}</div>
+        ${c.active && s.room < MIN_ORD ? `<div class="pdx-full">${ic("info", 14, 2.2)}Copy amount fully in use. New buys resume when a position closes.</div>` : ""}
         <div class="pdx-cc-b"><button type="button" class="pdx-sb" data-cprofw="${esc(c.w)}">Profile</button>${c.active ? `<button type="button" class="pdx-sb" data-cset="${esc(c.w)}">Settings</button><button type="button" class="pdx-sb stop" data-cstopw="${esc(c.w)}">Stop</button>` : `<button type="button" class="pdx-sb" data-cset="${esc(c.w)}">Copy again</button>`}</div></div>`; }).join("")}</div>`
       : emptyBox("users", "No active copies", "Pick a top trader below or paste a wallet address to start.");
   }
@@ -494,7 +756,7 @@ function mountCopy(root){
   }
   function logList(){
     const box = q("[data-log]"); if (!box) return; const L = ST().log;
-    box.innerHTML = L.length ? `<div class="pd-pf-r pdx-hl">${L.slice(0, logN).map(x => `<a ${x.slug ? `href="#/predict/m/${encodeURIComponent(x.slug)}"` : ""}><span><b class="pdx-hl-t">${esc(x.q || "Market")}</b><span>${x.kind === "skip" ? `<em class="pdx-skip">${esc(x.note || "Not copied")}</em>` : `${x.kind === "sell" ? "Sold" : "Bought"} <em class="num ${x.kind === "sell" ? "down" : "up"}">${shr(x.shares || 0)} ${esc(x.outcome || "")}</em> worth <span class="num">${usd(x.amount || 0)}</span> at <span class="num">${cents(x.price || 0)}</span>${x.kind === "sell" && x.pnl != null ? ` · <span class="num ${sgn(x.pnl)}">${usdS(x.pnl)}</span>` : ""}`}</span><small class="pdx-from">Copied from ${esc(x.name || "")}</small></span><small>${ago(x.t)}</small></a>`).join("")}</div>
+    box.innerHTML = L.length ? `<div class="pd-pf-r pdx-hl">${L.slice(0, logN).map(x => logRow(x)).join("")}</div>
       ${L.length > logN ? `<div class="pd-foot"><button type="button" class="pd-more-b" data-logmore>Show more</button></div>` : ""}`
       : emptyBox("history", "No copied trades yet", "When a trader you copy buys or sells, the copied trade shows up here and in your Portfolio.");
   }
@@ -503,28 +765,31 @@ function mountCopy(root){
   function books(){ const toks = []; ST().copies.forEach(c => holdsOf(c).forEach(([tk]) => { const p = B.findPos(tk); if (p) toks.push(...(p.tokens || [p.token])); })); if (toks.length) B.loadBooks(toks).then(tick).catch(() => {}); }
   const onClick = e => {
     const t = e.target;
+    if (t.closest("[data-xhow]")){ hap(6); openHow(); return; }
     const cb = t.closest("[data-copy]"); if (cb){ e.stopPropagation(); hap(8); const r = t.closest("[data-prof]"); openCopy(cb.dataset.copy, {name: r ? r.dataset.n : "", img: r ? r.dataset.i : ""}); return; }
     const pw = t.closest("[data-cprofw]"); if (pw){ const c = findCopy(pw.dataset.cprofw); hap(6); openProfile(pw.dataset.cprofw, {name: c && c.name, img: c && c.img}); return; }
     const sw = t.closest("[data-cset]"); if (sw){ const c = findCopy(sw.dataset.cset); hap(6); openCopy(sw.dataset.cset, {name: c && c.name, img: c && c.img}); return; }
     const sp = t.closest("[data-cstopw]"); if (sp){ const c = findCopy(sp.dataset.cstopw, true); if (!c) return; hap(8);
       U.confirmBox(`Stop copying ${c.name}?`, "New trades of this trader will no longer be copied. Your copied positions stay open in your Portfolio.", "Stop").then(ok => { if (ok) stopCopy(c); }); return; }
+    const co = t.closest("[data-copen]"); if (co){ hap(6); openCopyPos(co.dataset.copen); return; }
     if (t.closest("[data-logmore]")){ logN += 40; logList(); return; }
     if (t.closest("[data-xretry]")){ loadTop(); return; }
     const r = t.closest("[data-prof]"); if (r){ hap(6); openProfile(r.dataset.prof, {name: r.dataset.n, img: r.dataset.i}); }
   };
+  const onKeyC = e => { if ((e.key === "Enter" || e.key === " ") && e.target.matches && e.target.matches(".pdx-cc-h")){ e.preventDefault(); e.target.click(); } };
   const onSubmit = e => {
     e.preventDefault(); const inp = q("[data-addr]"), w = walletOf(inp.value), er = q("[data-aerr]");
     if (!isW(w) || inp.value.replace(/^\s+|\s+$/g, "").length > 120){ er.textContent = "Enter a valid Polymarket wallet address: 0x followed by 40 letters or numbers."; er.hidden = false; hap(20); return; }
-    er.hidden = true; hap(8); inp.blur(); openCopy(w, {});
+    er.hidden = true; hap(8); inp.blur(); openCopy(w, {}); inp.value = "";   /* v7.6.4: the address is cleared once it is analysed */
   };
-  root.addEventListener("click", onClick); q("[data-addf]").addEventListener("submit", onSubmit);
+  root.addEventListener("click", onClick); root.addEventListener("keydown", onKeyC); q("[data-addf]").addEventListener("submit", onSubmit);
   q("[data-addr]").addEventListener("input", () => { q("[data-aerr]").hidden = true; });
   offs.push(bus.on("pdxcopy", () => { if (!alive) return; actives(); logList(); if (top) topList(); const i = q("[data-addr]"); if (i && i.value && findCopy(walletOf(i.value), true)) i.value = ""; }));
   offs.push(B.onChange(() => tick())); offs.push(B.onPx(() => tick()));
   const iv = setInterval(() => { if (!document.hidden){ books(); tick(); } }, 20000); offs.push(() => clearInterval(iv));
   actives(); logList(); loadTop(); books(); engine();
-  return () => { alive = false; offs.forEach(f => { try { f(); } catch {} }); root.removeEventListener("click", onClick); };
+  return () => { alive = false; offs.forEach(f => { try { f(); } catch {} }); root.removeEventListener("click", onClick); root.removeEventListener("keydown", onKeyC); };
 }
 
-window.PDX = {mountLeaderboard, mountCopy, openProfile, openCopy};
+window.PDX = {mountLeaderboard, mountCopy, openProfile, openCopy, openCopyPos, openHow, openNotif, unread};
 })();

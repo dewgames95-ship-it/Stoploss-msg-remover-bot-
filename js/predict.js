@@ -2134,12 +2134,12 @@ Pages.predict = (params = []) => {
     mount(view){ const r = view.querySelector(".pd-root") || view; document.body.classList.add("pd-pm"); const sn = r.querySelector(".pd-sub"), on = sn && sn.querySelector("a.on"); if (on) sn.scrollLeft = Math.max(0, on.offsetLeft - (sn.clientWidth - on.offsetWidth) / 2); return scr.mount(r); },
     unmount(){ document.body.classList.remove("pd-pm"); return scr.unmount && scr.unmount(); }};
 };
-/* PDX bridge: v7.6.3 internals for js/predict-pro.js (leaderboard, copy trading, full trader profile) as window.PDB.
+/* PDX bridge: v7.6.3/v7.6.4 internals for js/predict-pro.js (leaderboard, copy trading, full trader profile) as window.PDB.
    Copied trades go through the same API.call("predict.order" / "predict.sell") as manual ones (live CLOB book, same balance,
    positions, history, PnL); they are tagged {cp: trader name, cpw: wallet} and the rows show "Copied from <name>". */
 try {
   KIND.skip = "Skipped";
-  const cpTag = (n, w) => `<small class="pdx-tag" title="${esc(w || "")}">${ic("copy", 11, 2.2)}Copied from ${esc(n || "trader")}</small>`;
+  const cpTag = (n, w) => `<small class="pdx-tag" title="${esc(w || "")}"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="3.3"/><path d="M2 20a6 6 0 0 1 12 0"/><path d="M15.5 8.5h6M19 6l2.5 2.5L19 11"/><path d="M21.5 15.5h-6M18 13l-2.5 2.5L18 18"/></svg>Copied from ${esc(n || "trader")}</small>`;
   if (typeof histRow === "function"){ const hr0 = histRow; histRow = h => {
     if (h && h.kind === "skip") return `<a class="pd-hrow" ${h.slug ? `href="#/predict/m/${encodeURIComponent(h.slug)}"` : ""}><span class="pd-hk skip">${esc(KIND.skip)}</span><div class="pd-hrow-m"><b>${esc(h.q || "")}</b><span>${esc(h.note || "")}</span>${h.cp ? cpTag(h.cp, h.cpw) : ""}</div><div class="pd-hrow-r"><b class="num">${usd(h.amount || 0)}</b><small>${ago(h.t)}</small></div></a>`;
     const s = hr0(h); return h && h.cp ? s.replace('</div><div class="pd-hrow-r">', cpTag(h.cp, h.cpw) + '</div><div class="pd-hrow-r">') : s; }; }
@@ -2152,6 +2152,20 @@ try {
     if (!m || m.tokens.length !== 2) throw new Error("Market not found");
     return {ev, m};
   }
+  /* v7.6.4: copied buys are sized by ratio and may be fractional (down to $0.01): same fill as a market buy in order(), without the
+     $1 minimum of manual orders (orders of $1 or more go through order() itself) */
+  reg("predict.copybuy", async r => {
+    const amt = r2(+r.amount); if (amt >= 1) return order(Object.assign({}, r, {side: "buy", type: "market"}));
+    const c = cfg(), d = data(), fee = c.feePct / 100;
+    if (!c.enabled) throw new Error("Prediction market is under maintenance");
+    if (!(amt >= .01)) throw new Error("Minimum copied order is $0.01");
+    if (amt > bal() + 1e-9) throw new Error("Insufficient balance");
+    const f = r2(amt * fee), w = walkBuy(r.levels, amt - f, r.price);
+    await debit(amt, "predict"); const pos = addPos(r, w.shares, amt);
+    hist(Object.assign(meta(r), {kind: "buy", shares: w.shares, price: w.avg, amount: amt, fee: f}));
+    d.vol = r2((d.vol || 0) + amt); save(); emit();
+    return {fill: {shares: w.shares, avg: w.avg, amount: amt, fee: f}, position: pos, balance: bal()};
+  });
   window.PDB = {
     W, DAPI, GAMMA, CLOB, getJ, esc, ic, fmt, toast, bus, store, usd, usdS, hUsd, cmp, cents, shr, ago, dShort, pctS, sgn, nm, wShort, isW, avPic, nameAv, img, hap, notif, raf,
     drawChart, pdPop, closeOvl, bal, cfg, seed, data: () => data(), positions: () => data().positions, findPos, posValue, loadBooks, openWS,
@@ -2164,7 +2178,7 @@ try {
       let oi = m.tokens.indexOf(String(o.token)); if (oi < 0) oi = +o.oi === 1 ? 1 : 0;
       await loadBooks(m.tokens).catch(() => {});
       const req = Object.assign(reqMeta(ev, m, oi), {side: "buy", type: "market", amount: r2(+o.amount || 0), levels: levels(m, oi, "ask").slice(0, 60), price: buyPx(m, oi)});
-      const r = await API.call("predict.order", req); tagLast(req.token, "buy", o.cp);
+      const r = await API.call("predict.copybuy", req); tagLast(req.token, "buy", o.cp);
       return Object.assign({}, r, {token: req.token, outcome: m.outs[oi], q: req.q, price: req.price, slug: ev.slug});
     },
     /* market SELL of `shares` of a held token (capped by the free shares): {token, shares, cp:{name, w}} */
