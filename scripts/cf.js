@@ -52,7 +52,7 @@ function setup(name){
   }
   setDbId(db.uuid);
   log("Creating tables");
-  wr(["d1", "execute", DB, "--remote", "--file", "backend/schema.sql"], {inherit: true});
+  for (const f of fs.readdirSync(path.join(ROOT, "backend")).filter(x => /^schema.*\.sql$/.test(x)).sort()) wr(["d1", "execute", DB, "--remote", "--file", "backend/" + f], {inherit: true});
   if (fs.existsSync(DEF)){
     log("Loading default admin settings (backend/defaults.json)");
     const d = JSON.parse(fs.readFileSync(DEF, "utf8")), t = Date.now(), q = [];

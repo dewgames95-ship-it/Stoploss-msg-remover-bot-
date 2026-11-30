@@ -13,7 +13,8 @@
      admin/aiconfig {key?,model,system,rules,cap} -> {ok} (admin: AI key is stored on the server only)
      ai/chat       {prompt,system,history,json,temperature} -> {text}  (Gemini through the server) */
 
-import {walletRoutes, scanDeposits, balances, WErr} from "./wallet.js";
+import {walletRoutes, scanDeposits, balances, move, notify, feed, WALLETS, WErr} from "./wallet.js";
+import {MODULES} from "./modules.js";
 export {scanDeposits};
 
 const CFG_PUBLIC = new Set(["nt_admin", "nt_brand", "nt_banners", "nt_adm_fin", "nt_adm_rw", "nt_adm_ref"]);
@@ -256,6 +257,10 @@ export async function cleanup(env){
 }
 
 walletRoutes(R, {E, limit});
+/* shared helpers for feature modules (backend/modules.js) */
+export const CTX = {E, limit, move, balances, notify, feed, WALLETS, now, pubUser, auth};
+for (const m of MODULES) m.routes(R, CTX);
+export async function runCrons(env, minute){ for (const m of MODULES){ try { await m.cron(env, CTX, minute); } catch {} } }
 
 const OPEN = new Set(["auth/register", "auth/login"]);
 

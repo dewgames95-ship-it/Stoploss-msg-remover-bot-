@@ -1,5 +1,5 @@
 /* NovaTrade Worker: /api/* -> backend/api.js, everything else -> static site (dist/). */
-import {handleApi, cleanup, scanDeposits} from "./api.js";
+import {handleApi, cleanup, scanDeposits, runCrons} from "./api.js";
 
 export default {
   async fetch(request, env){
@@ -8,5 +8,5 @@ export default {
     return env.ASSETS.fetch(request);
   },
   /* every minute: USDT deposit scan; once an hour: cleanup */
-  async scheduled(event, env, ctx){ ctx.waitUntil((async () => { try { await scanDeposits(env); } catch {} if (new Date(event.scheduledTime).getUTCMinutes() === 17) await cleanup(env); })()); }
+  async scheduled(event, env, ctx){ const mi = new Date(event.scheduledTime).getUTCMinutes(); ctx.waitUntil((async () => { try { await scanDeposits(env); } catch {} await runCrons(env, mi); if (mi === 17) await cleanup(env); })()); }
 };
