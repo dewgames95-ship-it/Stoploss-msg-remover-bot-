@@ -1,4 +1,4 @@
-/* NovaTrade API (Cloudflare Pages Functions + D1). Same origin as the site: /api/...
+/* NovaTrade API (Cloudflare Worker + D1). Same origin as the site: /api/... (routed by backend/worker.js)
    Phase 1: accounts (email + password), sessions, cloud sync of each user's data, shared admin data.
    Routes (all POST, JSON):
      auth/register {name,email,pass,ref}      -> {token,user}
@@ -196,8 +196,7 @@ R["admin/userdocs"] = async ({db, body, me}) => {
 
 const OPEN = new Set(["auth/register", "auth/login"]);
 
-export async function onRequest({request, env, params}){
-  const path = [].concat(params.path || []).join("/");
+export async function handleApi(request, env, path){
   if (request.method === "OPTIONS") return new Response(null, {status: 204});
   if (request.method !== "POST") return J({error: "Not found"}, 404);
   const fn = R[path]; if (!fn) return J({error: "Not found"}, 404);

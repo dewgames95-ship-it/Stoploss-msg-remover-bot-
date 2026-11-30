@@ -15,7 +15,7 @@
 (function(){
 const C = window.CONFIG || {};
 const host = location.hostname;
-const ON = (!navigator.webdriver || (() => { try { return localStorage.getItem("nt_cloudtest") === "1"; } catch { return false; } })()) && (/\.pages\.dev$/.test(host) || (C.CLOUD_HOSTS || []).includes(host));
+const ON = (!navigator.webdriver || (() => { try { return localStorage.getItem("nt_cloudtest") === "1"; } catch { return false; } })()) && (/\.(pages|workers)\.dev$/.test(host) || (C.CLOUD_HOSTS || []).includes(host));
 const CFG = new Set(["nt_admin", "nt_brand", "nt_banners", "nt_adm_fin", "nt_adm_rw", "nt_adm_ref"]);
 const CFGA = new Set(["nt_adm_notes", "nt_adm_feedL", "nt_adm_seen"]);
 const REC = new Set(["nt_adm_feed", "nt_kyc_req", "nt_adm_msgq", "nt_adm_inbox"]);

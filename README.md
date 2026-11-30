@@ -69,8 +69,8 @@ Optional: upload only the `dist/` folder plus the files at the root. It is a fas
 
 ## 7. Backend (Cloudflare, free)
 
-- `functions/api/` is the server (login, sessions, cloud sync, admin). It runs on Cloudflare Pages Functions at `/api/...`.
+- `backend/api.js` is the server (login, sessions, cloud sync, admin) and `backend/worker.js` serves the site plus `/api/...` on a Cloudflare Worker.
 - `backend/schema.sql` is the database (Cloudflare D1, `novatrade-db`). Create the tables with `npm run cf:schema`.
-- `js/cloud.js` connects the app to the server. It is on only when the site runs on `*.pages.dev` (or a domain in `CONFIG.CLOUD_HOSTS`); elsewhere the app stays device-only.
-- Cloudflare Pages settings: build command `npm run build`, output folder `dist`. Every push to `main` deploys.
+- `js/cloud.js` connects the app to the server. It is on only when the site runs on `*.workers.dev` / `*.pages.dev` (or a domain in `CONFIG.CLOUD_HOSTS`); elsewhere the app stays device-only.
+- Cloudflare Worker (connected to GitHub): build command `npm run build`, deploy command `npx wrangler deploy`. Every push to `main` deploys.
 - Make someone admin: `npx wrangler d1 execute novatrade-db --remote --command "UPDATE users SET role='admin', updated=strftime('%s','now')*1000 WHERE email='<email>'"`
