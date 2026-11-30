@@ -4,6 +4,8 @@ window.CONFIG = {
   SUPPORT_PHONE: "+1 555 010 2030",
   SUPPORT_EMAIL: "support@novatrade.app",
   START_BALANCE: 10000,
+  CLOUD_HOSTS: [],      // v7.7: extra hostnames (own domain) that use the Cloudflare backend; *.pages.dev is automatic (js/cloud.js)
+  API_ENGINES: false,   // v7.7: true once trading engines run on the server
   API_URL: "",          // v6.8: backend base URL (e.g. "https://api.example.com"). Empty = local device-only. Real-mode API.call() goes here when set.
   PAYOUT: 0.92,                      // +92% on win → ratio 1.92X
   EXPIRIES: [30, 60, 300, 900],           // seconds

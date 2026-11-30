@@ -48,7 +48,7 @@ const ACCT = {
 const LOCAL = {};
 const API = {
   get base(){ return (window.CONFIG && CONFIG.API_URL) || ""; },
-  remote(){ return ACCT.isReal() && !!this.base; },
+  remote(){ return ACCT.isReal() && !!this.base && !!(window.CONFIG && CONFIG.API_ENGINES); },   /* v7.7: engines move to the server later; until then wallet calls stay local */
   register(name, fn){ LOCAL[name] = fn; },
   has: name => !!LOCAL[name],
   async call(name, data = {}){

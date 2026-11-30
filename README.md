@@ -66,3 +66,11 @@ Optional: upload only the `dist/` folder plus the files at the root. It is a fas
 - The app opens the website URL written in `android/app/src/main/java/app/novatrade/binary/MainActivity.java` (`SITE`, `HOST`, `RELEASES`, `DL`).
 - **If you host the site at a new URL, change those lines** and build a new APK. Also change `APK` in `js/page-more.js`.
 - Build: `cd android && ./gradlew assembleRelease` (needs Android SDK 34), or push to `main` and the GitHub Action builds it.
+
+## 7. Backend (Cloudflare, free)
+
+- `functions/api/` is the server (login, sessions, cloud sync, admin). It runs on Cloudflare Pages Functions at `/api/...`.
+- `backend/schema.sql` is the database (Cloudflare D1, `novatrade-db`). Create the tables with `npm run cf:schema`.
+- `js/cloud.js` connects the app to the server. It is on only when the site runs on `*.pages.dev` (or a domain in `CONFIG.CLOUD_HOSTS`); elsewhere the app stays device-only.
+- Cloudflare Pages settings: build command `npm run build`, output folder `dist`. Every push to `main` deploys.
+- Make someone admin: `npx wrangler d1 execute novatrade-db --remote --command "UPDATE users SET role='admin', updated=strftime('%s','now')*1000 WHERE email='<email>'"`
