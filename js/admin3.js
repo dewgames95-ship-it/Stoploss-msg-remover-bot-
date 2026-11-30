@@ -270,6 +270,7 @@ V.user = id => {
       <div class="a2-btns col">${u.role === "admin" ? "" : `<button class="a2-b ${u.frozen ? "pri" : ""}" data-frz>${I("lock", 16)} ${u.frozen ? "Unfreeze account" : "Freeze account"}</button><button class="a2-b ${u.blocked ? "pri" : "dng"}" data-blk>${u.blocked ? "Unblock user" : "Block user"}</button>`}<button class="a2-b" data-pw>Reset password</button>${CLD() && u.role !== "admin" && !(Cloud.viewing() && Cloud.viewing().uid === u.id) ? `<button class="a2-b pri" data-vu>View this user's data</button>` : ""}<button class="a2-b" data-rst>Reset ${X.view === "real" ? "Real" : "Demo"} account</button></div>`)}
     ${card(secH(I("pulse", 18), "Activity timeline", "usertl"), tl.length ? `<ul class="a3-tls" id="a3tl">${tl.slice(0, 8).map(tlRow).join("")}</ul>${tl.length > 8 ? `<button type="button" class="a2-b sm" id="a3tlm" style="margin-top:8px">Show all ${tl.length}</button>` : ""}` : empty("No activity yet for this user.", "Add balance", 'data-ea="adj"'), "s2")}
     ${card(secH(I("edit", 18), "Admin notes", "usernote"), `<label class="a2-f"><span>Private note (only admins see it)</span><textarea id="a3nt" maxlength="500" placeholder="e.g. Verified by phone, VIP client"></textarea></label><button class="a2-b pri" id="a3ns">Save note</button><div id="a3nl" class="a3-nl"></div>`)}
+    ${CLD() ? card(secH(I("copy", 18), "Saved data (server backup)", "userdata"), `<p class="a2-hint">Everything this user's app saved on the server: both accounts (wallets, positions, orders, history), copy trading, API trade, prediction, Money Game, Earn, rewards, KYC, AI chats, notifications, settings and chart drawings.</p><div class="a2-btns"><button class="a2-b pri" id="a3dl">Load saved data</button></div><div id="a3dd"></div>`) : ""}
     ${card(secH(I("users", 18), "Login history", null), lg.length ? lg.map(l => X.actRow("users", esc(l.dev || "Browser"), esc(l.how || "Password"), tstr(l.t))).join("") : empty("No logins recorded yet.", "Back to users", 'href="#/admin/users"'))}`;
   X.TIPS.usertl = ["Activity timeline", "<p>Logins, deposits, trades and withdrawals of this account, newest first, from the data stored on this device.</p>"];
   X.TIPS.usernote = ["Admin notes", "<p>Private notes about this user. They are saved on this device and are never shown to the user.</p>"];
@@ -295,6 +296,7 @@ V.user = id => {
         return;
       }
       if (!await U.confirmBox("Reset password?", "The password becomes Temp1234 for this user.", "Reset", true)) return; const h = await A.hash(u.email, "Temp1234"); sv(x => x.passHash = h); toast("Password reset to Temp1234", "ok"); };
+    const dl = q("#a3dl"); if (dl) dl.onclick = async () => { dl.disabled = true; dl.textContent = "Loading..."; try { savedData(q("#a3dd"), u); dl.closest(".a2-btns").remove(); } catch (e) { dl.disabled = false; dl.textContent = "Load saved data"; toast(e.message || "Could not load", "bad"); } };
     const vu = q("[data-vu]"); if (vu) vu.onclick = async () => { if (!await U.confirmBox("View this user's data?", "Their wallets, positions and history open here. Changes you make (adjust wallet, close a position) are saved to their account. Tap Exit at the top when done.", "Open", false)) return; vu.disabled = true; try { await Cloud.viewUser(u); } catch (e) { vu.disabled = false; toast(e.message || "Could not load", "bad"); } };
     q("[data-rst]").onclick = async () => {
       if (!await U.confirmBox("Reset account?", "Wallets, positions and history of this account are reset.", "Reset", true)) return;
@@ -303,6 +305,47 @@ V.user = id => {
     };
   }, unmount: stopLive};
 };
+
+/* v7.7.3 Saved data (server backup): every key the user's app stored, readable summary, JSON view, full backup download, restore */
+X.TIPS.userdata = ["Saved data", "<p>The server copy of everything this user's app stores. <b>View</b> shows the raw data of one part, <b>Download backup</b> saves all of it as one file, <b>Restore</b> puts a backup file back (the user's app reloads with it). Passwords are never stored in readable form (only a secure hash), so use Reset password instead. Exchange API keys a user enters in API Trade stay on their own phone and are never uploaded.</p>"];
+const DN = [[/^novatrade_v1$/, "Demo account"], [/^novatrade_real_v1$/, "Real account"], [/^nt_copy_pos/, "Copy trading positions"], [/^nt_copy_models/, "Copy trading strategies"], [/^nt_copy_cm/, "Copy trading settings"],
+  [/^nt_predict(_real)?$/, "Prediction"], [/^nt_racer/, "Money Game"], [/^nt_ai_chats/, "AI support chats"], [/^nt_kyc$/, "KYC"], [/^nt_logins/, "Login history"], [/^nt_social/, "Social"], [/^nt_act/, "Activity"],
+  [/^nt_hdw/, "HD wallet (encrypted)"], [/^nt_liq2_/, "Liquidation data"], [/^nt_sim/, "Simulator"], [/^nt_mode$/, "Account mode"], [/^nt\.lang$/, "Language"], [/^nt\.pdAi$/, "Prediction AI picks"], [/^tr_/, "Game settings"], [/^draw_/, "Chart drawings"], [/^op(Mode|Chart)$/, "Options view"]];
+const dname = k => (DN.find(([r]) => r.test(k)) || [0, k])[1];
+const kb = n => n > 1048576 ? (n / 1048576).toFixed(1) + " MB" : n > 1024 ? (n / 1024).toFixed(1) + " KB" : n + " B";
+function storeSum(v){
+  let o; try { o = JSON.parse(v); } catch { return ""; } if (!o || typeof o !== "object") return "";
+  const w = o.wallets || {}, tot = Object.values(w).reduce((a, b) => a + (+b || 0), 0), cnt = x => Array.isArray(x) ? x.length : x && typeof x === "object" ? Object.keys(x).length : 0;
+  const parts = [`Total ${n2(tot)} USDT`, `Up/Down open ${cnt(o.positions)}`, `history ${cnt(o.history)}`];
+  if (o.fut) parts.push(`Futures open ${cnt(o.fut.positions)}, orders ${cnt(o.fut.orders)}, closed ${cnt(o.fut.history)}`);
+  if (o.spot) parts.push(`Spot orders ${cnt(o.spot.orders)}, history ${cnt(o.spot.history)}`);
+  if (o.apitrade) parts.push(`API trade open ${cnt(o.apitrade.trades)}, closed ${cnt(o.apitrade.history)}`);
+  if (o.earn) parts.push(`Earn ${cnt(o.earn.positions || o.earn)}`);
+  if (o.notifs) parts.push(`notifications ${cnt(o.notifs)}`);
+  return parts.join(" · ");
+}
+async function savedData(box, u){
+  box.innerHTML = `<p class="a2-hint">Loading...</p>`;
+  const r = await Cloud.userDocs(u.id, true), keys = Object.keys(r.docs).sort((a, b) => dname(a).localeCompare(dname(b)));
+  const total = keys.reduce((a, k) => a + (r.docs[k] || "").length, 0);
+  const row = k => { const v = r.docs[k] || "", sm = /^novatrade_/.test(k) ? storeSum(v) : "";
+    return `<div class="a3-sd"><div class="a3-sdt"><b>${esc(dname(k))}</b><small class="mono">${esc(k)} · ${kb(v.length)} · ${r.t[k] ? tstr(r.t[k]) : ""}</small>${sm ? `<small>${esc(sm)}</small>` : ""}</div><button class="a2-b sm" data-sdv="${esc(k)}">View</button></div>`; };
+  const ses = (r.sessions || []).map(x => X.actRow("users", esc(String(x.dev || "Browser").replace(/\s*\(.*$/, "").slice(0, 40) || "Browser"), "Signed in " + tstr(x.created), x.exp > Date.now() ? "Active" : "Expired")).join("");
+  box.innerHTML = `${kv("Saved parts", n0(keys.length))}${kv("Total size", kb(total))}${keys.length ? keys.map(row).join("") : empty("No data saved yet.")}
+    <div class="a2-btns"><button class="a2-b pri" id="a3bk">Download backup</button><label class="a2-b" style="cursor:pointer">Restore backup<input type="file" accept=".json,application/json" id="a3rs" hidden></label></div>
+    ${ses ? `<div class="a2-lbl" style="margin-top:12px">Server sign-ins (last 20)</div>${ses}` : ""}`;
+  box.querySelectorAll("[data-sdv]").forEach(b => b.onclick = () => { const k = b.dataset.sdv; let v = r.docs[k] || ""; try { v = JSON.stringify(JSON.parse(v), null, 2); } catch {}
+    U.sheet(dname(k), `<div class="a2-sh"><small class="mono">${esc(k)}</small><pre class="a3-pre">${esc(v.length > 200000 ? v.slice(0, 200000) + "\n... (download the backup for the full data)" : v)}</pre></div>`); });
+  box.querySelector("#a3bk").onclick = () => {
+    const out = {app: "NovaTrade", user: {id: u.id, name: u.name, email: u.email, createdAt: u.createdAt, kyc: u.kyc || "", ref: u.ref || ""}, exported: new Date().toISOString(), docs: r.docs};
+    const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify(out)], {type: "application/json"}));
+    a.download = `novatrade-backup-${(u.name || u.id).replace(/[^\w-]+/g, "_")}-${new Date().toISOString().slice(0, 10)}.json`; document.body.appendChild(a); a.click(); a.remove(); toast("Backup downloaded", "ok"); };
+  box.querySelector("#a3rs").onchange = async e => {
+    const f = e.target.files[0]; if (!f) return; let j; try { j = JSON.parse(await f.text()); } catch { return toast("Not a valid backup file", "bad"); }
+    if (!j || !j.docs || typeof j.docs !== "object") return toast("Not a NovaTrade backup", "bad");
+    if (!await U.confirmBox("Restore backup?", `${Object.keys(j.docs).length} parts from ${esc(j.exported || "the file")} replace this user's current data. Their app reloads with it.`, "Restore", true)) return;
+    try { for (const [k, v] of Object.entries(j.docs)) if (Cloud.isUser(k)) await Cloud.restoreDoc(u.id, k, v); toast("Backup restored", "ok"); savedData(box, u); } catch (er) { toast(er.message || "Restore failed", "bad"); } };
+}
 
 /* ================= trading section ================= */
 const gameForm = () => { const a = A.adminSettings().racer, W = [10, 20, 30, 40, 50, 60, 70, 80], cur = a.playerWinPct == null ? "" : String(a.playerWinPct);
