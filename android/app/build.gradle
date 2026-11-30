@@ -1,6 +1,10 @@
 plugins { id 'com.android.application' }
 
 def vc = (System.getenv("VERSION_CODE") ?: "1").toInteger()
+def appProps = new Properties()
+file("../app.properties").withInputStream { appProps.load(it) }
+def siteUrl = (System.getenv("SITE_URL") ?: appProps.getProperty("siteUrl")).trim()
+if (!siteUrl.endsWith("/")) siteUrl += "/"
 
 android {
     namespace 'app.novatrade.binary'
@@ -11,15 +15,17 @@ android {
         targetSdk 34
         versionCode vc
         versionName "1.0." + vc
+        buildConfigField "String", "SITE_URL", "\"${siteUrl}\""
     }
+    buildFeatures { buildConfig true }
     signingConfigs {
         release {
-            // Dedicated key for this personal demo app. Every build (local or CI) must use the same key,
-            // otherwise Android refuses to install updates over the old app.
-            storeFile file("nova-release.jks")
-            storePassword "novatrade"
-            keyAlias "nova"
-            keyPassword "novatrade"
+            // v7.7: the signing key is NOT in the repo. CI writes it from GitHub Secrets (KEYSTORE_B64, KEYSTORE_PASS, KEY_ALIAS, KEY_PASS);
+            // for a local build put the .jks next to this file as release.jks and set the same environment variables.
+            storeFile file(System.getenv("KEYSTORE_FILE") ?: "release.jks")
+            storePassword System.getenv("KEYSTORE_PASS") ?: ""
+            keyAlias System.getenv("KEY_ALIAS") ?: "nova"
+            keyPassword System.getenv("KEY_PASS") ?: System.getenv("KEYSTORE_PASS") ?: ""
         }
     }
     buildTypes {

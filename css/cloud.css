@@ -1,0 +1,5 @@
+/* v7.7 Cloud: "View as user" bar for the admin */
+.cv-bar{position:fixed;left:50%;transform:translateX(-50%);top:calc(env(safe-area-inset-top,0px) + 6px);z-index:9999;display:flex;align-items:center;gap:10px;max-width:calc(100% - 24px);padding:6px 6px 6px 14px;border-radius:999px;background:#f0b90b;color:#1a1a1a;font-size:13px;box-shadow:0 4px 16px rgba(0,0,0,.25)}
+.cv-bar span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cv-bar button{border:0;border-radius:999px;padding:6px 14px;background:#1a1a1a;color:#fff;font-weight:600;font-size:13px;cursor:pointer}
+.cv-bar button:disabled{opacity:.6}

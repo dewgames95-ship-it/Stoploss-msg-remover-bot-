@@ -1,0 +1,119 @@
+# NovaTrade setup guide (new owner)
+
+This zip is the full app: website, server (Cloudflare Worker + D1 database), Money Game and the Android app.
+Everything runs on Cloudflare's **free plan**. A domain is optional (~$10/year).
+
+> Using Claude Code? Open this folder and say: **"Set up this app on my Cloudflare account"**. It follows this file.
+
+## What you need
+
+- A Cloudflare account (free): https://dash.cloudflare.com/sign-up
+- Node.js 18 or newer on your computer (or Claude Code, which has it)
+- Optional: a domain, and a GitHub account (only for automatic deploys and building the APK)
+
+## 1. Install
+
+```
+npm install
+```
+
+## 2. Log in to Cloudflare
+
+Pick one:
+
+- `npx wrangler login`. This opens the browser.
+- Or create an API token (Cloudflare → My Profile → API Tokens → Create Token → "Edit Cloudflare Workers" template, plus **Account → D1 → Edit**). Then set it:
+  - `export CLOUDFLARE_API_TOKEN=...`
+  - `export CLOUDFLARE_ACCOUNT_ID=...` (the Account ID is on the Workers & Pages page).
+
+## 3. Set up and deploy (one command)
+
+```
+node scripts/cf.js setup novatrade
+```
+
+This one command:
+
+- creates the database (`novatrade-db`) and writes its id into `wrangler.toml`
+- creates the tables (`backend/schema.sql`)
+- loads the default admin settings (`backend/defaults.json`)
+- builds the site and deploys it
+
+The site URL is printed at the end, for example `https://novatrade.<your-name>.workers.dev`.
+
+## 4. Become admin
+
+1. Open the site and **Sign up** with your email.
+2. Run `node scripts/cf.js admin you@example.com`.
+3. Log out and log in again. The admin panel opens.
+
+## 5. AI assistant (optional)
+
+Admin panel → **AI Assistant** → paste your Gemini API key (free at https://aistudio.google.com).
+- The key is saved on the server only. Users chat through the server and never see the key.
+
+## 6. Your own domain (optional)
+
+1. Add the domain to Cloudflare (Websites → Add a site) and follow the nameserver steps.
+2. Workers & Pages → your worker → **Settings → Domains & Routes → Add → Custom domain** → for example `app.yourdomain.com`.
+3. Login and sync work automatically on any domain. No code change is needed.
+
+## 7. Automatic deploys from GitHub (optional)
+
+Put the code in a private GitHub repo. Then go to Workers & Pages → your worker → Settings → Build → **Connect** the repo, with these settings:
+
+| Setting | Value |
+|---|---|
+| Build command | `npm run build` |
+| Deploy command | `npx wrangler deploy` |
+| Branch | `main` |
+| Preview builds | off |
+
+After that, every push to `main` goes live. Without GitHub, run `node scripts/cf.js deploy` after each change.
+
+## 8. Android app (APK)
+
+1. Put your site URL in `android/app.properties` (`siteUrl=https://.../`, ending with `/`).
+2. Make your own signing key: `bash scripts/apk-key.sh`. It creates `android/release.jks.enc` and prints a password.
+3. In GitHub: Settings → Secrets and variables → Actions → New secret.
+   - Name: `KEYSTORE_PASS`
+   - Value: the printed password.
+4. Push to `main`. The "Android APK" action builds the APK into `apk/novatrade.apk` and `apk/version.txt`.
+   - Deploy again so the site serves it. Settings → "Android app" downloads it.
+   - Installed apps update themselves from `<site>/apk/`.
+5. Keep the password and `~/novatrade-keys/release.jks` safe. Without them you can never update the installed apps.
+
+## 9. Save your admin settings as the new defaults
+
+```
+node scripts/cf.js export      # writes backend/defaults.json
+bash scripts/make-zip.sh       # clean zip for the next owner
+```
+
+---
+
+## Admin panel guide
+
+| Section | What you can do |
+|---|---|
+| Overview | Users, balances, deposits, withdrawals and open positions at a glance |
+| Users | Search and filter users, see balance and last active, freeze or block, send a notification |
+| User page | KYC status, notes, login history, **Reset password** (gives a temporary password), **View this user's data** (open their wallets/positions and adjust them; tap Exit at the top when done) |
+| Requests | Approve or reject KYC, deposits and withdrawals |
+| Trading | Open positions and orders per product, close or modify them |
+| Finance | Auto-credit deposits, auto-pay withdrawals |
+| Promo | Rewards tasks, referral % and rules, per-user overrides |
+| Banners | Home and section banners |
+| AI Assistant | Gemini key (server only), model, instructions, rules, daily limit |
+| Settings | Maintenance banner, payouts, game and prediction settings |
+
+Every admin setting is saved on the server and applies to all users right away.
+
+## How it works (for developers)
+
+- `index.html` with `js/` and `css/` is the app. It is a plain SPA, and `npm run build` bundles it into `dist/`.
+- `backend/worker.js` serves `dist/` plus `/api/*`. The API is in `backend/api.js` and the tables are in `backend/schema.sql`.
+- `js/cloud.js` handles login, sessions and syncing each user's data to D1. Admin settings and records are shared.
+  - On `localhost` and GitHub Pages the app runs device-only.
+- An hourly cron removes expired sessions.
+- Limits on the free plan: 100,000 requests per day, 5 GB database, 10 ms CPU per request.

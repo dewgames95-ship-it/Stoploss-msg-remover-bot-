@@ -1,7 +1,8 @@
 name: Android APK
 
-# Builds the WebView APK and publishes it as a GitHub Release (tag apk-v<run number>).
-# The installed app checks the latest release on start and offers a one-tap update.
+# Builds the WebView APK and saves it into apk/ (novatrade.apk + version.txt) on main.
+# The site serves apk/, so the installed app checks <site>/apk/version.txt and offers a one-tap update.
+# Needs ONE repository secret: KEYSTORE_PASS (unlocks android/release.jks.enc). See SETUP.md.
 on:
   push:
     branches: [main]
@@ -20,22 +21,31 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      - name: Unlock signing key
+        env:
+          KEYSTORE_PASS: ${{ secrets.KEYSTORE_PASS }}
+        run: |
+          if [ -z "$KEYSTORE_PASS" ]; then echo "::error::Add the KEYSTORE_PASS secret (Settings > Secrets and variables > Actions). See SETUP.md."; exit 1; fi
+          openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -in android/release.jks.enc -out android/app/release.jks -pass env:KEYSTORE_PASS
       - name: Build release APK
         working-directory: android
         env:
           VERSION_CODE: ${{ github.run_number }}
+          KEYSTORE_PASS: ${{ secrets.KEYSTORE_PASS }}
+          KEY_PASS: ${{ secrets.KEYSTORE_PASS }}
+          KEY_ALIAS: nova
         run: |
           chmod +x gradlew
           ./gradlew assembleRelease --no-daemon -q
-          cp app/build/outputs/apk/release/app-release.apk ../binary-trading.apk
-          echo ${{ github.run_number }} > ../version.txt
-      - name: Publish release
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: apk-v${{ github.run_number }}
-          name: Binary Trading APK (build ${{ github.run_number }})
-          body: Web content updates automatically. Install this APK once; later builds are offered in-app.
-          files: |
-            binary-trading.apk
-            version.txt
-          make_latest: true
+          mkdir -p ../apk
+          cp app/build/outputs/apk/release/app-release.apk ../apk/novatrade.apk
+          echo ${{ github.run_number }} > ../apk/version.txt
+          rm -f app/release.jks
+      - name: Save APK to main
+        run: |
+          git config user.name "apk-bot"
+          git config user.email "apk-bot@users.noreply.github.com"
+          git add apk/novatrade.apk apk/version.txt
+          git commit -m "APK build ${{ github.run_number }}" || exit 0
+          git pull --rebase origin main
+          git push origin HEAD:main

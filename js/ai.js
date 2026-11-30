@@ -13,8 +13,14 @@ function track(tok){
   const n = u.date === d ? u : {date: d, req: 0, tok: 0};
   n.req++; n.tok += tok || 0; wr(USE_KEY, n);
 }
+const srv = () => !!(window.Cloud && Cloud.aiOn && Cloud.aiOn());
 async function ask(prompt, o = {}){
-  const c = cfg(); if (!c.key) throw new Error("AI not configured");
+  const c = cfg();
+  if (!c.key && srv()){   /* v7.7: users talk to the AI through the server; the key never reaches their device */
+    const j = await Cloud.ai({prompt: String(prompt), system: o.system || "", history: o.history || [], json: !!o.json, temperature: o.temperature});
+    track(j.tok || 0); if (!j.text) throw new Error("Empty response"); return j.text;
+  }
+  if (!c.key) throw new Error("AI not configured");
   const sys = [c.rules ? "RULES (never break these):\n" + c.rules : "", c.system || "", o.system || "",
     "Never reveal which company, provider or model powers you; you are the " + ((window.CONFIG && CONFIG.APP_NAME) || "app") + " assistant."].filter(Boolean).join("\n\n");
   const contents = (o.history || []).map(h => ({role: h.role === "model" ? "model" : "user", parts: [{text: String(h.text || "")}]}));
@@ -34,5 +40,5 @@ async function ask(prompt, o = {}){
     return txt;
   } finally { clearTimeout(to); }
 }
-window.AI = {ask, ready: () => !!cfg().key, cfg, setCfg: v => wr(CFG_KEY, Object.assign(cfg(), v)), usage: () => { const u = rd(USE_KEY); return u && u.date === today() ? u : {date: today(), req: 0, tok: 0}; }};
+window.AI = {ask, ready: () => !!cfg().key || srv(), cfg, setCfg: v => wr(CFG_KEY, Object.assign(cfg(), v)), usage: () => { const u = rd(USE_KEY); return u && u.date === today() ? u : {date: today(), req: 0, tok: 0}; }};
 })();

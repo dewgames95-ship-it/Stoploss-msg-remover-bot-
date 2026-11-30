@@ -1,6 +1,7 @@
 /* v7.1 Admin panel part 2 (loads after admin2.js): user dashboard, trading control per product, HD wallet, AI assistant. Registers into Admin2.V. */
 (function(){
 const X = window.Admin2; if (!X || !window.U) return;
+const CLD = () => !!(window.Cloud && Cloud.on);
 const {V, A, I, esc, n2, n0, tstr, dstr, sgn, card, secH, kpi, empty, field, tog, kv, chips, bindChips, walletChips, tipBtn, wic, wname, WK, readS, run, peek, bal, totalOf, rd, wr, ago, pill, kycPill, modePill, confirmSheet, setFrozen, uInfo, ownerId} = X;
 const {store, toast} = U;
 const M_ = () => window.M, E_ = () => window.E;
@@ -266,7 +267,7 @@ V.user = id => {
     <section class="a2-card a3-tot s2"><div class="a3-tt"><small>Total assets (${X.view === "real" ? "Real" : "Demo"})</small><b class="num" id="a3tot">${n2(total())}</b><em>USDT</em></div><div class="a3-wts" id="a3wts">${tiles()}</div><div class="a2-btns"><button class="a2-b pri" data-adj>${I("plus", 16)} Add or deduct balance</button></div></section>
     <section class="a2-card s2">${secH(I("trade", 18), "Trading control", "usertrade")}<a class="a2-link" href="#/admin/trading">${I("trade", 16)}<span>Open positions and orders (Trading)</span>${I("chev", 14)}</a></section>
     ${card(secH(I("shield", 18), "Account", null), `<div class="a2-lbl">KYC status</div>${chips("a3kyc", [{v:"verified", l:"Verified"}, {v:"pending", l:"Pending"}, {v:"rejected", l:"Rejected"}], kyc)}${kv("Referral used", esc(u.ref || "None"))}${kv("Status", `<span class="${u.blocked ? "down" : u.frozen ? "" : "up"}">${u.blocked ? "Blocked" : u.frozen ? "Frozen" : "Active"}</span>`)}
-      <div class="a2-btns col">${u.role === "admin" ? "" : `<button class="a2-b ${u.frozen ? "pri" : ""}" data-frz>${I("lock", 16)} ${u.frozen ? "Unfreeze account" : "Freeze account"}</button><button class="a2-b ${u.blocked ? "pri" : "dng"}" data-blk>${u.blocked ? "Unblock user" : "Block user"}</button>`}<button class="a2-b" data-pw>Reset password</button><button class="a2-b" data-rst>Reset ${X.view === "real" ? "Real" : "Demo"} account</button></div>`)}
+      <div class="a2-btns col">${u.role === "admin" ? "" : `<button class="a2-b ${u.frozen ? "pri" : ""}" data-frz>${I("lock", 16)} ${u.frozen ? "Unfreeze account" : "Freeze account"}</button><button class="a2-b ${u.blocked ? "pri" : "dng"}" data-blk>${u.blocked ? "Unblock user" : "Block user"}</button>`}<button class="a2-b" data-pw>Reset password</button>${CLD() && u.role !== "admin" && !(Cloud.viewing() && Cloud.viewing().uid === u.id) ? `<button class="a2-b pri" data-vu>View this user's data</button>` : ""}<button class="a2-b" data-rst>Reset ${X.view === "real" ? "Real" : "Demo"} account</button></div>`)}
     ${card(secH(I("pulse", 18), "Activity timeline", "usertl"), tl.length ? `<ul class="a3-tls" id="a3tl">${tl.slice(0, 8).map(tlRow).join("")}</ul>${tl.length > 8 ? `<button type="button" class="a2-b sm" id="a3tlm" style="margin-top:8px">Show all ${tl.length}</button>` : ""}` : empty("No activity yet for this user.", "Add balance", 'data-ea="adj"'), "s2")}
     ${card(secH(I("edit", 18), "Admin notes", "usernote"), `<label class="a2-f"><span>Private note (only admins see it)</span><textarea id="a3nt" maxlength="500" placeholder="e.g. Verified by phone, VIP client"></textarea></label><button class="a2-b pri" id="a3ns">Save note</button><div id="a3nl" class="a3-nl"></div>`)}
     ${card(secH(I("users", 18), "Login history", null), lg.length ? lg.map(l => X.actRow("users", esc(l.dev || "Browser"), esc(l.how || "Password"), tstr(l.t))).join("") : empty("No logins recorded yet.", "Back to users", 'href="#/admin/users"'))}`;
@@ -285,7 +286,16 @@ V.user = id => {
     const tm = q("#a3tlm"); if (tm) tm.onclick = () => { q("#a3tl").innerHTML = tl.map(tlRow).join(""); tm.remove(); };
     const fz = q("[data-frz]"); if (fz) fz.onclick = () => confirmSheet(u.frozen ? "Unfreeze account?" : "Freeze account?", "", u.frozen ? "The user can trade and withdraw again." : "The account is flagged as frozen in the admin panel. You can unfreeze it at any time.", u.frozen ? "Unfreeze" : "Freeze", u.frozen ? "pri" : "dng", () => { setFrozen([id], !u.frozen); toast(u.frozen ? "Account unfrozen" : "Account frozen", "ok"); App.route(); });
     const b = q("[data-blk]"); if (b) b.onclick = () => { sv(x => x.blocked = !x.blocked); toast("Status updated", "ok"); App.route(); };
-    q("[data-pw]").onclick = async () => { if (!await U.confirmBox("Reset password?", "The password becomes Temp1234 for this user.", "Reset", true)) return; const h = await A.hash(u.email, "Temp1234"); sv(x => x.passHash = h); toast("Password reset to Temp1234", "ok"); };
+    q("[data-pw]").onclick = async () => {
+      if (CLD()){   /* v7.7: server password reset, random temporary password shown once to the admin */
+        if (!await U.confirmBox("Reset password?", "A new temporary password is created. The user is logged out everywhere and logs in with it.", "Reset", true)) return;
+        const tp = "Nt" + Math.random().toString(36).slice(2, 8) + Math.floor(10 + Math.random() * 89);
+        try { await Cloud.setPass(u.id, tp); } catch (e) { return toast(e.message || "Reset failed", "bad"); }
+        U.sheet("New password", `<div class="a2-sh"><p class="a2-hint">Share this password with ${esc(u.name || "the user")}. It is shown only now.</p><div class="a2-f"><input readonly value="${esc(tp)}" id="a3tp" class="mono"></div><button class="a2-b pri" id="a3tpc">Copy</button></div>`, el => { el.querySelector("#a3tpc").onclick = () => { try { navigator.clipboard.writeText(tp); toast("Copied", "ok"); } catch { el.querySelector("#a3tp").select(); } }; });
+        return;
+      }
+      if (!await U.confirmBox("Reset password?", "The password becomes Temp1234 for this user.", "Reset", true)) return; const h = await A.hash(u.email, "Temp1234"); sv(x => x.passHash = h); toast("Password reset to Temp1234", "ok"); };
+    const vu = q("[data-vu]"); if (vu) vu.onclick = async () => { if (!await U.confirmBox("View this user's data?", "Their wallets, positions and history open here. Changes you make (adjust wallet, close a position) are saved to their account. Tap Exit at the top when done.", "Open", false)) return; vu.disabled = true; try { await Cloud.viewUser(u); } catch (e) { vu.disabled = false; toast(e.message || "Could not load", "bad"); } };
     q("[data-rst]").onclick = async () => {
       if (!await U.confirmBox("Reset account?", "Wallets, positions and history of this account are reset.", "Reset", true)) return;
       if (X.live()) store.reset(); else { try { localStorage.removeItem(X.view === "real" ? "novatrade_real_v1" : "novatrade_v1"); } catch {} }
@@ -417,7 +427,7 @@ const MODELS = [{v:"gemini-flash-latest", l:"Flash (latest)", s:"Default"}, {v:"
 const aiCfg = () => Object.assign({key:"", model:"gemini-flash-latest", system:"", rules:"", cap:250}, rd(KAI, {}) || {});
 const aiUse = () => { const u = rd(KUS, null), d = new Date().toISOString().slice(0, 10); return u && u.date === d ? u : {date:d, req:0, tok:0}; };
 const mask = k => k ? k.slice(0, 4) + "•".repeat(Math.max(4, Math.min(12, k.length - 8))) + k.slice(-4) : "";
-X.TIPS.aikey = ["API key", "<p>Your Gemini API key. It is stored only on this device and is never shown to users. Remove it any time and the assistant falls back to built-in answers.</p>"];
+X.TIPS.aikey = ["API key", (window.Cloud && Cloud.on) ? "<p>Your Gemini API key. It is saved securely on the server (and on this device for you). Users chat through the server and never see the key. Remove it any time and the assistant falls back to built-in answers.</p>" : "<p>Your Gemini API key. It is stored only on this device and is never shown to users. Remove it any time and the assistant falls back to built-in answers.</p>"];
 X.TIPS.aiuse = ["Usage today", "<p>Requests and tokens used today on this device. Free-tier limits differ by model (requests per minute and per day). Check Google AI Studio, Usage, for the exact remaining quota.</p>"];
 X.TIPS.airules = ["Instructions and rules", "<p><b>Instructions</b> shape the tone and role. <b>Rules</b> are hard limits that the assistant must never break; they are sent first in every request.</p>"];
 V.ai = () => {

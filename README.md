@@ -1,5 +1,7 @@
 # NovaTrade (demo crypto exchange)
 
+**New owner / new domain? Read `SETUP.md` (one-command Cloudflare setup, admin guide, APK).**
+
 A demo (paper-trading) exchange web app plus an Android app. No real money is involved.
 It is a plain static website: HTML, CSS and JavaScript. There is no server or database, and all data is saved in the user's browser.
 
@@ -63,8 +65,8 @@ Optional: upload only the `dist/` folder plus the files at the root. It is a fas
 
 ## 6. Android app
 
-- The app opens the website URL written in `android/app/src/main/java/app/novatrade/binary/MainActivity.java` (`SITE`, `HOST`, `RELEASES`, `DL`).
-- **If you host the site at a new URL, change those lines** and build a new APK. Also change `APK` in `js/page-more.js`.
+- The app opens the URL in `android/app.properties` (`siteUrl`). Change it for a new domain and build a new APK.
+- Updates: the app checks `<site>/apk/version.txt` and downloads `<site>/apk/novatrade.apk` (built by the GitHub Action, see SETUP.md step 8).
 - Build: `cd android && ./gradlew assembleRelease` (needs Android SDK 34), or push to `main` and the GitHub Action builds it.
 
 ## 7. Backend (Cloudflare, free)
@@ -73,4 +75,4 @@ Optional: upload only the `dist/` folder plus the files at the root. It is a fas
 - `backend/schema.sql` is the database (Cloudflare D1, `novatrade-db`). Create the tables with `npm run cf:schema`.
 - `js/cloud.js` connects the app to the server. It is on only when the site runs on `*.workers.dev` / `*.pages.dev` (or a domain in `CONFIG.CLOUD_HOSTS`); elsewhere the app stays device-only.
 - Cloudflare Worker (connected to GitHub): build command `npm run build`, deploy command `npx wrangler deploy`. Every push to `main` deploys.
-- Make someone admin: `npx wrangler d1 execute novatrade-db --remote --command "UPDATE users SET role='admin', updated=strftime('%s','now')*1000 WHERE email='<email>'"`
+- Setup / deploy / admin / export defaults: `node scripts/cf.js setup|deploy|admin <email>|export` (see SETUP.md).

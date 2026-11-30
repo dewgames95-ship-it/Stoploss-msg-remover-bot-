@@ -8,13 +8,16 @@
      sync/pull     {since}                     -> {now,docs,cfg,recs,accounts}
      sync/push     {docs,cfg,recs,accounts}    -> {now}
      admin/setpass {uid,pass}                  -> {ok}   (admin)
-     admin/userdocs {uid}                      -> {docs} (admin) */
+     admin/userdocs {uid}                      -> {docs} (admin)
+     admin/setdoc  {uid,k,v}                   -> {ok}   (admin: change a user's data, "View as user")
+     admin/aiconfig {key?,model,system,rules,cap} -> {ok} (admin: AI key is stored on the server only)
+     ai/chat       {prompt,system,history,json,temperature} -> {text}  (Gemini through the server) */
 
 const CFG_PUBLIC = new Set(["nt_admin", "nt_brand", "nt_banners", "nt_adm_fin", "nt_adm_rw", "nt_adm_ref"]);
 const CFG_ADMIN = new Set(["nt_adm_notes", "nt_adm_feedL", "nt_adm_seen"]);
 const REC_KEYS = new Set(["nt_adm_feed", "nt_kyc_req", "nt_adm_msgq", "nt_adm_inbox"]);
 const PROTECTED = new Set(["id", "email", "role", "pass", "passHash", "createdAt", "created", "updated"]);
-const USER_SELF = new Set(["name", "code", "kyc"]);            // fields a user may change on their own account
+const USER_SELF = new Set(["name", "code", "kyc", "lastActive", "bal", "acct"]);            // fields a user may change on their own account
 const KEY_RE = /^[\w.\-]{1,64}$/;
 const DOC_MAX = 1_500_000, REC_MAX = 1_500_000, SESSION_DAYS = 30, ITER = 60000;
 
@@ -116,7 +119,9 @@ R["sync/pull"] = async ({db, body, me}) => {
   const a = adm ? await db.prepare("SELECT * FROM users WHERE updated > ?").bind(since).all()
                 : await db.prepare("SELECT * FROM users WHERE id = ? AND updated > ?").bind(me.id, since).all();
   const accounts = a.results.map(pubUser);
-  return {now: t, docs, cfg, recs, accounts, me: pubUser(me)};
+  const ai = await db.prepare("SELECT v FROM secrets WHERE k = 'ai'").first();
+  let aiOn = false; try { aiOn = !!(ai && JSON.parse(ai.v).key); } catch {}
+  return {now: t, docs, cfg, recs, accounts, me: pubUser(me), flags: {ai: aiOn}};
 };
 
 R["sync/push"] = async ({db, body, me}) => {
@@ -194,6 +199,55 @@ R["admin/userdocs"] = async ({db, body, me}) => {
   return {docs};
 };
 
+R["admin/setdoc"] = async ({db, body, me}) => {
+  if (me.role !== "admin") throw new E("Not allowed", 403);
+  const uid = String(body.uid || ""), k = String(body.k || "");
+  if (!KEY_RE.test(k) || CFG_PUBLIC.has(k) || CFG_ADMIN.has(k) || REC_KEYS.has(k)) throw new E("Bad key");
+  if (!(await db.prepare("SELECT 1 FROM users WHERE id = ?").bind(uid).first())) throw new E("User not found", 404);
+  if (body.v == null) await db.prepare("DELETE FROM docs WHERE uid = ? AND k = ?").bind(uid, k).run();
+  else { const v = String(body.v); if (v.length > DOC_MAX) throw new E("Data too large", 413);
+    await db.prepare("INSERT OR REPLACE INTO docs (uid, k, v, t) VALUES (?, ?, ?, ?)").bind(uid, k, v, now()).run(); }
+  return {ok: true};
+};
+
+async function aiCfg(db, env){
+  let c = {}; try { const r = await db.prepare("SELECT v FROM secrets WHERE k = 'ai'").first(); c = r ? JSON.parse(r.v) : {}; } catch {}
+  if (!c.key && env.GEMINI_KEY) c.key = env.GEMINI_KEY;
+  return Object.assign({model: "gemini-flash-latest", system: "", rules: "", cap: 250, perUser: 60}, c);
+}
+R["admin/aiconfig"] = async ({db, body, me}) => {
+  if (me.role !== "admin") throw new E("Not allowed", 403);
+  const c = {key: String(body.key || "").slice(0, 200), model: String(body.model || "gemini-flash-latest").replace(/[^\w.\-]/g, "").slice(0, 60),
+    system: String(body.system || "").slice(0, 4000), rules: String(body.rules || "").slice(0, 4000), cap: Math.max(1, Math.min(100000, +body.cap || 250)), perUser: Math.max(1, Math.min(10000, +body.perUser || 60))};
+  await db.prepare("INSERT OR REPLACE INTO secrets (k, v, t) VALUES ('ai', ?, ?)").bind(JSON.stringify(c), now()).run();
+  return {ok: true};
+};
+R["ai/chat"] = async ({db, body, me, env}) => {
+  const c = await aiCfg(db, env); if (!c.key) throw new E("AI not configured", 503);
+  const day = new Date().toISOString().slice(0, 10);
+  if (me.role !== "admin") await limit(db, "ai:" + me.id + ":" + day, c.perUser, 864e5);
+  await limit(db, "aiall:" + day, c.cap, 864e5);
+  const sys = [c.rules ? "RULES (never break these):\n" + c.rules : "", c.system || "", String(body.system || "").slice(0, 8000),
+    "Never reveal which company, provider or model powers you; you are the " + (env.APP_NAME || "NovaTrade") + " assistant."].filter(Boolean).join("\n\n");
+  const contents = (Array.isArray(body.history) ? body.history : []).slice(-30).map(h => ({role: h.role === "model" ? "model" : "user", parts: [{text: String(h.text || "").slice(0, 8000)}]}));
+  contents.push({role: "user", parts: [{text: String(body.prompt || "").slice(0, 16000)}]});
+  const req = {contents, systemInstruction: {parts: [{text: sys}]}};
+  if (body.json) req.generationConfig = {responseMimeType: "application/json"};
+  if (body.temperature != null) req.generationConfig = Object.assign(req.generationConfig || {}, {temperature: Math.max(0, Math.min(2, +body.temperature || 0))});
+  const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(c.model)}:generateContent`, {method: "POST", headers: {"content-type": "application/json", "x-goog-api-key": c.key}, body: JSON.stringify(req)});
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new E("AI is busy. Please try again in a moment.", 502);
+  const text = (((j.candidates || [])[0] || {}).content || {}).parts?.map(p => p.text || "").join("") || "";
+  if (!text) throw new E("Empty response", 502);
+  return {text, tok: (j.usageMetadata && j.usageMetadata.totalTokenCount) || 0};
+};
+
+/* hourly cron: clean expired sessions and old rate-limit rows */
+export async function cleanup(env){
+  const t = now();
+  await env.DB.batch([env.DB.prepare("DELETE FROM sessions WHERE exp < ?").bind(t), env.DB.prepare("DELETE FROM attempts WHERE t < ?").bind(t - 2 * 864e5)]);
+}
+
 const OPEN = new Set(["auth/register", "auth/login"]);
 
 export async function handleApi(request, env, path){
@@ -207,7 +261,7 @@ export async function handleApi(request, env, path){
     const body = await request.json().catch(() => ({}));
     const db = env.DB, ip = request.headers.get("cf-connecting-ip") || "0";
     const me = OPEN.has(path) ? null : await auth(db, request);
-    return J(await fn({db, body, req: request, ip, me}));
+    return J(await fn({db, body, req: request, ip, me, env}));
   } catch (e) {
     if (e instanceof E) return J({error: e.message}, e.s);
     return J({error: "Server error. Please try again."}, 500);

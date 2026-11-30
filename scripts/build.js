@@ -8,7 +8,7 @@ const esbuild = require("esbuild");
 
 const ROOT = path.resolve(__dirname, "..");
 const DIST = path.join(ROOT, "dist");
-const SKIP = new Set(["dist", "node_modules", ".git", "android", "tests", "scripts", ".github"]);
+const SKIP = new Set(["dist", "node_modules", ".git", "android", "tests", "scripts", ".github", "backend", "wrangler.toml", "package.json", "package-lock.json", "README.md", "SETUP.md", "CLAUDE.md", "clauderules.md", ".wrangler", "setup"]);   /* server code and docs are never published */
 
 const html = fs.readFileSync(path.join(ROOT, "index.html"), "utf8");
 const ver = (html.match(/js\/update\.js\?v=([\d.]+)/) || [])[1] || String(Date.now());
