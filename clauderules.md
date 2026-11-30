@@ -23,8 +23,15 @@ These apply to every session, after /clear or /compact, and in every repo.
 - Do not leave processes running after the work is done.
 
 ## Current goal (backend and final release)
-- The UI is mostly done. Next: backend (see the backend and security plan: Cloudflare + Workers + Supabase), aiming to be final in 2-3 days.
+- The UI is mostly done. Next: backend on Cloudflare only (Worker + D1, free plan; login = email + password only), aiming to be final in 2-3 days.
 - Keep giving the owner a roadmap: what is done, what is next, and alternatives.
+
+## Portable final release (owner's requirement)
+- Current live URL (final until the project is done): https://novatrade.domainpersonal.workers.dev
+- Never use preview builds or preview URLs. Deploy only from `main`.
+- At the end, the zip must deploy to any Cloudflare account or domain with one simple setup (create D1, apply schema, deploy).
+- Old user data is not needed, but every admin setting/default the owner changes must be saved into the zip as the new defaults.
+- API keys go in as Worker secrets during setup, never in public code.
 
 ## Safety (never break)
 - Never commit API keys (Gemini or any other). Before a commit, run `git grep -n "AQ\.Ab8"` and it must find nothing.
@@ -36,5 +43,5 @@ These apply to every session, after /clear or /compact, and in every repo.
 1. Bump `?v=` in `index.html` and the cache names in `sw.js`.
 2. Run `npm run build`, `npm test` and `npm run test:dist` (all must pass).
 3. Commit to the dev branch and push.
-4. Push the same tree to `main`, then run `bash scripts/deploy.sh` (gh-pages).
-5. Check that the live site shows the new version.
+4. Push the same tree to `main`. Cloudflare Workers Builds deploys `main` automatically (build `npm run build`, deploy `npx wrangler deploy`). Do not run `scripts/deploy.sh` (old GitHub Pages site stays frozen until the APK moves to the new URL).
+5. Check that the live site (https://novatrade.domainpersonal.workers.dev) shows the new version.

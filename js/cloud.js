@@ -15,7 +15,9 @@
 (function(){
 const C = window.CONFIG || {};
 const host = location.hostname;
-const ON = (!navigator.webdriver || (() => { try { return localStorage.getItem("nt_cloudtest") === "1"; } catch { return false; } })()) && (/\.(pages|workers)\.dev$/.test(host) || (C.CLOUD_HOSTS || []).includes(host));
+const ON = (!navigator.webdriver || (() => { try { return localStorage.getItem("nt_cloudtest") === "1"; } catch { return false; } })()) && !!host && !/(^localhost$|^127\.|^0\.0\.0\.0$|^\[|\.github\.io$|^192\.168\.|^10\.)/.test(host) && C.CLOUD !== false;
+/* v7.7.1: on for any real host (workers.dev, pages.dev, your own domain) so the same build works anywhere the Worker serves it.
+   Off on GitHub Pages, localhost and LAN IPs (device-only mode). Force off with CONFIG.CLOUD = false. */
 const CFG = new Set(["nt_admin", "nt_brand", "nt_banners", "nt_adm_fin", "nt_adm_rw", "nt_adm_ref"]);
 const CFGA = new Set(["nt_adm_notes", "nt_adm_feedL", "nt_adm_seen"]);
 const REC = new Set(["nt_adm_feed", "nt_kyc_req", "nt_adm_msgq", "nt_adm_inbox"]);
