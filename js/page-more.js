@@ -77,113 +77,53 @@ if (mq){
 setTimeout(() => { if (S().settings.theme === "system") applyTheme("system"); }, 0);
 
 /* ---------- Earn (Simple Earn: Flexible + Locked, BTC / ETH / SOL / USDT) ----------
-   Rates: Binance Simple Earn reference APRs x3 (base table below, in % per year). */
-const EARN_MULT = 3, EARN_COINS = ["BTC","ETH","SOL","USDT"], TERMS = [30, 60, 90, 120];
-const EARN_BASE = {
-  BTC:{f:.45, l:{30:.80, 60:.90, 90:1.00, 120:1.10}},
-  ETH:{f:1.40, l:{30:2.00, 60:2.20, 90:2.40, 120:2.60}},
-  SOL:{f:3.00, l:{30:4.60, 60:5.00, 90:5.40, 120:5.80}},
-  USDT:{f:4.00, l:{30:5.20, 60:5.60, 90:6.00, 120:6.40}}
-};
-const eApr = (c, d) => (d ? EARN_BASE[c].l[d] : EARN_BASE[c].f) * EARN_MULT / 100;
+   Flexible APRs in % per year; locked terms pay a clearly higher multiple of the flexible rate. */
+const EARN_COINS = ["BTC","ETH","SOL","USDT"], TERMS = [30, 60, 90, 120];
+const EARN_FLEX = {BTC:2.70, ETH:8.40, SOL:18.00, USDT:24.00}, EARN_LM = {30:1.35, 60:1.5, 90:1.65, 120:1.8};
+const eApr = (c, d) => (d ? Math.round(EARN_FLEX[c] * EARN_LM[d] * 100) / 100 : EARN_FLEX[c]) / 100;
 const ePrice = c => { if (c === "USDT") return 1; const p = M.get(c + "USDT"); return p && p.price > 0 ? p.price : 0; };
 const eDp = c => c === "BTC" ? 6 : c === "ETH" ? 5 : c === "SOL" ? 3 : 2;
 const eFmt = (v, c) => (+v || 0).toLocaleString("en-US", {minimumFractionDigits:0, maximumFractionDigits:eDp(c)});
 const eFloor = (v, c) => { const k = Math.pow(10, eDp(c)); return Math.floor(v * k + 1e-9) / k; };
-const earnS = () => { const s = S(); s.earn = Object.assign({locked:[], flexInt:0, lockedInt:0}, s.earn || {}); if (!Array.isArray(s.earn.locked)) s.earn.locked = []; return s.earn; };
-const lockedAcc = (p, now=Date.now()) => p.amount * p.apr * Math.min(Math.max(0, now - p.start), p.days * DAY) / (365 * DAY);
+const earnS = () => { const s = S(); if (!s.earn || typeof s.earn !== "object") s.earn = {}; const d = {locked:[], flexInt:0, lockedInt:0}; for (const k in d) if (s.earn[k] == null) s.earn[k] = d[k]; if (!Array.isArray(s.earn.locked)) s.earn.locked = []; return s.earn; };
+const YR = 365 * DAY, r6 = v => Math.round(v * 1e6) / 1e6;
+const posEnd = p => p.flex ? Infinity : p.start + p.days * DAY;
+/* interest accrued since the last daily payout (paid at 00:00 UTC) */
+const lockedAcc = (p, now=Date.now()) => p.amount * p.apr * Math.max(0, Math.min(now, posEnd(p)) - (p.last || p.start)) / YR;
 const flexAcc = () => E.vaultValue() - S().vault.bal;
+const nextPayoutAt = (p, now=Date.now()) => Math.min((Math.floor(now / DAY) + 1) * DAY, posEnd(p));
+const fmtLeft = ms => { const t = Math.max(0, Math.floor(ms / 1000)); return `${Math.floor(t / 3600)}h ${Math.floor(t % 3600 / 60)}m ${t % 60}s`; };
 function flexMove(a, dir){ const acc = flexAcc(), err = E.vaultMove(a, dir); if (!err){ earnS().flexInt += acc; store.save(); } return err; }
+/* Daily payout at 00:00 UTC: interest is credited to the Funding wallet, or compounded into the position when Auto-invest is on.
+   Locked products also pay out the principal (and remaining interest) at maturity. */
 function settleMatured(){
-  const e = earnS(), now = Date.now(), done = e.locked.filter(p => !p.flex && now >= p.start + p.days * DAY);
-  if (!done.length) return false;
-  done.forEach(p => {
-    const int = Math.round(p.amount * p.apr * p.days / 365 * 100) / 100, c = p.coin || "USDT";
-    e.lockedInt += int; e.locked = e.locked.filter(x => x.id !== p.id);
-    store.addWallet("earn", p.amount + int, "earn");
-    store.notify("Earn position matured", `${p.days}D Locked ${c}: ${money(p.amount)} USDT + ${money(int)} USDT interest credited`, "ok");
-    S().tx.unshift({id:U.uid(), kind:"deposit", amount:p.amount + int, method:"Earn maturity", t:now});
+  const e = earnS(), now = Date.now(); let changed = false, paid = 0, mat = 0;
+  e.locked.slice().forEach(p => {
+    const c = p.coin || "USDT", end = posEnd(p); let last = p.last || p.start, got = 0, n = 0;
+    const pay = int => { int = r6(int); if (int <= 0) return; got += int; if (p.flex) e.flexInt += int; else e.lockedInt += int;
+      if (p.auto){ const old = p.amount; p.amount = r6(old + int); if (p.qty && old > 0) p.qty = p.qty * p.amount / old; } };
+    for (let b = (Math.floor(last / DAY) + 1) * DAY; b <= Math.min(now, end) && n < 800; b += DAY, n++){ pay(p.amount * p.apr * (b - last) / YR); last = b; changed = true; }
+    if (!p.flex && now >= end){
+      pay(p.amount * p.apr * Math.max(0, end - last) / YR); e.locked = e.locked.filter(x => x.id !== p.id); changed = true; mat++;
+      store.addWallet("earn", p.amount, "earn");
+      S().tx.unshift({id:U.uid(), kind:"deposit", amount:p.amount, method:"Earn maturity", t:now});
+      store.notify("Earn position matured", `${p.days}D Locked ${c}: ${money(p.amount)} USDT principal returned to your Earn wallet`, "ok");
+    } else p.last = last;
+    if (got > 0 && !p.auto){ paid += got; store.addWallet("funding", got, "earn"); S().tx.unshift({id:U.uid(), kind:"deposit", amount:got, method:"Earn interest · " + c + (p.flex ? " Flexible" : " " + p.days + "D"), t:now}); }
   });
-  store.save(); return true;
+  if (paid > 0) store.notify("Earn interest credited", `${money(paid)} USDT daily interest was credited to your Funding wallet`, "ok");
+  if (changed) store.save(); return changed;
 }
+try { setTimeout(settleMatured, 1500); setInterval(settleMatured, 30000); } catch {}
 const earnTotals = () => {
   const e = earnS(), vv = E.vaultValue();
   let lp = 0, la = 0, ld = 0;   /* flexible coin positions live in e.locked with flex:true so E.earnValue() counts them */
   e.locked.forEach(p => { lp += p.amount; la += lockedAcc(p); ld += p.amount * p.apr / 365; });
   return {total: vv + lp + la, interest: e.flexInt + flexAcc() + e.lockedInt + la, today: vv * E.APR / 365 + ld, vv};
 };
-/* comma-formatted decimal input; returns parsed number */
-function commaInput(q, dp){
-  const pos = q.selectionStart, digs = q.value.slice(0, pos).replace(/[^\d.]/g, "").length;
-  let raw = q.value.replace(/[^\d.]/g, ""); const dot = raw.indexOf(".");
-  if (dot >= 0) raw = raw.slice(0, dot + 1) + raw.slice(dot + 1).replace(/\./g, "").slice(0, dp);
-  const [ip, dpart] = raw.split("."), f = (ip ? (+ip).toLocaleString("en-US") : (dpart != null ? "0" : "")) + (dpart != null ? "." + dpart : "");
-  q.value = f; let n = 0, i = 0; for (; i < f.length && n < digs; i++) if (/[\d.]/.test(f[i])) n++; try { q.setSelectionRange(i, i); } catch {}
-  return parseFloat(raw) || 0;
-}
-function earnYieldHelp(){
-  const ex = 1000 * eApr("USDT", 30) * 30 / 365;
-  const box = (x, y, w, h, t1, t2, cls) => `<rect class="ey-b ${cls || ""}" x="${x}" y="${y}" width="${w}" height="${h}" rx="9"/><text class="ey-t ey-h" x="${x + w/2}" y="${y + (t2 ? h/2 - 2 : h/2 + 4)}" text-anchor="middle">${t1}</text>${t2 ? `<text class="ey-t" x="${x + w/2}" y="${y + h/2 + 11}" text-anchor="middle">${t2}</text>` : ""}`;
-  const svg = `<svg class="ey-svg" viewBox="0 0 320 190" role="img" aria-label="How lending turns into yield: you lend into the pool, borrowers pay interest, you receive a share">
-    ${box(6, 56, 74, 64, "You", "Lenders", "ey-me")}${box(118, 56, 80, 64, "Earn pool", "Pooled funds", "ey-pool")}
-    ${box(236, 6, 80, 44, "Margin & P2P", "borrowers")}${box(236, 66, 80, 44, "Crypto-backed", "loans")}${box(236, 126, 80, 44, "Other", "lending")}
-    <path class="ey-a" d="M80 76H112"/><path class="ey-ah" d="M118 76l-7-4v8z"/><text class="ey-t ey-s" x="99" y="68" text-anchor="middle">Lend</text>
-    <path class="ey-a ey-i" d="M118 100H86"/><path class="ey-ah ey-i" d="M80 100l7-4v8z"/><text class="ey-t ey-s ey-g" x="99" y="116" text-anchor="middle">Interest</text>
-    <path class="ey-a" d="M198 80C216 80 218 28 230 28M198 88H230M198 96C216 96 218 148 230 148"/><path class="ey-ah" d="M236 28l-7-4v8zM236 88l-7-4v8zM236 148l-7-4v8z"/>
-    <text class="ey-t ey-s" x="217" y="186" text-anchor="middle">Borrowers pay interest</text></svg>`;
-  UI.help("Where does the yield come from?", `${svg}
-    <p>Earn is a <b>lending</b> product. Your coins are pooled with other users' coins and lent out. Borrowers pay interest, and that interest is shared back with you.</p>
-    <ul class="ey-l"><li><b>Lending side.</b> You are the lender. The more you lend and the longer you stay, the more interest you collect.</li>
-    <li><b>P2P and margin lending.</b> Traders borrow coins to trade with leverage. They pay an interest rate that changes with demand.</li>
-    <li><b>Collateral-based crypto loans.</b> Borrowers lock other crypto as collateral and borrow against it. If the collateral value falls too far it is sold automatically, which protects the lenders.</li></ul>
-    <p><b>Interest %.</b> APR is the yearly rate before compounding. Interest per period = amount x APR x days / 365. Example: 1,000 USDT locked for 30 days at ${(eApr("USDT", 30) * 100).toFixed(2)}% APR earns about <b>${ex.toFixed(2)} USDT</b>.</p>
-    <p><b>Flexible</b> pays a lower rate and you can redeem at any time. <b>Locked</b> pays a higher rate in return for keeping the funds in for the full term. Rates are variable and may change.</p>`);
-}
-
-Pages.earn = () => {
-  let tab = "flex", term = 30;
-  const apr = v => fmt(v * 100, 2) + "%";
-  const html = pwrap("Earn", `
-    <div class="pm-strip"><div class="lbl">Total Earn balance (USDT)</div><div class="big num" data-tot>0.00</div><div class="pm-avl" data-av></div>
-      <div class="pm-cols c2"><div><span>Cumulative interest</span><b class="num up" data-int>0.00</b></div><div><span>Today's estimated earnings</span><b class="num up" data-today>0.00</b></div></div>
-      <div class="pm-acts"><button class="btn btn-primary" data-sub>Subscribe</button><button class="btn btn-ghost" data-red>Redeem</button></div></div>
-    <section class="pm-sec"><h3 class="pm-st">Simple Earn <button class="hq" data-yh aria-label="Where does the yield come from?" type="button">?</button></h3>
-      <nav class="pm-tabs" id="ePt" aria-label="Product type"><a href="javascript:void 0" data-t="flex" class="on">Flexible</a><a href="javascript:void 0" data-t="lock">Locked</a></nav>
-      <div class="ea-terms" id="eTerms" hidden>${TERMS.map(d => `<button data-term="${d}" class="${d === 30 ? "on" : ""}">${d} Days</button>`).join("")}</div>
-      <div id="eList"></div></section>
-    <section class="pm-sec" id="pmPos"></section>
-    <p class="pm-risk">Rates are variable and may change. Early redemption of a locked product forfeits all accrued interest.</p>`, {right:`<button class="icon-btn" data-txh aria-label="History">${ic("history",22)}</button>`});
-  return {html, title:"Earn", mount(r){
-    const $ = q => r.querySelector(q);
-    const drawList = () => {
-      $("#eTerms").hidden = tab !== "lock";
-      $("#eList").innerHTML = EARN_COINS.map(c => { const d = tab === "lock" ? term : 0, a = eApr(c, d);
-        return `<div class="pm-prod" data-p="${c}:${d}" style="cursor:pointer">${UI.coinImg(c, 28)}<div class="grow"><div class="pm-nm">${c} ${d ? `<span class="pm-pill b">${d} Days</span>` : `<span class="pm-pill">Flexible</span>`}</div><div class="pm-s">${d ? "Interest paid at maturity" : "Redeem any time"}</div></div>
-          <div class="pm-apr"><b class="num">${apr(a)}</b><span>APR</span></div><button class="pm-btn" data-p="${c}:${d}">Subscribe</button></div>`; }).join("");
-    };
-    const upd = () => { const t = earnTotals(), av = +(U.store.wb ? U.store.wb("earn") : 0) || 0; $("[data-tot]").textContent = money(t.total + av); const avEl = $("[data-av]"); if (avEl) avEl.textContent = `Available ${money(av)} · Staked ${money(t.total)}`; $("[data-int]").textContent = fmt(t.interest, 2); $("[data-today]").textContent = fmt(t.today, 2);
-      const e = earnS();
-      r.querySelectorAll("[data-acc]").forEach(el => { const id = el.dataset.acc; if (id === "flex") el.textContent = "+" + fmt(flexAcc(), 2); else { const p = e.locked.find(x => x.id === id); if (p) el.textContent = "+" + fmt(lockedAcc(p), 2); } });
-      r.querySelectorAll("[data-pg]").forEach(el => { const p = e.locked.find(x => x.id === el.dataset.pg); if (p) el.style.width = Math.min(100, (Date.now() - p.start) / (p.days * DAY) * 100).toFixed(2) + "%"; }); };
-    const renderPos = () => {
-      const e = earnS(), t = earnTotals(); let h = "";
-      if (t.vv > 0.0001) h += `<div class="pm-pos"><div class="pm-pos-h">${UI.coinImg("USDT", 28)}<div class="grow"><div class="pm-nm">USDT Flexible <span class="pm-pill g">${apr(E.APR)} APR</span></div></div><button class="pm-btn line" data-rf>Redeem</button></div>
-        <div class="pm-pos-g"><div><span>Amount</span><b class="num">${fmt(t.vv, 2)}</b></div><div><span>Accrued interest</span><b class="num up" data-acc="flex">+0.00</b></div><div><span>Est. daily</span><b class="num">${fmt(t.vv * E.APR / 365, 2)}</b></div></div></div>`;
-      e.locked.filter(p => p.flex).forEach(p => {
-        h += `<div class="pm-pos"><div class="pm-pos-h">${UI.coinImg(p.coin, 28)}<div class="grow"><div class="pm-nm">${p.coin} Flexible <span class="pm-pill g">${apr(p.apr)} APR</span></div></div><button class="pm-btn line" data-rfn="${p.id}">Redeem</button></div>
-          <div class="pm-pos-g"><div><span>Amount</span><b class="num">${eFmt(p.qty, p.coin)} ${p.coin}</b></div><div><span>Accrued (USDT)</span><b class="num up" data-acc="${p.id}">+0.00</b></div><div><span>Est. daily (USDT)</span><b class="num">${fmt(p.amount * p.apr / 365, 2)}</b></div></div></div>`;
-      });
-      e.locked.filter(p => !p.flex).sort((a, b) => a.start + a.days * DAY - b.start - b.days * DAY).forEach(p => {
-        const mat = p.start + p.days * DAY, left = Math.max(0, Math.ceil((mat - Date.now()) / DAY)), c = p.coin || "USDT";
-        h += `<div class="pm-pos"><div class="pm-pos-h">${UI.coinImg(c, 28)}<div class="grow"><div class="pm-nm">${c} Locked <span class="pm-pill b">${p.days} Days</span></div></div><button class="pm-btn line" data-rl="${p.id}">Redeem</button></div>
-          <div class="pm-pos-g"><div><span>Amount</span><b class="num">${eFmt(p.qty != null ? p.qty : p.amount, c)} ${c}</b></div><div><span>APR</span><b class="num up">${apr(p.apr)}</b></div><div><span>Accrued (USDT)</span><b class="num up" data-acc="${p.id}">+0.00</b></div></div>
-          <div class="pm-bar"><i data-pg="${p.id}" style="width:0"></i></div><div class="pm-pos-f"><span>Matures ${fdate(mat)}</span><span>${left} day${left === 1 ? "" : "s"} left</span></div></div>`;
-      });
-      $("#pmPos").innerHTML = `<h3 class="pm-st">My positions</h3>` + (h || pemp("No active positions", "Subscribe to a product above to start earning."));
-      upd();
-    };
-    function openSub(coin, days){
-      let c = coin, d = days;
+const apr = v => fmt(v * 100, 2) + "%";
+function earnSubscribe(coin, days, done){
+      let c = coin, d = days, auto = false;
       const sheetBody = () => `<div class="pm-seg w" id="pmCs">${EARN_COINS.map(x => `<button data-c="${x}" class="${x === c ? "on" : ""}">${x}</button>`).join("")}</div>
         <div class="pm-seg w" id="pmPs" style="margin-top:8px">${[0, ...TERMS].map(x => `<button data-d="${x}" class="${x === d ? "on" : ""}">${x ? x + "D" : "Flexible"}</button>`).join("")}</div><div id="pmSb" style="margin-top:8px"></div>`;
       U.sheet("Subscribe", sheetBody(), el => {
@@ -196,8 +136,9 @@ Pages.earn = () => {
             <div class="ea-sl"><input type="range" id="pmRng" min="0" max="100" step="1" value="0" aria-label="Share of available balance"><b class="num" id="pmPc">0%</b></div>
             <div class="pm-kv" style="margin-top:4px"><span>Avbl (Earn)</span><b class="num">${eFmt(maxQ(), c)} ${c} <button class="wl-plus" data-wlto="earn" aria-label="Transfer in">${ic("plus",13,3)}</button></b></div>
             <div class="pm-kv"><span>Value</span><b class="num" id="pmUsd">0.00 USDT</b></div>
-            <div class="pm-kv"><span>${d ? "Est. interest at maturity" : "Est. daily interest"}</span><b class="num up" id="pmEi">0.00 USDT</b></div>
+            <div class="pm-kv"><span>${d ? "Est. interest for " + d + " days" : "Est. daily interest"}</span><b class="num up" id="pmEi">0.00 USDT</b></div>
             <div class="pm-kv"><span>Redemption date</span><b>${d ? fdate(Date.now() + d * DAY) : "Any time"}</b></div>
+            <div class="ea-auto"><div class="grow"><b>Auto-invest interest</b><span id="pmAh"></span></div><button type="button" class="switch ${auto ? "on" : ""}" id="pmAuto" role="switch" aria-checked="${auto}" aria-label="Auto-invest interest"></button></div>
             <label class="pm-chk"><input type="checkbox" id="pmAg"><span>I have read and agree to the Simple Earn terms</span></label>
             <div class="pm-err" id="pmEr"></div><button class="btn btn-primary pm-cta" data-ok>Confirm subscription</button>`;
           const inp = b.querySelector("#pmAmt"), rng = b.querySelector("#pmRng"); let qty = 0;
@@ -210,16 +151,19 @@ Pages.earn = () => {
           rng.oninput = () => { const p = +rng.value; setQ(p >= 100 ? maxQ() : eFloor(maxQ() * p / 100, c)); };
           b.querySelector("[data-max]").onclick = () => setQ(maxQ());
           b.querySelector("[data-yh]").onclick = earnYieldHelp;
+          const au = b.querySelector("#pmAuto"), ah = b.querySelector("#pmAh");
+          const showAuto = () => { au.classList.toggle("on", auto); au.setAttribute("aria-checked", auto); ah.textContent = auto ? "Daily interest is added to your position and compounds" : "Interest will be credited to your Funding wallet daily"; };
+          au.onclick = () => { auto = !auto; showAuto(); }; showAuto();
           b.querySelector("[data-ok]").onclick = () => {
             const usd = Math.round(qty * price * 100) / 100;
             const err = !price ? "Price unavailable. Try again shortly." : !(qty > 0) ? "Enter a valid amount." : usd < min ? `Minimum subscription is ${min} USDT (about ${eFmt(min / price, c)} ${c}).` : usd > avbl() + 1e-6 ? "Insufficient Earn balance" : !b.querySelector("#pmAg").checked ? "Please accept the Simple Earn terms." : "";
             b.querySelector("#pmEr").textContent = err; b.querySelector("#pmAf").classList.toggle("err", !!err && !(qty > 0 && usd >= min && usd <= avbl()));
             if (err){ UI.walletErr(err); return; }
             store.addWallet("earn", -usd, "earn"); const e = earnS();
-            e.locked.push(d ? {id:U.uid(), coin:c, days:d, apr:a, amount:usd, qty, start:Date.now()} : {id:U.uid(), coin:c, flex:true, days:36500, apr:a, amount:usd, qty, start:Date.now()});
+            e.locked.push(d ? {id:U.uid(), coin:c, days:d, apr:a, amount:usd, qty, start:Date.now(), auto} : {id:U.uid(), coin:c, flex:true, days:36500, apr:a, amount:usd, qty, start:Date.now(), auto});
             store.save();
             S().tx.unshift({id:U.uid(), kind:"withdraw", amount:usd, method:"Earn · " + c + " " + (d ? d + "D Locked" : "Flexible"), t:Date.now()}); store.save();
-            U.fx("claim"); toast(`Subscribed ${eFmt(qty, c)} ${c}`, "ok"); U.closeLayer(); renderPos();
+            U.fx("claim"); toast(`Subscribed ${eFmt(qty, c)} ${c}`, "ok"); U.closeLayer(); done && done();
           };
         };
         el.querySelectorAll("#pmCs [data-c]").forEach(btn => btn.onclick = () => { c = btn.dataset.c; el.querySelectorAll("#pmCs [data-c]").forEach(x => x.classList.toggle("on", x === btn)); mount(); });
@@ -227,6 +171,139 @@ Pages.earn = () => {
         mount();
       });
     }
+
+/* comma-formatted decimal input; returns parsed number */
+function commaInput(q, dp){
+  const pos = q.selectionStart, digs = q.value.slice(0, pos).replace(/[^\d.]/g, "").length;
+  let raw = q.value.replace(/[^\d.]/g, ""); const dot = raw.indexOf(".");
+  if (dot >= 0) raw = raw.slice(0, dot + 1) + raw.slice(dot + 1).replace(/\./g, "").slice(0, dp);
+  const [ip, dpart] = raw.split("."), f = (ip ? (+ip).toLocaleString("en-US") : (dpart != null ? "0" : "")) + (dpart != null ? "." + dpart : "");
+  q.value = f; let n = 0, i = 0; for (; i < f.length && n < digs; i++) if (/[\d.]/.test(f[i])) n++; try { q.setSelectionRange(i, i); } catch {}
+  return parseFloat(raw) || 0;
+}
+const eIco = {
+  shield:'<path d="M12 3l7 3v5c0 4.500-3 8-7 10-4-2-7-5.500-7-10V6z"/><path d="M9 12l2 2 4-4"/>',
+  clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  lock:'<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
+  coins:'<ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v6c0 1.700 3 3 7 3s7-1.300 7-3V6M5 12v6c0 1.700 3 3 7 3s7-1.300 7-3v-6"/>',
+  repeat:'<path d="M4 12a8 8 0 0 1 13.500-5.800L20 8.500M20 4v4.500h-4.500M20 12a8 8 0 0 1-13.500 5.800L4 15.500M4 20v-4.500h4.500"/>',
+  bolt:'<path d="M13 3L5 13h6l-1 8 8-10h-6z"/>',
+  users:'<circle cx="9" cy="8" r="3.500"/><path d="M2.500 20a6.500 6.500 0 0 1 13 0M16 5a3.500 3.500 0 0 1 0 6.500M18 14.500a6.500 6.500 0 0 1 3.500 5.500"/>',
+  chart:'<path d="M4 20V4M4 20h16M8 15l4-4 3 3 5-6"/>',
+  wallet:'<rect x="3" y="6" width="18" height="14" rx="3"/><path d="M3 10h18M16 15h2"/>',
+  eye:'<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
+  split:'<circle cx="12" cy="5" r="2.500"/><circle cx="6" cy="19" r="2.500"/><circle cx="18" cy="19" r="2.500"/><path d="M12 7.500V12M12 12l-6 4.500M12 12l6 4.500"/>',
+  swap:'<path d="M4 8h14l-3-3M20 16H6l3 3"/>',
+  layers:'<path d="M12 3l9 5-9 5-9-5z"/><path d="M3 13l9 5 9-5"/>'
+};
+const eI = (n, sz) => `<svg viewBox="0 0 24 24" width="${sz || 20}" height="${sz || 20}" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${eIco[n]}</svg>`;
+function earnRow(c, d){
+  const a = eApr(c, d);
+  return `<div class="pm-prod" data-p="${c}:${d}" style="cursor:pointer">${UI.coinImg(c, 28)}<div class="grow"><div class="pm-nm">${c} ${d ? `<span class="pm-pill b">${d} Days</span>` : `<span class="pm-pill">Flexible</span>`}</div><div class="pm-s">${d ? "Interest paid daily" : "Redeem any time"}</div></div>
+    <div class="pm-apr"><b class="num">${apr(a)}</b><span>APR</span></div><button class="pm-btn" data-p="${c}:${d}">Subscribe</button></div>`;
+}
+/* every Earn product (used by the Assets, Earn tab) */
+function earnProductsHtml(){
+  return `<div class="ea-ph">Flexible</div>${EARN_COINS.map(c => earnRow(c, 0)).join("")}<div class="ea-ph">Locked</div>${TERMS.map(d => EARN_COINS.map(c => earnRow(c, d)).join("")).join("")}`;
+}
+window.EarnUI = {productsHtml: earnProductsHtml, subscribe: earnSubscribe};
+function earnYieldHelp(){
+  const P = 1000, d = 30, aL = eApr("USDT", d), aF = eApr("USDT", 0), daily = P * aL / 365, tot = daily * d, fl = P * aF * d / 365;
+  const comp = P * Math.pow(1 + aL / 365, d) - P;
+  const box = (x, y, w, h, t1, t2, cls) => `<rect class="ey-b ${cls || ""}" x="${x}" y="${y}" width="${w}" height="${h}" rx="9"/><text class="ey-t ey-h" x="${x + w/2}" y="${y + (t2 ? h/2 - 2 : h/2 + 4)}" text-anchor="middle">${t1}</text>${t2 ? `<text class="ey-t" x="${x + w/2}" y="${y + h/2 + 11}" text-anchor="middle">${t2}</text>` : ""}`;
+  const svg = `<svg class="ey-svg" viewBox="0 0 320 190" role="img" aria-label="How lending turns into yield: you lend into the pool, borrowers pay interest, you receive a share">
+    ${box(6, 56, 74, 64, "You", "Lenders", "ey-me")}${box(118, 56, 80, 64, "Earn pool", "Pooled funds", "ey-pool")}
+    ${box(236, 6, 80, 44, "Margin & P2P", "borrowers")}${box(236, 66, 80, 44, "Crypto-backed", "loans")}${box(236, 126, 80, 44, "Broker &", "institutions")}
+    <path class="ey-a" d="M80 76H112"/><path class="ey-ah" d="M118 76l-7-4v8z"/><text class="ey-t ey-s" x="99" y="68" text-anchor="middle">Lend</text>
+    <path class="ey-a ey-i" d="M118 100H86"/><path class="ey-ah ey-i" d="M80 100l7-4v8z"/><text class="ey-t ey-s ey-g" x="99" y="116" text-anchor="middle">Interest</text>
+    <path class="ey-a" d="M198 80C216 80 218 28 230 28M198 88H230M198 96C216 96 218 148 230 148"/><path class="ey-ah" d="M236 28l-7-4v8zM236 88l-7-4v8zM236 148l-7-4v8z"/>
+    <text class="ey-t ey-s" x="217" y="186" text-anchor="middle">Borrowers pay interest</text></svg>`;
+  const rows = [["Flexible", aF], ...TERMS.map(t => [t + "D", eApr("USDT", t)])], mx = eApr("USDT", 120);
+  const bars = `<div class="ey-bars" role="img" aria-label="USDT APR by product">${rows.map(([n, v], i) => `<div class="ey-br"><span>${n}</span><i style="--w:${(v / mx * 100).toFixed(1)}%;--i:${i}"></i><b class="num">${apr(v)}</b></div>`).join("")}</div>`;
+  const steps = `<div class="ey-st"><div><em>1</em><b>${fmt(P, 0)} USDT</b><span>locked for ${d} days</span></div><i>${eI("swap", 16)}</i><div><em>2</em><b>${apr(aL)} APR</b><span>${fmt(daily, 4)} USDT per day</span></div><i>${eI("swap", 16)}</i><div class="g"><em>3</em><b>+${fmt(tot, 2)} USDT</b><span>after ${d} days</span></div></div>`;
+  UI.help("Where does the yield come from?", `${svg}
+    <p>Earn is a <b>lending</b> product. Your coins are pooled with other users' coins and lent out. Borrowers pay interest, and that interest is shared back with you.</p>
+    <div class="ey-cards">
+      <div><span class="ey-ic">${eI("users", 18)}</span><b>P2P and margin lending</b><p>Traders borrow coins to trade with leverage and pay a rate that moves with demand.</p></div>
+      <div><span class="ey-ic">${eI("lock", 18)}</span><b>Collateral-backed loans</b><p>Borrowers lock other crypto as collateral. If its value falls too far it is sold automatically, which protects lenders.</p></div>
+      <div><span class="ey-ic">${eI("coins", 18)}</span><b>Broker and institutional lending</b><p>Brokers and institutions borrow liquidity for their own trading and pay interest on it.</p></div></div>
+    <h4 class="ey-h4">Worked example</h4>${steps}
+    <div class="pm-kv"><span>Formula</span><b>amount x APR x days / 365</b></div>
+    <div class="pm-kv"><span>${fmt(P, 0)} x ${apr(aL)} x ${d} / 365</span><b class="num up">${fmt(tot, 2)} USDT</b></div>
+    <div class="pm-kv"><span>Same ${d} days on Flexible (${apr(aF)})</span><b class="num">${fmt(fl, 2)} USDT</b></div>
+    <div class="pm-kv"><span>With Auto-invest on (compounding daily)</span><b class="num up">${fmt(comp, 2)} USDT</b></div>
+    <p class="ey-n">Interest is paid every day at 00:00 UTC, to your Funding wallet or, with Auto-invest on, back into your position.</p>
+    <h4 class="ey-h4">Locked pays more than Flexible</h4>${bars}
+    <p class="ey-n">Flexible lets you redeem at any time. Locked pays a higher rate in return for keeping the funds in for the full term. Rates are variable and may change.</p>`);
+}
+function earnInfoHtml(){
+  const ben = [["bolt","Daily interest","Earn every day, paid at 00:00 UTC."],["repeat","Auto-invest","Compound interest back into your position."],["clock","Flexible or locked","Redeem any time, or lock for a higher rate."],["wallet","Low minimum","Start from 1 USDT flexible or 10 USDT locked."]];
+  const how = [["wallet","Subscribe","Pick a coin and a plan, then enter an amount."],["split","Funds are lent out","Your coins join a pool used for lending."],["coins","Interest arrives daily","Credited to Funding, or compounded."],["swap","Redeem","Flexible any time, locked at maturity."]];
+  const src = [["users","P2P and margin lending","Traders borrow to trade with leverage and pay interest."],["lock","Collateral-backed loans","Borrowers post crypto collateral that is liquidated if it falls too far."],["layers","Broker and institutional lending","Professional desks borrow liquidity and pay a fixed fee."]];
+  const trust = [["shield","Over-collateralised loans","Borrowers must post more value than they borrow."],["eye","Transparent rates","The APR is shown before you subscribe."],["lock","Your funds, your control","Redeem flexible products whenever you like."],["chart","Risk monitoring","Positions are monitored and liquidated automatically."]];
+  const card = ([i, t, x]) => `<div class="ea-c"><span class="ea-ic">${eI(i, 20)}</span><b>${t}</b><p>${x}</p></div>`;
+  return `<section class="ea-info" aria-label="About Simple Earn">
+    <div class="ea-hero"><svg viewBox="0 0 320 96" aria-hidden="true"><defs><linearGradient id="eaG" x1="0" x2="1"><stop offset="0" stop-color="var(--brand)" stop-opacity=".18"/><stop offset="1" stop-color="var(--brand)" stop-opacity="0"/></linearGradient></defs>
+      <path d="M0 80C40 78 60 60 100 56S170 40 210 26 290 10 320 6V96H0z" fill="url(#eaG)"/><path d="M0 80C40 78 60 60 100 56S170 40 210 26 290 10 320 6" fill="none" stroke="var(--brand)" stroke-width="2.500" stroke-linecap="round"/>
+      <circle cx="100" cy="56" r="4" fill="var(--brand)"/><circle cx="210" cy="26" r="4" fill="var(--brand)"/><circle cx="320" cy="6" r="4" fill="var(--brand)"/></svg>
+      <div class="ea-ht"><b>Put idle USDT to work</b><span>Lend your crypto through Simple Earn and collect interest every day.</span></div></div>
+    <h3 class="pm-st">Benefits</h3><div class="ea-g">${ben.map(card).join("")}</div>
+    <h3 class="pm-st">How it works</h3><ol class="ea-steps">${how.map(([i, t, x], n) => `<li><span class="ea-n">${n + 1}</span><span class="ea-ic">${eI(i, 18)}</span><div><b>${t}</b><p>${x}</p></div></li>`).join("")}</ol>
+    <h3 class="pm-st">Where the yield comes from</h3>
+    <svg class="ey-svg ea-flow" viewBox="0 0 320 84" role="img" aria-label="Your funds go into the pool, are lent to borrowers, and interest flows back to you">
+      <rect class="ey-b ey-me" x="4" y="22" width="72" height="40" rx="9"/><text class="ey-t ey-h" x="40" y="46" text-anchor="middle">You</text>
+      <rect class="ey-b ey-pool" x="124" y="22" width="72" height="40" rx="9"/><text class="ey-t ey-h" x="160" y="46" text-anchor="middle">Earn pool</text>
+      <rect class="ey-b" x="244" y="22" width="72" height="40" rx="9"/><text class="ey-t ey-h" x="280" y="46" text-anchor="middle">Borrowers</text>
+      <path class="ey-a" d="M76 36H116"/><path class="ey-ah" d="M122 36l-7-4v8z"/><path class="ey-a" d="M196 36H236"/><path class="ey-ah" d="M242 36l-7-4v8z"/>
+      <path class="ey-a ey-i" d="M240 52H202"/><path class="ey-ah ey-i" d="M196 52l7-4v8z"/><path class="ey-a ey-i" d="M120 52H82"/><path class="ey-ah ey-i" d="M76 52l7-4v8z"/>
+      <text class="ey-t ey-s" x="96" y="28" text-anchor="middle">Lend</text><text class="ey-t ey-s" x="216" y="28" text-anchor="middle">Loan</text><text class="ey-t ey-s ey-g" x="100" y="68" text-anchor="middle">Interest</text><text class="ey-t ey-s ey-g" x="220" y="68" text-anchor="middle">Interest</text></svg>
+    <div class="ea-g c1">${src.map(card).join("")}</div>
+    <h3 class="pm-st">Trust and safety</h3><div class="ea-g">${trust.map(card).join("")}</div>
+    <p class="pm-risk">Rates are variable and may change. Early redemption of a locked product forfeits interest accrued since the last daily payout.</p></section>`;
+}
+
+Pages.earn = () => {
+  let tab = "flex", term = 30;
+  const html = pwrap("Earn", `
+    <div class="pm-strip"><div class="lbl">Total Earn balance (USDT)</div><div class="big num" data-tot>0.00</div><div class="pm-avl" data-av></div>
+      <div class="pm-cols c2"><div><span>Cumulative interest</span><b class="num up" data-int>0.00</b></div><div><span>Today's estimated earnings</span><b class="num up" data-today>0.00</b></div></div>
+      <div class="pm-acts"><button class="btn btn-primary" data-sub>Subscribe</button><button class="btn btn-ghost" data-red>Redeem</button></div></div>
+    <section class="pm-sec"><h3 class="pm-st">Simple Earn <button class="hq" data-yh aria-label="How it works: where does the yield come from?" type="button">?</button></h3>
+      <nav class="pm-tabs" id="ePt" aria-label="Product type"><a href="javascript:void 0" data-t="flex" class="on">Flexible</a><a href="javascript:void 0" data-t="lock">Locked</a></nav>
+      <div class="ea-terms" id="eTerms" hidden>${TERMS.map(d => `<button data-term="${d}" class="${d === 30 ? "on" : ""}">${d} Days</button>`).join("")}</div>
+      <div id="eList"></div></section>
+    <section class="pm-sec" id="pmPos"></section>
+    ${earnInfoHtml()}`, {right:`<button class="icon-btn" data-txh aria-label="History">${ic("history",22)}</button>`});
+  return {html, title:"Earn", mount(r){
+    const $ = q => r.querySelector(q);
+    const drawList = () => {
+      $("#eTerms").hidden = tab !== "lock";
+      $("#eList").innerHTML = EARN_COINS.map(c => earnRow(c, tab === "lock" ? term : 0)).join("");
+    };
+    const upd = () => { const t = earnTotals(), av = +(U.store.wb ? U.store.wb("earn") : 0) || 0; $("[data-tot]").textContent = money(t.total + av); const avEl = $("[data-av]"); if (avEl) avEl.textContent = `Available ${money(av)} · Staked ${money(t.total)}`; $("[data-int]").textContent = fmt(t.interest, 2); $("[data-today]").textContent = fmt(t.today, 2);
+      const e = earnS();
+      r.querySelectorAll("[data-acc]").forEach(el => { const id = el.dataset.acc; if (id === "flex") el.textContent = "+" + fmt(flexAcc(), 2); else { const p = e.locked.find(x => x.id === id); if (p) el.textContent = "+" + fmt(lockedAcc(p), 2); } });
+      r.querySelectorAll("[data-np]").forEach(el => { const p = e.locked.find(x => x.id === el.dataset.np); if (p) el.textContent = fmtLeft(nextPayoutAt(p) - Date.now()); });
+      r.querySelectorAll("[data-pg]").forEach(el => { const p = e.locked.find(x => x.id === el.dataset.pg); if (p) el.style.width = Math.min(100, (Date.now() - p.start) / (p.days * DAY) * 100).toFixed(2) + "%"; }); };
+    const npRow = p => `<div class="ea-np"><span>Next interest payout</span><b class="num" data-np="${p.id}">${fmtLeft(nextPayoutAt(p) - Date.now())}</b></div>`;
+    const renderPos = () => {
+      let e = earnS(), t = earnTotals(), h = "";
+      if (t.vv > 0 && t.vv < 0.01){ E.vaultMove(t.vv, "out"); t = earnTotals(); }   /* sweep leftover dust so a redeemed position disappears */
+      if (t.vv >= 0.01) h += `<div class="pm-pos"><div class="pm-pos-h">${UI.coinImg("USDT", 28)}<div class="grow"><div class="pm-nm">USDT Flexible <span class="pm-pill g">${apr(E.APR)} APR</span></div></div><button class="pm-btn line" data-rf>Redeem</button></div>
+        <div class="pm-pos-g"><div><span>Amount</span><b class="num">${fmt(t.vv, 2)}</b></div><div><span>Accrued interest</span><b class="num up" data-acc="flex">+0.00</b></div><div><span>Est. daily</span><b class="num">${fmt(t.vv * E.APR / 365, 2)}</b></div></div><div class="ea-np"><span>Interest</span><b>Compounds automatically</b></div></div>`;
+      e.locked.filter(p => p.flex).forEach(p => {
+        h += `<div class="pm-pos"><div class="pm-pos-h">${UI.coinImg(p.coin, 28)}<div class="grow"><div class="pm-nm">${p.coin} Flexible <span class="pm-pill g">${apr(p.apr)} APR</span>${p.auto ? ` <span class="pm-pill b">Auto-invest</span>` : ""}</div></div><button class="pm-btn line" data-rfn="${p.id}">Redeem</button></div>
+          <div class="pm-pos-g"><div><span>Amount</span><b class="num">${eFmt(p.qty, p.coin)} ${p.coin}</b></div><div><span>Accrued (USDT)</span><b class="num up" data-acc="${p.id}">+0.00</b></div><div><span>Est. daily (USDT)</span><b class="num">${fmt(p.amount * p.apr / 365, 2)}</b></div></div>${npRow(p)}</div>`;
+      });
+      e.locked.filter(p => !p.flex).sort((a, b) => a.start + a.days * DAY - b.start - b.days * DAY).forEach(p => {
+        const mat = p.start + p.days * DAY, left = Math.max(0, Math.ceil((mat - Date.now()) / DAY)), c = p.coin || "USDT";
+        h += `<div class="pm-pos"><div class="pm-pos-h">${UI.coinImg(c, 28)}<div class="grow"><div class="pm-nm">${c} Locked <span class="pm-pill b">${p.days} Days</span>${p.auto ? ` <span class="pm-pill b">Auto-invest</span>` : ""}</div></div><button class="pm-btn line" data-rl="${p.id}">Redeem</button></div>
+          <div class="pm-pos-g"><div><span>Amount</span><b class="num">${eFmt(p.qty != null ? p.qty : p.amount, c)} ${c}</b></div><div><span>APR</span><b class="num up">${apr(p.apr)}</b></div><div><span>Accrued (USDT)</span><b class="num up" data-acc="${p.id}">+0.00</b></div></div>
+          ${npRow(p)}<div class="pm-bar"><i data-pg="${p.id}" style="width:0"></i></div><div class="pm-pos-f"><span>Matures ${fdate(mat)}</span><span>${left} day${left === 1 ? "" : "s"} left</span></div></div>`;
+      });
+      $("#pmPos").innerHTML = `<h3 class="pm-st">My positions</h3>` + (h || pemp("No active positions", "Subscribe to a product above to start earning."));
+      upd();
+    };
     function openRedeem(){
       const e = earnS(), vv = E.vaultValue();
       const fl = e.locked.filter(x => x.flex);
@@ -236,9 +313,10 @@ Pages.earn = () => {
         <span class="pm-lbl">Amount</span><div class="pm-fld" id="pmRf"><input id="pmRa" type="number" inputmode="decimal" min="0.01" aria-label="Amount"><span class="u">USDT</span><button type="button" class="mx" data-max>Max</button></div>
         <div class="pm-kv" style="margin-top:8px"><span>Arrives</span><b>Instantly in your Earn wallet</b></div><div class="pm-err" id="pmRe"></div><button class="btn btn-primary pm-cta" data-ok>Confirm redemption</button>`, el => {
         const inp = el.querySelector("#pmRa");
-        el.querySelector("[data-max]").onclick = () => inp.value = Math.floor(E.vaultValue() * 100) / 100;
+        el.querySelector("[data-max]").onclick = () => inp.value = (Math.floor(E.vaultValue() * 100) / 100).toFixed(2);
         el.querySelector("[data-ok]").onclick = () => {
-          const a = Math.round(parseFloat(inp.value) * 100) / 100, err = !(a > 0) ? "Enter a valid amount." : a > E.vaultValue() + 1e-9 ? "Amount exceeds your Flexible balance." : "";
+          let a = Math.round(parseFloat(inp.value) * 100) / 100; if (a > 0 && E.vaultValue() - a < 0.01 && a <= E.vaultValue() + 1e-9) a = E.vaultValue();
+          const err = !(a > 0) ? "Enter a valid amount." : a > E.vaultValue() + 1e-9 ? "Amount exceeds your Flexible balance." : "";
           el.querySelector("#pmRe").textContent = err; el.querySelector("#pmRf").classList.toggle("err", !!err); if (err) return;
           const e2 = flexMove(a, "out"); if (e2) return toast(e2, "bad");
           S().tx.unshift({id:U.uid(), kind:"deposit", amount:a, method:"Earn redemption", t:Date.now()}); store.save();
@@ -256,7 +334,7 @@ Pages.earn = () => {
     }
     drawList(); settleMatured(); renderPos();
     $("[data-txh]").onclick = () => U.sheet("Earn history", txList());
-    $("[data-sub]").onclick = () => openSub("BTC", 0);
+    $("[data-sub]").onclick = () => earnSubscribe("BTC", 0, renderPos);
     $("[data-red]").onclick = openRedeem;
     $("[data-yh]").onclick = earnYieldHelp;
     $("#ePt").onclick = e => { const a = e.target.closest("[data-t]"); if (!a) return; e.preventDefault(); tab = a.dataset.t; r.querySelectorAll("#ePt [data-t]").forEach(x => x.classList.toggle("on", x === a)); drawList(); };
@@ -265,14 +343,14 @@ Pages.earn = () => {
       const rl = e.target.closest("[data-rl]");
       if (rl){
         const p = earnS().locked.find(x => x.id === rl.dataset.rl); if (!p) return;
-        if (!await U.confirmBox("Redeem early?", `Early redemption forfeits all accrued interest (${fmt(lockedAcc(p), 2)} USDT). ${money(p.amount)} USDT principal returns to your Earn wallet now.`, "Redeem early", true)) return;
+        if (!await U.confirmBox("Redeem early?", `Early redemption forfeits the interest accrued since the last daily payout (${fmt(lockedAcc(p), 2)} USDT). ${money(p.amount)} USDT principal returns to your Earn wallet now.`, "Redeem early", true)) return;
         const e2 = earnS(); e2.locked = e2.locked.filter(x => x.id !== p.id); store.addWallet("earn", p.amount, "earn"); store.save();
         S().tx.unshift({id:U.uid(), kind:"deposit", amount:p.amount, method:"Earn early redemption", t:Date.now()}); store.save();
-        U.fx("claim"); toast(`Redeemed ${money(p.amount)} USDT, interest forfeited`, "ok"); return renderPos();
+        U.fx("claim"); toast(`Redeemed ${money(p.amount)} USDT`, "ok"); return renderPos();
       }
       const rn = e.target.closest("[data-rfn]"); if (rn) return redeemFlexN(rn.dataset.rfn);
       if (e.target.closest("[data-rf]")) return openRedeem();
-      const pr = e.target.closest("[data-p]"); if (pr){ const [c, d] = pr.dataset.p.split(":"); openSub(c, +d); }
+      const pr = e.target.closest("[data-p]"); if (pr){ const [c, d] = pr.dataset.p.split(":"); earnSubscribe(c, +d, renderPos); }
     });
     const iv = setInterval(() => { if (settleMatured()) renderPos(); else upd(); }, 1000);
     const offs = [bus.on("vault", renderPos)]; this.unmount = () => { clearInterval(iv); offs.forEach(f => f()); };
@@ -441,7 +519,7 @@ Pages.profile = () => {
   const html = `<div class="pf-page"><header class="pf-top"><button class="pf-circ" data-back aria-label="Go back">${ic("back",20)}</button><span class="grow"></span><button class="pf-ib" data-scan aria-label="Scan">${scan}</button><button class="pf-ib" data-th aria-label="Toggle theme"></button><a class="pf-ib" href="#/settings" aria-label="Settings">${ic("gear",22,1.7)}</a></header>
     <section class="pf-id"><a class="pf-av" id="pa" href="#/profileedit" aria-label="Edit profile"></a><div class="grow" style="min-width:0"><div class="row" style="gap:8px;flex-wrap:nowrap"><button class="pf-nm ellipsis" id="pn" data-edit></button><button class="pf-lv vip-l0" data-lv>VIP0 ${ic("chev",12)}</button></div>
       <div class="row pf-r2" style="gap:6px 8px;margin-top:6px"><button class="pf-uid" data-uid>UID:<span id="pu"></span> ${ic("copy",13)}</button><span class="pf-main">Main Account</span></div></div><a class="pf-go" href="#/profileedit" aria-label="Open profile">${ic("chev",22,2)}</a></section>
-    <div class="pf-tiles">${tile("share","Refer",'href="#/referral"')}${tile("gift","Vouchers",'data-vou')}${tile("cal","Events",'href="#/rewards"')}</div>
+    <div class="pf-tiles">${tile("share","Refer",'href="#/referral"')}${tile("gift","Rewards",'href="#/rewards"')}${tile("cal","Events",'href="#/rewards"')}</div>
     <section class="pf-card"><h3 class="pf-h">Trade</h3>
     ${G([["chart","Markets","#/markets"],["swap","Spot","#/spot"],["candle","Futures","#/futures"],["clock","Up / Down","#/trade"],["layers","Options","#/options"],["users","AI Copy Trading","#/copy"]])}</section>
     <section class="pf-card"><h3 class="pf-h">Earn &amp; Rewards</h3>
@@ -462,7 +540,7 @@ Pages.profile = () => {
     $("[data-switch]").onclick = () => toast("Demo account", "info");
     $("[data-lv]").onclick = () => { if (window.VIPX) return VIPX.open(); const lv = E.level(); U.sheet("Account level", `<div class="pm-kv"><span>Level</span><b>Lv.${lv.lvl}</b></div><div class="pm-kv"><span>XP to next level</span><b class="num">${Math.max(0, lv.need - lv.cur)}</b></div><div class="pm-bar"><i style="width:${Math.min(100, lv.cur / lv.need * 100)}%"></i></div><p class="pm-s" style="margin-top:12px">Trade, complete tasks and check in daily to level up.</p>`); };
     $("[data-edit]").onclick = () => { location.hash = "#/profileedit"; };
-    $("[data-vou]").onclick = () => U.sheet("Vouchers", [["Trading fee coupon","5 USDT","Valid for 30 days"],["Futures bonus voucher","20 USDT","Valid for 14 days"]].map(([n,v,e]) => `<div class="pf-vou"><div><b>${n}</b><span>${e}</span></div><b class="num">${v}</b></div>`).join("") + `<p class="pm-s" style="margin-top:10px">Demo vouchers. They cannot be redeemed.</p>`);
+    /* v7.6.5: vouchers replaced by real USDT rewards in the Rewards Hub (js/rewards.js) */
     $("[data-ver]").onclick = () => U.sheet("Verification", `<div class="pm-kv" style="padding-top:2px"><span>Identity (KYC)</span><b class="up">Verified</b></div><div class="pm-kv"><span>Address proof</span><b class="up">Verified</b></div><div class="pm-kv"><span>Withdrawal limit</span><b>Unlimited (demo)</b></div>`);
     $("[data-fb]").onclick = () => U.sheet("Feedback", `<textarea class="pm-ta" id="fbt" placeholder="Tell us what to improve" aria-label="Feedback"></textarea><div class="pm-err" id="fbe"></div><button class="btn btn-primary pm-cta" data-sv>Submit</button>`, el => {
       el.querySelector("[data-sv]").onclick = () => { if (el.querySelector("#fbt").value.trim().length < 3){ el.querySelector("#fbe").textContent = "Please write a few words."; return; } U.closeLayer(); toast("Thanks for your feedback", "ok"); };
@@ -638,6 +716,35 @@ Pages.community = () => {
 /* ---------- route aliases: no link may reach the 404 page ---------- */
 [["transfer","assets"],["notifications","profile"],["notifs","profile"],["me","profile"],["menu","profile"],["account","profile"],["pnl-analysis","pnl"],["analysis","pnl"],["wallet","assets"],["funds","assets"],["portfolio","assets"],["perp","futures"],["perpetual","futures"],["binary","trade"],["bot","copy"],["copytrading","copy"],["copy-trading","copy"],["reward","rewards"],["tasks","rewards"],["alert","alerts"],["learn","academy"],["help","support"],["faq","support"],["signals","vip"],["preferences","settings"],["trades","history"],["orders","history"],["staking","earn"],["savings","earn"],["market","markets"],["exchange","spot"]].forEach(([a, b]) => { if (!Pages[a]) Pages[a] = (p) => Pages[b](p); });
 Pages.notfound = () => ({title:"Page not found", html:`<div class="nf"><div class="big">404</div><div class="h1" style="margin:8px 0">Page not found</div><p class="sub" style="margin-bottom:24px">The page you’re looking for doesn’t exist or was moved.</p><a class="btn btn-primary" href="#/home">${ic("home",18)} Back to Home</a></div>${UI.footer()}`});
+/* v7.6.5 (agent C): Earn API for the AI assistant. Same rates, wallet, records and history as the Earn page. */
+window.EARNX = {
+  coins: EARN_COINS, terms: TERMS, apr: (c, d) => eApr(c, d), price: c => ePrice(c), acc: p => lockedAcc(p),
+  subscribe(c, d, usd){
+    const a = eApr(c, d), price = ePrice(c), min = d ? 10 : 1; usd = Math.round(+usd * 100) / 100;
+    if (!price) return {err: "Price unavailable. Try again shortly."};
+    if (!(usd >= min)) return {err: `Minimum subscription is ${min} USDT.`};
+    if (usd > store.wb("earn") + 1e-6) return {err: "Insufficient Earn balance"};
+    const qty = eFloor(usd / price, c);
+    store.addWallet("earn", -usd, "earn"); const e = earnS();
+    e.locked.push(d ? {id:U.uid(), coin:c, days:d, apr:a, amount:usd, qty, start:Date.now(), auto:false} : {id:U.uid(), coin:c, flex:true, days:36500, apr:a, amount:usd, qty, start:Date.now(), auto:false});
+    S().tx.unshift({id:U.uid(), kind:"withdraw", amount:usd, method:"Earn · " + c + " " + (d ? d + "D Locked" : "Flexible"), t:Date.now()}); store.save();
+    U.fx("claim"); return {ok:true};
+  },
+  redeem(id){
+    const e = earnS(), p = e.locked.find(x => x.id === id && x.flex); if (!p) return {err: "Only flexible products can be redeemed here."};
+    const acc = Math.round(lockedAcc(p) * 100) / 100;
+    e.locked = e.locked.filter(x => x.id !== id); e.flexInt += acc; store.addWallet("earn", p.amount + acc, "earn");
+    S().tx.unshift({id:U.uid(), kind:"deposit", amount:p.amount + acc, method:"Earn redemption", t:Date.now()}); store.save();
+    U.fx("claim"); return {amount: p.amount + acc};
+  },
+  redeemFlexible(a){
+    a = Math.round(+a * 100) / 100; if (!(a > 0)) return {err: "Enter a valid amount."};
+    if (a > E.vaultValue() + 1e-9) return {err: "Amount exceeds your Flexible balance."};
+    const err = flexMove(a, "out"); if (err) return {err};
+    S().tx.unshift({id:U.uid(), kind:"deposit", amount:a, method:"Earn redemption", t:Date.now()}); store.save();
+    U.fx("claim"); return {amount: a};
+  }
+};
 })();
 
 /* ---------- Preferences (Binance-style: Trading Mode / Layout / Notifications) ---------- */

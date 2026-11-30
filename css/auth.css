@@ -124,3 +124,7 @@ html:root[data-theme] body.auth-mode{background:radial-gradient(520px 260px at 5
 .gl-acts{display:flex!important;gap:10px;grid-template-columns:none!important}
 .gl-acts .gl-btn{flex:1;display:grid;place-items:center;height:44px;border-radius:var(--r-ctl,8px);font-weight:600;font-size:14px;text-decoration:none;border:1px solid var(--card-bd,rgba(127,140,170,.3));color:inherit;background:linear-gradient(180deg,var(--card-g1),var(--card-g2))}
 .gl-acts .gl-btn.pri{background:linear-gradient(180deg,#3b8bff,#2f6dff);border-color:transparent;color:#fff}
+/* v7.6.5: language + theme buttons, top-right next to the close button (Log in and Sign up) */
+.au-tools{position:absolute;top:2px;right:48px;display:flex;gap:8px;z-index:2}
+.au-tb{width:40px;height:40px;border-radius:50%;border:1px solid var(--card-bd,rgba(127,140,170,.25));background:linear-gradient(180deg,var(--card-g1,var(--card)),var(--card-g2,var(--card)));color:var(--text-2);display:grid;place-items:center;cursor:pointer}
+.au-tb:active,.au-x:active{transform:scale(.94)}

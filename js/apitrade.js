@@ -278,6 +278,7 @@ const TIPS = {
 
 /* ---------- shared screen parts ---------- */
 const head = (title, right = "") => `<header class="at-head"><button type="button" class="at-ib" data-back aria-label="Go back">${ic("back", 22)}</button><h1>${esc(title)}</h1>${right || '<span class="at-ib"></span>'}</header>`;
+const rootHead = () => `<div class="tabs pd-strip at-strip"><a class="tab" href="#/futures/BTCUSDT">USDⓈ-M</a><a class="tab" href="#/spot/BTCUSDT">Spot</a><a class="tab" href="#/trade/BTCUSDT">Up / Down</a><a class="tab tab-hot" href="#/predict">Prediction</a><a class="tab tab-hot" href="#/racer">Money Game</a><a class="tab" href="#/options">Options</a><a class="tab" href="#/copy">AI Copy Trading</a><button type="button" class="tab on">API Trade</button></div>`;
 const isDemo = () => !window.ACCT || ACCT.isDemo();
 const balBar = () => `<div class="at-bal"><div class="at-bal-l"><span>Futures wallet</span><b class="num" data-bal>${usd(store.wb("futures"))} <small>USDT</small></b></div>
   <button type="button" class="at-mode ${isDemo() ? "demo" : "real"}" data-acct aria-label="Switch account">${isDemo() ? "Demo" : "Real"}${ic("chevd", 12, 2.4)}</button>
@@ -312,7 +313,7 @@ function chCard(c){
 }
 function listScreen(){
   const offs = []; let root;
-  const html = `${head("API Trade")}${balBar()}${bannerHtml()}${tabs("")}${hiwBtn}${connCard()}<div class="at-h3">Signal channels<small>${anyFollow() ? Object.values(S().follow).filter(f => f.on).length + " followed" : "pick one to follow"}</small></div><div class="at-list" data-list>${CHANNELS.map(chCard).join("")}</div><p class="at-fine">Signals are shared for information and are not financial advice. Past results do not guarantee future results.</p>`;
+  const html = `${rootHead()}${balBar()}${bannerHtml()}${tabs("")}${hiwBtn}${connCard()}<div class="at-h3">Signal channels<small>${anyFollow() ? Object.values(S().follow).filter(f => f.on).length + " followed" : "pick one to follow"}</small></div><div class="at-list" data-list>${CHANNELS.map(chCard).join("")}</div><p class="at-fine">Signals are shared for information and are not financial advice. Past results do not guarantee future results.</p>`;
   return {html, title: "API Trade", mount(r){ root = r; bindCommon(r, offs); bannerMount(r, offs);
     const cb = () => { const l = r.querySelector("[data-list]"); if (l) l.innerHTML = CHANNELS.map(chCard).join(""); };
     let k = 0; const slow = () => { if (++k % 15 === 0) cb(); }; uiCbs.add(slow); arm(); offs.push(() => { uiCbs.delete(slow); arm(); });
@@ -326,7 +327,7 @@ const permGfx = `<div class="at-perm" aria-label="Permissions: Read on, Trade on
 function connectScreen(){
   const offs = []; let sel = (conn() || {}).ex || "binance";
   const c0 = conn(), ex0 = c0 && EXB[c0.ex];
-  const html = `${head("API Trade")}${tabs("connect")}${hiwBtn}<div data-conn>${connBody()}</div>`;
+  const html = `${rootHead()}${tabs("connect")}${hiwBtn}<div data-conn>${connBody()}</div>`;
   function connBody(){
     const c = conn(), ex = c && EXB[c.ex];
     if (c && ex) return `<div class="at-card at-cd">${exLogo(ex, 44)}<div class="at-cd-n"><b>${esc(ex.name)}</b><small><i class="at-dot"></i>Connected</small></div></div>
@@ -487,7 +488,7 @@ function tradesScreen(){
     const sk = a.skips.length ? `<div class="at-h3">Skipped signals<small>not traded</small></div><div class="at-list">${a.skips.slice(0, 6).map(s => `<div class="at-card at-sk"><b>${esc(labelOf(s.sym))} ${s.side === "long" ? "Long" : "Short"}</b><span>${esc(s.why)}</span><small>${ago(s.t)}</small></div>`).join("")}</div>` : "";
     return (a.history.length ? `<div class="at-list">${a.history.slice(0, 40).map(histRow).join("")}</div>` : `<div class="at-empty big"><svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><b>No history yet</b><span>Closed API trades will be listed here.</span></div>`) + sk;
   }
-  const html = `${head("API Trade")}${balBar()}${tabs("trades")}${hiwBtn}<div data-sum></div><div class="at-seg" role="tablist"><button type="button" role="tab" data-t="open" class="on">Open</button><button type="button" role="tab" data-t="hist">History</button></div><div data-body></div>`;
+  const html = `${rootHead()}${balBar()}${tabs("trades")}${hiwBtn}<div data-sum></div><div class="at-seg" role="tablist"><button type="button" role="tab" data-t="open" class="on">Open</button><button type="button" role="tab" data-t="hist">History</button></div><div data-body></div>`;
   return {html, title: "API Trade", mount(r){ root = r; bindCommon(r, offs);
     const paint = () => { r.querySelector("[data-sum]").innerHTML = summary(); r.querySelector("[data-body]").innerHTML = body(); };
     paint();

@@ -451,7 +451,8 @@ async function checkSettle(){
         const pr = m.prices; if (!(pr.some(v => v >= .99) || pr.every(v => v === .5))) continue;   // resolved (1/0) or 50/50
         const before = d.positions.filter(p => p.mid === m.id);
         const r = await API.call("predict.settle", {mid: m.id, prices: pr});
-        if (r.settled){
+        /* v7.6.5: positions opened by copy trading report through the copy notifications only (small popup, own on/off switch): no confetti */
+        if (r.settled && !(before.length && before.every(p => p.cp))){
           const won = r.payout > 0; U.fx(won ? "win" : "loss"); if (won && U.confetti) U.confetti();
           toast(`Market resolved: ${String(before[0] ? before[0].q : m.q).slice(0, 60)} · ${won ? "You won " + usd(r.payout) : "Position expired at $0"}`, won ? "ok" : "info", 4200);
           notif(won ? "Prediction won" : "Prediction lost", `${before[0] ? before[0].q : m.q} · ${won ? "You won " + usd(r.payout) : "Position expired at $0"}`, won ? "ok" : "bad");

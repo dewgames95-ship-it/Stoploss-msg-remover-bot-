@@ -50,7 +50,7 @@ function transferSheet(o = {}){
       <div class="wl-av" id="wav"></div>
       <button class="wl-ok" id="wok" type="button">Confirm Transfer</button></div>`, el => {
       const $ = q => el.querySelector(q), A = $("#wa");
-      const av = () => Math.max(0, floor2(store.wb(st.from)));
+      const av = () => Math.max(0, floor2(UI.freeBal ? UI.freeBal(st.from) : store.wb(st.from)));   // v7.6.5: Trading bonus (js/rewards.js) is not transferable
       const upd = () => {
         $("#wfn").innerHTML = wi(st.from) + `<span>${esc(LONG[st.from])}</span>`; $("#wtn").innerHTML = wi(st.to) + `<span>${esc(LONG[st.to])}</span>`;
         $("#wav").innerHTML = `Available <b class="num">${money(av())}</b> USDT`;
