@@ -15,6 +15,7 @@
 
 import {walletRoutes, scanDeposits, balances, move, notify, feed, WALLETS, WErr} from "./wallet.js";
 import {MODULES} from "./modules.js";
+import {alert as pushAlert} from "./pushn.js";
 export {scanDeposits};
 
 const CFG_PUBLIC = new Set(["nt_admin", "nt_brand", "nt_banners", "nt_adm_fin", "nt_adm_rw", "nt_adm_ref"]);
@@ -258,7 +259,13 @@ export async function cleanup(env){
 
 walletRoutes(R, {E, limit});
 /* shared helpers for feature modules (backend/modules.js) */
-export const CTX = {E, limit, move, balances, notify, feed, WALLETS, now, pubUser, auth};
+/* alert: in-app notification row (user) + background push (user and/or admins). Use for deposits, withdrawals, big events. */
+async function alert(env, uid, title, body, tone = "info", link = "", o = {}){
+  try { if (uid) await notify(env.DB, uid, title, body, tone, link); } catch {}
+  try { if (uid) await pushAlert(env, uid, {title, body, link}); } catch {}
+  try { if (o.admins) await pushAlert(env, "admins", {title: o.adminTitle || title, body: o.adminBody || body, link: o.adminLink || link}); } catch {}
+}
+export const CTX = {E, limit, move, balances, notify, feed, alert, WALLETS, now, pubUser, auth};
 for (const m of MODULES) m.routes(R, CTX);
 export async function runCrons(env, minute){ for (const m of MODULES){ try { await m.cron(env, CTX, minute); } catch {} } }
 
