@@ -32,6 +32,8 @@ These apply to every session, after /clear or /compact, and in every repo.
 - At the end, the zip must deploy to any Cloudflare account or domain with one simple setup (create D1, apply schema, deploy).
 - Old user data is not needed, but every admin setting/default the owner changes must be saved into the zip as the new defaults.
 - API keys go in as Worker secrets during setup, never in public code.
+- Final zip: run `node scripts/cf.js export` (admin settings -> backend/defaults.json), then `bash scripts/make-zip.sh`. New owners follow SETUP.md.
+- APK: GitHub Action needs secret KEYSTORE_PASS (owner has it). After the APK action commits apk/ to main, start the Cloudflare build so the site serves the new APK.
 
 ## Safety (never break)
 - Never commit API keys (Gemini or any other). Before a commit, run `git grep -n "AQ\.Ab8"` and it must find nothing.

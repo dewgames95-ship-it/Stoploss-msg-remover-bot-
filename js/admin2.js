@@ -300,12 +300,13 @@ function confirmSheet(title, box, hint, label, tone, onOk){
 const KN = "nt_adm_notes", KIB = "nt_adm_inbox";
 let OWNER = null;
 function ownerId(){
+  try { const v = window.Cloud && Cloud.viewing && Cloud.viewing(); if (v) return v.uid; } catch {}
   const us = A.accounts().filter(u => u.role !== "admin"), em = String((store.s.profile || {}).email || "").toLowerCase(), m = us.find(u => String(u.email).toLowerCase() === em);
   return m ? m.id : us.length === 1 ? us[0].id : null;
 }
 function uInfo(u){
   const own = u.id === OWNER, lg = A.logins().filter(l => l.uid === u.id), last = Math.max(+u.lastActive || 0, lg.length ? lg[0].t : 0) || +u.createdAt || 0;
-  return {u, own, bal:own ? totalOf() : 0, kyc:u.kyc || "verified", last, mode:own ? curMode() : (u.acct || "demo"), frozen:!!u.frozen, blocked:!!u.blocked, joined:+u.createdAt || 0};
+  return {u, own, bal:own ? totalOf() : (+u.bal || 0), kyc:u.kyc || "verified", last, mode:own ? curMode() : (u.acct || "demo"), frozen:!!u.frozen, blocked:!!u.blocked, joined:+u.createdAt || 0};
 }
 function sendNote(u, title, body){
   const ib = rd(KIB, {}) || {}; (ib[u.id] ||= []).unshift({t:Date.now(), title, body}); ib[u.id] = ib[u.id].slice(0, 30); wr(KIB, ib);
@@ -686,7 +687,7 @@ V.settings = () => {
   const html = card(secH(I("wallet", 18), "Payment mode", "finance"), tog("a2ap", f.autoPay, "Auto-pay withdrawals", "Off: requests wait for you to pay them in Requests", "autopay") + tog("a2ac", f.autoCredit, "Auto-credit deposits", "Off: deposits wait for your approval in Requests", "autocredit") + `<a class="a2-link" href="#/admin/requests">${I("inbox", 16)}<span>Open requests${pendCount() ? ` (${pendCount()})` : ""}</span>${I("chev", 14)}</a>`) +
     card(secH(I("cog", 18), "Content", "settings"), field("Banner text", "a2ban", a.banner, {type:"text", max:140, ph:"Shown at the top of the app"}) + tog("a2mt", maint, "Maintenance mode", "Shows a maintenance banner to all users") + `<button class="a2-b pri" id="a2sv">Save content</button>`) +
     card(secH(I("bell", 18), "Announcement"), field("Message", "a2an", "", {type:"text", max:200, ph:"Sent to every user's notifications"}) + `<button class="a2-b" id="a2sd">Send announcement</button>${a.announce ? `<p class="a2-hint">Last: ${esc(a.announce)}</p>` : ""}`) +
-    card(secH(I("chip", 18), "Backend"), kv("API", API_ST()) + kv("Running account", curMode() === "real" ? "Real" : "Demo") + kv("Stored data", "Demo and Real stores on this device") + `<p class="a2-hint">Set CONFIG.API_URL to route Real account actions to the server.</p>`) +
+    card(secH(I("chip", 18), "Backend"), kv("API", API_ST()) + kv("Running account", curMode() === "real" ? "Real" : "Demo") + kv("Stored data", (window.Cloud && Cloud.on) ? "Cloudflare server (D1), synced to every device" : "Demo and Real stores on this device") + ((window.Cloud && Cloud.on) ? "" : `<p class="a2-hint">Set CONFIG.API_URL to route Real account actions to the server.</p>`)) +
     card(secH(I("info", 18), "App"), kv("Version", esc((window.CONFIG && CONFIG.APP_VERSION) || "7.1")) + kv("Signed in as", esc(A.me()?.email || "admin")) + kv("Settings updated", a.updated ? tstr(a.updated) : "Never") + `<div class="a2-btns col"><button class="a2-b pri" data-toapp>${I("swap", 16)} Switch to app</button><button class="a2-b dng" data-nt-logout>${I("out", 16)} Log out</button></div>`);
   return {title:"Settings", noMode:true, layout:"c2", html, mount(r){
     const q = x => r.querySelector(x); finToggles(r);

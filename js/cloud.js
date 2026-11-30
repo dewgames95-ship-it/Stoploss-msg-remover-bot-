@@ -21,8 +21,8 @@ const ON = (!navigator.webdriver || (() => { try { return localStorage.getItem("
 const CFG = new Set(["nt_admin", "nt_brand", "nt_banners", "nt_adm_fin", "nt_adm_rw", "nt_adm_ref"]);
 const CFGA = new Set(["nt_adm_notes", "nt_adm_feedL", "nt_adm_seen"]);
 const REC = new Set(["nt_adm_feed", "nt_kyc_req", "nt_adm_msgq", "nt_adm_inbox"]);
-const ACC = "nt_accounts", SESS = "nt_session", META = "nt_cloud", STASH = "nt_cloud_stash";
-const DEVICE = /^(nt_session|nt_cloud|nt_cloudtest|nt_ai_cfg|nt_aikey_saved|nt_onb.*|nt_guest|nt_ret|nt_authtest|nt_usdtusd|nt_fx|nt_okx_h|nt_predict_cache|nt_nl_pend|nt_adminmode|nt_admview|nt_ai_ret|nt_racer_ready|ntIg.*|ntList|ntEmpty|ntBanner|nt_ai_usage)$/;
+const ACC = "nt_accounts", SESS = "nt_session", META = "nt_cloud", STASH = "nt_cloud_stash", VIEW = "nt_cloud_view", FLAGS = "nt_cloud_flags";
+const DEVICE = /^(nt_session|nt_cloud.*|nt_ai_cfg|nt_aikey_saved|nt_onb.*|nt_guest|nt_ret|nt_authtest|nt_usdtusd|nt_fx|nt_okx_h|nt_predict_cache|nt_nl_pend|nt_adminmode|nt_admview|nt_ai_ret|nt_racer_ready|ntIg.*|ntList|ntEmpty|ntBanner|nt_ai_usage)$/;
 const isUser = k => /^(novatrade_|nt)/.test(k) && !DEVICE.test(k) && !CFG.has(k) && !CFGA.has(k) && !REC.has(k) && k !== ACC;
 const synced = k => isUser(k) || CFG.has(k) || CFGA.has(k) || REC.has(k) || k === ACC;
 const LS = localStorage;
@@ -38,6 +38,8 @@ if (ON){
   let st = null; try { st = jp(sessionStorage.getItem(STASH), null); sessionStorage.removeItem(STASH); } catch {}
   if (st){
     if (st.wipe) wipeLocal();
+    if (st.wipeUser){ const ks = []; for (let i = 0; i < LS.length; i++){ const k = LS.key(i); if (k && isUser(k)) ks.push(k); } ks.forEach(k => set(k, null)); }
+    if (st.view !== undefined) set(VIEW, st.view ? JSON.stringify(st.view) : null);
     for (const [k, v] of Object.entries(st.set || {})) set(k, v);
     if (st.meta) set(META, JSON.stringify(st.meta));
     if (st.profile) postBoot = st.profile;
@@ -110,6 +112,13 @@ async function push(){
     for (const id of Object.keys(old)) if (!cur[id]) recs.push({k, id, uid: admin ? (old[id][1] || "") : me.id, v: null, _h: null});
   }
   for (const a of jp(get(ACC), [])){ if (!a || !a.id) continue; const h = hsh(JSON.stringify(a)); if (m.a[a.id] !== h) accounts.push(Object.assign({}, a, {_h: h})); }
+  /* admin: AI settings (key included) live on the server so users can use the assistant */
+  if (admin){ const ac = get("nt_ai_cfg"), h = hsh(ac); if (ac && m.h.nt_ai_cfg !== h){ const c = jp(ac, {}); await api("admin/aiconfig", c); const m1 = meta(); m1.h.nt_ai_cfg = h; saveMeta(m1); } }
+  const view = viewing();
+  if (view && docs.length){   /* "View as user": the admin's edits are saved to that user's account */
+    for (const d of docs) await api("admin/setdoc", {uid: view.uid, k: d.k, v: d.v});
+    const m1 = meta(); for (const d of docs) m1.h[d.k] = d._h; saveMeta(m1); docs.length = 0;
+  }
   if (!docs.length && !cfg.length && !recs.length && !accounts.length) return;
   const strip = l => l.map(({_h, ...x}) => x);
   await api("sync/push", {docs: strip(docs), cfg: strip(cfg), recs: strip(recs), accounts: strip(accounts)});
@@ -127,7 +136,8 @@ async function pull(full){
   const m = meta(), since = full ? 0 : m.since;
   const j = await api("sync/pull", {since});
   const reload = {};
-  for (const [k, d] of Object.entries(j.docs || {})){
+  if (j.flags) set(FLAGS, JSON.stringify(j.flags));
+  for (const [k, d] of Object.entries(viewing() ? {} : (j.docs || {}))){
     const v = await gunz(d.v), h = hsh(v);
     if (m.h[k] === h && get(k) === v) continue;
     m.h[k] = h;
@@ -161,6 +171,7 @@ async function cycle(force){
   if (!ON || busy || stop || !token()) return;
   busy = true;
   try {
+    try { summary(); } catch {}
     await push();
     if (force || Date.now() - lastPull > 20000) await pull(false);
     Cloud.ok = true;
@@ -176,7 +187,7 @@ async function begin(res, profile, go){
   const s = {id: res.user.id, token: res.token, t: Date.now()};
   /* full pull with the new token, then reload with the data written before the store loads */
   const j = await api("sync/pull", {since: 0}, res.token);
-  const st = {wipe: true, set: {[SESS]: JSON.stringify(s)}, meta: {since: j.now, h: {}, r: {}, a: {}}};
+  const st = {wipe: true, view: null, set: {[SESS]: JSON.stringify(s), [FLAGS]: JSON.stringify(j.flags || {})}, meta: {since: j.now, h: {}, r: {}, a: {}}};
   for (const [k, d] of Object.entries(j.docs || {})){ const v = await gunz(d.v); st.set[k] = v; st.meta.h[k] = hsh(v); }
   for (const [k, d] of Object.entries(j.cfg || {})){ const v = await gunz(d.v); st.set[k] = v; st.meta.h[k] = hsh(v); }
   for (const [k, rows] of Object.entries(j.recs || {})){
@@ -211,7 +222,37 @@ function end(msg){
 async function setPass(uid, pass){ return api("admin/setpass", {uid, pass}); }
 async function userDocs(uid){ const j = await api("admin/userdocs", {uid}); const o = {}; for (const [k, d] of Object.entries(j.docs || {})) o[k] = await gunz(d.v); return o; }
 
-const Cloud = window.Cloud = {on: ON, ok: null, login, register, logout, setPass, userDocs, sync: () => cycle(true), synced, isUser};
+function viewing(){ return jp(get(VIEW), null); }
+/* admin opens a user's data (server copy) in this app; edits go to that user's account until Exit */
+async function viewUser(u){
+  stop = true;
+  try { await push(); } catch {}
+  const docs = await userDocs(u.id), m = meta();
+  const st = {wipeUser: true, set: {}, view: {uid: u.id, name: u.name || "", email: u.email || ""}, meta: Object.assign(m, {h: Object.fromEntries(Object.entries(m.h).filter(([k]) => !isUser(k)))})};
+  for (const [k, v] of Object.entries(docs)){ st.set[k] = v; st.meta.h[k] = hsh(v); }
+  if (!docs.novatrade_v1 && !docs.novatrade_real_v1) st.set.novatrade_v1 = JSON.stringify({profile: {name: u.name || "", email: u.email || ""}});
+  sessionStorage.setItem(STASH, JSON.stringify(st));
+  location.hash = "#/admin/user/" + u.id; location.reload();
+}
+async function exitView(go){
+  stop = true;
+  try { await push(); } catch {}
+  const s = sess(); await begin({token: s.token, user: {id: s.id}}, null, go || "#/admin/users");
+}
+function aiOn(){ return ON && !!token() && !!(jp(get(FLAGS), {}) || {}).ai; }
+async function ai(body){ return api("ai/chat", body); }
+/* own account summary for the admin user list (balance, last active, account mode); at most every 5 minutes */
+let sumT = 0;
+function summary(){
+  if (!U || !U.store || viewing() || Date.now() - sumT < 300000) return;
+  const me = sess(); if (!me) return; const l = jp(get(ACC), []), a = l.find(x => x.id === me.id); if (!a || a.role === "admin") return;
+  sumT = Date.now();
+  let bal = 0; try { const w = U.store.s.wallets || {}; bal = Math.round(Object.values(w).reduce((x, y) => x + (+y || 0), 0) * 100) / 100; } catch {}
+  a.lastActive = Date.now(); a.bal = bal; a.acct = get("nt_mode") === "real" ? "real" : "demo";
+  set(ACC, JSON.stringify(l));
+}
+
+const Cloud = window.Cloud = {on: ON, ok: null, login, register, logout, setPass, userDocs, sync: () => cycle(true), synced, isUser, viewing, viewUser, exitView, aiOn, ai};
 
 if (ON){
   setInterval(() => { if (!document.hidden) cycle(false); }, 4000);
@@ -222,6 +263,14 @@ if (ON){
     let msg = ""; try { msg = sessionStorage.getItem("nt_cloud_msg") || ""; sessionStorage.removeItem("nt_cloud_msg"); } catch {}
     if (msg) setTimeout(() => { try { U.toast(msg, "err"); } catch {} }, 600);
     setTimeout(() => cycle(true), 800);
+    const v = viewing();
+    if (v){
+      const bar = document.createElement("div"); bar.className = "cv-bar"; bar.setAttribute("role", "status");
+      bar.innerHTML = `<span>Viewing <b></b> (server data)</span><button type="button">Exit</button>`;
+      bar.querySelector("b").textContent = v.name || v.email || v.uid;
+      bar.querySelector("button").onclick = () => { bar.querySelector("button").disabled = true; exitView(); };
+      document.body.appendChild(bar); document.body.classList.add("cv-on");
+    }
   });
 }
 })();

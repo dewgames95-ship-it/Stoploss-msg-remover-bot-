@@ -934,7 +934,7 @@ Pages.settings = (...a) => { const p = _st(...a); p.html = p.html.replace('<div 
 
 /* ---------- Android app: version + one-tap update (inside APK) or download link (in browser) ---------- */
 {
-  const _st2 = Pages.settings, APK = "https://github.com/dewgames95-ship-it/Stoploss-msg-remover-bot-/releases/latest/download/binary-trading.apk";
+  const _st2 = Pages.settings, APK = "apk/novatrade.apk";   /* v7.7: the APK is served by the site itself (works on any domain, repo can be private) */
   Pages.settings = (...a) => {
     const p = _st2(...a), app = window.IS_APP && window.NativeApp;
     const row = app

@@ -38,13 +38,13 @@ import java.net.URL;
 /**
  * Thin WebView shell around the live web app.
  *  - Web changes (pushed to gh-pages) show up automatically: the app always loads the live site.
- *  - Native updates: on start it checks the latest GitHub Release (tag "apk-v<versionCode>");
+ *  - Native updates: on start it checks <site>/apk/version.txt (build number) and downloads <site>/apk/novatrade.apk;
  *    if newer, "Update" downloads the APK and opens the installer in one tap.
  */
 public class MainActivity extends Activity {
-    static final String SITE = "https://dewgames95-ship-it.github.io/Stoploss-msg-remover-bot-/";
-    static final String HOST = "dewgames95-ship-it.github.io";
-    static final String RELEASES = "https://api.github.com/repos/dewgames95-ship-it/Stoploss-msg-remover-bot-/releases/latest";
+    /* v7.7: the site URL comes from android/app.properties (siteUrl=...) at build time, so the same code works on any domain. */
+    static final String SITE = BuildConfig.SITE_URL;
+    static final String HOST = Uri.parse(BuildConfig.SITE_URL).getHost();
 
     WebView web;
     ValueCallback<Uri[]> fileCb;
@@ -242,8 +242,8 @@ public class MainActivity extends Activity {
         }
     }
 
-    /* ---------------- native app update (GitHub Releases) ---------------- */
-    static final String DL = "https://github.com/dewgames95-ship-it/Stoploss-msg-remover-bot-/releases/latest/download/";
+    /* ---------------- native app update (served by the site: <site>/apk/version.txt + novatrade.apk) ---------------- */
+    static final String DL = SITE + "apk/";
 
     /** Reads a small text/JSON response; follows the github.com -> CDN redirect. Returns null on any non-200. */
     static String get(String url) throws Exception {
@@ -264,27 +264,11 @@ public class MainActivity extends Activity {
     void checkForUpdate(boolean manual) {
         lastCheck = System.currentTimeMillis();
         new Thread(() -> {
-            int latest = 0; String url = DL + "binary-trading.apk";
+            int latest = 0; String url = DL + "novatrade.apk";
             try {
-                // 1) release asset version.txt: plain download, no GitHub API rate limit (mobile networks share IPs)
                 String v = get(DL + "version.txt?t=" + System.currentTimeMillis());
                 if (v != null) latest = Integer.parseInt(v.replaceAll("[^0-9]", ""));
             } catch (Exception ignored) {}
-            if (latest == 0) {
-                try {   // 2) fallback: GitHub API
-                    String body = get(RELEASES);
-                    if (body != null) {
-                        JSONObject j = new JSONObject(body);
-                        String n = j.optString("tag_name", "").replaceAll("[^0-9]", "");
-                        latest = n.isEmpty() ? 0 : Integer.parseInt(n);
-                        JSONArray assets = j.optJSONArray("assets");
-                        for (int i = 0; assets != null && i < assets.length(); i++) {
-                            JSONObject a = assets.getJSONObject(i);
-                            if (a.optString("name").endsWith(".apk")) { url = a.optString("browser_download_url"); break; }
-                        }
-                    }
-                } catch (Exception ignored) {}
-            }
             final int lv = latest; final String u = url;
             if (lv > BuildConfigVersion()) runOnUiThread(() -> promptUpdate(u, lv, ""));
             else if (manual) toast(lv == 0 ? "Update check failed. Check internet and try again" : "You have the latest version (build " + BuildConfigVersion() + ")");

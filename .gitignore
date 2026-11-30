@@ -2,3 +2,7 @@ node_modules/
 dist/
 tests/shots/
 .wrangler/
+
+# Android signing keys never go in the repo
+*.jks
+*.keystore

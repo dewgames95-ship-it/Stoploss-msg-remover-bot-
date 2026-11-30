@@ -7,8 +7,12 @@
     "build": "node scripts/build.js",
     "test:dist": "TEST_ROOT=dist node tests/smoke.js",
     "deploy": "bash scripts/deploy.sh",
-    "cf:deploy": "node scripts/build.js && wrangler deploy",
-    "cf:schema": "wrangler d1 execute novatrade-db --remote --file backend/schema.sql"
+    "cf:deploy": "node scripts/cf.js deploy",
+    "cf:setup": "node scripts/cf.js setup",
+    "cf:admin": "node scripts/cf.js admin",
+    "cf:export": "node scripts/cf.js export",
+    "apk:key": "bash scripts/apk-key.sh",
+    "zip": "bash scripts/make-zip.sh"
   },
   "devDependencies": {
     "esbuild": "^0.24.0",

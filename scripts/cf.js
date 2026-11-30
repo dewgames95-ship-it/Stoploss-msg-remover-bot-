@@ -1,0 +1,94 @@
+#!/usr/bin/env node
+/* NovaTrade Cloudflare helper. Needs Node 18+ and a Cloudflare login:
+     either `npx wrangler login` (opens the browser) or the env var CLOUDFLARE_API_TOKEN (+ CLOUDFLARE_ACCOUNT_ID).
+
+   node scripts/cf.js setup [worker-name]   create/reuse the D1 database, write its id into wrangler.toml,
+                                            create the tables, load backend/defaults.json, build and deploy
+   node scripts/cf.js admin <email>         make an existing account admin (sign up on the site first)
+   node scripts/cf.js export                save the current admin settings as backend/defaults.json
+                                            (the defaults a fresh install starts with; the AI key is never exported)
+   node scripts/cf.js deploy                build and deploy only */
+const {execFileSync} = require("child_process");
+const fs = require("fs"), path = require("path"), zlib = require("zlib");
+const ROOT = path.join(__dirname, ".."), TOML = path.join(ROOT, "wrangler.toml"), DEF = path.join(ROOT, "backend", "defaults.json");
+const DB = "novatrade-db";
+const CFG_KEYS = ["nt_admin", "nt_brand", "nt_banners", "nt_adm_fin", "nt_adm_rw", "nt_adm_ref"];
+
+const wr = (args, opt = {}) => execFileSync(process.platform === "win32" ? "npx.cmd" : "npx", ["wrangler", ...args], {cwd: ROOT, encoding: "utf8", stdio: opt.inherit ? "inherit" : ["ignore", "pipe", "pipe"], maxBuffer: 64 << 20});
+const json = out => JSON.parse(out.slice(out.indexOf(out.trimStart().startsWith("{") ? "{" : "[")));
+const sql = q => json(wr(["d1", "execute", DB, "--remote", "--json", "--command", q]))[0].results;
+const esc = s => "'" + String(s).replace(/'/g, "''") + "'";
+const log = m => console.log("\n> " + m);
+
+function setDbId(id){
+  let t = fs.readFileSync(TOML, "utf8");
+  t = t.replace(/database_id = "[^"]*"/, `database_id = "${id}"`);
+  fs.writeFileSync(TOML, t);
+}
+function setName(n){
+  let t = fs.readFileSync(TOML, "utf8");
+  t = t.replace(/^name = "[^"]*"/m, `name = "${n}"`);
+  fs.writeFileSync(TOML, t);
+}
+
+function deploy(){
+  log("Building the site");
+  execFileSync(process.execPath, [path.join(ROOT, "scripts", "build.js")], {cwd: ROOT, stdio: "inherit"});
+  log("Deploying to Cloudflare");
+  wr(["deploy"], {inherit: true});
+}
+
+function setup(name){
+  if (name){ if (!/^[a-z0-9-]{1,50}$/.test(name)) throw new Error("Worker name: lowercase letters, numbers and - only"); setName(name); }
+  log("Checking the D1 database");
+  const list = json(wr(["d1", "list", "--json"]));
+  let db = list.find(d => d.name === DB);
+  if (!db){
+    log("Creating D1 database " + DB);
+    const out = wr(["d1", "create", DB]);
+    const m = out.match(/database_id\s*=\s*"([0-9a-f-]{36})"/) || out.match(/"database_id":\s*"([0-9a-f-]{36})"/);
+    if (!m) throw new Error("Could not read the new database id:\n" + out);
+    db = {uuid: m[1]};
+  }
+  setDbId(db.uuid);
+  log("Creating tables");
+  wr(["d1", "execute", DB, "--remote", "--file", "backend/schema.sql"], {inherit: true});
+  if (fs.existsSync(DEF)){
+    log("Loading default admin settings (backend/defaults.json)");
+    const d = JSON.parse(fs.readFileSync(DEF, "utf8")), t = Date.now(), q = [];
+    for (const [k, v] of Object.entries(d.cfg || {})) if (CFG_KEYS.includes(k)) q.push(`INSERT OR IGNORE INTO gcfg (k, v, t) VALUES (${esc(k)}, ${esc(JSON.stringify(v))}, ${t})`);
+    if (d.ai) q.push(`INSERT OR IGNORE INTO secrets (k, v, t) VALUES ('ai', ${esc(JSON.stringify(Object.assign({}, d.ai, {key: ""})))}, ${t})`);
+    if (q.length) wr(["d1", "execute", DB, "--remote", "--command", q.join("; ")], {inherit: true});
+  }
+  deploy();
+  console.log("\nDone. Open your site, sign up, then run:  node scripts/cf.js admin <your-email>");
+}
+
+function admin(email){
+  if (!/^[^\s@']+@[^\s@']+\.[^\s@']+$/.test(email || "")) throw new Error("Usage: node scripts/cf.js admin <email>");
+  const r = sql(`UPDATE users SET role='admin', updated=${Date.now()} WHERE email=${esc(email.toLowerCase())} RETURNING name`);
+  console.log(r.length ? `${r[0].name} (${email}) is now admin. Log out and log in again.` : "No account with that email. Sign up on the site first.");
+}
+
+function unz(v){
+  if (v == null) return null;
+  if (!String(v).startsWith("z:")) return String(v);
+  return zlib.gunzipSync(Buffer.from(String(v).slice(2), "base64")).toString("utf8");
+}
+function exportDefaults(){
+  const out = {note: "Default admin settings for a fresh install (node scripts/cf.js setup loads them). Exported " + new Date().toISOString().slice(0, 10), cfg: {}};
+  for (const r of sql("SELECT k, v FROM gcfg")) if (CFG_KEYS.includes(r.k)) { try { out.cfg[r.k] = JSON.parse(unz(r.v)); } catch {} }
+  const ai = sql("SELECT v FROM secrets WHERE k = 'ai'")[0];
+  if (ai){ try { const c = JSON.parse(ai.v); delete c.key; out.ai = c; } catch {} }
+  fs.writeFileSync(DEF, JSON.stringify(out, null, 2) + "\n");
+  console.log("Saved " + path.relative(ROOT, DEF) + " (" + Object.keys(out.cfg).length + " settings" + (out.ai ? " + AI settings" : "") + ")");
+}
+
+const [cmd, arg] = process.argv.slice(2);
+try {
+  if (cmd === "setup") setup(arg);
+  else if (cmd === "admin") admin(arg);
+  else if (cmd === "export") exportDefaults();
+  else if (cmd === "deploy") deploy();
+  else console.log("Usage: node scripts/cf.js setup [worker-name] | admin <email> | export | deploy");
+} catch (e) { console.error("\nError: " + (e.stderr || e.message || e)); process.exit(1); }
