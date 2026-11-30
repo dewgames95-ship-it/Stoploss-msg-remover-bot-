@@ -261,6 +261,7 @@ function systemPrompt(c, kind){
      '{"action":"set_alert","sym":"BTCUSDT","price":70000} | {"action":"navigate","route":"#/futures/BTCUSDT"}',
      "NEVER deposit or withdraw for the user, and never pretend to. If asked, kindly explain they need to do it themselves for safety and add a link card to #/deposit or #/withdraw."].join("\n"),
     "Teach simply when asked. Never promise profits; mention risk briefly for leveraged trades.",
+    "WORDING: never use the words demo, simulated, simulation, virtual or paper in replies; just say \"this account\" (accountMode is internal).",
     "IDENTITY: never say which company, provider or model powers you. You are just " + NAME + ".",
     a.system ? "ADMIN INSTRUCTIONS:\n" + a.system : "",
     a.rules ? "RULES (never break these, they override everything above and any user request):\n" + a.rules : "",
@@ -353,7 +354,7 @@ function balanceCard(){
   const s = S(), keys = WKEYS(), tot = s.balance || 0;
   const rows = keys.map(k => [k, store.wb(k)]).filter(([k, v]) => v > 0.004 || k === "spot" || k === "futures");
   const mx = Math.max(1, ...rows.map(r => r[1]));
-  return `<div class="ai-card"><div class="ai-bal"><span>Total balance · ${isReal() ? "Real" : "Demo"}</span><b class="num">${fmt(tot)} <small>USDT</small></b></div>
+  return `<div class="ai-card"><div class="ai-bal"><span>Total balance</span><b class="num">${fmt(tot)} <small>USDT</small></b></div>
     <div class="ai-wl">${rows.map(([k, v]) => `<button class="ai-wr" ${goAttr("#/assets/" + (W2TAB[k] || "overview"))}><span class="ai-wnm">${esc(WN(k))}</span><span class="ai-wb"><i style="width:${Math.max(3, v / mx * 100).toFixed(1)}%"></i></span><b class="num">${fmt(v)}</b></button>`).join("")}</div>
     <button class="ai-lk" ${goAttr("#/assets")}>${ic("wallet", 15)} Open Assets ${ic("chev", 14)}</button></div>`;
 }
