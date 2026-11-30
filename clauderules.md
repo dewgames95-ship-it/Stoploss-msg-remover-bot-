@@ -35,6 +35,10 @@ These apply to every session, after /clear or /compact, and in every repo.
 - Final zip: run `node scripts/cf.js export` (admin settings -> backend/defaults.json), then `bash scripts/make-zip.sh`. New owners follow SETUP.md.
 - APK: GitHub Action needs secret KEYSTORE_PASS (owner has it). After the APK action commits apk/ to main, start the Cloudflare build so the site serves the new APK.
 
+## Step 6 progress (server engines, owner chose option C = all engines, Real mode only)
+- Done v7.8.0: Real wallet ledger on server (backend/wallet.js), own USDT address per user from admin xpub, deposit scan cron every minute (BEP20/ERC20), held withdrawals (admin pays + marks paid / rejects = refund), server transfers. Real products not on server show "Coming soon" (js/realwallet.js GATED list); Demo unchanged.
+- Next order: Up/Down -> Futures -> Spot -> Options -> Prediction -> Money Game -> Earn -> Copy/AI copy/API trade -> Rewards. Remove each from GATED when its server engine is live.
+
 ## Safety (never break)
 - Never commit API keys (Gemini or any other). Before a commit, run `git grep -n "AQ\.Ab8"` and it must find nothing.
 - AI keys go only to the owner's device (Admin → AI settings or the `#aikey=` link).
