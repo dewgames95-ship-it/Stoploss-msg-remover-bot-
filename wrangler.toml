@@ -1,7 +1,13 @@
-# Cloudflare Pages project (site + /api functions). Deploy: npm run cf:deploy
+# Cloudflare Worker: site (dist/) + /api (backend/). Cloudflare builds it from GitHub: build "npm run build", deploy "npx wrangler deploy".
 name = "novatrade"
-pages_build_output_dir = "dist"
+main = "backend/worker.js"
 compatibility_date = "2024-11-01"
+workers_dev = true
+
+[assets]
+directory = "./dist"
+binding = "ASSETS"
+not_found_handling = "404-page"
 
 [[d1_databases]]
 binding = "DB"

@@ -7,7 +7,7 @@
     "build": "node scripts/build.js",
     "test:dist": "TEST_ROOT=dist node tests/smoke.js",
     "deploy": "bash scripts/deploy.sh",
-    "cf:deploy": "node scripts/build.js && wrangler pages deploy dist --branch main",
+    "cf:deploy": "node scripts/build.js && wrangler deploy",
     "cf:schema": "wrangler d1 execute novatrade-db --remote --file backend/schema.sql"
   },
   "devDependencies": {
