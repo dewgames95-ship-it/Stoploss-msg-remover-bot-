@@ -1,37 +1,68 @@
-# Binary Trading App (NovaTrade)
+# NovaTrade (demo crypto exchange)
 
-A demo (paper-trading) web app that feels like a real exchange. No real money, no backend, no database.
+A demo (paper-trading) exchange web app plus an Android app. No real money is involved.
+It is a plain static website: HTML, CSS and JavaScript. There is no server or database, and all data is saved in the user's browser.
 
-## Features
-- Binary options with 30s / 1m / 5m / 15m periods. Expiry lands on the candle close. Payout is 80-95% per asset.
-- Futures (perp) with leverage, TP/SL, order book and realized PnL.
-- Spot for crypto, stocks, indices, forex, metals and commodities.
-- Options (Simple and Pro mode), Copy Trading, Bots, Earn, PnL Analysis.
-- Light and dark theme, guided tour, sounds and haptics for events.
+## 1. Host it anywhere (same as live)
 
-## Data sources
-Binance public REST/WebSocket (crypto), biquote.io (stocks, forex, metals), CoinGecko (coin info). Free third-party services, so they can rate-limit.
+1. Upload **all files** in this folder to any static host:
+   - GitHub Pages
+   - Cloudflare Pages
+   - Netlify
+   - Vercel
+   - Firebase Hosting
+   - any cPanel `public_html`
+2. Open `index.html`. That's it. All paths are relative, so it works in any sub-folder too.
+3. To test on your PC: `npx serve .` and then open `http://localhost:3000`.
 
-## Run
-Static site. Open `index.html` through any static server, for example `npx serve .`
+Optional: upload only the `dist/` folder plus the files at the root. It is a faster minified build, made by `npm run build`.
 
-## Test
-```
-npm install playwright
-npm test
-```
+## 2. What is where
 
-## Android app
-`android/` is a small WebView shell (Java, no extra libraries) that opens the live site.
-- Web changes show up in the app automatically (it always loads the live GitHub Pages site).
-- Native changes: push to `main` under `android/` and the "Android APK" GitHub Action builds a signed APK and publishes it as a Release (`apk-v<build>`). The installed app checks the latest Release on start and offers a one-tap **Update**.
-- Download: Releases page of this repo, file `binary-trading.apk`.
-- Local build: `cd android && ./gradlew assembleRelease` (needs Android SDK 34).
+| Folder / file | What it is |
+|---|---|
+| `index.html` | Main app page. It loads every CSS and JS file in order. |
+| `js/` | All app logic. Each page is one file (for example `page-trade.js`, `predict.js`, `page-more.js`). |
+| `css/` | All styles (one file per page or feature). |
+| `racer/` | Money Game (the 3D racer game), with its own `index.html`, music and 3D assets. |
+| `assets/` | Images, icons, avatars and sounds. |
+| `dist/` | Minified build of the app. |
+| `sw.js` + `manifest.webmanifest` | Offline cache and "Install app" (PWA). |
+| `404.html` | Keeps page links working on GitHub Pages. |
+| `android/` | Android APK source (a WebView app that opens the live website). |
+| `scripts/` | `build.js` (makes `dist/`) and `deploy.sh` (publishes to GitHub Pages). |
+| `tests/` | Automatic smoke tests (Playwright). |
 
-## Build & deploy
-Source files stay separate (open `index.html` for development).
-- `npm run build` bundles all JS into `dist/app.min.js` and all CSS into `dist/app.min.css` (esbuild, minified) and writes `dist/index.html`.
-- `npm run test:dist` runs the smoke tests against the bundle.
-- `npm run deploy` builds and publishes `dist/` to the `gh-pages` branch (the live site). Push source to `main`.
+## 3. Main features
 
-Demo only. Not financial advice.
+- ✅ Spot, Futures (perp), Options, Up/Down (binary)
+- ✅ Prediction markets (with Polymarket live data), leaderboard, copy trading, profile
+- ✅ AI Copy Trading, API Trade, Earn (flexible and locked), Rewards, Referral
+- ✅ Money Game (3D racer), PnL analysis, share cards
+- ✅ AI support chat (Gemini), notifications, KYC, onboarding
+- ✅ Admin panel (users, KYC, promos, banners, messages, AI settings)
+- ✅ Light and dark theme, multiple languages
+
+## 4. APIs used (all free and public, no key needed)
+
+| API | Used for |
+|---|---|
+| Binance REST and WebSocket | Crypto prices, candles, order book |
+| biquote.io | Stocks, forex, metals |
+| CoinGecko | Coin info and logos |
+| Polymarket (gamma, CLOB, data-api) | Prediction markets, odds, holders, leaderboard |
+| Polygon RPC (publicnode) | Trader cash balance |
+| Google Gemini | AI chat. The key is **not** in the code. Add it on your own device in Admin → AI settings. |
+
+## 5. Change and publish
+
+1. Edit files in `js/` or `css/`.
+2. Bump `?v=` in `index.html` and the cache name in `sw.js`, so users get the new version.
+3. Run `npm install`, then `npm run build`, then `npm test`.
+4. Upload again, or run `npm run deploy` for GitHub Pages.
+
+## 6. Android app
+
+- The app opens the website URL written in `android/app/src/main/java/app/novatrade/binary/MainActivity.java` (`SITE`, `HOST`, `RELEASES`, `DL`).
+- **If you host the site at a new URL, change those lines** and build a new APK. Also change `APK` in `js/page-more.js`.
+- Build: `cd android && ./gradlew assembleRelease` (needs Android SDK 34), or push to `main` and the GitHub Action builds it.
