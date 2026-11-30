@@ -22,8 +22,8 @@ const CFG = new Set(["nt_admin", "nt_brand", "nt_banners", "nt_adm_fin", "nt_adm
 const CFGA = new Set(["nt_adm_notes", "nt_adm_feedL", "nt_adm_seen"]);
 const REC = new Set(["nt_adm_feed", "nt_kyc_req", "nt_adm_msgq", "nt_adm_inbox"]);
 const ACC = "nt_accounts", SESS = "nt_session", META = "nt_cloud", STASH = "nt_cloud_stash", VIEW = "nt_cloud_view", FLAGS = "nt_cloud_flags";
-const DEVICE = /^(nt_session|nt_cloud.*|nt_ai_cfg|nt_aikey_saved|nt_onb.*|nt_guest|nt_ret|nt_authtest|nt_usdtusd|nt_fx|nt_okx_h|nt_predict_cache|nt_nl_pend|nt_adminmode|nt_admview|nt_ai_ret|nt_racer_ready|ntIg.*|ntList|ntEmpty|ntBanner|nt_ai_usage)$/;
-const isUser = k => /^(novatrade_|nt)/.test(k) && !DEVICE.test(k) && !CFG.has(k) && !CFGA.has(k) && !REC.has(k) && k !== ACC;
+const DEVICE = /^(nt_apitrade|tr_guest_uid|nt_sim_v\d+|synth_px_v1|nt_session|nt_cloud.*|nt_ai_cfg|nt_aikey_saved|nt_onb.*|nt_guest|nt_ret|nt_authtest|nt_usdtusd|nt_fx|nt_okx_h|nt_predict_cache|nt_nl_pend|nt_adminmode|nt_admview|nt_ai_ret|nt_racer_ready|ntIg.*|ntList|ntEmpty|ntBanner|nt_ai_usage)$/;
+const isUser = k => /^(novatrade_|nt|tr_|draw_|opMode$|opChart$)/.test(k) && !DEVICE.test(k) && !CFG.has(k) && !CFGA.has(k) && !REC.has(k) && k !== ACC;
 const synced = k => isUser(k) || CFG.has(k) || CFGA.has(k) || REC.has(k) || k === ACC;
 const LS = localStorage;
 const get = k => { try { return LS.getItem(k); } catch { return null; } };
@@ -76,7 +76,7 @@ async function api(path, body = {}, tok = token()){
 }
 
 /* meta: {since, h:{key:hash}, r:{recKey:{id:hash}}, a:{uid:hash}} — what the server already has */
-const meta = () => Object.assign({since: 0, h: {}, r: {}, a: {}}, jp(get(META), {}));
+const meta = () => { const m = Object.assign({since: 0, h: {}, r: {}, a: {}, t: {}}, jp(get(META), {})); m.t = m.t || {}; return m; };
 const saveMeta = m => set(META, JSON.stringify(m));
 
 /* records <-> localStorage values */
@@ -93,7 +93,7 @@ function recValue(k, items){
 }
 
 /* ---------- push: what changed locally since the last sync ---------- */
-let busy = false, stop = false, lastPull = 0;
+let busy = false, stop = false, lastPull = 0, lastPush = 0;
 async function push(){
   const me = sess(); if (!me || !me.token) return;
   const m = meta(), docs = [], cfg = [], recs = [], accounts = [];
@@ -104,7 +104,7 @@ async function push(){
     if (!admin && (CFG.has(k) || CFGA.has(k))) continue;
     const v = get(k), h = hsh(v); if (m.h[k] === h) continue;
     const enc = v == null ? null : await gz(v);
-    (isUser(k) ? docs : cfg).push({k, v: enc, _h: h});
+    (isUser(k) ? docs : cfg).push(isUser(k) ? {k, v: enc, base: m.t[k] || 0, _h: h} : {k, v: enc, _h: h});
   }
   for (const k of REC){
     const cur = recItems(k, get(k)), old = m.r[k] || {};
@@ -121,12 +121,14 @@ async function push(){
   }
   if (!docs.length && !cfg.length && !recs.length && !accounts.length) return;
   const strip = l => l.map(({_h, ...x}) => x);
-  await api("sync/push", {docs: strip(docs), cfg: strip(cfg), recs: strip(recs), accounts: strip(accounts)});
-  const m2 = meta();
-  for (const d of docs.concat(cfg)) m2.h[d.k] = d._h;
+  const res = await api("sync/push", {docs: strip(docs), cfg: strip(cfg), recs: strip(recs), accounts: strip(accounts)});
+  const m2 = meta(), cf = new Set(res.conflicts || []);
+  for (const d of docs) if (!cf.has(d.k)){ m2.h[d.k] = d._h; m2.t[d.k] = res.now; }
+  for (const d of cfg) m2.h[d.k] = d._h;
   for (const r of recs){ const o = (m2.r[r.k] ||= {}); if (r._h) o[r.id] = r._h; else delete o[r.id]; }
   for (const a of accounts) m2.a[a.id] = a._h;
   saveMeta(m2);
+  if (cf.size) await pull(false);   /* newer copy on the server: load it (this device's last few seconds of changes to that part are dropped) */
 }
 
 /* ---------- pull: server changes since the last pull ---------- */
@@ -139,7 +141,8 @@ async function pull(full){
   if (j.flags) set(FLAGS, JSON.stringify(j.flags));
   for (const [k, d] of Object.entries(viewing() ? {} : (j.docs || {}))){
     const v = await gunz(d.v), h = hsh(v);
-    if (m.h[k] === h && get(k) === v) continue;
+    m.t[k] = Math.max(m.t[k] || 0, d.t);
+    if (m.h[k] === h) continue;          /* the server has what this device last sent */
     m.h[k] = h;
     if (!full && (RUN_KEYS().includes(k) || /^nt_(racer|predict|copy|apitrade)/.test(k))) reload[k] = v; else set(k, v);
   }
@@ -167,18 +170,21 @@ async function pull(full){
   }
 }
 
+let again = false;
 async function cycle(force){
-  if (!ON || busy || stop || !token()) return;
+  if (!ON || stop || !token()) return;
+  if (busy){ if (force) again = true; return; }   /* a forced sync during a running one runs right after it */
   busy = true;
   try {
     try { summary(); } catch {}
-    await push();
+    /* free plan: D1 allows 100k row writes a day, so changes are sent at most every 15 s (and right away when the app goes to background) */
+    if (force || Date.now() - lastPush > 15000){ lastPush = Date.now(); await push(); }
     if (force || Date.now() - lastPull > 20000) await pull(false);
     Cloud.ok = true;
   } catch (e) {
     Cloud.ok = false;
     if (e.status === 401 || e.status === 403) end(e.message);
-  } finally { busy = false; }
+  } finally { busy = false; if (again){ again = false; setTimeout(() => cycle(true), 0); } }
 }
 
 /* ---------- login / register / logout ---------- */
@@ -188,7 +194,8 @@ async function begin(res, profile, go){
   /* full pull with the new token, then reload with the data written before the store loads */
   const j = await api("sync/pull", {since: 0}, res.token);
   const st = {wipe: true, view: null, set: {[SESS]: JSON.stringify(s), [FLAGS]: JSON.stringify(j.flags || {})}, meta: {since: j.now, h: {}, r: {}, a: {}}};
-  for (const [k, d] of Object.entries(j.docs || {})){ const v = await gunz(d.v); st.set[k] = v; st.meta.h[k] = hsh(v); }
+  st.meta.t = {};
+  for (const [k, d] of Object.entries(j.docs || {})){ const v = await gunz(d.v); st.set[k] = v; st.meta.h[k] = hsh(v); st.meta.t[k] = d.t; }
   for (const [k, d] of Object.entries(j.cfg || {})){ const v = await gunz(d.v); st.set[k] = v; st.meta.h[k] = hsh(v); }
   for (const [k, rows] of Object.entries(j.recs || {})){
     const cur = {}, mk = (st.meta.r[k] = {});
@@ -220,7 +227,8 @@ function end(msg){
   location.hash = "#/login"; location.reload();
 }
 async function setPass(uid, pass){ return api("admin/setpass", {uid, pass}); }
-async function userDocs(uid){ const j = await api("admin/userdocs", {uid}); const o = {}; for (const [k, d] of Object.entries(j.docs || {})) o[k] = await gunz(d.v); return o; }
+async function userDocs(uid, full){ const j = await api("admin/userdocs", {uid}); const o = {}, t = {}; for (const [k, d] of Object.entries(j.docs || {})){ o[k] = await gunz(d.v); t[k] = d.t; } return full ? {docs: o, t, sessions: j.sessions || []} : o; }
+async function restoreDoc(uid, k, v){ return api("admin/setdoc", {uid, k, v: v == null ? null : await gz(v)}); }
 
 function viewing(){ return jp(get(VIEW), null); }
 /* admin opens a user's data (server copy) in this app; edits go to that user's account until Exit */
@@ -244,7 +252,7 @@ async function ai(body){ return api("ai/chat", body); }
 /* own account summary for the admin user list (balance, last active, account mode); at most every 5 minutes */
 let sumT = 0;
 function summary(){
-  if (!U || !U.store || viewing() || Date.now() - sumT < 300000) return;
+  const U = window.U; if (!U || !U.store || viewing() || Date.now() - sumT < 300000) return;
   const me = sess(); if (!me) return; const l = jp(get(ACC), []), a = l.find(x => x.id === me.id); if (!a || a.role === "admin") return;
   sumT = Date.now();
   let bal = 0; try { const w = U.store.s.wallets || {}; bal = Math.round(Object.values(w).reduce((x, y) => x + (+y || 0), 0) * 100) / 100; } catch {}
@@ -252,12 +260,12 @@ function summary(){
   set(ACC, JSON.stringify(l));
 }
 
-const Cloud = window.Cloud = {on: ON, ok: null, login, register, logout, setPass, userDocs, sync: () => cycle(true), synced, isUser, viewing, viewUser, exitView, aiOn, ai};
+const Cloud = window.Cloud = {on: ON, ok: null, login, register, logout, setPass, userDocs, sync: () => cycle(true), synced, isUser, viewing, viewUser, exitView, aiOn, ai, restoreDoc};
 
 if (ON){
   setInterval(() => { if (!document.hidden) cycle(false); }, 4000);
-  document.addEventListener("visibilitychange", () => cycle(!document.hidden));
-  addEventListener("pagehide", () => { if (!stop) cycle(false); });
+  document.addEventListener("visibilitychange", () => cycle(true));
+  addEventListener("pagehide", () => { if (!stop) cycle(true); });
   addEventListener("load", () => {
     if (postBoot) try { const p = U.store.s.profile; const n = postBoot._new; delete postBoot._new; Object.keys(postBoot).forEach(k => postBoot[k] === undefined && delete postBoot[k]); if (n || !p.name || p.name === "Trader") Object.assign(p, postBoot); else Object.assign(p, {email: postBoot.email}); U.store.saveNow(); } catch {}
     let msg = ""; try { msg = sessionStorage.getItem("nt_cloud_msg") || ""; sessionStorage.removeItem("nt_cloud_msg"); } catch {}

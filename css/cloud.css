@@ -3,3 +3,8 @@
 .cv-bar span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .cv-bar button{border:0;border-radius:999px;padding:6px 14px;background:#1a1a1a;color:#fff;font-weight:600;font-size:13px;cursor:pointer}
 .cv-bar button:disabled{opacity:.6}
+/* admin: saved data rows */
+.a3-sd{display:flex;align-items:center;gap:10px;padding:10px 0;border-top:1px solid var(--line,rgba(128,128,128,.18))}
+.a3-sdt{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.a3-sdt small{color:var(--muted,#8a8f98);font-size:12px;overflow-wrap:anywhere}
+.a3-pre{max-height:60vh;overflow:auto;font-size:11px;line-height:1.45;white-space:pre-wrap;word-break:break-all;background:var(--bg2,rgba(128,128,128,.08));padding:10px;border-radius:10px;margin:8px 0 0}

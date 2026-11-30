@@ -125,9 +125,12 @@ R["sync/pull"] = async ({db, body, me}) => {
 };
 
 R["sync/push"] = async ({db, body, me}) => {
-  const adm = me.role === "admin", t = now(), st = [];
+  const adm = me.role === "admin", t = now(), st = [], conflicts = [];
   for (const x of (Array.isArray(body.docs) ? body.docs : []).slice(0, 80)){
     const k = String(x.k || ""); if (!KEY_RE.test(k) || CFG_PUBLIC.has(k) || CFG_ADMIN.has(k) || REC_KEYS.has(k)) continue;
+    /* optimistic check: another device (or the admin) saved a newer copy than the one this device started from -> keep the server copy */
+    const cur = await db.prepare("SELECT t FROM docs WHERE uid = ? AND k = ?").bind(me.id, k).first();
+    if (cur && cur.t > (+x.base || 0)){ conflicts.push(k); continue; }
     if (x.v == null){ st.push(db.prepare("DELETE FROM docs WHERE uid = ? AND k = ?").bind(me.id, k)); continue; }
     const v = String(x.v); if (v.length > DOC_MAX) throw new E("Data too large: " + k, 413);
     st.push(db.prepare("INSERT OR REPLACE INTO docs (uid, k, v, t) VALUES (?, ?, ?, ?)").bind(me.id, k, v, t));
@@ -179,7 +182,7 @@ R["sync/push"] = async ({db, body, me}) => {
     if (blocked && !u.blocked) st.push(db.prepare("DELETE FROM sessions WHERE uid = ?").bind(id));
   }
   if (st.length) await db.batch(st);
-  return {now: t};
+  return {now: t, conflicts};
 };
 
 R["admin/setpass"] = async ({db, body, me}) => {
@@ -196,7 +199,8 @@ R["admin/userdocs"] = async ({db, body, me}) => {
   if (me.role !== "admin") throw new E("Not allowed", 403);
   const d = await db.prepare("SELECT k, v, t FROM docs WHERE uid = ?").bind(String(body.uid || "")).all();
   const docs = {}; for (const r of d.results) docs[r.k] = {v: r.v, t: r.t};
-  return {docs};
+  const ss = await db.prepare("SELECT created, exp, dev FROM sessions WHERE uid = ? ORDER BY created DESC LIMIT 20").bind(String(body.uid || "")).all();
+  return {docs, sessions: ss.results};
 };
 
 R["admin/setdoc"] = async ({db, body, me}) => {
