@@ -242,10 +242,10 @@ const rd = () => { try { return JSON.parse(localStorage.getItem(KK) || "null") |
 const wr = v => { try { localStorage.setItem(KK, JSON.stringify(v)); } catch(e){} };
 function kyc(){
   const k = rd();
-  if (k.status === "review" && Date.now() >= k.at + REVIEW_MS){ k.status = "verified"; k.done = Date.now(); wr(k); try { U.store.notify("Identity verified", "Your identity verification was approved.", "ok"); } catch(e){} U.bus.emit("kyc"); }
+  /* v7.6.5: a submission stays "Under review" until the admin approves or rejects it in Admin > Requests (js/nlink.js ADMK) */
   return k;
 }
-const label = k => ({none:"Unverified", review:"Under review", verified:"Verified"})[k.status];
+const label = k => ({none:"Unverified", review:"Under review", verified:"Verified", rejected:"Rejected"})[k.status] || "Unverified";
 setInterval(() => { const was = rd().status; const k = kyc(); if (k.status !== was) refreshBadges(); }, 2000);
 function refreshBadges(){
   const k = kyc();
@@ -256,7 +256,7 @@ const DOCS = [["aadhaar","Aadhaar Card",true,"Front and back"],["pan","PAN Card"
 
 function openKyc(){
   const cur = kyc();
-  if (cur.status !== "none") return statusSheet(cur);
+  if (cur.status !== "none" && cur.status !== "rejected") return statusSheet(cur);
   const st = {step:0, country:(S().profile && S().profile.country) || "India", name:"", dob:"", doc:"aadhaar", front:null, back:null, selfie:null};
   const TITLES = ["Personal information", "Choose ID document", "Upload your document", "Take a selfie"];
   const o = document.createElement("div"); o.className = "kyc"; o.setAttribute("role", "dialog"); o.setAttribute("aria-modal", "true");
@@ -264,7 +264,7 @@ function openKyc(){
   let stream = null;
   const stopCam = () => { if (stream){ stream.getTracks().forEach(t => t.stop()); stream = null; } };
   const close = () => { stopCam(); [st.front, st.back, st.selfie].forEach(f => f && f.url && URL.revokeObjectURL(f.url)); o.remove(); document.body.classList.remove("kyc-open"); };
-  const prev = (f, lbl, key) => `<label class="kyc-up ${f ? "has" : ""}" data-up="${key}">${f ? `<img src="${f.url}" alt="${lbl}">` : `<span class="kyc-ui">${ic("plus", 22, 2)}</span><b>${lbl}</b><small>JPG or PNG, preview only</small>`}<input type="file" accept="image/*" hidden data-file="${key}"></label>`;
+  const prev = (f, lbl, key) => `<label class="kyc-up ${f ? "has" : ""}" data-up="${key}">${f ? `<img src="${f.url}" alt="${lbl}">` : `<span class="kyc-ui">${ic("plus", 22, 2)}</span><b>${lbl}</b><small>JPG or PNG</small>`}<input type="file" accept="image/*" hidden data-file="${key}"></label>`;
   function draw(){
     stopCam();
     const d = DOCS.find(x => x[0] === st.doc), s = st.step;
@@ -278,7 +278,7 @@ function openKyc(){
     } else if (s === 1){
       body = `<p class="kyc-p">Select a government-issued document.</p>` + DOCS.map(x => `<button type="button" class="kyc-doc ${x[0] === st.doc ? "on" : ""}" data-doc="${x[0]}"><span><b>${x[1]}</b><small>${x[3]}</small></span><i></i></button>`).join("");
     } else if (s === 2){
-      body = `<p class="kyc-p">Make sure all four corners are visible and the text is readable. Files stay on this device.</p>${prev(st.front, d[1] + (d[2] ? " (front)" : ""), "front")}${d[2] ? prev(st.back, d[1] + " (back)", "back") : ""}`;
+      body = `<p class="kyc-p">Make sure all four corners are visible and the text is readable. Your documents are sent securely for review.</p>${prev(st.front, d[1] + (d[2] ? " (front)" : ""), "front")}${d[2] ? prev(st.back, d[1] + " (back)", "back") : ""}`;
       ok = !!st.front && (!d[2] || !!st.back);
     } else if (s === 3){
       body = `<p class="kyc-p">Take a clear photo of your face, in good light, without a hat or glasses.</p>
@@ -302,26 +302,35 @@ function openKyc(){
         catch(e){ err.textContent = "Camera is not available. Choose a photo instead."; }
       };
     }
-    nx.onclick = () => {
+    nx.onclick = async () => {
       if (s < 3){ st.step++; draw(); return; }
-      wr({status:"review", at:Date.now(), country:st.country, name:st.name.trim(), doc:d[1]}); close(); U.buzz && U.buzz("open");
+      /* v7.6.5: the request (details + reduced document photos) goes to Admin > Requests for approval */
+      nx.disabled = true; nx.textContent = "Submitting…";
+      const shrink = f => new Promise(res => { if (!f || !f.url) return res(""); const im = new Image(); im.onload = () => { try { const k = Math.min(1, 720 / Math.max(im.width, im.height, 1)), c = document.createElement("canvas"); c.width = Math.max(1, Math.round(im.width * k)); c.height = Math.max(1, Math.round(im.height * k)); c.getContext("2d").drawImage(im, 0, 0, c.width, c.height); res(c.toDataURL("image/jpeg", .72)); } catch(e){ res(""); } }; im.onerror = () => res(""); im.src = f.url; });
+      const [front, back, selfie] = await Promise.all([shrink(st.front), d[2] ? shrink(st.back) : "", shrink(st.selfie)]);
+      let req = null; try { req = window.ADMK ? ADMK.submit({fullName:st.name.trim(), dob:st.dob, country:st.country, doc:d[1], imgs:{front, back, selfie}}) : null; } catch(e){}
+      wr({status:"review", at:Date.now(), country:st.country, name:st.name.trim(), doc:d[1], uid:req ? req.uid : "", req:req ? req.id : ""}); close(); U.buzz && U.buzz("open");
       refreshBadges(); statusSheet(kyc());
     };
   }
   draw();
 }
 function statusSheet(k){
-  const left = Math.max(0, Math.ceil((k.at + REVIEW_MS - Date.now()) / 1000));
   if (k.status === "review"){
-    U.sheet("Verification", `<div class="kyc-rv"><span class="kyc-spin"></span><h3>Under review</h3><p>We are checking your documents. This usually takes a few minutes; in this demo it finishes in about 20 seconds.</p><b class="num" id="kcd">${left}s</b></div>`, el => {
-      const t = setInterval(() => { const c = kyc(), n = Math.max(0, Math.ceil((c.at + REVIEW_MS - Date.now()) / 1000)), e = el.querySelector("#kcd");
+    U.sheet("Verification", `<div class="kyc-rv"><span class="kyc-spin"></span><h3>Under review</h3><p>We are checking your documents. You will get a notification as soon as the review is complete.</p><b class="num" id="kcd">${esc(U.dateStr(k.at || Date.now()))}</b></div>`, el => {
+      const t = setInterval(() => { const c = kyc(), e = el.querySelector("#kcd");
         if (!e || !document.body.contains(el)){ clearInterval(t); return; }
-        if (c.status === "verified"){ clearInterval(t); statusSheet(c); refreshBadges(); } else e.textContent = n + "s"; }, 500);
+        if (c.status !== "review"){ clearInterval(t); statusSheet(c); refreshBadges(); } }, 1000);
+    });
+  } else if (k.status === "rejected"){
+    U.sheet("Verification", `<div class="kyc-ok kyc-rj"><span style="background:var(--down-soft,rgba(240,67,90,.14));color:var(--down)">${ic("x", 28, 2.4)}</span><h3>Verification not approved</h3></div>
+      ${k.reason ? `<div class="pm-kv"><span>Reason</span><b>${esc(k.reason)}</b></div>` : ""}<div class="pm-kv"><span>Document</span><b>${esc(k.doc || "")}</b></div>
+      <p class="pm-s" style="margin:12px 0">Check that your photos are sharp and your details match your ID, then submit again.</p><button type="button" class="btn btn-primary" style="width:100%" data-kyre>Submit again</button>`, el => {
+      el.querySelector("[data-kyre]").onclick = () => { U.closeLayer(); setTimeout(openKyc, 280); };
     });
   } else {
     U.sheet("Verification", `<div class="kyc-ok"><span>${ic("check", 28, 2.4)}</span><h3>Identity verified</h3></div>
-      <div class="pm-kv"><span>Identity (KYC)</span><b class="up">Verified</b></div><div class="pm-kv"><span>Name</span><b>${esc(k.name || "")}</b></div><div class="pm-kv"><span>Country</span><b>${esc(k.country || "")}</b></div><div class="pm-kv"><span>Document</span><b>${esc(k.doc || "")}</b></div><div class="pm-kv"><span>Withdrawal limit</span><b>Unlimited (demo)</b></div>
-      <p class="pm-s" style="margin-top:12px">No documents are uploaded or stored.</p>`);
+      <div class="pm-kv"><span>Identity (KYC)</span><b class="up">Verified</b></div><div class="pm-kv"><span>Name</span><b>${esc(k.name || "")}</b></div><div class="pm-kv"><span>Country</span><b>${esc(k.country || "")}</b></div><div class="pm-kv"><span>Document</span><b>${esc(k.doc || "")}</b></div><div class="pm-kv"><span>Withdrawal limit</span><b>Unlimited</b></div>${k.done ? `<div class="pm-kv"><span>Verified on</span><b>${esc(U.dateStr(k.done))}</b></div>` : ""}`);
   }
 }
 

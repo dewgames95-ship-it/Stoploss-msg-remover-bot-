@@ -519,7 +519,7 @@ Pages.profile = () => {
   const html = `<div class="pf-page"><header class="pf-top"><button class="pf-circ" data-back aria-label="Go back">${ic("back",20)}</button><span class="grow"></span><button class="pf-ib" data-scan aria-label="Scan">${scan}</button><button class="pf-ib" data-th aria-label="Toggle theme"></button><a class="pf-ib" href="#/settings" aria-label="Settings">${ic("gear",22,1.7)}</a></header>
     <section class="pf-id"><a class="pf-av" id="pa" href="#/profileedit" aria-label="Edit profile"></a><div class="grow" style="min-width:0"><div class="row" style="gap:8px;flex-wrap:nowrap"><button class="pf-nm ellipsis" id="pn" data-edit></button><button class="pf-lv vip-l0" data-lv>VIP0 ${ic("chev",12)}</button></div>
       <div class="row pf-r2" style="gap:6px 8px;margin-top:6px"><button class="pf-uid" data-uid>UID:<span id="pu"></span> ${ic("copy",13)}</button><span class="pf-main">Main Account</span></div></div><a class="pf-go" href="#/profileedit" aria-label="Open profile">${ic("chev",22,2)}</a></section>
-    <div class="pf-tiles">${tile("share","Refer",'href="#/referral"')}${tile("gift","Vouchers",'data-vou')}${tile("cal","Events",'href="#/rewards"')}</div>
+    <div class="pf-tiles">${tile("share","Refer",'href="#/referral"')}${tile("gift","Rewards",'href="#/rewards"')}${tile("cal","Events",'href="#/rewards"')}</div>
     <section class="pf-card"><h3 class="pf-h">Trade</h3>
     ${G([["chart","Markets","#/markets"],["swap","Spot","#/spot"],["candle","Futures","#/futures"],["clock","Up / Down","#/trade"],["layers","Options","#/options"],["users","AI Copy Trading","#/copy"]])}</section>
     <section class="pf-card"><h3 class="pf-h">Earn &amp; Rewards</h3>
@@ -540,7 +540,7 @@ Pages.profile = () => {
     $("[data-switch]").onclick = () => toast("Demo account", "info");
     $("[data-lv]").onclick = () => { if (window.VIPX) return VIPX.open(); const lv = E.level(); U.sheet("Account level", `<div class="pm-kv"><span>Level</span><b>Lv.${lv.lvl}</b></div><div class="pm-kv"><span>XP to next level</span><b class="num">${Math.max(0, lv.need - lv.cur)}</b></div><div class="pm-bar"><i style="width:${Math.min(100, lv.cur / lv.need * 100)}%"></i></div><p class="pm-s" style="margin-top:12px">Trade, complete tasks and check in daily to level up.</p>`); };
     $("[data-edit]").onclick = () => { location.hash = "#/profileedit"; };
-    $("[data-vou]").onclick = () => U.sheet("Vouchers", [["Trading fee coupon","5 USDT","Valid for 30 days"],["Futures bonus voucher","20 USDT","Valid for 14 days"]].map(([n,v,e]) => `<div class="pf-vou"><div><b>${n}</b><span>${e}</span></div><b class="num">${v}</b></div>`).join("") + `<p class="pm-s" style="margin-top:10px">Demo vouchers. They cannot be redeemed.</p>`);
+    /* v7.6.5: vouchers replaced by real USDT rewards in the Rewards Hub (js/rewards.js) */
     $("[data-ver]").onclick = () => U.sheet("Verification", `<div class="pm-kv" style="padding-top:2px"><span>Identity (KYC)</span><b class="up">Verified</b></div><div class="pm-kv"><span>Address proof</span><b class="up">Verified</b></div><div class="pm-kv"><span>Withdrawal limit</span><b>Unlimited (demo)</b></div>`);
     $("[data-fb]").onclick = () => U.sheet("Feedback", `<textarea class="pm-ta" id="fbt" placeholder="Tell us what to improve" aria-label="Feedback"></textarea><div class="pm-err" id="fbe"></div><button class="btn btn-primary pm-cta" data-sv>Submit</button>`, el => {
       el.querySelector("[data-sv]").onclick = () => { if (el.querySelector("#fbt").value.trim().length < 3){ el.querySelector("#fbe").textContent = "Please write a few words."; return; } U.closeLayer(); toast("Thanks for your feedback", "ok"); };
@@ -716,6 +716,35 @@ Pages.community = () => {
 /* ---------- route aliases: no link may reach the 404 page ---------- */
 [["transfer","assets"],["notifications","profile"],["notifs","profile"],["me","profile"],["menu","profile"],["account","profile"],["pnl-analysis","pnl"],["analysis","pnl"],["wallet","assets"],["funds","assets"],["portfolio","assets"],["perp","futures"],["perpetual","futures"],["binary","trade"],["bot","copy"],["copytrading","copy"],["copy-trading","copy"],["reward","rewards"],["tasks","rewards"],["alert","alerts"],["learn","academy"],["help","support"],["faq","support"],["signals","vip"],["preferences","settings"],["trades","history"],["orders","history"],["staking","earn"],["savings","earn"],["market","markets"],["exchange","spot"]].forEach(([a, b]) => { if (!Pages[a]) Pages[a] = (p) => Pages[b](p); });
 Pages.notfound = () => ({title:"Page not found", html:`<div class="nf"><div class="big">404</div><div class="h1" style="margin:8px 0">Page not found</div><p class="sub" style="margin-bottom:24px">The page you’re looking for doesn’t exist or was moved.</p><a class="btn btn-primary" href="#/home">${ic("home",18)} Back to Home</a></div>${UI.footer()}`});
+/* v7.6.5 (agent C): Earn API for the AI assistant. Same rates, wallet, records and history as the Earn page. */
+window.EARNX = {
+  coins: EARN_COINS, terms: TERMS, apr: (c, d) => eApr(c, d), price: c => ePrice(c), acc: p => lockedAcc(p),
+  subscribe(c, d, usd){
+    const a = eApr(c, d), price = ePrice(c), min = d ? 10 : 1; usd = Math.round(+usd * 100) / 100;
+    if (!price) return {err: "Price unavailable. Try again shortly."};
+    if (!(usd >= min)) return {err: `Minimum subscription is ${min} USDT.`};
+    if (usd > store.wb("earn") + 1e-6) return {err: "Insufficient Earn balance"};
+    const qty = eFloor(usd / price, c);
+    store.addWallet("earn", -usd, "earn"); const e = earnS();
+    e.locked.push(d ? {id:U.uid(), coin:c, days:d, apr:a, amount:usd, qty, start:Date.now(), auto:false} : {id:U.uid(), coin:c, flex:true, days:36500, apr:a, amount:usd, qty, start:Date.now(), auto:false});
+    S().tx.unshift({id:U.uid(), kind:"withdraw", amount:usd, method:"Earn · " + c + " " + (d ? d + "D Locked" : "Flexible"), t:Date.now()}); store.save();
+    U.fx("claim"); return {ok:true};
+  },
+  redeem(id){
+    const e = earnS(), p = e.locked.find(x => x.id === id && x.flex); if (!p) return {err: "Only flexible products can be redeemed here."};
+    const acc = Math.round(lockedAcc(p) * 100) / 100;
+    e.locked = e.locked.filter(x => x.id !== id); e.flexInt += acc; store.addWallet("earn", p.amount + acc, "earn");
+    S().tx.unshift({id:U.uid(), kind:"deposit", amount:p.amount + acc, method:"Earn redemption", t:Date.now()}); store.save();
+    U.fx("claim"); return {amount: p.amount + acc};
+  },
+  redeemFlexible(a){
+    a = Math.round(+a * 100) / 100; if (!(a > 0)) return {err: "Enter a valid amount."};
+    if (a > E.vaultValue() + 1e-9) return {err: "Amount exceeds your Flexible balance."};
+    const err = flexMove(a, "out"); if (err) return {err};
+    S().tx.unshift({id:U.uid(), kind:"deposit", amount:a, method:"Earn redemption", t:Date.now()}); store.save();
+    U.fx("claim"); return {amount: a};
+  }
+};
 })();
 
 /* ---------- Preferences (Binance-style: Trading Mode / Layout / Notifications) ---------- */

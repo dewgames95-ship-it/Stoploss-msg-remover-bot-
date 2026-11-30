@@ -112,7 +112,7 @@ function demoSheet(what){
 function authPage(mode){
   const reg = mode === "register";
   const pw = (id, ph, ac) => `<div class="au-input"><span class="au-ic">${SV.lock}</span><input id="${id}" type="password" placeholder="${ph}" autocomplete="${ac}" aria-label="${ph}"><button type="button" class="au-eye" data-eye aria-label="Show password">${SV.eye}</button></div>`;
-  const html = `<div class="au-wrap"><button type="button" class="au-x" data-guest aria-label="Close and continue as guest">${SV.x}</button><div class="au-brand">${logo(60)}<h1>Welcome to NovaTrade</h1><p>${reg ? "Create your account to start trading" : "Log in to continue trading"}</p></div><div class="au-card">
+  const html = `<div class="au-wrap"><div class="au-tools"><button type="button" class="au-tb" data-au-lang aria-label="Change language">${ic("globe", 19, 1.8)}</button><button type="button" class="au-tb" data-au-theme aria-label="Switch theme">${ic(document.documentElement.dataset.theme === "dark" ? "sun" : "moon", 19, 1.8)}</button></div><button type="button" class="au-x" data-guest aria-label="Close and continue as guest">${SV.x}</button><div class="au-brand">${logo(60)}<h1>Welcome to NovaTrade</h1><p>${reg ? "Create your account to start trading" : "Log in to continue trading"}</p></div><div class="au-card">
     <div class="au-tabs" role="tablist"><a href="#/login" class="${reg ? "" : "on"}" role="tab">Log In</a><a href="#/register" class="${reg ? "on" : ""}" role="tab">Sign Up</a></div>
     <form id="auF" novalidate autocomplete="on">
       ${reg ? `<div class="au-field"><label for="auN">Nickname</label><div class="au-input"><span class="au-ic">${SV.user}</span><input id="auN" maxlength="20" placeholder="Your name" autocomplete="nickname"></div><div class="au-err"></div></div>` : ""}
@@ -133,6 +133,11 @@ function authPage(mode){
   return {html, title: reg ? "Sign Up" : "Log In", mount(r){
     setBody(true);
     const f = r.querySelector("#auF"), q = s => r.querySelector(s);
+    /* v7.6.5: language (shared LangPicker) and light / dark theme (the app's own setting), top-right of Log in and Sign up */
+    q("[data-au-lang]").onclick = () => { U.buzz && U.buzz(8); window.LangPicker ? LangPicker.open() : toast("Language options are loading", "info"); };
+    const thb = q("[data-au-theme]"), syncTh = () => { const dk = document.documentElement.dataset.theme === "dark"; thb.innerHTML = ic(dk ? "sun" : "moon", 19, 1.8); thb.setAttribute("aria-label", dk ? "Switch to light theme" : "Switch to dark theme"); };
+    thb.onclick = () => { U.buzz && U.buzz(8); const dk = document.documentElement.dataset.theme === "dark"; if (window.App && App.setTheme) App.setTheme(dk ? "light" : "dark"); else { document.documentElement.dataset.theme = dk ? "light" : "dark"; S().settings.theme = dk ? "light" : "dark"; store.save(); } syncTh(); };
+    syncTh();
     r.querySelectorAll("[data-eye]").forEach(b => b.onclick = () => { const i = b.parentNode.querySelector("input"), sh = i.type === "password"; i.type = sh ? "text" : "password"; b.innerHTML = sh ? SV.eyeoff : SV.eye; b.setAttribute("aria-label", sh ? "Hide password" : "Show password"); });
     r.querySelectorAll("[data-guest]").forEach(b => b.onclick = () => { setGuest(true); U.buzz && U.buzz(10); location.hash = takeRet() || "#/home"; });
     r.querySelector("[data-g]").onclick = () => demoSheet("Google login");

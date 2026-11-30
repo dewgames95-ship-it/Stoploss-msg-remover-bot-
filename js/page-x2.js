@@ -981,7 +981,7 @@ function botProfile(lid){
 function topicTip(k){
   if (k === "how") return showTip("How AI copy trading works", HOW_STEPS.map(([n, t, d, g]) => `<div class="ax-st"><div class="gf">${GFX[g]()}</div><div class="tx"><i>${n}</i><div><b>${t}</b><span>${d}</span></div></div></div>`).join(""));
   if (k === "ben") return showTip("Benefits", `<div class="ax-bn">${HOW_BEN.map(([i, t, d]) => `<div><span>${ic(i, 18, 1.8)}</span><b>${t}</b><small>${d}</small></div>`).join("")}</div>`);
-  if (k === "rew"){ const el = showTip("Rewards", `<div class="ax-tr"><i>${ic("gift", 14, 1.9)}</i><p><b>Copy and earn</b>Active copiers collect bonuses, vouchers and task rewards in the Rewards Hub while the AI trader trades.</p></div>
+  if (k === "rew"){ const el = showTip("Rewards", `<div class="ax-tr"><i>${ic("gift", 14, 1.9)}</i><p><b>Copy and earn</b>Copy for 1 day or 5 days and claim USDT Trading bonus in the Rewards Hub while the AI trader trades.</p></div>
       <div class="ax-tr"><i>${ic("star", 14, 1.9)}</i><p><b>Keep copying</b>The longer your copies run, the more reward tasks you complete.</p></div><a class="px-btn pri blk" href="#/rewards" data-rwgo style="margin-top:6px">Open Rewards Hub</a>`);
     const a = el && el.querySelector && el.querySelector("[data-rwgo]"); if (a) a.addEventListener("click", () => { try { U.closeLayer(); } catch {} }); return el; }
   if (k === "risk") return showTip("Risk control", `<div class="ax-tg">${GFX.sl ? GFX.sl() : ""}</div>${["sl", "tp", "max"].map(s => `<div class="ax-tr"><i>${ic(SETINFO[s].ic, 14, 1.9)}</i><p><b>${esc(SETINFO[s].t)}</b>${esc(SETINFO[s].d)}</p></div>`).join("")}${rulesHtml({risk: "balanced"}, "futures")}`);

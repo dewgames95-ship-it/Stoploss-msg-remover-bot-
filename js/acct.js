@@ -77,11 +77,15 @@ API.register("wallet.credit", ({wallet, amount, reason}) => {
 API.register("wallet.transfer", ({from, to, amount}) => { const e = store.transfer(from, to, amount); if (e) throw new Error(e); return {ok: true}; });
 
 /* Feature notifications (Money Game / Prediction): in-app list (own tab) + Android system notification when the app is in background.
-   U.pushNotif("game"|"predict", title, body, tone)  tone: "ok" (win) | "bad" (loss) | "info" */
-U.pushNotif = (cat, title, body, tone = "info") => {
-  const S = store.s; S.notifs.unshift({id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), t: Date.now(), title, body, kind: tone, cat});
-  S.notifs = S.notifs.slice(0, 80); S.unread = (S.unread || 0) + 1; store.save(); U.bus.emit("notifs");
-  try { if (window.NativeApp && NativeApp.showNotification) NativeApp.showNotification(String(title), String(body || ""), cat); } catch {}
+   U.pushNotif("game"|"predict", title, body, tone[, link])  tone: "ok" (win) | "bad" (loss) | "info"
+   v7.6.5 link: "#/page?sec=<section>" the notification opens (js/nlink.js). Android: NativeApp.showNotificationLink(title, body, cat, link)
+   when the app shell has it (deep link), else showNotification(title, body, cat). opt.bgOnly: system notification only while the app is in the background. */
+U.pushNotif = (cat, title, body, tone = "info", link = "", opt = {}) => {
+  const S = store.s, n = {id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), t: Date.now(), title, body, kind: tone, cat}; if (link) n.link = String(link);
+  S.notifs.unshift(n); S.notifs = S.notifs.slice(0, 80); S.unread = (S.unread || 0) + 1; store.save(); U.bus.emit("notifs");
+  const fg = !document.hidden && !window.__appBg;   /* opt.bgOnly: no system notification while the app is open (the in-app popup is enough) */
+  if (!(opt && opt.bgOnly && fg)) try { if (window.NativeApp){ if (link && NativeApp.showNotificationLink) NativeApp.showNotificationLink(String(title), String(body || ""), cat, String(link)); else if (NativeApp.showNotification) NativeApp.showNotification(String(title), String(body || ""), cat); } } catch {}
+  return n;
 };
 window.ACCT = ACCT; window.API = API;
 

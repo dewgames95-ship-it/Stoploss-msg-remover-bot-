@@ -135,7 +135,7 @@ function openNotifs(){
   const rel = ts => { const d = Date.now() - ts; if (d < 60e3) return "Just now"; if (d < 3600e3) return Math.floor(d / 60e3) + "m ago"; if (d < 86400e3) return Math.floor(d / 3600e3) + "h ago"; return U.dateStr(ts); };
   const TABS = [["all", "All"], ["trade", "Trades"], ["game", "Money Game"], ["predict", "Prediction"], ["system", "System"]];
   let tab = "all";
-  const row = n => `<div class="nt-row ${n.read ? "" : "unread"}"><span class="nt-ic ${n.kind || "info"}">${ic(icn(n), 15, 2.2)}</span>
+  const row = n => `<div class="nt-row ${n.read ? "" : "unread"}" data-nid="${esc(n.id || "")}" role="button" tabindex="0"><span class="nt-ic ${n.kind || "info"}">${ic(icn(n), 15, 2.2)}</span>
     <div class="nt-bd"><div class="nt-t">${esc(n.title)}</div><div class="nt-s">${esc(n.body || "")}</div></div><div class="nt-tm">${rel(n.t)}${n.read ? "" : `<i class="nt-dot"></i>`}</div></div>`;
   const body = () => {
     const list = s.notifs.filter(n => tab === "all" || notifCat(n) === tab);

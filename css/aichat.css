@@ -1,7 +1,9 @@
 /* ===== v7.1 NovaTrade AI chat (prefix ai-) ===== */
 .view:has(.ai-page){animation:none}
-.ai-page{position:fixed;left:0;right:0;top:0;height:var(--aivh,100dvh);max-width:760px;margin:0 auto;display:flex;flex-direction:column;background:var(--bg);z-index:60}
-.ai-top{display:flex;align-items:center;gap:4px;padding:8px 8px 8px 6px;border-bottom:1px solid var(--line);flex:none;background:var(--bg)}
+.ai-page{position:fixed;left:0;right:0;top:0;height:var(--aivh,100dvh);max-width:760px;margin:0 auto;display:flex;flex-direction:column;background:var(--bg);background:linear-gradient(180deg,var(--ai-g1),var(--ai-g2));z-index:60;overscroll-behavior:contain;--ai-g1:#F6F9FF;--ai-g2:#E6EEFB;--ai-bar:rgba(246,249,255,.86);--ai-bar2:rgba(232,240,252,.9)}
+html[data-theme=dark] .ai-page{--ai-g1:#0E1525;--ai-g2:#1A2438;--ai-bar:rgba(14,21,37,.86);--ai-bar2:rgba(24,34,53,.9)}
+body.ai-on,html:has(body.ai-on){overscroll-behavior-y:none}
+.ai-top{display:flex;align-items:center;gap:4px;padding:8px 8px 8px 6px;border-bottom:1px solid var(--line);flex:none;background:var(--ai-bar);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
 .ai-tt{flex:1;min-width:0;display:flex;align-items:center;gap:10px;padding-left:2px}
 .ai-tt h1{font-size:16px;font-weight:700;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ai-tt small{display:block;font-size:11.5px;color:var(--muted);line-height:1.2}
@@ -116,10 +118,11 @@
 .ai-act.cancelled,.ai-act.expired{opacity:.7}
 
 /* composer */
-.ai-comp{flex:none;padding:8px 12px calc(6px + env(safe-area-inset-bottom));background:var(--bg);border-top:1px solid var(--line)}
-.ai-form{display:flex;align-items:flex-end;gap:8px;padding:5px 5px 5px 14px;border-radius:24px;background:var(--input);border:1px solid transparent}
-.ai-form:focus-within{border-color:var(--line-2)}
-.ai-form textarea{flex:1;min-width:0;resize:none;border:0;outline:0;background:transparent;font-size:16px;line-height:1.4;padding:8px 0;max-height:120px;color:var(--text)}
+.ai-comp{flex:none;padding:8px 12px calc(6px + env(safe-area-inset-bottom));background:var(--ai-bar2);border-top:1px solid var(--line);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
+/* v7.6.5: one clean rounded input bar (the textarea has no box, border, glow or radius of its own) */
+.ai-form{display:flex;align-items:flex-end;gap:8px;padding:5px 5px 5px 16px;border-radius:24px;background:var(--input);border:1px solid var(--line);box-shadow:none}
+.ai-form:focus-within{border-color:color-mix(in srgb,var(--brand) 55%,var(--line))}
+html:root[data-theme] .ai-form textarea,html:root[data-theme] .ai-form textarea:focus,html:root[data-theme] .ai-form textarea:focus-visible{flex:1;min-width:0;resize:none;border:0!important;outline:0!important;box-shadow:none!important;background:transparent!important;border-radius:0!important;font-size:16px;line-height:1.4;padding:8px 0;margin:0;max-height:120px;min-height:0;height:auto;color:var(--text);-webkit-appearance:none;appearance:none}
 .ai-send{width:38px;height:38px;border-radius:50%;flex:none;display:grid;place-items:center;color:#fff;background:linear-gradient(135deg,var(--ig-1,#45A6FF),var(--ig-2,#2F5FE8))}
 .ai-send:disabled{opacity:.35}
 .ai-send:not(:disabled):active{transform:scale(.94)}
@@ -166,3 +169,38 @@
 .ai-sgs[hidden]{display:none}
 .ai-sgs button{flex:none;padding:7px 12px;border-radius:999px;font-size:12.5px;font-weight:500;color:var(--text);background:var(--card);border:1px solid var(--line);white-space:nowrap}
 .ai-sgs button:active{background:var(--hover)}
+
+/* ===== v7.6.5 (agent C) ===== */
+/* chat theme: bubbles / cards stay readable on the gradient */
+.ai-page .ai-card{background:color-mix(in srgb,var(--card) 92%,transparent)}
+.ai-page .ai-sgs button{background:color-mix(in srgb,var(--card) 90%,transparent)}
+/* grouped position cards: one card, rows separated by lines only (no card in card) */
+.ai-pg+.ai-pg{border-top:1px solid var(--line);margin-top:2px}
+.ai-pgh{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 0 2px;font-size:11.5px;font-weight:700;letter-spacing:.02em;color:var(--muted);text-transform:uppercase}
+.ai-pgh b{font-size:12px;text-transform:none}
+.ai-pg .ai-po:last-child{border-bottom:0}
+.ai-po{align-items:flex-start}
+.ai-pn b{display:flex;align-items:center;gap:6px;min-width:0}
+.ai-plb{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ai-pn em{flex:none;margin-left:0;font-size:10.5px;padding:1px 6px;border-radius:5px;background:var(--input);color:var(--text-2)}
+.ai-pn em.up{background:var(--up-bg);color:var(--up)}.ai-pn em.down{background:var(--down-bg);color:var(--down)}
+.ai-pn small+small{margin-top:1px}
+.ai-pp{padding-top:1px}
+.ai-pp small{color:var(--muted)}.ai-pp small.up{color:var(--up)}.ai-pp small.down{color:var(--down)}
+.ai-wr{width:100%;text-align:left;padding:2px 0;border-radius:6px}
+.ai-wr:active{background:var(--hover)}
+.ai-card .ai-kv+.ai-pgh{border-top:1px solid var(--line)}
+/* support page answer: plain area inside the section, its link cards are the only boxes */
+.ai-solc{margin:0;padding:12px 0 0;border-top:1px solid var(--line);background:none;border-radius:0}
+/* deep link highlight on the opened page */
+.ai-flash{animation:aiFlash 1.2s ease 2;border-radius:10px}
+@keyframes aiFlash{0%,100%{box-shadow:0 0 0 0 transparent}40%{box-shadow:0 0 0 3px color-mix(in srgb,var(--brand) 55%,transparent)}}
+/* "Back to AI support": small floating button, bottom-left above the nav bar, only after opening a page from an AI answer */
+.ai-back{position:fixed;left:max(12px,env(safe-area-inset-left));bottom:76px;z-index:58;width:46px;height:46px;border-radius:50%;display:grid;place-items:center;color:#fff;
+  background:linear-gradient(135deg,var(--ig-1,#45A6FF),var(--ig-2,#2F5FE8));box-shadow:0 6px 18px rgba(20,60,160,.35),0 0 0 2px color-mix(in srgb,var(--bg) 80%,transparent);
+  opacity:0;transform:translateY(8px) scale(.9);transition:opacity .18s ease,transform .18s ease}
+.ai-back.on{opacity:1;transform:none}
+.ai-back[hidden]{display:none}
+.ai-back:active{transform:scale(.93)}
+.ai-back-i{display:grid;place-items:center}
+.ai-back-a{position:absolute;left:-3px;top:-3px;width:19px;height:19px;border-radius:50%;display:grid;place-items:center;background:var(--card);color:var(--brand-2,var(--brand));box-shadow:0 1px 4px rgba(0,0,0,.25)}
