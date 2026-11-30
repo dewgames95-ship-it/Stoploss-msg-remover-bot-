@@ -176,22 +176,24 @@ const txOf = m => (readS(m).tx || []);
 const isWd = x => x.kind === "withdrawal";
 const isDep = x => x.kind === "deposit" && !/^Earn/.test(x.method || "");
 function events(){
-  const s = readS("real"), out = [];
+  const s = readS("real"), out = [], fd = window.ADMF ? ADMF.events() : [], fref = new Set(fd.map(e => e.ref).filter(Boolean));   /* v7.6.5: + admin activity feed (js/nlink.js) */
   txOf("real").forEach(x => {
+    if (fref.has(x.id)) return;
     if (isWd(x)) out.push({k:"wd", id:x.id, t:x.t, ic:"out", a:`Withdrawal request ${n2(x.amount)} ${esc(x.coin || "USDT")}`, b:`${esc(x.method || "")} · ${esc(x.status || "")}`, st:x.status});
     else if (isDep(x)) out.push({k:"dep", id:x.id, t:x.t, ic:"fin", a:`Deposit ${n2(x.amount)} USDT`, b:`${esc(x.method || "")}${x.status ? " · " + esc(x.status) : ""}`, st:x.status});
   });
-  (s.fut.history || []).slice(0, 30).forEach(h => out.push({k:"trade", id:h.id, t:h.closed, ic:"trade", a:`Futures ${esc(h.sym || "")} ${esc(h.side || "")} closed`, b:`${n2(h.margin)} USDT margin`, r:sgn(h.profit || 0), up:(h.profit || 0) >= 0}));
-  (s.history || []).slice(0, 30).forEach(h => out.push({k:"trade", id:h.id, t:h.closed || h.open, ic:"clock", a:`Up / Down ${esc(h.sym || "")} ${esc(h.result || "")}`, b:`${n2(h.amount)} USDT`, r:sgn(h.profit || 0), up:(h.profit || 0) >= 0}));
-  return out.filter(x => x.t).sort((a, b) => b.t - a.t).slice(0, 80);
+  (s.fut.history || []).slice(0, 30).forEach(h => fref.has(h.id) || out.push({k:"trade", id:h.id, t:h.closed, ic:"trade", a:`Futures ${esc(h.sym || "")} ${esc(h.side || "")} closed`, b:`${n2(h.margin)} USDT margin`, r:sgn(h.profit || 0), up:(h.profit || 0) >= 0}));
+  (s.history || []).slice(0, 30).forEach(h => fref.has(h.id) || out.push({k:"trade", id:h.id, t:h.closed || h.open, ic:"clock", a:`Up / Down ${esc(h.sym || "")} ${esc(h.result || "")}`, b:`${n2(h.amount)} USDT`, r:sgn(h.profit || 0), up:(h.profit || 0) >= 0}));
+  fd.forEach(e => out.push(e));
+  return out.filter(x => x.t).sort((a, b) => b.t - a.t).slice(0, 200);
 }
 const KSEEN = "nt_adm_seen";
 const seenT = () => +rd(KSEEN, 0) || 0;
 const markSeen = () => wr(KSEEN, Date.now());
-const unread = () => events().filter(e => e.k !== "trade" && e.t > seenT()).length;
+const unread = () => events().filter(e => (e.k !== "trade" || e.feed) && e.t > seenT()).length;
 const pendWd = () => txOf("real").filter(x => isWd(x) && x.status === "Processing");
 const pendDep = () => txOf("real").filter(x => isDep(x) && x.status === "Pending");
-const pendCount = () => pendWd().length + pendDep().length;
+const pendCount = () => pendWd().length + pendDep().length + (window.ADMK ? ADMK.pending() : 0);
 
 function activity(){
   const s = readS(), out = [];
@@ -391,6 +393,8 @@ const SECS = [
   {k:"hdw", t:"HD Wallet", i:"key", d:"Deposit addresses from a seed", tip:"hdw"},
   {k:"brand", t:"Branding", i:"brand", d:"App name and logo", tip:"brand"},
   {k:"ai", t:"AI Assistant", i:"ai", d:"API key, model, rules", tip:"ai"},
+  {k:"promo", t:"Rewards and Referral", i:"gift", d:"Reward tasks, referral %, valid-referral rules", tip:"promo"},   /* v7.6.5 (js/admin4.js) */
+  {k:"banners", t:"Banners", i:"image", d:"Banner carousels of every section", tip:"banners"},   /* v7.6.5 (js/admin4.js) */
   {k:"settings", t:"Settings", i:"cog", d:"Banner, maintenance, announcement", tip:"settings"}
 ];
 const NAVI = [["", "Overview", "dash"], ["users", "Users", "users"], ["trading", "Trading", "trade"], ["finance", "Finance", "wallet"], ["requests", "Requests", "inbox"]];
@@ -700,7 +704,7 @@ function setAdminBody(on){
   if (on){ if (forced == null) forced = el.dataset.theme || "dark"; el.dataset.theme = "dark"; const m = document.querySelector('meta[name="theme-color"]'); if (m) m.content = "#1F2630"; }
   else { if (forced != null){ el.dataset.theme = forced; forced = null; const m = document.querySelector('meta[name="theme-color"]'); if (m) m.content = forced === "light" ? "#F5F7FB" : "#1F2630"; } document.getElementById("a2nav")?.remove(); }
 }
-const ROUTES = {"": "dash", users:"users", user:"user", trading:"trading", games:"trading", predict:"trading", finance:"finance", requests:"requests", notifs:"notifs", brand:"brand", ai:"ai", hdw:"hdw", settings:"settings"};
+const ROUTES = {"": "dash", users:"users", user:"user", trading:"trading", games:"trading", predict:"trading", finance:"finance", requests:"requests", notifs:"notifs", brand:"brand", ai:"ai", hdw:"hdw", settings:"settings", promo:"promo", banners:"banners"};   /* v7.6.5: promo + banners screens live in js/admin4.js */
 Pages.admin = (p = []) => {
   if (!ok()){ setTimeout(() => { location.hash = "#/home"; }, 0); return {html:"", title:"Admin"}; }
   RC = {};
@@ -722,7 +726,7 @@ Pages.admin = (p = []) => {
     lastEv = Math.max(seenT(), Date.now());
     clearInterval(pollT); pollT = setInterval(() => {
       try {
-        const ev = events().filter(e => e.k !== "trade" && e.t > lastEv); if (ev.length){ lastEv = Math.max(...ev.map(e => e.t)); const e = ev[0]; U.buzz && U.buzz(14); toast(e.k === "wd" ? "New withdrawal request" : "New deposit", "info"); }
+        const ev = events().filter(e => (e.k !== "trade" || e.feed) && e.t > lastEv); if (ev.length){ lastEv = Math.max(...ev.map(e => e.t)); const e = ev[0]; U.buzz && U.buzz(14); window.NLINK && NLINK.next(e.link || "#/admin/notifs"); toast(e.feed ? `${e.name}: ${e.text}` : e.k === "wd" ? "New withdrawal request" : "New deposit", "info"); }
         const un = unread(), pc = pendCount(), b = r.querySelector("[data-ucount]"), bell = r.querySelector(".a2-bell");
         if (bell){ if (un && !b) bell.insertAdjacentHTML("beforeend", `<em class="a2-bd" data-ucount>${un > 9 ? "9+" : un}</em>`); else if (b){ if (un) b.textContent = un > 9 ? "9+" : un; else b.remove(); } }
         const pn = document.querySelector("[data-pcount]"); if (pn && !pc) pn.remove(); else if (pn) pn.textContent = pc > 9 ? "9+" : pc; else if (pc) drawNav(secOf(p));
@@ -766,5 +770,5 @@ if (A.isAdmin()){
   if ((!h || h === "home") && m === "admin") history.replaceState(null, "", "#/admin");
 }
 window.Admin2 = {ago, kfmt, downloadCsv, pill, kycPill, modePill, dtable, bindSort, confirmSheet, notifySheet, setFrozen, sendNote, uInfo, ownerId, drawCharts, V, A, I, P, esc, n2, n0, dstr, tstr, sgn, card, secH, kpi, empty, field, tog, kv, chips, bindChips, walletChips, tipBtn, showTip, TIPS, hbars, actRow, wic, wname, WK, WN, WI,
-  get view(){ return VIEW; }, setView, live, curMode, readS, run, peek, bal, totalOf, adjust, adjustSheet, walletHref, userNotify, fin, setFin, toApp, toAdmin, open:openAdmin, stats, rd, wr, events};
+  get view(){ return VIEW; }, setView, live, curMode, readS, run, peek, bal, totalOf, adjust, adjustSheet, walletHref, userNotify, fin, setFin, toApp, toAdmin, open:openAdmin, stats, rd, wr, events, pendCount};
 })();

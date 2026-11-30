@@ -347,9 +347,9 @@ function checkIn(){
 const level = () => { const xp = S().rewards.xp; return {lvl: Math.floor(xp/200) + 1, cur: xp % 200, need:200, xp}; };
 
 /* ---- Vault (Earn) ---- */
-const APR = 0.08;
+const APR = 0.24;
 /* Earn total = flexible vault + locked products (principal + accrued simple interest) */
-function earnValue(){ const L = (S().earn?.locked || []), now = Date.now(); return vaultValue() + L.reduce((a, x) => a + x.amount * (1 + x.apr * Math.min(now - x.start, x.days * 864e5) / 31536e6), 0); }
+function earnValue(){ const L = (S().earn?.locked || []), now = Date.now(); return vaultValue() + L.reduce((a, x) => a + x.amount * (1 + x.apr * Math.max(0, Math.min(now, x.flex ? Infinity : x.start + x.days * 864e5) - (x.last || x.start)) / 31536e6), 0); }
 function vaultValue(){ const v = S().vault; return v.bal * (1 + APR * (Date.now() - v.since) / 31536e6); }
 function vaultMove(amount, dir){
   const v = S().vault, cur = vaultValue();

@@ -988,14 +988,14 @@ Pages.trade = (params) => {
       </div>
       <div class="bx-pay"><small>Payout (win)${qBtn("bpay")}</small><b class="num" id="po"></b><span class="pp" id="ppct"></span></div>
     </div>
-    <div class="bx-trow"><div class="bx-tl"><span>Time period</span><span class="bx-exat" id="exat"></span></div>
+    <div class="bx-trow"><div class="bx-tl"><span>Time period</span></div>
     <div class="bx-time" id="exps">${QUICK_EXPS.map(x => `<button class="exp-chip" data-e="${x}"><b>${expLabel(x)}</b></button>`).join("")}<button class="exp-chip bx-tsel" data-timepick type="button" aria-label="Choose expiry time">${ic("clock", 16, 2)}<b id="tsl"></b></button></div></div>
     <div class="ud"><button class="btn btn-up" data-dir="up"><span class="row" style="gap:4px">${ic("up",18,3)} ${esc(t("Up"))}</span><small id="upP"></small></button><button class="btn btn-down" data-dir="down"><span class="row" style="gap:4px">${ic("down",18,3)} ${esc(t("Down"))}</span><small id="dnP"></small></button></div>
     <div class="bx-nofee">No fee</div>
     <div class="bx-meta"><span>Avbl <b class="num" id="ob"></b> USDT <button class="wl-plus" data-wlto="binary" aria-label="Transfer in">${ic("plus",12,3)}</button></span><span class="label">Min 0.1 · Max ${(U.store.s.admin?.maxBet ?? 5000).toLocaleString("en-US")} USDT</span></div>
     <div id="note" style="margin-top:8px"></div><div class="err-msg" id="err" role="alert"></div>
   </section>
-  <div class="ptabs" style="margin-top:0"><button class="on" data-pt="pos">Positions (<span id="pc">0</span>)</button><button data-pt="hist">History</button></div>
+  <div class="ptabs" style="margin-top:0"><button class="on" data-pt="pos">Positions (<span id="pc">0</span>)</button><button data-pt="hist">History</button><a class="ptb-l" href="#/copy/binary">AI Copy Trading</a></div>
   <div id="plist"></div></div>`;
 
   function renderPx(){
@@ -1054,7 +1054,7 @@ Pages.trade = (params) => {
     const list = $("#plist"); $("#pc").textContent = s.positions.length;
     if (ptab === "pos"){
       list.innerHTML = s.positions.length ? s.positions.slice().reverse().map(pos => { const p = M.get(pos.sym); return `<div class="pc" data-id="${pos.id}"><div class="pc-h"><span class="side-b ${pos.dir==="up"?"l":"s"}">${pos.dir==="up"?"▲":"▼"}</span><button class="sym" data-open="${pos.sym}">${esc(M.label(p))}</button><span class="perp">${pos.dir==="up"?"Up":"Down"}</span><span class="perp">${expLabel(pos.expiry)}</span><span class="grow"></span><b class="num brand-c" data-cd></b></div>
-        <div class="pc-g"><div><span>Amount (USDT)</span><b class="num">${money(pos.amount)}</b></div><div><span>Entry Price</span><b class="num">${M.fmtPx(p,pos.entry)}</b></div><div><span>PNL (USDT)</span><b class="num" data-pnl></b></div><div><span>Payout</span><b class="num">${money(pos.amount*E.RATIO)}</b></div><div><span>Mark Price</span><b class="num" data-now></b></div><div><span>Status ${qBtn("beven")}</span><b data-st></b></div></div><div class="prog"><i data-pg></i></div><div class="ph-t"><span>Expires at</span><b class="num">${clock(pos.exp)}</b></div></div>`; }).join("") : UI.emptyState("file", "No open positions");
+        <div class="pc-g"><div><span>Amount (USDT)</span><b class="num">${money(pos.amount)}</b></div><div><span>Entry Price</span><b class="num">${M.fmtPx(p,pos.entry)}</b></div><div><span>PNL (USDT)</span><b class="num" data-pnl></b></div><div><span>Payout</span><b class="num">${money(pos.amount*E.RATIO)}</b></div><div><span>Mark Price</span><b class="num" data-now></b></div><div><span>Status ${qBtn("beven")}</span><b data-st></b></div></div><div class="prog"><i data-pg></i></div></div>`; }).join("") : UI.emptyState("file", "No open positions");
       tick();
     } else {
       const h = s.history.slice(0, 60);

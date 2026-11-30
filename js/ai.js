@@ -21,6 +21,7 @@ async function ask(prompt, o = {}){
   contents.push({role: "user", parts: [{text: String(prompt)}]});
   const body = {contents, systemInstruction: {parts: [{text: sys}]}};
   if (o.json) body.generationConfig = {responseMimeType: "application/json"};
+  if (o.temperature != null) body.generationConfig = Object.assign(body.generationConfig || {}, {temperature: o.temperature});   /* v7.6.5: varied, natural wording */
   const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), o.timeout || 25000);
   try {
     const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(o.model || c.model || "gemini-flash-latest")}:generateContent`, {

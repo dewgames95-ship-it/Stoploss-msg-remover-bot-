@@ -138,7 +138,7 @@ function optClose(id){
 function pEarn(s){
   const L = (s.earn && s.earn.locked) || [], vb = +(s.vault && s.vault.bal) || 0, now = Date.now();
   return `<div class="a3-g3">${tile("Flexible balance", n2(vb) + " USDT")}${tile("Locked plans", String(L.filter(x => !x.flex).length))}${tile("Wallet", n2(bal("earn")) + " USDT")}</div>` +
-    (L.length ? L.map(x => { const acc = x.amount * x.apr * Math.min(now - x.start, x.days * 864e5) / 31536e6; return `<div class="a3-pc"><div class="a3-ph2"><div class="a3-pt"><b>${esc(x.coin || "USDT")} ${x.flex ? "Flexible" : x.days + "D locked"}</b><span>APR ${n2((x.apr || 0) * 100)}% · since ${dstr(x.start)}</span></div><div class="a3-pp"><b class="num">${n2(x.amount)}</b><small class="up">+${n2(acc)}</small></div></div></div>`; }).join("") : emp("No Earn subscriptions."));
+    (L.length ? L.map(x => { const acc = x.amount * x.apr * Math.max(0, Math.min(now, x.flex ? Infinity : x.start + x.days * 864e5) - (x.last || x.start)) / 31536e6; return `<div class="a3-pc"><div class="a3-ph2"><div class="a3-pt"><b>${esc(x.coin || "USDT")} ${x.flex ? "Flexible" : x.days + "D locked"}</b><span>APR ${n2((x.apr || 0) * 100)}% · since ${dstr(x.start)}</span></div><div class="a3-pp"><b class="num">${n2(x.amount)}</b><small class="up">+${n2(acc)}</small></div></div></div>`; }).join("") : emp("No Earn subscriptions."));
 }
 /* ----- money game / prediction (read) ----- */
 function pGame(){

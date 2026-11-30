@@ -87,7 +87,7 @@ const FEATURES = [
     S("Follow a channel", "Pick a Telegram signals channel to follow.", [["rows", [3, 1, [["Signals Pro", "Follow"], ["Gold Desk", "Follow"], ["Swing Hub", "Following", "tm-up"]]]]]),
     S("Trades run for you", "New signals open trades on your exchange.", [["rows", [2, 0, [["BTC long", "+3.2%", "tm-up"], ["ETH short", "+1.1%", "tm-up"]]]]])]},
   {k:"earn", n:"Earn", s:"Grow idle USDT", i:"earn", h:152, go:"#/earn", steps:[
-    S("Pick a product", "Flexible can be redeemed any time.", [["tabs", [["Flexible", "Locked"], 0]], ["rows", [2, 0, [["USDT Flexible", "5.2% APR", "tm-up"], ["USDT 30D", "9.6% APR", "tm-up"]]]]]),
+    S("Pick a product", "Flexible can be redeemed any time.", [["tabs", [["Flexible", "Locked"], 0]], ["rows", [2, 0, [["USDT Flexible", "24.00% APR", "tm-up"], ["USDT 30D", "32.40% APR", "tm-up"]]]]]),
     S("Enter the amount", "See your estimated earnings first.", [["field", ["Amount", "500 USDT", 1]], ["field", ["Est. daily", "+0.07 USDT"]]]),
     S("Subscribe", "Interest is credited to your Earn wallet.", [["btns", [[["Subscribe", "bl"]], 0]]])]},
   {k:"wallet", n:"Deposit and Withdraw", s:"Move money in and out", i:"wallet", h:190, go:"#/deposit", steps:[
