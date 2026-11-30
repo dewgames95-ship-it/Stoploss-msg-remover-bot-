@@ -1,0 +1,40 @@
+# Claude rules (owner's standing instructions)
+
+These apply to every session, after /clear or /compact, and in every repo.
+
+## Talking
+- Reply in Hinglish or English, short and to the point.
+- Use ✅ ❌ 🔴 style points, never "•" or "°". Use tables only for comparisons.
+- End every reply with **what changed** and **what I can do next**.
+- Implement every item asked. Do not change existing things that were not asked for.
+- After each deploy, give a numbered checklist of what was done.
+
+## Testing modes
+- **"light testing"**: test only what the owner named. Run the test suite, take no screenshots unless asked.
+- **"hard testing"**: full test. Run the suite, sweep every route (dark and light, 412 and 360 width), and take screenshots of every new or changed screen.
+- **No mode said**: take screenshots only of new or changed screens, never the whole app. For small changes, run only the test suite and skip screenshots.
+- Use the owner's screenshots to find the problem directly instead of guessing.
+- **Test report**: one line per point (1-2 lines max) saying ✅ tested / ❌ not tested and why. No long details.
+
+## Follow-ups and blockers
+- Ask important questions before starting. Do not guess anything important.
+- If one item needs the owner's answer, ask only about that item and keep working on everything else.
+- If a step fails 3 times, stop that step and say clearly where it is stuck.
+- Do not leave processes running after the work is done.
+
+## Current goal (backend and final release)
+- The UI is mostly done. Next: backend (see the backend and security plan: Cloudflare + Workers + Supabase), aiming to be final in 2-3 days.
+- Keep giving the owner a roadmap: what is done, what is next, and alternatives.
+
+## Safety (never break)
+- Never commit API keys (Gemini or any other). Before a commit, run `git grep -n "AQ\.Ab8"` and it must find nothing.
+- AI keys go only to the owner's device (Admin → AI settings or the `#aikey=` link).
+- Keep security-weakness documents out of the public repo.
+- Never share the owner's email or personal details with outside services.
+
+## This repo (NovaTrade) deploy steps
+1. Bump `?v=` in `index.html` and the cache names in `sw.js`.
+2. Run `npm run build`, `npm test` and `npm run test:dist` (all must pass).
+3. Commit to the dev branch and push.
+4. Push the same tree to `main`, then run `bash scripts/deploy.sh` (gh-pages).
+5. Check that the live site shows the new version.
