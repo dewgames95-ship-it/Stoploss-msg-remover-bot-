@@ -161,6 +161,7 @@ async function pull(full){
     if (j.me && !list.some(x => x.id === j.me.id)) list.push(j.me);
     set(ACC, JSON.stringify(list));
   }
+  if (j.real && !viewing()) try { Cloud.onReal && Cloud.onReal(j.real); } catch {}
   m.since = j.now; saveMeta(m); lastPull = Date.now();
   try { U.bus.emit("admin"); U.bus.emit("notifs"); U.bus.emit("kyc"); U.bus.emit("rewards"); } catch {}
   if (Object.keys(reload).length){
@@ -260,7 +261,7 @@ function summary(){
   set(ACC, JSON.stringify(l));
 }
 
-const Cloud = window.Cloud = {on: ON, ok: null, login, register, logout, setPass, userDocs, sync: () => cycle(true), synced, isUser, viewing, viewUser, exitView, aiOn, ai, restoreDoc};
+const Cloud = window.Cloud = {on: ON, ok: null, login, register, logout, setPass, userDocs, sync: () => cycle(true), synced, isUser, viewing, viewUser, exitView, aiOn, ai, restoreDoc, token, call: (p, b) => api(p, b)};
 
 if (ON){
   setInterval(() => { if (!document.hidden) cycle(false); }, 4000);
