@@ -17,5 +17,9 @@
   "devDependencies": {
     "esbuild": "^0.24.0",
     "wrangler": "^3.114.17"
+  },
+  "dependencies": {
+    "@noble/hashes": "^1.7.1",
+    "@scure/bip32": "^1.6.2"
   }
 }

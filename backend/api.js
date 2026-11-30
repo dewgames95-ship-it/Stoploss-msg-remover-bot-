@@ -13,6 +13,9 @@
      admin/aiconfig {key?,model,system,rules,cap} -> {ok} (admin: AI key is stored on the server only)
      ai/chat       {prompt,system,history,json,temperature} -> {text}  (Gemini through the server) */
 
+import {walletRoutes, scanDeposits, balances, WErr} from "./wallet.js";
+export {scanDeposits};
+
 const CFG_PUBLIC = new Set(["nt_admin", "nt_brand", "nt_banners", "nt_adm_fin", "nt_adm_rw", "nt_adm_ref"]);
 const CFG_ADMIN = new Set(["nt_adm_notes", "nt_adm_feedL", "nt_adm_seen"]);
 const REC_KEYS = new Set(["nt_adm_feed", "nt_kyc_req", "nt_adm_msgq", "nt_adm_inbox"]);
@@ -121,7 +124,7 @@ R["sync/pull"] = async ({db, body, me}) => {
   const accounts = a.results.map(pubUser);
   const ai = await db.prepare("SELECT v FROM secrets WHERE k = 'ai'").first();
   let aiOn = false; try { aiOn = !!(ai && JSON.parse(ai.v).key); } catch {}
-  return {now: t, docs, cfg, recs, accounts, me: pubUser(me), flags: {ai: aiOn}};
+  return {now: t, docs, cfg, recs, accounts, me: pubUser(me), flags: {ai: aiOn}, real: await balances(db, me.id)};
 };
 
 R["sync/push"] = async ({db, body, me}) => {
@@ -252,6 +255,8 @@ export async function cleanup(env){
   await env.DB.batch([env.DB.prepare("DELETE FROM sessions WHERE exp < ?").bind(t), env.DB.prepare("DELETE FROM attempts WHERE t < ?").bind(t - 2 * 864e5)]);
 }
 
+walletRoutes(R, {E, limit});
+
 const OPEN = new Set(["auth/register", "auth/login"]);
 
 export async function handleApi(request, env, path){
@@ -267,7 +272,7 @@ export async function handleApi(request, env, path){
     const me = OPEN.has(path) ? null : await auth(db, request);
     return J(await fn({db, body, req: request, ip, me, env}));
   } catch (e) {
-    if (e instanceof E) return J({error: e.message}, e.s);
+    if (e instanceof E || e instanceof WErr) return J({error: e.message}, e.s);
     return J({error: "Server error. Please try again."}, 500);
   }
 }

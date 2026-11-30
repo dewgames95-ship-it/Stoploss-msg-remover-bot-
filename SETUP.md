@@ -52,6 +52,19 @@ The site URL is printed at the end, for example `https://novatrade.<your-name>.w
 Admin panel → **AI Assistant** → paste your Gemini API key (free at https://aistudio.google.com).
 - The key is saved on the server only. Users chat through the server and never see the key.
 
+## 5b. Real money deposits and withdrawals
+
+1. Admin panel → **HD Wallet**: connect your wallet. **xpub (watch-only)** is recommended, because then no private key is stored.
+2. Admin panel → **Real money (server)**:
+   - paste the same **xpub** (path m/44'/60'/0')
+   - choose the networks (BEP20 / ERC20), the minimums and the fees
+   - tap **Save**
+3. Each user gets their own USDT address under Real → Deposit.
+   - The server checks the chain every minute and credits deposits automatically.
+4. Withdrawals are held from the user's Spot wallet.
+   - Send the USDT from your own wallet, then tap **Mark paid** (or **Reject**, which refunds the user).
+5. In the Real account, products that do not run on the server yet show "Coming soon". The Demo account has everything.
+
 ## 6. Your own domain (optional)
 
 1. Add the domain to Cloudflare (Websites → Add a site) and follow the nameserver steps.
@@ -104,6 +117,7 @@ bash scripts/make-zip.sh       # clean zip for the next owner
 | Finance | Auto-credit deposits, auto-pay withdrawals |
 | Promo | Rewards tasks, referral % and rules, per-user overrides |
 | Banners | Home and section banners |
+| Real money (server) | Deposit setup (xpub, networks, minimums, fees), withdrawals to pay or reject, all deposits, total Real balances |
 | AI Assistant | Gemini key (server only), model, instructions, rules, daily limit |
 | Settings | Maintenance banner, payouts, game and prediction settings |
 
@@ -115,5 +129,6 @@ Every admin setting is saved on the server and applies to all users right away.
 - `backend/worker.js` serves `dist/` plus `/api/*`. The API is in `backend/api.js` and the tables are in `backend/schema.sql`.
 - `js/cloud.js` handles login, sessions and syncing each user's data to D1. Admin settings and records are shared.
   - On `localhost` and GitHub Pages the app runs device-only.
-- An hourly cron removes expired sessions.
+- A cron runs every minute and scans BSC/Ethereum for USDT deposits to users' addresses; once an hour it also removes expired sessions.
+- Real balances live only on the server (`backend/wallet.js`, tables `wallets` and `ledger` in micro-USDT).
 - Limits on the free plan: 100,000 requests per day, 5 GB database, 10 ms CPU per request.

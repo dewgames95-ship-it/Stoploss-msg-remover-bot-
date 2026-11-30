@@ -392,6 +392,7 @@ const SECS = [
   {k:"requests", t:"Requests", i:"inbox", d:"Pay withdrawals, approve deposits", tip:"requests"},
   {k:"notifs", t:"Notifications", i:"bell", d:"Real-account activity", tip:"notifs"},
   {k:"hdw", t:"HD Wallet", i:"key", d:"Deposit addresses from a seed", tip:"hdw"},
+  ...((window.Cloud && Cloud.on) ? [{k:"realfin", t:"Real money (server)", i:"wallet", d:"Deposits, withdrawals to pay, deposit setup", tip:"realfin"}] : []),   /* v7.8 (js/realwallet.js) */
   {k:"brand", t:"Branding", i:"brand", d:"App name and logo", tip:"brand"},
   {k:"ai", t:"AI Assistant", i:"ai", d:"API key, model, rules", tip:"ai"},
   {k:"promo", t:"Rewards and Referral", i:"gift", d:"Reward tasks, referral %, valid-referral rules", tip:"promo"},   /* v7.6.5 (js/admin4.js) */
@@ -705,7 +706,7 @@ function setAdminBody(on){
   if (on){ if (forced == null) forced = el.dataset.theme || "dark"; el.dataset.theme = "dark"; const m = document.querySelector('meta[name="theme-color"]'); if (m) m.content = "#1F2630"; }
   else { if (forced != null){ el.dataset.theme = forced; forced = null; const m = document.querySelector('meta[name="theme-color"]'); if (m) m.content = forced === "light" ? "#F5F7FB" : "#1F2630"; } document.getElementById("a2nav")?.remove(); }
 }
-const ROUTES = {"": "dash", users:"users", user:"user", trading:"trading", games:"trading", predict:"trading", finance:"finance", requests:"requests", notifs:"notifs", brand:"brand", ai:"ai", hdw:"hdw", settings:"settings", promo:"promo", banners:"banners"};   /* v7.6.5: promo + banners screens live in js/admin4.js */
+const ROUTES = {"": "dash", users:"users", user:"user", trading:"trading", games:"trading", predict:"trading", finance:"finance", requests:"requests", notifs:"notifs", brand:"brand", ai:"ai", hdw:"hdw", settings:"settings", promo:"promo", banners:"banners", realfin:"realfin"};   /* v7.6.5: promo + banners screens live in js/admin4.js */
 Pages.admin = (p = []) => {
   if (!ok()){ setTimeout(() => { location.hash = "#/home"; }, 0); return {html:"", title:"Admin"}; }
   RC = {};

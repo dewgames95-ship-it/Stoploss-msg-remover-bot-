@@ -6,7 +6,7 @@ workers_dev = true
 preview_urls = false
 
 [triggers]
-crons = ["17 * * * *"]   # hourly cleanup (free plan allows 5 cron triggers)
+crons = ["* * * * *"]   # every minute: USDT deposit scan (+ hourly cleanup at :17)
 
 [assets]
 directory = "./dist"
