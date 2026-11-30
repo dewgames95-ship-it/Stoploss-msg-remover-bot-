@@ -3,7 +3,6 @@
 const {$, esc, ic, store, toast, bus} = U;
 const S = () => store.s;
 const KA = "nt_accounts", KS = "nt_session", KM = "nt_admin";
-const ADMIN = {email:"admin@gmail.com", pass:"admin123"};
 const rd = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch { return d; } };
 const wr = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
 const accounts = () => rd(KA, []);
@@ -17,14 +16,9 @@ async function hash(email, pass){
     return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, "0")).join("");
   } catch { let h = 5381; for (const c of s) h = ((h << 5) + h + c.charCodeAt(0)) >>> 0; return "f" + h.toString(16); }
 }
-/* seed admin */
-const ready = (async () => {
-  const a = accounts();
-  if (!a.some(x => norm(x.email) === ADMIN.email)){
-    a.unshift({id:"adm_0001", name:"Admin", email:ADMIN.email, passHash: await hash(ADMIN.email, ADMIN.pass), ref:"", createdAt:Date.now(), role:"admin"});
-    saveAcc(a);
-  }
-})();
+/* v7.7: no built-in admin account any more. Admin = an account with role "admin" on the server (Cloud), set in the database. */
+const ready = Promise.resolve();
+const CL = () => window.Cloud && Cloud.on;
 
 /* ---------- session ---------- */
 const sess = () => rd(KS, null);
@@ -129,7 +123,7 @@ function authPage(mode){
     <button class="au-alt" data-w>${SV.wallet}<span>Connect Wallet</span></button>
     <button type="button" class="au-guest" data-guest>Continue as guest</button>
     <p class="au-sw">${reg ? 'Already have an account? <a href="#/login">Log In</a>' : 'New to NovaTrade? <a href="#/register">Create an account</a>'}</p>
-  </div><p class="au-foot">Account data is stored on this device. Trading involves risk.</p></div>`;
+  </div><p class="au-foot">${CL() ? "Your account is saved securely on our server." : "Account data is stored on this device."} Trading involves risk.</p></div>`;
   return {html, title: reg ? "Sign Up" : "Log In", mount(r){
     setBody(true);
     const f = r.querySelector("#auF"), q = s => r.querySelector(s);
@@ -164,8 +158,14 @@ function authPage(mode){
       keys.forEach(k => { const m = V[k](); setErr(ids[k], m); if (m && !bad) bad = ids[k]; });
       if (bad){ bad.focus?.(); U.buzz?.("err"); return; }
       const btn = q(".au-main"); btn.disabled = true; btn.classList.add("busy");
-      await ready; const email = norm(ids.e.value), list = accounts(), ph = await hash(email, ids.p.value), fe = q("#auFE");
+      await ready; const email = norm(ids.e.value), fe = q("#auFE");
       const fail = (m, el) => { btn.disabled = false; btn.classList.remove("busy"); if (el) setErr(el, m); else fe.textContent = m; U.buzz?.("err"); };
+      if (CL()){
+        try { setGuest(false); if (reg) await Cloud.register(ids.n.value.trim(), email, ids.p.value, (ids.r.value || "").trim().toUpperCase(), takeRet() || "#/home"); else await Cloud.login(email, ids.p.value, takeRet() || "#/home"); }
+        catch (er) { return fail(er.message || "Something went wrong. Please try again.", /email/i.test(er.message || "") && reg ? ids.e : null); }
+        return;
+      }
+      const list = accounts(), ph = await hash(email, ids.p.value);
       if (reg){
         if (list.some(x => norm(x.email) === email)) return fail("An account with this email already exists. Log in instead.", ids.e);
         const acc = {id:"u_" + U.uid(), name:ids.n.value.trim(), email, passHash:ph, ref:(ids.r.value || "").trim().toUpperCase(), createdAt:Date.now(), role:"user"};
@@ -214,7 +214,8 @@ function needAcctRoute(){ setRet("#/home"); location.hash = "#/login"; }
 
 /* ---------- logout ---------- */
 async function logout(){
-  if (!await U.confirmBox("Log out?", "You will need to log in again. Your data stays on this device.", "Log out", true)) return;
+  if (!await U.confirmBox("Log out?", CL() ? "You will need to log in again. Your data is saved to your account." : "You will need to log in again. Your data stays on this device.", "Log out", true)) return;
+  if (CL()) return Cloud.logout();
   try { localStorage.removeItem(KS); } catch {}
   store.saveNow(); location.hash = "#/login"; banner();
 }
@@ -251,5 +252,5 @@ if (window.E){
 mirror(); banner();
 
 /* admin panel: moved to js/admin2.js + js/admin3.js (v7.1); the old duplicate Pages.admin that used to live here was overridden by admin2.js and has been removed. */
-window.Auth = {isGuest, needAcct, logins, devName, me, isAdmin, logout, accounts, adminSettings: adm, saveAdmin: saveAdm, saveAccounts: saveAcc, hash, bypass, banner};
+window.Auth = {isGuest, needAcct, logins, devName, me, isAdmin, logout, accounts, adminSettings: adm, saveAdmin: saveAdm, saveAccounts: saveAcc, hash, bypass, banner, recLogin};
 })();

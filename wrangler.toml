@@ -1,0 +1,9 @@
+# Cloudflare Pages project (site + /api functions). Deploy: npm run cf:deploy
+name = "novatrade"
+pages_build_output_dir = "dist"
+compatibility_date = "2024-11-01"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "novatrade-db"
+database_id = "e28440c5-fb91-45b5-8c2e-84cc0ba58478"
