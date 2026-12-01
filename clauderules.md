@@ -37,7 +37,9 @@ These apply to every session, after /clear or /compact, and in every repo.
 
 ## Step 6 progress (server engines, owner chose option C = all engines, Real mode only)
 - Done v7.8.0: Real wallet ledger on server (backend/wallet.js), own USDT address per user from admin xpub, deposit scan cron every minute (BEP20/ERC20), held withdrawals (admin pays + marks paid / rejects = refund), server transfers. Real products not on server show "Coming soon" (js/realwallet.js GATED list); Demo unchanged.
-- Next order: Up/Down -> Futures -> Spot -> Options -> Prediction -> Money Game -> Earn -> Copy/AI copy/API trade -> Rewards. Remove each from GATED when its server engine is live.
+- Done v7.8.1: server engines live for Real: trade (Up/Down), futures, spot, options, cfd, apitrade (backend/eng_trade.js + prices.js, js/srv-trade.js), predict, racer (server decides result, per-user win %), earn, rewards/referral (backend/eng_more.js, js/srv-more.js), background notifications (backend/pushn.js Web Push + APK WorkManager polling, js/srv-notify.js, VAPID_PRIVATE secret set).
+- Still gated in Real: copy / AI copy (needs server copy-pot engine), bots, auto. Rewards starter tasks + daily check-in not on server yet.
+- Agent 3 (HD wallet: seed on server encrypted with SEED_KEY secret, all chains, sweeps, hot-wallet auto-pay) in progress on its worktree branch.
 
 ## Safety (never break)
 - Never commit API keys (Gemini or any other). Before a commit, run `git grep -n "AQ\.Ab8"` and it must find nothing.
