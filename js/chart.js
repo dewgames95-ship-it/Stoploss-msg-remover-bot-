@@ -314,10 +314,25 @@ function calcLiq(bs, q){
   /* v7.8.3 realistic amounts: the shape stays, the total is scaled to the open interest (Binance futures) or, without it, to recent traded value */
   const tot = totL + totS; let cap = liqCap(bs, L);
   if (tot > 0 && cap > 0 && cap < tot){ const f = cap / tot; totL *= f; totS *= f; groups.forEach(g => { g.usd *= f; g.m.forEach(v => v.usd *= f); }); past.forEach(v => v.usd *= f); }
+  liqReal(bs, L, past);
   const smx = past.reduce((a, v) => Math.max(a, v.usd), 0);
   return {groups, gmx: groups.reduce((a, g) => Math.max(a, g.usd), 0), past, pmx: smx, totL, totS, last, bias: liqBias(totL, totS), n: bs.length,
     chg: (last - bs[Math.max(0, L - 50)].close) / bs[Math.max(0, L - 50)].close * 100};
 }
+/* v7.8.4 real liquidations (OKX history ~24h + Binance / Bybit live, js/liq.js) replace the estimated tags on the candles they cover,
+   so the same candle is never counted twice: estimate before the real data starts, real data after */
+function liqReal(bs, L, past){
+  if (!window.LIQ || !liqLive.c || !LIQ.live) return;
+  const ev = LIQ.live([liqLive.c], 5000).filter(e => e.usd > 0 && e.ts); if (!ev.length) return;
+  const t0 = Math.min(...ev.map(e => e.ts)) / 1000, sec2 = L > 0 ? bs[L].time - bs[L - 1].time : 60;
+  if (t0 > bs[L].time + sec2) return;
+  for (let i = past.length - 1; i >= 0; i--) if (bs[past[i].j].time + sec2 > t0) past.splice(i, 1);
+  const m = new Map();
+  ev.forEach(e => { const t = e.ts / 1000; if (t < bs[0].time) return; let lo = 0, hi = L; while (lo < hi){ const md = (lo + hi + 1) >> 1; if (bs[md].time <= t) lo = md; else hi = md - 1; }
+    const side = e.s ? "l" : "s", k = lo + side, o = m.get(k) || {j: lo, side, usd: 0, pw: 0, real: true}; o.usd += e.usd; o.pw += e.usd * (e.px || bs[lo].close); m.set(k, o); });
+  m.forEach(o => past.push({j: o.j, side: o.side, usd: o.usd, p: o.pw / o.usd, real: true}));
+}
+let liqRealAt = 0;
 const liqOI = new Map();   /* sym -> {usd, t}: Binance futures open interest in USDT, refreshed every 5 min */
 function liqCap(bs, L){
   const o = liqOI.get(sym), P = M.get(sym) || {};
@@ -414,7 +429,7 @@ let liqLive = {c: "", stop: null, off: null};
 function liqLiveOff(){ liqLive.stop && liqLive.stop(); liqLive.off && liqLive.off(); liqLive = {c: "", stop: null, off: null}; }
 function liqLiveSync(c){
   if (!window.LIQ || !liqOn) c = "";
-  if (c !== liqLive.c){ liqLiveOff(); if (c){ liqLive = {c, stop: LIQ.watch([c], {live: false}), off: LIQ.on(() => { if (liqOn) liqBoxSync(); })}; } }
+  if (c !== liqLive.c){ liqLiveOff(); if (c){ liqLive = {c, stop: LIQ.watch([c], {live: false}), off: LIQ.on(() => { if (!liqOn) return; if (Date.now() - liqRealAt > 15000){ liqRealAt = Date.now(); liqData = null; drawLiq(); return; } liqBoxSync(); })}; } }
   if (!c) return null; const t = LIQ.coin(c); return t && t.ready ? t : null;
 }
 function liqBoxSync(){
