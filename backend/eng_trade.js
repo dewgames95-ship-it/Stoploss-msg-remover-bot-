@@ -106,8 +106,12 @@ function engine(env, ctx, uid, P, adm){
   X.bal = async w => { if (!balC) balC = await ctx.balances(db, uid); return +balC[w] || 0; };
   X.move = async (w, amt, kind, ref, note) => {
     amt = r6(amt); if (!amt) return; balC = null;
-    try { return await ctx.move(db, uid, w, amt, kind, ref, note); }
+    let r; try { r = await ctx.move(db, uid, w, amt, kind, ref, note); }
     catch (e) { if (/Insufficient/.test(e.message || "")) throw new E(WMSG[w] || "Insufficient balance"); throw e; }
+    /* Rewards / referral volume (backend/eng_more.js): money put into a new trade counts as volume */
+    const PR = {trade: ["bin", .02], futures: ["fut", .001], order: ["fut", .001], spot: ["spot", .001], option: ["opt", .01], cfd: ["cfd", .001]}[kind];
+    if (amt < 0 && PR && ctx.recordActivity) try { await ctx.recordActivity(db, uid, PR[0], -amt, -amt * PR[1]); } catch {}
+    return r;
   };
   X.rows = async (k, sym) => {
     const q = sym ? db.prepare("SELECT id, v FROM tpos WHERE uid = ? AND k = ? AND st = 0 AND sym = ?").bind(uid, k, sym) : db.prepare("SELECT id, v FROM tpos WHERE uid = ? AND k = ? AND st = 0").bind(uid, k);
