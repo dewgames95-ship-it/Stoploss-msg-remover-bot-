@@ -310,9 +310,22 @@ function calcLiq(bs, q){
     gs.forEach(g => { g.usd = g.m.reduce((a, v) => a + v.usd, 0); g.p = g.m.reduce((a, v) => a + v.p * v.usd, 0) / g.usd; g.i0 = Math.min(...g.m.map(v => v.i0)); g.side = sd; g.m.sort((a, b) => b.p - a.p); });
     gs.sort((a, b) => b.usd - a.usd).slice(0, 4).forEach(g => groups.push(g));
   });
-  const past = [...sweeps.values()].map(o => ({j:o.j, side:o.side, usd:o.usd, p:o.pw / o.usd})), smx = past.reduce((a, v) => Math.max(a, v.usd), 0);
+  const past = [...sweeps.values()].map(o => ({j:o.j, side:o.side, usd:o.usd, p:o.pw / o.usd}));
+  /* v7.8.3 realistic amounts: the shape stays, the total is scaled to the open interest (Binance futures) or, without it, to recent traded value */
+  const tot = totL + totS; let cap = liqCap(bs, L);
+  if (tot > 0 && cap > 0 && cap < tot){ const f = cap / tot; totL *= f; totS *= f; groups.forEach(g => { g.usd *= f; g.m.forEach(v => v.usd *= f); }); past.forEach(v => v.usd *= f); }
+  const smx = past.reduce((a, v) => Math.max(a, v.usd), 0);
   return {groups, gmx: groups.reduce((a, g) => Math.max(a, g.usd), 0), past, pmx: smx, totL, totS, last, bias: liqBias(totL, totS), n: bs.length,
     chg: (last - bs[Math.max(0, L - 50)].close) / bs[Math.max(0, L - 50)].close * 100};
+}
+const liqOI = new Map();   /* sym -> {usd, t}: Binance futures open interest in USDT, refreshed every 5 min */
+function liqCap(bs, L){
+  const o = liqOI.get(sym), P = M.get(sym) || {};
+  if ((!o || Date.now() - o.t > 3e5) && (P.type === "crypto" || P.src === "bnf")){ liqOI.set(sym, {usd: o ? o.usd : 0, t: Date.now()}); const s0 = sym;
+    restJSON((window.CONFIG || {}).BINANCE_FAPI, `/fapi/v1/openInterest?symbol=${s0}`).then(j => { const usd = (+j.openInterest || 0) * (bars.length ? bars[bars.length - 1].close : 0); if (usd > 0){ liqOI.set(s0, {usd, t: Date.now()}); if (sym === s0) liqData = null; } }).catch(() => {}); }
+  if (o && o.usd > 0) return o.usd * 0.6;   /* not every open position sits inside the map's price range */
+  let n = 0, v = 0; for (let i = Math.max(0, L - 29); i <= L; i++){ v += (bs[i].volume || 0) * bs[i].close; n++; }
+  return n ? v / n * 3 : 0;
 }
 const fmtUsd = v => "$" + (v >= 1e9 ? (v / 1e9).toFixed(2) + "B" : v >= 1e6 ? (v / 1e6).toFixed(1) + "M" : v >= 1e3 ? (v / 1e3).toFixed(1) + "K" : v.toFixed(0));
 const LQC = () => dark() ? {line:"252,213,53", blue:"46,107,255", lab:"rgba(18,22,30,.92)", txt:"#FCD535", btxt:"#DCE6FF", mut:"#B7BDC6", brd:"rgba(252,213,53,.35)"} : {line:"201,148,0", blue:"46,107,255", lab:"rgba(255,255,255,.96)", txt:"#8A5F00", btxt:"#1F4FD1", mut:"#474D57", brd:"rgba(201,148,0,.45)"};
