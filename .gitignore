@@ -9,4 +9,5 @@ tests/shots/
 
 # agent worktrees (local only)
 .claude/worktrees/
+# local Worker secrets (SEED_KEY etc.)
 .dev.vars
