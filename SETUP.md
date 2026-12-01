@@ -54,16 +54,25 @@ Admin panel → **AI Assistant** → paste your Gemini API key (free at https://
 
 ## 5b. Real money deposits and withdrawals
 
-1. Admin panel → **HD Wallet**: connect your wallet. **xpub (watch-only)** is recommended, because then no private key is stored.
+The setup command (step 3) also creates the Worker secret **SEED_KEY** (a random key, never shown). It encrypts the seed phrase stored on the server.
+- Keep it. If SEED_KEY is ever deleted or changed, the server can no longer read the seed: enter the seed phrase again in **HD Wallet**.
+- To set it by hand: `npx wrangler secret put SEED_KEY` and paste 64 random hex characters.
+- Optional: a free TronGrid API key makes TRON deposits more reliable: `npx wrangler secret put TRONGRID_KEY`.
+
+1. Admin panel → **HD Wallet** → connect your wallet:
+   - **Seed phrase** (12 or 24 words): stored encrypted on the server. The server can then pay withdrawals automatically and move deposits to your own address. Use a new wallet only for this site.
+   - or **xpub (watch-only)**: EVM xpub at m/44'/60'/0' (+ TRON xpub at m/44'/195'/0' for TRON). No private key on the server; you pay withdrawals yourself.
+   - Users who already have an address keep it: the server refuses a seed / xpub that gives different addresses.
 2. Admin panel → **Real money (server)**:
-   - paste the same **xpub** (path m/44'/60'/0')
-   - choose the networks (BEP20 / ERC20), the minimums and the fees
-   - tap **Save**
-3. Each user gets their own USDT address under Real → Deposit.
-   - The server checks the chain every minute and credits deposits automatically.
-4. Withdrawals are held from the user's Spot wallet.
-   - Send the USDT from your own wallet, then tap **Mark paid** (or **Reject**, which refunds the user).
-5. In the Real account, products that do not run on the server yet show "Coming soon". The Demo account has everything.
+   - **Destination addresses** (EVM + TRON): where deposits are moved (swept) after they are credited. Empty = coins stay on the deposit addresses.
+   - **Hot wallets**: send some native coin (ETH, BNB, POL, AVAX, TRX) to the hot wallet on each network you use. It pays withdrawals and the gas for sweeps. Also keep the stablecoins you want to pay out automatically.
+   - **Networks** and **Coins and fees**: switch deposits / withdrawals on or off, set fees, minimums and the sweep minimum. You can add any ERC20 / BEP20 / TRC20 token (contract + decimals).
+   - **Auto-pay**: on/off, min and max per withdrawal (default max 100 USDT). Advanced: cooldown per address (default 60 min), daily limit, TRON fee limit, your own RPC URLs.
+3. Each user gets one EVM address (Ethereum, BNB Chain, Polygon, Arbitrum, Optimism, Base, AVAX C-Chain) and one TRON address under Real → Deposit.
+   - The server checks the chains every few minutes and credits deposits in USDT (stablecoins 1:1, other coins at the Binance price).
+4. Withdrawals are held from the user at once. Auto-pay sends small ones; the rest wait in **Withdrawals**: **Pay now** (hot wallet), **Mark paid** (you paid yourself) or **Cancel** with a reason (refund; the user sees the reason).
+5. BTC, LTC, DOGE and SOL are not supported for Real deposits yet.
+6. In the Real account, products that do not run on the server yet show "Coming soon". The Demo account has everything.
 
 ## 5c. Background notifications (app closed too)
 
@@ -128,7 +137,7 @@ bash scripts/make-zip.sh       # clean zip for the next owner
 | Finance | Auto-credit deposits, auto-pay withdrawals |
 | Promo | Rewards tasks, referral % and rules, per-user overrides |
 | Banners | Home and section banners |
-| Real money (server) | Deposit setup (xpub, networks, minimums, fees), withdrawals to pay or reject, all deposits, total Real balances |
+| Real money (server) | Hot wallets, destinations, coins / networks / fees, auto-pay, withdrawals (Pay now / Mark paid / Cancel), deposits, sweeps |
 | AI Assistant | Gemini key (server only), model, instructions, rules, daily limit |
 | Settings | Maintenance banner, payouts, game and prediction settings |
 

@@ -7,7 +7,8 @@
    node scripts/cf.js admin <email>         make an existing account admin (sign up on the site first)
    node scripts/cf.js export                save the current admin settings as backend/defaults.json
                                             (the defaults a fresh install starts with; the AI key is never exported)
-   node scripts/cf.js deploy                build and deploy only */
+   node scripts/cf.js deploy                build and deploy only
+   setup also creates the Worker secret SEED_KEY (random, never printed) used to encrypt the HD wallet seed on the server. */
 const {execFileSync} = require("child_process");
 const fs = require("fs"), path = require("path"), zlib = require("zlib");
 const ROOT = path.join(__dirname, ".."), TOML = path.join(ROOT, "wrangler.toml"), DEF = path.join(ROOT, "backend", "defaults.json");
@@ -69,12 +70,27 @@ function setup(name){
     const d = JSON.parse(fs.readFileSync(DEF, "utf8")), t = Date.now(), q = [];
     for (const [k, v] of Object.entries(d.cfg || {})) if (CFG_KEYS.includes(k)) q.push(`INSERT OR IGNORE INTO gcfg (k, v, t) VALUES (${esc(k)}, ${esc(JSON.stringify(v))}, ${t})`);
     if (d.ai) q.push(`INSERT OR IGNORE INTO secrets (k, v, t) VALUES ('ai', ${esc(JSON.stringify(Object.assign({}, d.ai, {key: ""})))}, ${t})`);
+    if (d.hdw) q.push(`INSERT OR IGNORE INTO secrets (k, v, t) VALUES ('hdw', ${esc(JSON.stringify(hdwDefaults(d.hdw)))}, ${t})`);
     if (q.length) wr(["d1", "execute", DB, "--remote", "--command", q.join("; ")], {inherit: true});
   }
   deploy();
+  seedKey();
   try { vapid(); } catch (e){ console.log("Could not set VAPID_PRIVATE (" + String(e.message).split("\n")[0] + "). Run later:  node scripts/cf.js vapid"); }
   console.log("\nDone. Open your site, sign up, then run:  node scripts/cf.js admin <your-email>");
 }
+
+/* HD wallet: the Worker secret SEED_KEY encrypts the seed stored on the server. Created once with a random value (never printed).
+   Keep it: if it changes, the admin must enter the seed phrase again in Admin -> HD Wallet. */
+function seedKey(){
+  let names = [];
+  try { names = json(wr(["secret", "list", "--format", "json"])).map(x => x.name); } catch { try { names = json(wr(["secret", "list"])).map(x => x.name); } catch {} }
+  if (names.includes("SEED_KEY")){ log("SEED_KEY secret is already set (kept)"); return; }
+  log("Creating the SEED_KEY secret (random, not shown)");
+  const key = require("crypto").randomBytes(32).toString("hex");
+  execFileSync(process.platform === "win32" ? "npx.cmd" : "npx", ["wrangler", "secret", "put", "SEED_KEY"], {cwd: ROOT, input: key + "\n", stdio: ["pipe", "ignore", "inherit"]});
+}
+/* wallet-specific fields (xpub, hot wallets, destinations, own RPC URLs that may hold API keys) are never exported */
+const hdwDefaults = c => { const o = {}; for (const k of ["nets", "coins", "custom", "auto", "tronFeeLimit"]) if (c[k] !== undefined) o[k] = c[k]; return o; };
 
 function admin(email){
   if (!/^[^\s@']+@[^\s@']+\.[^\s@']+$/.test(email || "")) throw new Error("Usage: node scripts/cf.js admin <email>");
@@ -92,6 +108,8 @@ function exportDefaults(){
   for (const r of sql("SELECT k, v FROM gcfg")) if (CFG_KEYS.includes(r.k)) { try { out.cfg[r.k] = JSON.parse(unz(r.v)); } catch {} }
   const ai = sql("SELECT v FROM secrets WHERE k = 'ai'")[0];
   if (ai){ try { const c = JSON.parse(ai.v); delete c.key; out.ai = c; } catch {} }
+  const hd = sql("SELECT v FROM secrets WHERE k = 'hdw'")[0];
+  if (hd){ try { out.hdw = hdwDefaults(JSON.parse(hd.v)); } catch {} }
   fs.writeFileSync(DEF, JSON.stringify(out, null, 2) + "\n");
   console.log("Saved " + path.relative(ROOT, DEF) + " (" + Object.keys(out.cfg).length + " settings" + (out.ai ? " + AI settings" : "") + ")");
 }
@@ -103,5 +121,6 @@ try {
   else if (cmd === "export") exportDefaults();
   else if (cmd === "deploy") deploy();
   else if (cmd === "vapid") vapid();
-  else console.log("Usage: node scripts/cf.js setup [worker-name] | admin <email> | export | deploy | vapid");
+  else if (cmd === "seedkey") seedKey();
+  else console.log("Usage: node scripts/cf.js setup [worker-name] | admin <email> | export | deploy | vapid | seedkey");
 } catch (e) { console.error("\nError: " + (e.stderr || e.message || e)); process.exit(1); }
