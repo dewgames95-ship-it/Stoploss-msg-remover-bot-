@@ -121,5 +121,6 @@ try {
   else if (cmd === "export") exportDefaults();
   else if (cmd === "deploy") deploy();
   else if (cmd === "vapid") vapid();
-  else console.log("Usage: node scripts/cf.js setup [worker-name] | admin <email> | export | deploy | vapid");
+  else if (cmd === "seedkey") seedKey();
+  else console.log("Usage: node scripts/cf.js setup [worker-name] | admin <email> | export | deploy | vapid | seedkey");
 } catch (e) { console.error("\nError: " + (e.stderr || e.message || e)); process.exit(1); }
