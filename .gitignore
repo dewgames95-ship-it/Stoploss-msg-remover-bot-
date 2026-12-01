@@ -9,3 +9,4 @@ tests/shots/
 
 # agent worktrees (local only)
 .claude/worktrees/
+.dev.vars

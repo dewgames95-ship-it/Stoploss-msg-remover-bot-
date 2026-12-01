@@ -38,6 +38,17 @@ function deploy(){
   wr(["deploy"], {inherit: true});
 }
 
+/* Background notifications (backend/pushn.js): VAPID key pair. The private key (JWK) is a Worker secret; the public key is derived from it by the Worker. */
+function vapid(){
+  let have = [];
+  try { have = json(wr(["secret", "list"])).map(x => x.name); } catch {}
+  if (have.includes("VAPID_PRIVATE")){ console.log("VAPID_PRIVATE already set."); return; }
+  log("Creating the VAPID key for background notifications");
+  const {privateKey} = require("crypto").generateKeyPairSync("ec", {namedCurve: "prime256v1"});
+  const jwk = JSON.stringify(privateKey.export({format: "jwk"}));
+  execFileSync(process.platform === "win32" ? "npx.cmd" : "npx", ["wrangler", "secret", "put", "VAPID_PRIVATE"], {cwd: ROOT, input: jwk, stdio: ["pipe", "inherit", "inherit"]});
+}
+
 function setup(name){
   if (name){ if (!/^[a-z0-9-]{1,50}$/.test(name)) throw new Error("Worker name: lowercase letters, numbers and - only"); setName(name); }
   log("Checking the D1 database");
@@ -61,6 +72,7 @@ function setup(name){
     if (q.length) wr(["d1", "execute", DB, "--remote", "--command", q.join("; ")], {inherit: true});
   }
   deploy();
+  try { vapid(); } catch (e){ console.log("Could not set VAPID_PRIVATE (" + String(e.message).split("\n")[0] + "). Run later:  node scripts/cf.js vapid"); }
   console.log("\nDone. Open your site, sign up, then run:  node scripts/cf.js admin <your-email>");
 }
 
@@ -90,5 +102,6 @@ try {
   else if (cmd === "admin") admin(arg);
   else if (cmd === "export") exportDefaults();
   else if (cmd === "deploy") deploy();
-  else console.log("Usage: node scripts/cf.js setup [worker-name] | admin <email> | export | deploy");
+  else if (cmd === "vapid") vapid();
+  else console.log("Usage: node scripts/cf.js setup [worker-name] | admin <email> | export | deploy | vapid");
 } catch (e) { console.error("\nError: " + (e.stderr || e.message || e)); process.exit(1); }

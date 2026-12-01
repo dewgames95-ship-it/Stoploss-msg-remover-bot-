@@ -5,6 +5,7 @@
     "test": "node tests/smoke.js",
     "test:shots": "node tests/smoke.js --shots",
     "build": "node scripts/build.js",
+    "test:push": "node tests/pushn.js",
     "test:dist": "TEST_ROOT=dist node tests/smoke.js",
     "deploy": "bash scripts/deploy.sh",
     "cf:deploy": "node scripts/cf.js deploy",

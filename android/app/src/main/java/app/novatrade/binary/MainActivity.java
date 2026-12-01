@@ -53,6 +53,8 @@ public class MainActivity extends Activity {
     long downloadId = -1;
     boolean errorShown = false;
     long lastCheck = 0;
+    static volatile boolean foreground = false;   // PushWorker skips the system notification while the app is open (the web app shows its own)
+    String pendingLink = null;                    // deep link from a tapped background alert, opened with NLINK.go() once the page is ready
 
     @Override
     protected void onCreate(Bundle state) {
@@ -84,6 +86,8 @@ public class MainActivity extends Activity {
                 return true;
             }
             @Override
+            public void onPageFinished(WebView v, String url) { deliverLink(); }
+            @Override
             public void onReceivedError(WebView v, WebResourceRequest r, WebResourceError e) {
                 if (r.isForMainFrame()) showOffline();
             }
@@ -110,9 +114,35 @@ public class MainActivity extends Activity {
             }
         });
 
+        takeLink(getIntent());
         if (state != null) web.restoreState(state);
         else web.loadUrl(SITE);
         checkForUpdate(false);
+    }
+
+    /** A tapped background alert carries its page in the "link" extra ("#/wallet?sec=txs" or "msg:<id>"). */
+    void takeLink(Intent i) {
+        if (i == null) return;
+        String l = i.getStringExtra("link");
+        i.removeExtra("link");
+        if (l != null && l.matches("^(#/[\\w\\-./?=&%:]*|msg:[\\w\\-]+)$")) pendingLink = l;
+    }
+
+    void deliverLink() {
+        final String l = pendingLink;
+        if (l == null || web == null) return;
+        pendingLink = null;
+        String js = "(function(l,n){var t=setInterval(function(){if(window.NLINK&&window.NLINK.go){clearInterval(t);window.NLINK.go(l);}else if(--n<0)clearInterval(t);},300);})("
+            + JSONObject.quote(l) + ",40)";
+        web.evaluateJavascript(js, null);
+    }
+
+    @Override
+    protected void onNewIntent(Intent i) {
+        super.onNewIntent(i);
+        setIntent(i);
+        takeLink(i);
+        deliverLink();
     }
 
     int BuildConfigVersion() {
@@ -157,6 +187,15 @@ public class MainActivity extends Activity {
             });
         }
         @JavascriptInterface public int version() { return BuildConfigVersion(); }
+        /** Background alerts: NativeApp.setPushDevice(deviceToken, "https://site/") starts the 15-min check of /api/pushn/inbox (see PushWorker). */
+        @JavascriptInterface public void setPushDevice(String token, String baseUrl) {
+            if (token == null || !token.matches("[0-9a-f]{64}") || baseUrl == null || !baseUrl.startsWith(SITE)) return;
+            PushWorker.enable(getApplicationContext(), token, SITE);
+            if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED)
+                runOnUiThread(() -> requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS}, 22));
+        }
+        /** Logout of a normal user: stop checking. */
+        @JavascriptInterface public void clearPushDevice() { PushWorker.disable(getApplicationContext()); }
         @JavascriptInterface public void checkUpdate() { checkForUpdate(true); }
         /** Share a PNG (base64, no data: prefix) to WhatsApp and other apps: NativeApp.shareImage(b64, "pnl.png", "text") */
         @JavascriptInterface public void shareImage(String b64, String name, String text) {
@@ -351,12 +390,15 @@ public class MainActivity extends Activity {
     @Override
     protected void onPause() {
         super.onPause();
+        foreground = false;
         if (web != null) web.evaluateJavascript("window.__appBg=true;window.dispatchEvent(new Event('native-pause'))", null);
     }
 
     @Override
     protected void onResume() {
         super.onResume();
+        foreground = true;
+        PushWorker.runNow(getApplicationContext());
         if (web != null) web.evaluateJavascript("window.__appBg=false;window.dispatchEvent(new Event('native-resume'))", null);
         if (errorShown && online()) { errorShown = false; web.loadUrl(SITE); }
         // re-check for a new APK when the app comes back from background (at most every 30 min)
