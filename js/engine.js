@@ -76,8 +76,10 @@ function settle(pos){
 
 setInterval(() => {
   const now = Date.now();
-  [...S().positions].forEach(pos => { if (now >= pos.exp) settle(pos); });
-  fundingTick(now);
+  if (!(window.SRVT && SRVT.on())){   /* v7.9: Real on the server: expiry and funding run on the server (js/srv-trade.js) */
+    [...S().positions].forEach(pos => { if (now >= pos.exp) settle(pos); });
+    fundingTick(now);
+  }
   bus.emit("sec");
 }, 250);
 /* Funding every 8h (00:00 / 08:00 / 16:00 UTC): longs pay shorts at FUND_RATE of notional */
@@ -266,7 +268,7 @@ function adjustMargin(id, delta){
   store.save(); bus.emit("positions"); return null;
 }
 bus.on("tick", (sym, px) => {
-  F().orders.filter(o => o.sym === sym).forEach(o => {
+  if (!(window.SRVT && SRVT.on())) F().orders.filter(o => o.sym === sym).forEach(o => {
     if (o.side === "long" ? px <= o.price : px >= o.price){
       F().orders = F().orders.filter(x => x.id !== o.id);
       addToPosition(sym, o.side, o.margin, o.lev, o.price, o.fee, o.mode || "cross", o.tp, o.sl); refreshLiq();
@@ -275,7 +277,7 @@ bus.on("tick", (sym, px) => {
       U.toast("Limit order filled", "ok"); U.fx("open"); bus.emit("positions");
     }
   });
-  F().positions.filter(p => p.sym === sym).forEach(p => {
+  if (!(window.SRVT && SRVT.on())) F().positions.filter(p => p.sym === sym).forEach(p => {
     const L = p.side === "long";
     if (p.liq > 0 && (L ? px <= p.liq : px >= p.liq)) closeFut(p.id, "liquidated", p.liq);
     else if (p.tp && (L ? px >= p.tp : px <= p.tp)) closeFut(p.id, "tp", px);

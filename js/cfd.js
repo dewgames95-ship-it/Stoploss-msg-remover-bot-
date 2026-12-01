@@ -118,6 +118,7 @@ const emit = () => bus.emit("cfd");
 /* ---------- trading ---------- */
 /* slip = adverse slippage in points (0-2) for manual market fills; 0 for TP/SL/stop-out/API */
 function openPos(sym, side, lots, lev, tp, sl, slip){
+  { const h = window.SRVT && SRVT.hook("cfd.open", openPos, arguments); if (h) return h.r; }   /* v7.9 Real: server (js/srv-trade.js) */
   const d = SP[sym], q = quote(sym);
   if (!q) return {err: "No price yet: Waiting for the live price"};
   if (!q.live) return {err: q.closed ? "Market closed: This market is closed right now" : "Price not live: Waiting for the live price"};
@@ -137,6 +138,7 @@ function openPos(sym, side, lots, lev, tp, sl, slip){
 }
 /* lots (optional) = partial close in steps of 0.01 lot; the rest stays open (at least 0.01 lot) */
 function closePos(id, reason, slip, lots){
+  { const h = window.SRVT && SRVT.hook("cfd.close", closePos, arguments); if (h) return h.r; }
   const P = D().positions, i = P.findIndex(x => x.id === id); if (i < 0) return null;
   const p = P[i], q = quote(p.sym), d = SP[p.sym];
   if (!q || !q.live) return {err: q && q.closed ? "Market closed: You can close once it reopens" : "Price not live: Try again in a moment"};
@@ -162,7 +164,7 @@ function autoNote(h, reason){
 }
 let busy = false;
 function check(){
-  if (busy) return; busy = true;
+  if (busy || (window.SRVT && SRVT.on())) return; busy = true;
   try {
     const P = D().positions; if (!P.length) return;
     for (const p of P.slice()){
@@ -365,6 +367,7 @@ function updEq(root){
   return a;
 }
 function modifyPos(id, tp, sl){
+  { const h = window.SRVT && SRVT.hook("cfd.modify", modifyPos, arguments); if (h) return h.r; }
   const p = D().positions.find(x => x.id === id); if (!p) return {err: "Position not found"};
   const q = quote(p.sym); if (!q) return {err: "No price yet"};
   tp = +tp || 0; sl = +sl || 0; const buy = p.side === "buy";

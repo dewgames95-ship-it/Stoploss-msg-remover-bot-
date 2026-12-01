@@ -47,6 +47,7 @@ function checkOrders(sym, price){
     applyFill(o, fp, true); });
 }
 function place({sym, side, type, price, qty, tp, sl}){
+  { const h = window.SRVT && SRVT.hook("spot.place", place, arguments); if (h) return h.r; }   /* v7.9 Real: server (js/srv-trade.js) */
   const p = M.get(sym), sp = spot(), coin = keyOf(sym);
   if (!p || !p.price) return {err:"Price unavailable"};
   if (p.closed) return {err:"Market closed — reopens with the next session"};
@@ -65,6 +66,7 @@ function place({sym, side, type, price, qty, tp, sl}){
   return {ok:true, order:o, filled: !sp.orders.includes(o)};
 }
 function cancel(id){
+  { const h = window.SRVT && SRVT.hook("spot.cancel", cancel, arguments); if (h) return h.r; }
   const sp = spot(), o = sp.orders.find(x => x.id === id); if (!o) return;
   sp.orders = sp.orders.filter(x => x.id !== id);
   if (o.side === "buy") store.addWallet("spot", o.qty * o.price, "spot");
@@ -78,7 +80,7 @@ function checkTpSl(sym, price){
   delete h.tp; delete h.sl; applyFill({sym, side:"sell", qty:q}, price, false);
   toast(tpHit ? "Take profit triggered" : "Stop loss triggered", tpHit ? "ok" : "bad", 3000);
 }
-if (!window.__spotTick){ window.__spotTick = true; bus.on("tick", (sym, price) => { try{ const sp = S().spot; if (sp?.orders?.length) checkOrders(sym, price); if (sp?.hold) checkTpSl(sym, price); }catch(e){ console.error(e); } }); }
+if (!window.__spotTick){ window.__spotTick = true; bus.on("tick", (sym, price) => { try{ if ((window.SRVT && SRVT.on())) return; const sp = S().spot; if (sp?.orders?.length) checkOrders(sym, price); if (sp?.hold) checkTpSl(sym, price); }catch(e){ console.error(e); } }); }
 
 function holdings(){
   const sp = spot(), out = [];
