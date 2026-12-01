@@ -13320,7 +13320,7 @@ window.dispatchEvent(new Event('tr-three'));
   // Car Bet (auto): the race favourite is the car the bet was set up with (racer.bet -> target)
   const _pickFav = pickRaceFavourite;
   pickRaceFavourite = function () {
-    if (!isAutoBetMode) return null;
+    if (!isAutoBetMode && !(MR.mode && MR.mode() === 'real')) return null;   // Real: the server decides manual races too
     const k = pendingBet && pendingBet.target;
     const c = k && cars.find(x => x.themeKey === k);
     return c ? c.id : _pickFav();

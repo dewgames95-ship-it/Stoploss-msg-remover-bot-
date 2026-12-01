@@ -97,6 +97,7 @@ function flexMove(a, dir){ const acc = flexAcc(), err = E.vaultMove(a, dir); if 
 /* Daily payout at 00:00 UTC: interest is credited to the Funding wallet, or compounded into the position when Auto-invest is on.
    Locked products also pay out the principal (and remaining interest) at maturity. */
 function settleMatured(){
+  if (window.EARN_SRV && EARN_SRV.on()) return false;   /* Real: the server pays interest and maturity */
   const e = earnS(), now = Date.now(); let changed = false, paid = 0, mat = 0;
   e.locked.slice().forEach(p => {
     const c = p.coin || "USDT", end = posEnd(p); let last = p.last || p.start, got = 0, n = 0;
@@ -159,6 +160,7 @@ function earnSubscribe(coin, days, done){
             const err = !price ? "Price unavailable. Try again shortly." : !(qty > 0) ? "Enter a valid amount." : usd < min ? `Minimum subscription is ${min} USDT (about ${eFmt(min / price, c)} ${c}).` : usd > avbl() + 1e-6 ? "Insufficient Earn balance" : !b.querySelector("#pmAg").checked ? "Please accept the Simple Earn terms." : "";
             b.querySelector("#pmEr").textContent = err; b.querySelector("#pmAf").classList.toggle("err", !!err && !(qty > 0 && usd >= min && usd <= avbl()));
             if (err){ UI.walletErr(err); return; }
+            if (window.EARN_SRV && EARN_SRV.on()){ EARN_SRV.sub(c, d, usd, auto).then(() => { U.fx("claim"); toast(`Subscribed ${eFmt(qty, c)} ${c}`, "ok"); U.closeLayer(); done && done(); }).catch(er => UI.walletErr(er.message || "Subscription failed")); return; }
             store.addWallet("earn", -usd, "earn"); const e = earnS();
             e.locked.push(d ? {id:U.uid(), coin:c, days:d, apr:a, amount:usd, qty, start:Date.now(), auto} : {id:U.uid(), coin:c, flex:true, days:36500, apr:a, amount:usd, qty, start:Date.now(), auto});
             store.save();
@@ -328,6 +330,7 @@ Pages.earn = () => {
       const e = earnS(), p = e.locked.find(x => x.id === id && x.flex); if (!p) return;
       const acc = Math.round(lockedAcc(p) * 100) / 100;
       if (!await U.confirmBox("Redeem " + p.coin + " Flexible?", `${eFmt(p.qty, p.coin)} ${p.coin} (${money(p.amount)} USDT) plus ${fmt(acc, 2)} USDT interest returns to your Earn wallet now.`, "Redeem")) return;
+      if (window.EARN_SRV && EARN_SRV.on()){ try { const st = await EARN_SRV.redeem(id); U.fx("claim"); toast(`Redeemed ${eFmt(p.qty, p.coin)} ${p.coin} + ${fmt(st.interest || 0, 2)} USDT interest`, "ok"); } catch (er) { toast(er.message || "Redeem failed", "bad"); } return renderPos(); }
       e.locked = e.locked.filter(x => x.id !== id); e.flexInt += acc; store.addWallet("earn", p.amount + acc, "earn"); store.save();
       S().tx.unshift({id:U.uid(), kind:"deposit", amount:p.amount + acc, method:"Earn redemption", t:Date.now()}); store.save();
       U.fx("claim"); toast(`Redeemed ${eFmt(p.qty, p.coin)} ${p.coin} + ${fmt(acc, 2)} USDT interest`, "ok"); renderPos();
@@ -344,6 +347,7 @@ Pages.earn = () => {
       if (rl){
         const p = earnS().locked.find(x => x.id === rl.dataset.rl); if (!p) return;
         if (!await U.confirmBox("Redeem early?", `Early redemption forfeits the interest accrued since the last daily payout (${fmt(lockedAcc(p), 2)} USDT). ${money(p.amount)} USDT principal returns to your Earn wallet now.`, "Redeem early", true)) return;
+        if (window.EARN_SRV && EARN_SRV.on()){ try { await EARN_SRV.redeem(p.id); U.fx("claim"); toast(`Redeemed ${money(p.amount)} USDT`, "ok"); } catch (er) { toast(er.message || "Redeem failed", "bad"); } return renderPos(); }
         const e2 = earnS(); e2.locked = e2.locked.filter(x => x.id !== p.id); store.addWallet("earn", p.amount, "earn"); store.save();
         S().tx.unshift({id:U.uid(), kind:"deposit", amount:p.amount, method:"Earn early redemption", t:Date.now()}); store.save();
         U.fx("claim"); toast(`Redeemed ${money(p.amount)} USDT`, "ok"); return renderPos();
@@ -720,6 +724,7 @@ Pages.notfound = () => ({title:"Page not found", html:`<div class="nf"><div clas
 window.EARNX = {
   coins: EARN_COINS, terms: TERMS, apr: (c, d) => eApr(c, d), price: c => ePrice(c), acc: p => lockedAcc(p),
   subscribe(c, d, usd){
+    if (window.EARN_SRV && EARN_SRV.on()) return {err: "Please subscribe on the Earn page."};
     const a = eApr(c, d), price = ePrice(c), min = d ? 10 : 1; usd = Math.round(+usd * 100) / 100;
     if (!price) return {err: "Price unavailable. Try again shortly."};
     if (!(usd >= min)) return {err: `Minimum subscription is ${min} USDT.`};
@@ -731,6 +736,7 @@ window.EARNX = {
     U.fx("claim"); return {ok:true};
   },
   redeem(id){
+    if (window.EARN_SRV && EARN_SRV.on()) return {err: "Please redeem on the Earn page."};
     const e = earnS(), p = e.locked.find(x => x.id === id && x.flex); if (!p) return {err: "Only flexible products can be redeemed here."};
     const acc = Math.round(lockedAcc(p) * 100) / 100;
     e.locked = e.locked.filter(x => x.id !== id); e.flexInt += acc; store.addWallet("earn", p.amount + acc, "earn");
@@ -738,6 +744,7 @@ window.EARNX = {
     U.fx("claim"); return {amount: p.amount + acc};
   },
   redeemFlexible(a){
+    if (window.EARN_SRV && EARN_SRV.on()) return {err: "Please redeem on the Earn page."};
     a = Math.round(+a * 100) / 100; if (!(a > 0)) return {err: "Enter a valid amount."};
     if (a > E.vaultValue() + 1e-9) return {err: "Amount exceeds your Flexible balance."};
     const err = flexMove(a, "out"); if (err) return {err};
