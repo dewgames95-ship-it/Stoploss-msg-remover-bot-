@@ -269,7 +269,7 @@ export const CTX = {E, limit, move, balances, notify, feed, alert, WALLETS, now,
 for (const m of MODULES) m.routes(R, CTX);
 export async function runCrons(env, minute){ for (const m of MODULES){ try { await m.cron(env, CTX, minute); } catch {} } }
 
-const OPEN = new Set(["auth/register", "auth/login"]);
+const OPEN = new Set(["auth/register", "auth/login", "pushn/inbox"]);   /* pushn/inbox: Android app polling, authorised by its device token */
 
 export async function handleApi(request, env, path){
   if (request.method === "OPTIONS") return new Response(null, {status: 204});

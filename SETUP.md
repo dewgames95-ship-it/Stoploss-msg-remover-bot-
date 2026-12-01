@@ -65,6 +65,17 @@ Admin panel → **AI Assistant** → paste your Gemini API key (free at https://
    - Send the USDT from your own wallet, then tap **Mark paid** (or **Reject**, which refunds the user).
 5. In the Real account, products that do not run on the server yet show "Coming soon". The Demo account has everything.
 
+## 5c. Background notifications (app closed too)
+
+Users and admins get a system notification for deposits, withdrawals and other account events. Tapping it opens the exact page.
+
+1. `node scripts/cf.js setup` creates the Worker secret `VAPID_PRIVATE` for you (a Web Push key pair). To do it by hand: `node scripts/cf.js vapid`. The public key is derived from it by the Worker; nothing goes into the code.
+   - Optional: `npx wrangler secret put VAPID_SUBJECT` with `mailto:you@example.com` (some push services want a contact address).
+2. Browsers / PWA: Web Push. Admins are asked right away in the admin panel, users once after login.
+3. Android APK: the app checks the server every ~15 minutes and each time it opens (Android does not allow Web Push inside a WebView). Needs the APK built from this version.
+4. Admin panel → **Notifications** → **Phone alerts**: see every admin device, remove one, or send a test. An admin device keeps getting admin alerts after logout; a normal user's device is removed on logout.
+5. Local dev: put `VAPID_PRIVATE=<JWK json>` in `.dev.vars` (this file is ignored by git).
+
 ## 6. Your own domain (optional)
 
 1. Add the domain to Cloudflare (Websites → Add a site) and follow the nameserver steps.

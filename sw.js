@@ -62,3 +62,26 @@ self.addEventListener("fetch", e => {
   }
   // everything else (Binance / biquote / CoinGecko APIs) goes straight to the network
 });
+
+/* Background notifications (backend/pushn.js): Web Push shows a system notification; a tap opens the app at the link (hash route). */
+self.addEventListener("push", e => {
+  let d = {};
+  try { d = e.data ? e.data.json() : {}; } catch { try { d = {body: e.data.text()}; } catch {} }
+  e.waitUntil(self.registration.showNotification(d.title || "NovaTrade", {
+    body: d.body || "", icon: "favicon.svg", badge: "favicon.svg", tag: d.link || undefined, renotify: !!d.link, data: {link: d.link || ""}
+  }));
+});
+self.addEventListener("notificationclick", e => {
+  e.notification.close();
+  const link = (e.notification.data && e.notification.data.link) || "";
+  e.waitUntil((async () => {
+    const list = await self.clients.matchAll({type: "window", includeUncontrolled: true});
+    for (const c of list){
+      if (new URL(c.url).origin !== self.location.origin) continue;
+      try { await c.focus(); } catch {}
+      c.postMessage({type: "nt-go", link});
+      return;
+    }
+    await self.clients.openWindow(self.registration.scope + link);
+  })());
+});
