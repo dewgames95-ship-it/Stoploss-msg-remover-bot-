@@ -62,6 +62,7 @@ const fnum = (v, dp = 3) => (v < 0 ? "-" : "") + Math.abs(v).toFixed(dp);
 /* ---------- global settlement ---------- */
 let refresh = null;
 function settleDue(){
+  if ((window.SRVT && SRVT.on())) return;   /* v7.9 Real: options settle on the server */
   const o = st(), now = Date.now(); let any = false;
   for (const pos of o.positions.slice()){
     if (pos.exp > now) continue;
@@ -293,6 +294,7 @@ Pages.options = (params) => {
   function renderAll(){ renderHead(); renderChain(); renderList(); }
 
   function commit(K, exp, qty, c){
+    { const h = window.SRVT && SRVT.hook("opt.buy", commit, arguments); if (h) return h.r; }
     const cost = Math.round(c.cost*100)/100; if (cost > store.wb("options") + 1e-9) return false;
     store.addWallet("options", -cost, "option");
     st().positions.push({id: U.uid(), base, type: side, strike: K, exp, qty, cost, entryMark: c.g.price, entrySpot: c.S, iv: c.g.iv, open: Date.now()});
@@ -609,6 +611,7 @@ Pages.options = (params) => {
     }, () => { stop(); ask && ask(); });
   }
   function doClose(id, c){
+    { const h = window.SRVT && SRVT.hook("opt.close", doClose, arguments); if (h) return h.r; }
     const o = st(), pos = o.positions.find(x => x.id === id), S = pos && spotOf(pos.base); if (!pos || S == null) return toast("Position already closed", "info");
     const payout = c.payout, pnl = payout - pos.cost;
     o.positions = o.positions.filter(x => x.id !== id);

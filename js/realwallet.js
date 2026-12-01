@@ -5,6 +5,7 @@
    - Admin: #/admin/realfin (deposits, withdrawals to pay, xpub, manual credit) and a Real wallet card on the user page. */
 (function(){
 const {esc, ic, store, toast, bus} = U;
+window.RW_LIVE = window.RW_LIVE || new Set();   /* server modules add the product names they run (js/srv-*.js) */
 const RC = () => !!(window.Cloud && Cloud.on && window.ACCT && ACCT.isReal() && Cloud.token && Cloud.token());
 const f2 = v => (Math.round((+v || 0) * 100) / 100).toLocaleString("en-US", {minimumFractionDigits: 2, maximumFractionDigits: 2});
 const W = ["spot", "funding", "futures", "binary", "options", "earn", "games", "predict", "cfd"];
@@ -21,6 +22,7 @@ function applyReal(w){
   applying = true; try { store.save(); bus.emit("balance", S.balance, "server"); } finally { applying = false; }
 }
 if (window.Cloud){ Cloud.onReal = applyReal; }
+window.RW = {RC, applyReal, GATED: null};
 
 /* Real: balances only change on the server */
 const addW = store.addWallet.bind(store), trW = store.transfer.bind(store);
@@ -46,7 +48,7 @@ function soon(name){
     mount(r){ r.querySelector("[data-demo]").onclick = () => ACCT.setMode("demo", false); }};
 }
 function gate(){
-  Object.keys(GATED).forEach(n => { const f = Pages[n]; if (!f || f.__rw) return; const g = function(...a){ return RC() ? soon(n) : f.apply(this, a); }; g.__rw = true; Pages[n] = g; });
+  Object.keys(GATED).forEach(n => { const f = Pages[n]; if (!f || f.__rw) return; const g = function(...a){ return RC() && !(window.RW_LIVE && RW_LIVE.has(n)) ? soon(n) : f.apply(this, a); }; g.__rw = true; Pages[n] = g; });
 }
 
 /* ---------- Deposit ---------- */

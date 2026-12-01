@@ -1,0 +1,542 @@
+/* Step 6, Agent 2: server engines for Prediction ("predict"), Money Game ("racer"), Earn ("earn"), Rewards / Referral ("rewards").
+   Real account only. Every price, result, fee and payout is decided here; the client only sends what the user clicked.
+   Wallets: predict -> "predict", Money Game -> "games", Earn -> "earn" (+ interest to "funding"), rewards -> their own wallet, referral -> "spot".
+   Other engines can count volume / fees for Rewards and referral commission with ctx.recordActivity(db, uid, product, volume, fee).
+   products: fut spot bin opt cfd pred game copy earn */
+const GAMMA = "https://gamma-api.polymarket.com", CLOB = "https://clob.polymarket.com";
+const DAY = 864e5, YR = 365 * DAY;
+const r2 = v => Math.round((+v || 0) * 100) / 100, r4 = v => Math.round((+v || 0) * 1e4) / 1e4, r6 = v => Math.round((+v || 0) * 1e6) / 1e6;
+const now = () => Date.now();
+const J = s => { try { return typeof s === "string" ? JSON.parse(s) : (s || []); } catch { return []; } };
+const P = (s, d) => { try { const v = JSON.parse(s); return v == null ? d : v; } catch { return d; } };
+const rnd = () => { const u = new Uint32Array(1); crypto.getRandomValues(u); return u[0] / 4294967296; };
+const uid6 = () => now().toString(36) + Array.from(crypto.getRandomValues(new Uint8Array(4)), x => x.toString(16).padStart(2, "0")).join("");
+
+async function getJ(url, opt = {}, ms = 6000){
+  const ac = new AbortController(), t = setTimeout(() => ac.abort(), ms);
+  try { const r = await fetch(url, Object.assign({signal: ac.signal}, opt)); if (!r.ok) throw new Error("HTTP " + r.status); return await r.json(); }
+  finally { clearTimeout(t); }
+}
+async function gunz(v){
+  if (v == null) return null; v = String(v); if (!v.startsWith("z:")) return v;
+  const bin = atob(v.slice(2)), b = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) b[i] = bin.charCodeAt(i);
+  return await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream("gzip"))).text();
+}
+const CC = new Map();
+/* admin settings (gcfg: nt_admin, nt_adm_rw, nt_adm_ref), cached 15 s */
+async function gcfg(db, k){
+  const c = CC.get(k); if (c && now() - c.t < 15000) return c.v;
+  let v = {}; try { const r = await db.prepare("SELECT v FROM gcfg WHERE k = ?").bind(k).first(); if (r && r.v) v = P(await gunz(r.v), {}) || {}; } catch {}
+  CC.set(k, {t: now(), v}); return v;
+}
+
+export function routes(R, ctx){
+  const {E, limit, move, balances, notify, feed} = ctx;
+  const adm = me => { if (me.role !== "admin") throw new E("Not allowed", 403); };
+  const real = me => { if (me.blocked) throw new E("Account suspended", 403); let ex = P(me.extra, {}); if (ex.frozen) throw new E("Your account is frozen. Please contact support.", 403); };
+
+  /* ================= Rewards activity + referral commission (used by every engine) ================= */
+  const REF_DEF = {base: 40, boost: 60, need: 5, minDep: 20, minVol: 100, over: {}};
+  async function refCfg(db){ const c = Object.assign({}, REF_DEF, await gcfg(db, "nt_adm_ref")); c.over = c.over || {}; ["base", "boost", "need", "minDep", "minVol"].forEach(k => { c[k] = +c[k] >= 0 ? +c[k] : REF_DEF[k]; }); return c; }
+  const LEDGER_P = {futures: "fut", spot: "spot", binary: "bin", options: "opt", cfd: "cfd"};
+  /* friends of a referral code with deposit + volume. Volume = recorded activity, or (TODO until the trade engines call ctx.recordActivity) the money moved by trade ledger rows */
+  async function friends(db, code, ownerId){
+    if (!code) return [];
+    const us = (await db.prepare("SELECT id, name, email, created FROM users WHERE ref = ? AND id != ? AND role != 'admin' LIMIT 200").bind(code, ownerId || "").all()).results;
+    if (!us.length) return [];
+    const ids = us.map(u => u.id), ph = ids.map(() => "?").join(",");
+    const dep = (await db.prepare(`SELECT uid, SUM(amt) s FROM deposits WHERE status = 'credited' AND uid IN (${ph}) GROUP BY uid`).bind(...ids).all()).results;
+    const act = (await db.prepare(`SELECT uid, p, v, f FROM act_tot WHERE uid IN (${ph})`).bind(...ids).all()).results;
+    const led = (await db.prepare(`SELECT uid, w, SUM(-amt) s FROM ledger WHERE amt < 0 AND uid IN (${ph}) AND w IN ('futures','spot','binary','options','cfd') AND (kind LIKE 'trade%' OR kind LIKE 'open%' OR kind LIKE 'order%') GROUP BY uid, w`).bind(...ids).all()).results;
+    const comm = (await db.prepare("SELECT aid, earned FROM ref_comm WHERE code = ?").bind(code).all()).results;
+    return us.map(u => {
+      const p = {}; let fee = 0;
+      act.filter(a => a.uid === u.id).forEach(a => { if (a.p !== "earn") p[a.p] = a.v; fee += a.f; });
+      led.filter(a => a.uid === u.id).forEach(a => { const k = LEDGER_P[a.w]; p[k] = Math.max(p[k] || 0, a.s / 1e6); });
+      const d = (dep.find(x => x.uid === u.id) || {s: 0}).s / 1e6, vol = r2(Object.values(p).reduce((a, b) => a + b, 0));
+      return {id: u.id, name: u.name, email: u.email, createdAt: u.created, dep: r2(d), vol, fee: r6(fee), p, comm: r6((comm.find(x => x.aid === u.id) || {earned: 0}).earned)};
+    });
+  }
+  const isValid = (f, c) => f.dep >= c.minDep - 1e-9 && f.vol >= c.minVol - 1e-9;
+  const codeOf = u => String(P(u.extra, {}).code || "").toUpperCase();
+  async function ownerOf(db, code){ if (!code) return null; return await db.prepare("SELECT * FROM users WHERE json_extract(extra, '$.code') = ? AND role != 'admin' LIMIT 1").bind(code).first(); }
+
+  async function recordActivity(db, uid, p, vol, fee = 0, n = 1, w = 0){
+    vol = +vol || 0; fee = +fee || 0;
+    await db.prepare("INSERT INTO act_tot (uid, p, v, f, n, w) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(uid, p) DO UPDATE SET v = v + excluded.v, f = f + excluded.f, n = n + excluded.n, w = CASE WHEN ? = 'earn' THEN MAX(w, excluded.w) ELSE w + excluded.w END")
+      .bind(uid, p, vol, fee, n, w, p).run();
+    if (!(fee > 0)) return;
+    try {
+      const u = await db.prepare("SELECT ref FROM users WHERE id = ?").bind(uid).first(); const code = u && String(u.ref || "").toUpperCase(); if (!code) return;
+      const o = await ownerOf(db, code); if (!o || o.id === uid) return;
+      const c = await refCfg(db);
+      let rate = c.over[o.id] != null && c.over[o.id] !== "" && +c.over[o.id] >= 0 ? +c.over[o.id] : null;
+      if (rate == null){ const fr = await friends(db, code, o.id); rate = fr.filter(f => isValid(f, c)).length >= c.need ? c.boost : c.base; }
+      const v = r6(fee * rate / 100); if (!(v > 0)) return;
+      await db.prepare("INSERT INTO ref_comm (code, aid, earned, paid) VALUES (?, ?, ?, 0) ON CONFLICT(code, aid) DO UPDATE SET earned = earned + excluded.earned").bind(code, uid, v).run();
+      const row = await db.prepare("SELECT earned, paid FROM ref_comm WHERE code = ? AND aid = ?").bind(code, uid).first();
+      const due = Math.floor((row.earned - row.paid) * 100 + 1e-6) / 100;
+      if (due >= .01){
+        const ok = await db.prepare("UPDATE ref_comm SET paid = paid + ? WHERE code = ? AND aid = ? AND paid = ?").bind(due, code, uid, row.paid).run();
+        if (ok.meta.changes){ await move(db, o.id, "spot", due, "referral", code, "Referral commission"); await notify(db, o.id, "Referral commission", `+${due} USDT from your friends' trading fees`, "ok", "#/referral"); }
+      }
+    } catch {}
+  }
+  ctx.recordActivity = recordActivity;
+
+  /* ================= Prediction ================= */
+  const pmCfg = async db => { const a = Object.assign({enabled: true, maxBet: 5000, feePct: 0}, (await gcfg(db, "nt_admin")).predict || {}); a.maxBet = +a.maxBet || 5000; a.feePct = Math.max(0, +a.feePct || 0); return a; };
+  const MC = new Map();
+  async function market(token){
+    const c = MC.get(token); if (c && now() - c.t < 8000) return c.v;
+    const arr = await getJ(`${GAMMA}/markets?clob_token_ids=${encodeURIComponent(token)}`).catch(() => null);
+    const m = arr && arr[0]; if (!m) throw new E("Market not found");
+    const tokens = J(m.clobTokenIds).map(String); if (tokens.length !== 2 || !tokens.includes(token)) throw new E("Market not found");
+    const outs = J(m.outcomes), prices = J(m.outcomePrices).map(Number), ev = (m.events || [])[0] || {}, oi = tokens.indexOf(token);
+    const v = {mid: String(m.id), eid: String(ev.id || m.id), slug: ev.slug || m.slug, q: m.question || "", title: ev.markets && ev.markets.length > 1 ? (m.groupItemTitle || m.question) : (m.groupItemTitle && ev.title !== m.question ? m.groupItemTitle : ""),
+      img: m.icon || m.image || ev.icon || ev.image || "", end: m.endDate || "", tokens, outs: outs.length === 2 ? outs : ["Yes", "No"], prices: prices.length === 2 ? prices : [.5, .5],
+      bid: +m.bestBid || 0, ask: +m.bestAsk || 0, closed: !!m.closed, active: m.active !== false, accepting: m.acceptingOrders !== false, oi};
+    MC.set(token, {t: now(), v}); return v;
+  }
+  /* order book of one outcome token: {bids: [[p, s] best first], asks: [[p, s] best first]}; the No side is derived from the Yes book when empty */
+  async function book(m, oi){
+    const one = async tk => { const b = await getJ(`${CLOB}/book?token_id=${tk}`).catch(() => null); if (!b) return {bids: [], asks: []};
+      const cv = l => (l || []).map(x => [+x.price, +x.size]).filter(x => x[0] > 0 && x[0] < 1 && x[1] > 0);
+      return {bids: cv(b.bids).sort((a, c) => c[0] - a[0]), asks: cv(b.asks).sort((a, c) => a[0] - c[0])}; };
+    let B = await one(m.tokens[oi]);
+    if (!B.bids.length && !B.asks.length){ const O = await one(m.tokens[1 - oi]); B = {bids: O.asks.map(([p, s]) => [r4(1 - p), s]).sort((a, c) => c[0] - a[0]), asks: O.bids.map(([p, s]) => [r4(1 - p), s]).sort((a, c) => a[0] - c[0])}; }
+    return B;
+  }
+  const fbBuy = (m, oi) => (m.ask > 0 && m.bid > 0 ? (oi ? r4(1 - m.bid) : m.ask) : m.prices[oi]) || 0;
+  const fbSell = (m, oi) => (m.ask > 0 && m.bid > 0 ? (oi ? r4(1 - m.ask) : m.bid) : m.prices[oi]) || 0;
+  function walkBuy(L, usd, fb){
+    let left = usd, sh = 0, worst = 0;
+    for (const [p, s] of L){ if (left <= 1e-9) break; const take = Math.min(s, left / p); sh += take; left -= take * p; worst = p; }
+    if (left > 1e-9){ const p = Math.min(.999, worst || fb || 0); if (!(p > 0)) throw new E("No price available for this market right now"); sh += left / p; worst = p; }
+    return {shares: sh, avg: sh ? usd / sh : 0};
+  }
+  function walkSell(L, shares, fb){
+    let left = shares, got = 0, worst = 0;
+    for (const [p, s] of L){ if (left <= 1e-9) break; const take = Math.min(s, left); got += take * p; left -= take; worst = p; }
+    if (left > 1e-9){ const p = Math.max(.001, worst || fb || 0); if (!(p > 0)) throw new E("No price available for this market right now"); got += left * p; worst = p; }
+    return {proceeds: got, avg: shares ? got / shares : 0};
+  }
+  const metaOf = (m, oi, extra) => Object.assign({mid: m.mid, eid: m.eid, slug: m.slug, q: m.q, title: m.title, img: m.img, end: m.end, outcome: m.outs[oi], oi, tokens: m.tokens, outs: m.outs}, extra || {});
+  async function pmHist(db, uid, kind, meta, x){
+    const id = uid6() + Math.random().toString(36).slice(2, 5);
+    await db.prepare("INSERT INTO pm_hist (id, uid, t, kind, v) VALUES (?, ?, ?, ?, ?)").bind(id, uid, now(), kind, JSON.stringify(Object.assign({}, meta, x, {kind}))).run();
+    if (Math.random() < .1) await db.prepare("DELETE FROM pm_hist WHERE uid = ? AND id NOT IN (SELECT id FROM pm_hist WHERE uid = ? ORDER BY t DESC LIMIT 300)").bind(uid, uid).run();
+  }
+  async function pmStat(db, uid, dReal, dVol){
+    const u = await db.prepare("SELECT * FROM pm_user WHERE uid = ?").bind(uid).first();
+    const realized = r2((u ? u.realized : 0) + dReal), pnl = u ? P(u.pnl, []) : [];
+    if (dReal) pnl.push({t: now(), v: realized}); if (pnl.length > 200) pnl.splice(0, pnl.length - 200);
+    await db.prepare("INSERT OR REPLACE INTO pm_user (uid, realized, vol, pnl) VALUES (?, ?, ?, ?)").bind(uid, realized, r2((u ? u.vol : 0) + dVol), JSON.stringify(pnl)).run();
+  }
+  const posOut = r => { const v = P(r.v, {}); return Object.assign(v, {id: r.token, token: r.token, mid: r.mid, shares: r4(r.shares), locked: r4(r.locked), cost: r4(r.cost), avg: r.shares ? r.cost / r.shares : 0, t: r.t, last: r.shares ? r.cost / r.shares : 0}); };
+  const ordOut = r => Object.assign(P(r.v, {}), {id: r.id, token: r.token, mid: r.mid, side: r.side, price: r.price, shares: r.shares, reserved: r.reserved, t: r.t});
+  async function pmState(db, uid){
+    const [ps, os, hs, us, bal] = await Promise.all([
+      db.prepare("SELECT * FROM pm_pos WHERE uid = ? ORDER BY t DESC").bind(uid).all(), db.prepare("SELECT * FROM pm_ord WHERE uid = ? ORDER BY t DESC").bind(uid).all(),
+      db.prepare("SELECT id, t, v FROM pm_hist WHERE uid = ? ORDER BY t DESC LIMIT 300").bind(uid).all(), db.prepare("SELECT * FROM pm_user WHERE uid = ?").bind(uid).first(), balances(db, uid)]);
+    return {positions: ps.results.map(posOut), orders: os.results.map(ordOut), history: hs.results.map(h => Object.assign(P(h.v, {}), {id: h.id, t: h.t})),
+      realized: us ? us.realized : 0, vol: us ? us.vol : 0, pnl: us ? P(us.pnl, []) : [], balance: bal.predict};
+  }
+  async function addPos(db, uid, m, oi, shares, cost, cp){
+    const meta = metaOf(m, oi, cp ? {cp: cp.name, cpw: cp.w} : null);
+    await db.prepare("INSERT INTO pm_pos (uid, token, mid, shares, locked, cost, t, v) VALUES (?, ?, ?, ?, 0, ?, ?, ?) ON CONFLICT(uid, token) DO UPDATE SET shares = shares + excluded.shares, cost = cost + excluded.cost")
+      .bind(uid, m.tokens[oi], m.mid, r4(shares), r4(cost), now(), JSON.stringify(meta)).run();
+  }
+  /* take shares out of a position atomically (guards double sells); returns the cost basis removed or null */
+  async function takePos(db, uid, token, sh, fromLocked){
+    const p = await db.prepare("SELECT * FROM pm_pos WHERE uid = ? AND token = ?").bind(uid, token).first(); if (!p) return null;
+    const basis = r4(p.shares > 0 ? p.cost / p.shares * sh : 0);
+    const r = fromLocked ? await db.prepare("UPDATE pm_pos SET shares = shares - ?, locked = MAX(0, locked - ?), cost = MAX(0, cost - ?) WHERE uid = ? AND token = ? AND shares >= ? - 1e-9").bind(sh, sh, basis, uid, token, sh).run()
+      : await db.prepare("UPDATE pm_pos SET shares = shares - ?, cost = MAX(0, cost - ?) WHERE uid = ? AND token = ? AND shares - locked >= ? - 1e-9").bind(sh, basis, uid, token, sh).run();
+    if (!r.meta.changes) return null;
+    await db.prepare("DELETE FROM pm_pos WHERE uid = ? AND token = ? AND shares < 0.005 AND locked < 0.005").bind(uid, token).run();
+    return basis;
+  }
+  async function sellMarket(db, me, m, oi, sh, o){
+    const c = await pmCfg(db), fee = c.feePct / 100, B = await book(m, oi);
+    const w = walkSell(B.bids, sh, fbSell(m, oi)), gross = r2(w.proceeds), f = r2(gross * fee), net = r2(gross - f);
+    const old = P((await db.prepare("SELECT v FROM pm_pos WHERE uid = ? AND token = ?").bind(me.id, m.tokens[oi]).first() || {}).v, {});
+    const basis = await takePos(db, me.id, m.tokens[oi], sh, false); if (basis == null) throw new E("Shares are locked in open sell orders or already sold");
+    const pnl = r2(net - basis);
+    await move(db, me.id, "predict", net, "predict_sell", m.mid, m.q.slice(0, 80));
+    await pmStat(db, me.id, pnl, gross); await recordActivity(db, me.id, "pred", gross, gross * Math.max(.01, c.feePct / 100));
+    await pmHist(db, me.id, "sell", metaOf(m, oi, o && o.cp ? {cp: o.cp.name, cpw: o.cp.w} : (old.cp ? {cp: old.cp, cpw: old.cpw} : null)), {shares: sh, price: w.avg, amount: net, fee: f, pnl});
+    return {shares: sh, avg: w.avg, amount: net, fee: f, pnl};
+  }
+  const cpOf = b => b.cp && typeof b.cp === "object" ? {name: String(b.cp.name || "").slice(0, 40), w: String(b.cp.w || "").slice(0, 60)} : null;
+
+  R["predict/state"] = async ({db, me}) => pmState(db, me.id);
+  R["predict/order"] = async ({db, body, me}) => {
+    real(me); const c = await pmCfg(db); if (!c.enabled) throw new E("Prediction market is under maintenance");
+    await limit(db, "pm:" + me.id, 90, 60e3);
+    const token = String(body.token || ""); if (!/^\d{10,100}$/.test(token)) throw new E("Market not found");
+    const m = await market(token), oi = m.oi, fee = c.feePct / 100, side = body.side === "sell" ? "sell" : "buy", type = body.type === "limit" ? "limit" : "market", cp = cpOf(body);
+    if (side === "buy"){
+      if (m.closed || !m.active || !m.accepting) throw new E("This market is closed");
+      if (type === "market"){
+        const amt = r2(+body.amount), min = body.copy ? .01 : 1; if (!(amt >= min)) throw new E(min === 1 ? "Minimum order is $1" : "Minimum copied order is $0.01");
+        if (amt > c.maxBet) throw new E(`Max per order is $${c.maxBet}`);
+        const B = await book(m, oi), f = r2(amt * fee), w = walkBuy(B.asks, amt - f, fbBuy(m, oi));
+        await move(db, me.id, "predict", -amt, "predict_buy", m.mid, m.q.slice(0, 80));
+        await addPos(db, me.id, m, oi, w.shares, amt, cp);
+        await pmHist(db, me.id, "buy", metaOf(m, oi, cp ? {cp: cp.name, cpw: cp.w} : null), {shares: w.shares, price: w.avg, amount: amt, fee: f});
+        await pmStat(db, me.id, 0, amt); await recordActivity(db, me.id, "pred", amt, amt * Math.max(.01, c.feePct / 100));
+        return Object.assign(await pmState(db, me.id), {fill: {shares: w.shares, avg: w.avg, amount: amt, fee: f}});
+      }
+      const p = r4(+body.price), sh = r2(+body.shares);
+      if (!(p >= .001 && p <= .999)) throw new E("Limit price must be between 0.1¢ and 99.9¢"); if (!(sh >= 1)) throw new E("Order too small: increase the amount");
+      const total = r2(p * sh * (1 + fee)); if (total < 1) throw new E("Minimum order is $1"); if (total > c.maxBet) throw new E(`Max per order is $${c.maxBet}`);
+      const B = await book(m, oi), ask = B.asks[0] ? B.asks[0][0] : null;
+      await move(db, me.id, "predict", -total, "predict_limit", m.mid, m.q.slice(0, 80));
+      if (ask != null && ask <= p + 1e-9){
+        const cost = r2(ask * sh * (1 + fee)), refund = r2(total - cost); if (refund > 0) await move(db, me.id, "predict", refund, "predict_refund", m.mid, "Better price");
+        await addPos(db, me.id, m, oi, sh, cost, cp);
+        await pmHist(db, me.id, "buy", metaOf(m, oi), {shares: sh, price: ask, amount: cost, fee: r2(ask * sh * fee)}); await pmStat(db, me.id, 0, cost);
+        await recordActivity(db, me.id, "pred", cost, cost * Math.max(.01, c.feePct / 100));
+        return Object.assign(await pmState(db, me.id), {fill: {shares: sh, avg: ask, amount: cost, fee: r2(ask * sh * fee)}});
+      }
+      const id = uid6();
+      await db.prepare("INSERT INTO pm_ord (id, uid, token, mid, side, price, shares, reserved, t, v) VALUES (?, ?, ?, ?, 'buy', ?, ?, ?, ?, ?)").bind(id, me.id, token, m.mid, p, sh, total, now(), JSON.stringify(metaOf(m, oi))).run();
+      await pmHist(db, me.id, "limit", metaOf(m, oi), {side: "buy", shares: sh, price: p, amount: total});
+      return Object.assign(await pmState(db, me.id), {order: {id}});
+    }
+    /* sell */
+    const pos = await db.prepare("SELECT * FROM pm_pos WHERE uid = ? AND token = ?").bind(me.id, token).first(); if (!pos) throw new E("You have no shares to sell");
+    if (m.closed) throw new E("This market is closed. It settles automatically.");
+    const free = r4(pos.shares - pos.locked); let sh = r4(Math.min(+body.shares || 0, free)); if (free - sh < .01) sh = free;
+    if (!(sh > 0)) throw new E(free > 0 ? "Enter shares to sell" : "Shares are locked in open sell orders");
+    if (type === "market"){ const fill = await sellMarket(db, me, m, oi, sh, {cp}); return Object.assign(await pmState(db, me.id), {fill}); }
+    const p = r4(+body.price); if (!(p >= .001 && p <= .999)) throw new E("Limit price must be between 0.1¢ and 99.9¢");
+    const B = await book(m, oi); if (B.bids[0] && B.bids[0][0] >= p - 1e-9){ const fill = await sellMarket(db, me, m, oi, sh, {cp}); return Object.assign(await pmState(db, me.id), {fill}); }
+    const lk = await db.prepare("UPDATE pm_pos SET locked = locked + ? WHERE uid = ? AND token = ? AND shares - locked >= ? - 1e-9").bind(sh, me.id, token, sh).run(); if (!lk.meta.changes) throw new E("Shares are locked in open sell orders");
+    const id = uid6();
+    await db.prepare("INSERT INTO pm_ord (id, uid, token, mid, side, price, shares, reserved, t, v) VALUES (?, ?, ?, ?, 'sell', ?, ?, 0, ?, ?)").bind(id, me.id, token, m.mid, p, sh, now(), JSON.stringify(metaOf(m, oi))).run();
+    await pmHist(db, me.id, "limit", metaOf(m, oi), {side: "sell", shares: sh, price: p, amount: r2(p * sh)});
+    return Object.assign(await pmState(db, me.id), {order: {id}});
+  };
+  R["predict/cancel"] = async ({db, body, me}) => {
+    const o = await db.prepare("SELECT * FROM pm_ord WHERE id = ? AND uid = ?").bind(String(body.id || ""), me.id).first(); if (!o) throw new E("Order not found");
+    const del = await db.prepare("DELETE FROM pm_ord WHERE id = ?").bind(o.id).run(); if (!del.meta.changes) throw new E("Order not found");
+    const meta = P(o.v, {}); let refund = 0;
+    if (o.side === "buy"){ refund = o.reserved; await move(db, me.id, "predict", refund, "predict_refund", o.mid, "Order cancelled"); }
+    else await db.prepare("UPDATE pm_pos SET locked = MAX(0, locked - ?) WHERE uid = ? AND token = ?").bind(o.shares, me.id, o.token).run();
+    await pmHist(db, me.id, "cancel", meta, {side: o.side, shares: o.shares, price: o.price, amount: refund});
+    return Object.assign(await pmState(db, me.id), {ok: true, refund});
+  };
+  /* resting limit order: filled only if the SERVER book crosses the price (the client only asks) */
+  async function fillOrder(db, o, bk){
+    const meta = P(o.v, {}), c = await pmCfg(db), fee = c.feePct / 100, oi = meta.oi || 0;
+    const hit = o.side === "buy" ? bk.asks[0] && bk.asks[0][0] <= o.price + 1e-9 : bk.bids[0] && bk.bids[0][0] >= o.price - 1e-9; if (!hit) return false;
+    const del = await db.prepare("DELETE FROM pm_ord WHERE id = ?").bind(o.id).run(); if (!del.meta.changes) return false;
+    const mm = {mid: o.mid, tokens: meta.tokens, outs: meta.outs};
+    if (o.side === "buy"){
+      await db.prepare("INSERT INTO pm_pos (uid, token, mid, shares, locked, cost, t, v) VALUES (?, ?, ?, ?, 0, ?, ?, ?) ON CONFLICT(uid, token) DO UPDATE SET shares = shares + excluded.shares, cost = cost + excluded.cost").bind(o.uid, o.token, o.mid, r4(o.shares), r4(o.reserved), now(), o.v).run();
+      await pmHist(db, o.uid, "fill", meta, {side: "buy", shares: o.shares, price: o.price, amount: o.reserved}); await pmStat(db, o.uid, 0, o.reserved);
+      await recordActivity(db, o.uid, "pred", o.reserved, o.reserved * Math.max(.01, c.feePct / 100));
+    } else {
+      const gross = r2(o.price * o.shares), net = r2(gross * (1 - fee)), basis = await takePos(db, o.uid, o.token, o.shares, true);
+      await move(db, o.uid, "predict", net, "predict_sell", o.mid, "Limit sell filled"); const pnl = r2(net - (basis || 0));
+      await pmHist(db, o.uid, "fill", meta, {side: "sell", shares: o.shares, price: o.price, amount: net, pnl}); await pmStat(db, o.uid, pnl, gross);
+      await recordActivity(db, o.uid, "pred", gross, gross * Math.max(.01, c.feePct / 100));
+    }
+    await notify(db, o.uid, "Limit order filled", `${o.side === "buy" ? "Bought" : "Sold"} ${r2(o.shares)} ${meta.outcome || ""} at ${Math.round(o.price * 100)}¢ · ${String(meta.q || "").slice(0, 60)}`, "ok", "#/predict/portfolio");
+    return true;
+  }
+  R["predict/fill"] = async ({db, body, me}) => {
+    const o = await db.prepare("SELECT * FROM pm_ord WHERE id = ? AND uid = ?").bind(String(body.id || ""), me.id).first(); if (!o) return Object.assign(await pmState(db, me.id), {filled: false});
+    const m = await market(o.token), B = await book(m, m.oi); await fillOrder(db, o, B);
+    return Object.assign(await pmState(db, me.id), {filled: true});
+  };
+  async function settleMarket(db, ctxx, env, mid, prices){
+    let n = 0;
+    const ords = (await db.prepare("SELECT * FROM pm_ord WHERE mid = ?").bind(mid).all()).results;
+    for (const o of ords){ const d = await db.prepare("DELETE FROM pm_ord WHERE id = ?").bind(o.id).run(); if (d.meta.changes && o.side === "buy") await move(db, o.uid, "predict", o.reserved, "predict_refund", mid, "Market resolved"); }
+    const ps = (await db.prepare("SELECT * FROM pm_pos WHERE mid = ?").bind(mid).all()).results;
+    for (const p of ps){
+      const d = await db.prepare("DELETE FROM pm_pos WHERE uid = ? AND token = ? AND shares = ?").bind(p.uid, p.token, p.shares).run(); if (!d.meta.changes) continue;
+      const meta = P(p.v, {}), won = +prices[meta.oi || 0] || 0, pay = r2(p.shares * won), pnl = r2(pay - p.cost);
+      if (pay > 0) await move(db, p.uid, "predict", pay, "predict_win", mid, String(meta.q || "").slice(0, 80));
+      await pmStat(db, p.uid, pnl, 0); await pmHist(db, p.uid, pay > 0 ? "won" : "lost", meta, {shares: p.shares, price: won, amount: pay, pnl});
+      n++; if (meta.cp) continue;
+      if (pay > 0) await ctx.alert(env, p.uid, "Prediction won", `${String(meta.q || "").slice(0, 70)} · You won ${pay} USDT`, "ok", "#/predict/portfolio");
+      else await notify(db, p.uid, "Prediction lost", `${String(meta.q || "").slice(0, 70)} · Position expired at $0`, "bad", "#/predict/portfolio");
+    }
+    return n;
+  }
+  async function predictCron(env, minute){
+    const db = env.DB;
+    /* resolved markets: 3 markets per minute, least recently checked first */
+    const rows = (await db.prepare("SELECT x.mid FROM (SELECT mid FROM pm_pos UNION SELECT mid FROM pm_ord) x LEFT JOIN pm_mkt k ON k.mid = x.mid ORDER BY COALESCE(k.chk, 0) LIMIT 3").all()).results;
+    if (rows.length){
+      for (const r of rows) await db.prepare("INSERT OR REPLACE INTO pm_mkt (mid, chk) VALUES (?, ?)").bind(r.mid, now()).run();
+      const ms = await getJ(`${GAMMA}/markets?closed=true&limit=10&` + rows.map(r => "id=" + r.mid).join("&")).catch(() => []);
+      for (const raw of ms || []){
+        if (!raw.closed) continue; const pr = J(raw.outcomePrices).map(Number); if (pr.length !== 2) continue;
+        if (!(pr.some(v => v >= .99) || pr.every(v => v === .5))) continue;
+        await settleMarket(db, ctx, env, String(raw.id), pr);
+      }
+    }
+    /* resting limit orders: every 3rd minute, up to 6 orders */
+    if (minute % 3 === 0){
+      const os = (await db.prepare("SELECT * FROM pm_ord ORDER BY t LIMIT 6").all()).results;
+      for (const o of os){ try { const m = await market(o.token), B = await book(m, m.oi); await fillOrder(db, o, B); } catch {} }
+    }
+  }
+
+  /* ================= Money Game ================= */
+  const CARS = ["red", "blue", "yellow"];
+  const rcCfg = async db => {
+    const a = Object.assign({enabled: true, minBet: 1, maxBet: 1000, odds2: 1.9, odds3: 2.5, playerWinPct: null}, (await gcfg(db, "nt_admin")).racer || {});
+    const num = (v, d) => isFinite(+v) && +v > 0 ? +v : d;
+    return {enabled: a.enabled !== false, minBet: num(a.minBet, 1), maxBet: num(a.maxBet, 1000), odds: {2: num(a.odds2, 1.9), 3: num(a.odds3, 2.5)},
+      playerWinPct: a.playerWinPct === null || a.playerWinPct === "" || !isFinite(+a.playerWinPct) ? null : Math.max(0, Math.min(100, +a.playerWinPct)), mode: "real", wallet: "games"};
+  };
+  const pad3 = n => "#" + String(n).padStart(3, "0");
+  const betOut = b => ({id: pad3(b.no), raceId: pad3(b.no), car: b.car, cars: b.cars, amount: b.amount, mult: b.mult, win: !!b.win, payout: b.payout, mode: "real", t: b.done || b.t, drive: b.drive, rank: b.rank || (b.win ? 1 : null)});
+  const raceOut = b => ({id: pad3(b.no), winner: b.target, cars: b.cars, dur: b.len, t: b.done || b.t, fin: b.fin, car: b.car});
+  async function rcSettle(db, env, b, rank, fin){
+    const win = b.target === b.car, payout = win ? r2(b.amount * b.mult) : 0;
+    const r = await db.prepare("UPDATE rc_bet SET status = 'done', win = ?, payout = ?, rank = ?, fin = ?, done = ? WHERE id = ? AND status = 'open'").bind(win ? 1 : 0, payout, rank || (win ? 1 : 2), fin || null, now(), b.id).run();
+    if (!r.meta.changes) return null;
+    if (payout > 0) await move(db, b.uid, "games", payout, "game_win", b.id, "Money Game win");
+    if (win) await db.prepare("INSERT INTO act_tot (uid, p, v, f, n, w) VALUES (?, 'game', 0, 0, 0, 1) ON CONFLICT(uid, p) DO UPDATE SET w = w + 1").bind(b.uid).run();
+    if (win && payout >= 100) await ctx.alert(env, b.uid, "Big win in Money Game", `You won ${payout} USDT (${b.mult}x)`, "ok", "#/racer");
+    return Object.assign({}, b, {status: "done", win: win ? 1 : 0, payout, rank: rank || (win ? 1 : 2), fin: fin || null, done: now()});
+  }
+  async function rcOrphan(db, env, uid){
+    const o = (await db.prepare("SELECT * FROM rc_bet WHERE uid = ? AND status = 'open' ORDER BY t").bind(uid).all()).results;
+    for (const b of o) if (now() - b.t > (b.len + 180) * 1000) await rcSettle(db, env, b, null, null);
+  }
+  const rcPending = async (db, uid) => { const b = await db.prepare("SELECT * FROM rc_bet WHERE uid = ? AND status = 'open' ORDER BY t DESC LIMIT 1").bind(uid).first();
+    return b ? {betId: pad3(b.no), raceId: pad3(b.no), no: b.no, car: b.car, cars: b.cars, field: P(b.field, []), amount: b.amount, mult: b.mult, drive: b.drive, target: b.target, mode: "real", len: b.len, t: b.t} : null; };
+  R["racer/config"] = async ({db}) => rcCfg(db);
+  R["racer/state"] = async ({db, body, me, env}) => {
+    if (body.boot){ for (const b of (await db.prepare("SELECT * FROM rc_bet WHERE uid = ? AND status = 'open'").bind(me.id).all()).results) await rcSettle(db, env, b, null, null); } else await rcOrphan(db, env, me.id);
+    const u = await db.prepare("SELECT seq FROM rc_user WHERE uid = ?").bind(me.id).first(), seq = u ? u.seq : 0;
+    return {balance: (await balances(db, me.id)).games, mode: "real", config: await rcCfg(db), seeded: true, pending: await rcPending(db, me.id), seq, raceSeq: seq};
+  };
+  R["racer/bet"] = async ({db, body, me, env}) => {
+    real(me); const c = await rcCfg(db); if (!c.enabled) throw new E("Money Game is under maintenance");
+    await limit(db, "rc:" + me.id, 120, 60e3);
+    const amount = r2(body.amount), cars = +body.cars === 2 ? 2 : 3, car = CARS.includes(body.car) ? body.car : "red";
+    if (!(amount >= c.minBet && amount <= c.maxBet)) throw new E(`Bet must be ${c.minBet}–${c.maxBet} USDT`);
+    await rcOrphan(db, env, me.id);
+    if (await db.prepare("SELECT 1 FROM rc_bet WHERE uid = ? AND status = 'open'").bind(me.id).first()) throw new E("Finish your current race first");
+    let field = Array.isArray(body.field) ? body.field.filter(k => CARS.includes(k)) : [];
+    if (field.length !== cars || !field.includes(car)) field = [car].concat(CARS.filter(k => k !== car)).slice(0, cars);
+    await move(db, me.id, "games", -amount, "game_bet", "", "Money Game bet");
+    /* the SERVER decides now: per-user win % > global win % > fair odds (crypto RNG) */
+    const ur = await db.prepare("SELECT pct FROM rc_user WHERE uid = ?").bind(me.id).first();
+    const pct = ur && ur.pct != null ? +ur.pct : c.playerWinPct, others = field.filter(k => k !== car);
+    const target = pct != null ? (rnd() * 100 < pct ? car : others[Math.floor(rnd() * others.length)]) : field[Math.floor(rnd() * field.length)];
+    await db.prepare("INSERT INTO rc_user (uid, seq) VALUES (?, 1) ON CONFLICT(uid) DO UPDATE SET seq = seq + 1").bind(me.id).run();
+    const no = (await db.prepare("SELECT seq FROM rc_user WHERE uid = ?").bind(me.id).first()).seq, id = "rb" + uid6(), mult = c.odds[cars];
+    await db.prepare("INSERT INTO rc_bet (id, uid, no, car, cars, field, amount, mult, drive, target, len, status, t) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', ?)")
+      .bind(id, me.id, no, car, cars, JSON.stringify(field), amount, mult, body.drive === "manual" ? "manual" : "auto", target, Math.max(10, Math.min(300, +body.len || 60)), now()).run();
+    await recordActivity(db, me.id, "game", amount, amount * .02, 1, 0);
+    return {betId: pad3(no), raceId: pad3(no), no, raceNo: no, car, cars, amount, mult, target, balance: (await balances(db, me.id)).games};
+  };
+  R["racer/settle"] = async ({db, body, me, env}) => {
+    const m = /^#(\d{3,})$/.exec(String(body.betId || "")); if (!m) throw new E("Bet not found");
+    const b = await db.prepare("SELECT * FROM rc_bet WHERE uid = ? AND no = ?").bind(me.id, +m[1]).first(); if (!b) throw new E("Bet not found");
+    let done = b;
+    if (b.status === "open"){ const s = await rcSettle(db, env, b, +body.rank || null, +body.fin || null); if (s) done = s; else done = await db.prepare("SELECT * FROM rc_bet WHERE id = ?").bind(b.id).first(); }   /* the client winner is ignored */
+    return {betId: pad3(b.no), win: !!done.win, payout: done.payout, mult: done.mult, balance: (await balances(db, me.id)).games, bet: betOut(done), race: raceOut(done), already: b.status !== "open"};
+  };
+  R["racer/history"] = async ({db, body, me}) => {
+    const n = Math.max(1, Math.min(300, +(body && body.limit) || 100));
+    const bs = (await db.prepare("SELECT * FROM rc_bet WHERE uid = ? AND status = 'done' ORDER BY t DESC LIMIT ?").bind(me.id, n).all()).results;
+    const tx = (await db.prepare("SELECT amt, kind, note, t FROM ledger WHERE uid = ? AND w = 'games' AND kind IN ('transfer_in','transfer_out') ORDER BY id DESC LIMIT ?").bind(me.id, n).all()).results
+      .map(x => ({type: x.kind === "transfer_in" ? "in" : "out", amt: Math.abs(x.amt) / 1e6, t: x.t, from: x.kind === "transfer_in" ? String(x.note).replace("From ", "") : "games", to: x.kind === "transfer_in" ? "games" : String(x.note).replace("To ", "")}));
+    return {bets: bs.map(betOut), races: bs.map(raceOut), tx, balance: (await balances(db, me.id)).games};
+  };
+  /* admin: per-user win % (null = follow the global setting) */
+  R["admin/racer"] = async ({db, body, me}) => {
+    adm(me); const uid = String(body.uid || "");
+    if (!(await db.prepare("SELECT 1 FROM users WHERE id = ?").bind(uid).first())) throw new E("User not found", 404);
+    if (body.set){
+      const pct = body.pct === null || body.pct === "" || body.pct === undefined ? null : Math.max(0, Math.min(100, +body.pct));
+      if (pct !== null && !isFinite(pct)) throw new E("Win % must be 0-100");
+      await db.prepare("INSERT INTO rc_user (uid, seq, pct) VALUES (?, 0, ?) ON CONFLICT(uid) DO UPDATE SET pct = excluded.pct").bind(uid, pct).run();
+    }
+    const u = await db.prepare("SELECT pct FROM rc_user WHERE uid = ?").bind(uid).first();
+    const s = await db.prepare("SELECT COUNT(*) n, COALESCE(SUM(amount), 0) w, COALESCE(SUM(payout), 0) p, COALESCE(SUM(win), 0) wins FROM rc_bet WHERE uid = ? AND status = 'done'").bind(uid).first();
+    return {pct: u && u.pct != null ? u.pct : null, global: (await rcCfg(db)).playerWinPct, bets: s.n, wagered: r2(s.w), paid: r2(s.p), wins: s.wins};
+  };
+
+  /* ================= Earn ================= */
+  const EARN_COINS = ["BTC", "ETH", "SOL", "USDT"], TERMS = [30, 60, 90, 120];
+  const EARN_FLEX = {BTC: 2.70, ETH: 8.40, SOL: 18.00, USDT: 24.00}, EARN_LM = {30: 1.35, 60: 1.5, 90: 1.65, 120: 1.8};
+  const eApr = (c, d) => (d ? Math.round(EARN_FLEX[c] * EARN_LM[d] * 100) / 100 : EARN_FLEX[c]) / 100;
+  const eDp = c => c === "BTC" ? 6 : c === "ETH" ? 5 : c === "SOL" ? 3 : 2;
+  const eFloor = (v, c) => { const k = Math.pow(10, eDp(c)); return Math.floor(v * k + 1e-9) / k; };
+  const PC = new Map();
+  async function price(coin){
+    if (coin === "USDT") return 1;
+    const c = PC.get(coin); if (c && now() - c.t < 20000) return c.v;
+    let v = 0;
+    for (const u of [`https://data-api.binance.vision/api/v3/ticker/price?symbol=${coin}USDT`, `https://api.binance.com/api/v3/ticker/price?symbol=${coin}USDT`, `https://api.binance.us/api/v3/ticker/price?symbol=${coin}USDT`]){
+      try { v = +(await getJ(u, {}, 4000)).price; if (v > 0) break; } catch {}
+    }
+    if (!(v > 0)) throw new E("Price unavailable. Try again shortly."); PC.set(coin, {t: now(), v}); return v;
+  }
+  const epOut = p => Object.assign({id: p.id, coin: p.coin, apr: p.apr, amount: p.amount, qty: p.qty, start: p.start, last: p.last, auto: !!p.auto}, p.flex ? {flex: true, days: 36500} : {days: p.days});
+  async function earnState(db, uid){
+    const ps = (await db.prepare("SELECT * FROM earn_pos WHERE uid = ? ORDER BY start").bind(uid).all()).results, u = await db.prepare("SELECT * FROM earn_user WHERE uid = ?").bind(uid).first();
+    return {locked: ps.map(epOut), flexInt: u ? u.flexint : 0, lockedInt: u ? u.lockedint : 0, balance: (await balances(db, uid)).earn};
+  }
+  const addInt = (db, uid, flex, v) => db.prepare(`INSERT INTO earn_user (uid, ${flex ? "flexint" : "lockedint"}) VALUES (?, ?) ON CONFLICT(uid) DO UPDATE SET ${flex ? "flexint = flexint" : "lockedint = lockedint"} + excluded.${flex ? "flexint" : "lockedint"}`).bind(uid, v).run();
+  const accOf = (p, t = now()) => p.amount * p.apr * Math.max(0, Math.min(t, p.flex ? Infinity : p.start + p.days * DAY) - p.last) / YR;
+  R["earn/state"] = async ({db, me}) => earnState(db, me.id);
+  R["earn/sub"] = async ({db, body, me}) => {
+    real(me); const coin = String(body.coin || ""), d = +body.days || 0;
+    if (!EARN_COINS.includes(coin)) throw new E("Choose a coin"); if (d && !TERMS.includes(d)) throw new E("Choose a term");
+    const usd = r2(+body.usd), min = d ? 10 : 1; if (!(usd >= min)) throw new E(`Minimum subscription is ${min} USDT.`);
+    const px = await price(coin), qty = eFloor(usd / px, coin); if (!(qty > 0)) throw new E("Enter a valid amount.");
+    await move(db, me.id, "earn", -usd, "earn_sub", coin, `Earn ${coin} ${d ? d + "D Locked" : "Flexible"}`);
+    const id = "e" + uid6(), t = now();
+    await db.prepare("INSERT INTO earn_pos (id, uid, coin, days, flex, apr, amount, qty, start, last, auto) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").bind(id, me.id, coin, d || 36500, d ? 0 : 1, eApr(coin, d), usd, qty, t, t, body.auto ? 1 : 0).run();
+    if (d) await recordActivity(db, me.id, "earn", usd, 0, 1, usd);
+    return Object.assign(await earnState(db, me.id), {id, qty});
+  };
+  R["earn/redeem"] = async ({db, body, me}) => {
+    const p = await db.prepare("SELECT * FROM earn_pos WHERE id = ? AND uid = ?").bind(String(body.id || ""), me.id).first(); if (!p) throw new E("Position not found");
+    const early = !p.flex; if (early && now() >= p.start + p.days * DAY) throw new E("This position has matured and is being paid out");
+    const acc = early ? 0 : r2(accOf(p));
+    const del = await db.prepare("DELETE FROM earn_pos WHERE id = ? AND last = ?").bind(p.id, p.last).run(); if (!del.meta.changes) throw new E("Position not found");
+    await move(db, me.id, "earn", r6(p.amount + acc), early ? "earn_early" : "earn_redeem", p.id, early ? "Early redemption" : "Redemption");
+    if (acc > 0) await addInt(db, me.id, true, acc);
+    return Object.assign(await earnState(db, me.id), {amount: r6(p.amount + acc), interest: acc});
+  };
+  async function earnCron(env){
+    const db = env.DB, t = now(), today = Math.floor(t / DAY) * DAY;
+    const rows = (await db.prepare("SELECT * FROM earn_pos WHERE last < ? OR (flex = 0 AND start + days * 86400000 <= ?) ORDER BY last LIMIT 15").bind(today, t).all()).results;
+    const sum = new Map(), mat = [];
+    for (const p of rows){
+      const end = p.flex ? Infinity : p.start + p.days * DAY; let last = p.last, amount = p.amount, qty = p.qty, got = 0, n = 0;
+      const pay = int => { int = r6(int); if (int <= 0) return; got += int; if (p.auto){ const old = amount; amount = r6(old + int); if (qty && old > 0) qty = qty * amount / old; } };
+      for (let b = (Math.floor(last / DAY) + 1) * DAY; b <= Math.min(t, end) && n < 800; b += DAY, n++){ pay(amount * p.apr * (b - last) / YR); last = b; }
+      const matured = !p.flex && t >= end;
+      if (matured) pay(amount * p.apr * Math.max(0, end - last) / YR);
+      const r = matured ? await db.prepare("DELETE FROM earn_pos WHERE id = ? AND last = ?").bind(p.id, p.last).run()
+        : await db.prepare("UPDATE earn_pos SET amount = ?, qty = ?, last = ? WHERE id = ? AND last = ?").bind(amount, qty, last, p.id, p.last).run();
+      if (!r.meta.changes) continue;
+      if (got > 0){ await addInt(db, p.uid, !!p.flex, got); if (!p.auto){ await move(db, p.uid, "funding", r6(got), "earn_interest", p.id, `Earn interest · ${p.coin}${p.flex ? " Flexible" : " " + p.days + "D"}`); sum.set(p.uid, (sum.get(p.uid) || 0) + got); } }
+      if (matured){ await move(db, p.uid, "earn", amount, "earn_maturity", p.id, "Earn maturity"); mat.push([p.uid, p.days, p.coin, amount]); }
+    }
+    for (const [uid, v] of sum) await notify(db, uid, "Earn interest credited", `${r2(v)} USDT daily interest was credited to your Funding wallet`, "ok", "#/earn");
+    for (const [uid, d, c, a] of mat) await ctx.alert(env, uid, "Earn position matured", `${d}D Locked ${c}: ${r2(a)} USDT principal returned to your Earn wallet`, "ok", "#/earn");
+  }
+
+  /* ================= Rewards ================= */
+  const TASKS = [
+    {id: "fut", m: "fut", per: 100, amt: 1, cap: 20, kind: "cash", w: "futures"}, {id: "spot", m: "spot", per: 500, amt: 1, cap: 10, kind: "cash", w: "spot"},
+    {id: "cfd", m: "cfd", per: 1000, amt: 1, cap: 10, kind: "bonus", w: "cfd"}, {id: "opt", m: "opt", per: 100, amt: 1, cap: 10, kind: "bonus", w: "options"},
+    {id: "bin", m: "bin", per: 100, amt: 1, cap: 10, kind: "bonus", w: "binary"}, {id: "pred", m: "pred", per: 100, amt: 1, cap: 10, kind: "bonus", w: "predict"},
+    {id: "race", m: "races", per: 5, amt: 1, cap: 5, kind: "bonus", w: "games"}, {id: "win", m: "wins", per: 3, amt: 2, cap: 6, kind: "bonus", w: "games"},
+    {id: "stake", type: "once", m: "stake1", per: 50, amt: 2, kind: "cash", w: "spot"}, {id: "stake5", type: "once", m: "stakeT", per: 500, amt: 5, kind: "cash", w: "spot"},
+    {id: "copy1", type: "once", m: "copyD", per: 1, amt: 2, kind: "bonus", w: "futures"}, {id: "copy5", type: "once", m: "copyD", per: 5, amt: 8, kind: "bonus", w: "futures"},
+    {id: "ref1", type: "once", m: "valid", per: 1, amt: 5, kind: "cash", w: "spot"}, {id: "ref5", type: "once", m: "valid", per: 5, amt: 30, kind: "cash", w: "spot"}];
+  const BW = ["futures", "binary", "options", "cfd", "predict", "games"];
+  const WN = {spot: "Spot", funding: "Funding", futures: "Futures", binary: "Up / Down", options: "Options", earn: "Earn", games: "Money Game", predict: "Prediction", cfd: "CFD Trade"};
+  async function rwCfg(db){
+    const c = await gcfg(db, "nt_adm_rw"), out = {on: c.on !== false, t: {}};
+    TASKS.forEach(t => { const o = (c.t && c.t[t.id]) || {}; out.t[t.id] = {on: o.on !== false, amt: +o.amt > 0 ? +o.amt : t.amt, per: +o.per > 0 ? +o.per : t.per, cap: o.cap != null && +o.cap >= 0 ? +o.cap : (t.cap || 0), kind: o.kind === "cash" || o.kind === "bonus" ? o.kind : t.kind}; });
+    return out;
+  }
+  async function myTotals(db, uid){
+    const tot = {}; (await db.prepare("SELECT p, v, f, n, w FROM act_tot WHERE uid = ?").bind(uid).all()).results.forEach(a => { tot[a.p] = {v: a.v, f: a.f, n: a.n, w: a.w}; });
+    /* TODO: until the trade engines call ctx.recordActivity, volume = money moved by their trade ledger rows (kinds trade% / open% / order%) */
+    (await db.prepare("SELECT w, SUM(-amt) s FROM ledger WHERE uid = ? AND amt < 0 AND w IN ('futures','spot','binary','options','cfd') AND (kind LIKE 'trade%' OR kind LIKE 'open%' OR kind LIKE 'order%') GROUP BY w").bind(uid).all()).results.forEach(x => {
+      const k = LEDGER_P[x.w], t = tot[k] || (tot[k] = {v: 0, f: 0, n: 0, w: 0}); t.v = Math.max(t.v, x.s / 1e6); });
+    return tot;
+  }
+  async function rwState(db, me){
+    const uid = me.id, tot = await myTotals(db, uid), rc = await refCfg(db), code = codeOf(me) || String(P(me.extra, {}).code || "").toUpperCase();
+    const fr = code ? await friends(db, code, uid) : [], valid = fr.filter(f => isValid(f, rc)).length;
+    const claims = (await db.prepare("SELECT id, units, t FROM rw_claim WHERE uid = ?").bind(uid).all()).results;
+    const dkey = new Date().toISOString().slice(0, 10), days = (await db.prepare("SELECT id, amt FROM rw_day WHERE uid = ? AND d = ?").bind(uid, dkey).all()).results;
+    const log = (await db.prepare("SELECT t, tid, amt, kind, w FROM rw_log WHERE uid = ? ORDER BY id DESC LIMIT 80").bind(uid).all()).results.map(x => ({t: x.t, id: x.tid, amt: x.amt, kind: x.kind, w: x.w}));
+    const bal = await balances(db, uid), bonus = {};
+    for (const b of (await db.prepare("SELECT w, b FROM rw_bonus WHERE uid = ?").bind(uid).all()).results){ const e = Math.min(b.b, bal[b.w] || 0); if (e > .004) bonus[b.w] = {b: r2(e), f0: null, x: 0}; }
+    const cm = {}, by = {}; const mine = (await db.prepare("SELECT aid, earned, paid FROM ref_comm WHERE code = ?").bind(code || "-").all()).results;
+    if (code) cm[code] = {earned: r6(mine.reduce((a, x) => a + x.earned, 0)), paid: r6(mine.reduce((a, x) => a + x.paid, 0)), by: Object.fromEntries(mine.map(x => [x.aid, x.earned]))};
+    fr.forEach(f => { by[f.id] = {vol: f.vol, fee: f.fee, dep: f.dep, p: f.p, t: f.createdAt}; });
+    const sum = (await db.prepare("SELECT kind, SUM(amt) s FROM rw_log WHERE uid = ? GROUP BY kind").bind(uid).all()).results, sm = {cash: 0, bonus: 0}; sum.forEach(x => { sm[x.kind] = r2(x.s); });
+    return {tot, by, comm: cm, refs: fr.map(f => ({id: f.id, name: f.name, email: f.email, createdAt: f.createdAt})), valid,
+      rx: {claimed: Object.fromEntries(claims.map(c => [c.id, TASKS.find(t => t.id === c.id && t.type === "once") ? c.t : c.units])), day: {d: dkey, amt: Object.fromEntries(days.map(x => [x.id, x.amt]))}, log, sum: sm}, bonus, balances: bal};
+  }
+  function metric(m, tot, valid){
+    const t = tot;
+    switch (m){
+      case "races": return (t.game && t.game.n) || 0; case "wins": return (t.game && t.game.w) || 0;
+      case "stake1": return (t.earn && t.earn.w) || 0; case "stakeT": return (t.earn && t.earn.v) || 0;
+      case "copyD": return 0;   /* TODO: AI copy trading engine (not on the server yet) */
+      case "valid": return valid; default: return (t[m] && t[m].v) || 0;
+    }
+  }
+  R["rewards/state"] = async ({db, me}) => rwState(db, me);
+  R["rewards/claim"] = async ({db, body, me}) => {
+    real(me); const tk = TASKS.find(x => x.id === String(body.id || "")); if (!tk) throw new E("Reward not found");
+    await limit(db, "rw:" + me.id, 40, 60e3);
+    const cfg = await rwCfg(db), c = cfg.t[tk.id]; if (!cfg.on || !c.on) throw new E("This reward is not available");
+    const uid = me.id, tot = await myTotals(db, uid), rc = await refCfg(db), code = codeOf(me);
+    const valid = tk.m === "valid" && code ? (await friends(db, code, uid)).filter(f => isValid(f, rc)).length : 0;
+    const cur = metric(tk.m, tot, valid), dkey = new Date().toISOString().slice(0, 10);
+    let amt = 0, units = 1;
+    if (tk.type === "once"){
+      if (!(cur >= c.per - 1e-9)) throw new E("Not completed yet");
+      const ins = await db.prepare("INSERT OR IGNORE INTO rw_claim (uid, id, units, t) VALUES (?, ?, 1, ?)").bind(uid, tk.id, now()).run(); if (!ins.meta.changes) throw new E("Already claimed");
+      amt = c.amt;
+    } else {
+      const cl = await db.prepare("SELECT units FROM rw_claim WHERE uid = ? AND id = ?").bind(uid, tk.id).first(), got = cl ? cl.units : 0;
+      const availU = Math.max(0, Math.floor(cur / c.per + 1e-9) - got); if (!availU) throw new E("Nothing to claim yet");
+      const today = ((await db.prepare("SELECT amt FROM rw_day WHERE uid = ? AND d = ? AND id = ?").bind(uid, dkey, tk.id).first()) || {amt: 0}).amt;
+      const room = c.cap > 0 ? Math.max(0, c.cap - today) : Infinity, canU = Math.min(availU, Math.floor(room / c.amt + 1e-9)); if (canU < 1) throw new E("Daily limit reached, more tomorrow");
+      units = canU; amt = r2(canU * c.amt);
+      const up = cl ? await db.prepare("UPDATE rw_claim SET units = units + ?, t = ? WHERE uid = ? AND id = ? AND units = ?").bind(canU, now(), uid, tk.id, got).run()
+        : await db.prepare("INSERT OR IGNORE INTO rw_claim (uid, id, units, t) VALUES (?, ?, ?, ?)").bind(uid, tk.id, canU, now()).run();
+      if (!up.meta.changes) throw new E("Please try again");
+      await db.prepare("INSERT INTO rw_day (uid, d, id, amt) VALUES (?, ?, ?, ?) ON CONFLICT(uid, d, id) DO UPDATE SET amt = amt + excluded.amt").bind(uid, dkey, tk.id, amt).run();
+    }
+    const wal = c.kind === "bonus" ? (BW.includes(tk.w) ? tk.w : "futures") : tk.w;
+    await move(db, uid, wal, amt, "reward", tk.id, `Reward · ${tk.id}`);
+    if (c.kind === "bonus") await db.prepare("INSERT INTO rw_bonus (uid, w, b) VALUES (?, ?, ?) ON CONFLICT(uid, w) DO UPDATE SET b = b + excluded.b").bind(uid, wal, amt).run();
+    await db.prepare("INSERT INTO rw_log (uid, t, tid, amt, kind, w) VALUES (?, ?, ?, ?, ?, ?)").bind(uid, now(), tk.id, amt, c.kind, wal).run();
+    await notify(db, uid, "Reward claimed", `+${amt} USDT${c.kind === "bonus" ? " Trading bonus" : ""} · ${tk.id}`, "ok", "#/rewards");
+    return Object.assign(await rwState(db, me), {amt, kind: c.kind, w: wal, name: WN[wal]});
+  };
+  /* Trading bonus principal is margin only: transfers out of a trading wallet may only move the part above the bonus */
+  const tr0 = R["wallet/transfer"];
+  if (tr0) R["wallet/transfer"] = async a => {
+    const from = String(a.body.from || "");
+    if (BW.includes(from)){
+      const b = await a.db.prepare("SELECT b FROM rw_bonus WHERE uid = ? AND w = ?").bind(a.me.id, from).first();
+      if (b && b.b > .004){
+        const bal = (await balances(a.db, a.me.id))[from], lock = Math.min(b.b, bal), free = Math.max(0, Math.floor((bal - lock) * 100) / 100);
+        if (b.b > bal) await a.db.prepare("UPDATE rw_bonus SET b = ? WHERE uid = ? AND w = ?").bind(bal, a.me.id, from).run();   /* losses used the bonus up */
+        if ((+a.body.amount || 0) > free + 1e-9) throw new E(`Trading bonus can't be transferred. Available: ${free} USDT (${r2(lock)} USDT bonus stays for trading)`);
+      }
+    }
+    return tr0(a);
+  };
+
+  ctx.__more = {predictCron, earnCron};
+  /* admin: one overview for the user page */
+  R["admin/moreuser"] = async ({db, body, me}) => {
+    adm(me); const uid = String(body.uid || "");
+    const tot = await myTotals(db, uid), st = await earnState(db, uid);
+    return {tot, earn: st, racer: await db.prepare("SELECT pct FROM rc_user WHERE uid = ?").bind(uid).first()};
+  };
+}
+
+export async function cron(env, ctx, minute){
+  /* spread: prediction every minute (3 markets), earn payout every minute (15 positions); both are cheap when there is nothing to do */
+  try { await ctx.__more.predictCron(env, minute); } catch (e) { console.log("predictCron", e && e.message); }
+  try { await ctx.__more.earnCron(env); } catch (e) { console.log("earnCron", e && e.message); }
+}

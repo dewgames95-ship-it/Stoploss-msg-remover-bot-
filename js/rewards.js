@@ -94,6 +94,7 @@ function add(p, vol, fee, aid, n = 1){
 }
 const arr = v => Array.isArray(v) ? v : [];
 function scan(){
+  if (window.RWD_SRV && RWD_SRV.on()) return false;   /* Real: volume, fees and commission are counted by the server */
   const s = S(); if (!s) return false;
   const aid = meId(); let ch = 0; ACCS = accounts();
   try {
@@ -127,7 +128,7 @@ function claimCode(){   /* the signed-in account owns this store's invite code *
   const m = meAcc(); if (!m || m.code) return; const code = myCode(); if (!code) return;
   try { const l = accounts(), x = l.find(a => a.id === m.id); if (x && !x.code && !l.some(a => a.code === code)){ x.code = code; Auth.saveAccounts(l); } } catch {}
 }
-function refsOf(code){ code = String(code || "").toUpperCase(); if (!code) return []; const ownId = (ACCS || accounts()).find(a => String(a.code || "").toUpperCase() === code)?.id;
+function refsOf(code){ if (window.RWD_SRV && RWD_SRV.on()) return RWD_SRV.refs(); code = String(code || "").toUpperCase(); if (!code) return []; const ownId = (ACCS || accounts()).find(a => String(a.code || "").toUpperCase() === code)?.id;
   return (ACCS || accounts()).filter(a => a.role !== "admin" && a.id !== ownId && String(a.ref || "").toUpperCase() === code); }
 function refInfo(a){
   const c = refCfg(), st = act().by[a.id] || {vol:0, fee:0, dep:0, p:{}}, code = String(a.ref || "").toUpperCase(), C = act().comm[code];
@@ -178,6 +179,7 @@ let chkT = 0; const schedule = () => { clearTimeout(chkT); chkT = setTimeout(che
 /* at every moment the product has nothing open, the wallet = equity: trading result since the last such moment
    (minus transfers / rewards in between) is applied to the bonus first (a loss uses the bonus up first) */
 function check(){
+  if (window.RWD_SRV && RWD_SRV.on()) return;   /* Real: the server owns the Trading bonus */
   const s = S(); if (!s || !s.bonus || !s.bonus.w) return; let ch = false;
   Object.keys(s.bonus.w).forEach(k => {
     const e = s.bonus.w[k]; if (!e || !(e.b > .004)){ delete s.bonus.w[k]; ch = true; return; }
@@ -250,6 +252,7 @@ function taskState(t, cfg = rwCfg()){
   return st;
 }
 function claim(id){
+  if (window.RWD_SRV && RWD_SRV.on()) return RWD_SRV.claim(id);   /* Real: the server verifies and pays */
   const t = TASKS.find(x => x.id === id); if (!t) return null; const st = taskState(t); if (!st.on || !(st.claim > 0)) return null;
   const x = act().rx, amt = st.claim;
   if (t.type === "once") x.claimed[id] = Date.now(); else x.claimed[id] = (+x.claimed[id] || 0) + Math.round(amt / st.amt);

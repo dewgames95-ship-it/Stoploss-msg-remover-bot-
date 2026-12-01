@@ -110,6 +110,7 @@ function binClose(id){
   U.sheet("Close binary trade", `<div class="a2-sh"><div class="a2-box">${kv("Pair", esc(lbl(p.sym)))}${kv("Direction", p.dir === "up" ? "Up" : "Down")}${kv("Stake", n2(p.amount) + " USDT")}</div>${chips("a3m", [{v:"refund", l:"Refund stake", s:"Return the stake"}, {v:"market", l:"Settle now", s:"Win or lose at market"}], "refund", "c2")}<button class="a2-b pri" id="a3go">Close trade</button></div>`, el => {
     bindChips(el, "a3m", v => mode = v);
     el.querySelector("#a3go").onclick = () => {
+      if (window.SRVT && SRVT.admin("bin", {id, mode}, () => { U.fx && U.fx("close"); U.closeLayer(); toast("Trade closed", "ok"); redraw(); })) return;   /* v7.9 Real: server */
       run(() => { const S = store.s, q = S.positions.find(x => x.id === id); if (!q) return; const now = Date.now(), mark = px(q.sym, q.entry), diff = mark - q.entry;
         let credit = q.amount, result = "refund"; if (mode === "market"){ if (diff === 0) result = "draw"; else if ((q.dir === "up") === (diff > 0)){ result = "win"; credit = Math.round(q.amount * (1 + (q.payout ?? .92)) * 100) / 100; } else { result = "loss"; credit = 0; } }
         S.positions = S.positions.filter(x => x.id !== id); const profit = Math.round((credit - q.amount) * 100) / 100;
@@ -130,6 +131,7 @@ function optClose(id){
   const p = readS().opt.positions.find(x => x.id === id); if (!p) return;
   U.sheet("Close option", `<div class="a2-sh"><div class="a2-box">${kv("Contract", esc(`${p.base} ${p.strike} ${p.type}`))}${kv("Premium paid", n2(p.cost) + " USDT")}</div>${field("Payout to user (USDT)", "a3pa", p.cost, {step:"any", min:0})}<button class="a2-b pri" id="a3go">Close option</button></div>`, el => {
     el.querySelector("#a3go").onclick = () => { const v = parseFloat(el.querySelector("#a3pa").value); if (!(v >= 0)) return toast("Enter the payout", "bad");
+      if (window.SRVT && SRVT.admin("opt", {id, payout: v}, () => { U.closeLayer(); toast("Option closed", "ok"); redraw(); })) return;
       run(() => { const o = store.s.opt, q = o.positions.find(x => x.id === id); if (!q) return; o.positions = o.positions.filter(x => x.id !== id); o.history.unshift(Object.assign({}, q, {result:"Closed", payout:v, pnl:v - q.cost, closed:Date.now()})); store.addWallet("options", v, "option");
         store.notify("Option closed", `${q.base} ${q.strike} ${q.type} closed for ${n2(v)} USDT`, "info"); });
       U.closeLayer(); toast("Option closed", "ok"); redraw(); };
