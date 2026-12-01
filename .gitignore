@@ -6,3 +6,6 @@ tests/shots/
 # Android signing keys never go in the repo
 *.jks
 *.keystore
+
+# local Worker secrets (SEED_KEY etc.)
+.dev.vars
