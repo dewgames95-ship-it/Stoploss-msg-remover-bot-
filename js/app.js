@@ -169,25 +169,29 @@ window.App = {route, setTheme, guardNav};
   if (off){ off.textContent = "You're offline. Prices may be delayed."; const f = () => { off.classList.toggle("hide", navigator.onLine); document.body.classList.toggle("is-offline", !navigator.onLine); }; addEventListener("online", f); addEventListener("offline", f); f(); }
   /* pull to refresh */
   const view = document.getElementById("view"); if (!view) return;
-  let y0 = 0, dy = 0, on = false, ind = null;
-  const skip = () => /^#\/(racer|chart)/.test(location.hash)   /* v7.9: admin pages refresh too */ || document.querySelector("#scrim.show") || document.body.classList.contains("no-pull");
-  const mk = () => { if (!ind){ ind = document.createElement("div"); ind.className = "ptr"; ind.innerHTML = '<i></i>'; document.body.appendChild(ind); } return ind; };
+  let y0 = 0, x0 = 0, dy = 0, on = false, ind = null, scs = [];
+  /* v7.9: chart pages refresh too (a pull that starts on the chart itself is ignored: the chart uses the drag) */
+  const skip = () => /^#\/racer/.test(location.hash) || document.querySelector("#scrim.show") || document.body.classList.contains("no-pull") || !!document.querySelector(".nwc,.gs-ov");
+  const mk = () => { if (!ind){ ind = document.createElement("div"); ind.className = "ptr"; ind.style.pointerEvents = "none"; ind.innerHTML = '<i></i>'; document.body.appendChild(ind); } return ind; };
+  const PULL = 100;
   view.addEventListener("touchstart", e => {
-    on = false; dy = 0;
+    on = false; dy = 0; scs = [];
     if (e.touches.length !== 1 || window.scrollY > 0 || document.scrollingElement.scrollTop > 0 || skip()) return;
-    if (e.target.closest("input,textarea,select,canvas,.no-drag,.tabs,[data-nopull]")) return;
-    for (let n = e.target; n && n !== view; n = n.parentElement) if (n.scrollTop > 0) return;   /* v7.9: an inner list scrolled down scrolls back first */
-    y0 = e.touches[0].clientY; on = true;
+    if (e.target.closest("input,textarea,select,canvas,.no-drag,.tabs,[data-nopull],.tv-lightweight-charts")) return;
+    /* every scrollable box under the finger must be at its top; remember them to spot a real scroll during the gesture */
+    for (let n = e.target; n && n !== document.body; n = n.parentElement){ if (n.scrollTop > 0) return; if (n.scrollHeight > n.clientHeight + 2) scs.push(n); }
+    y0 = e.touches[0].clientY; x0 = e.touches[0].clientX; on = true;
   }, {passive: true});
   view.addEventListener("touchmove", e => {
-    if (!on) return; dy = e.touches[0].clientY - y0;
-    if (dy <= 8){ if (ind) ind.style.opacity = 0; return; }
-    const el = mk(), d = Math.min(dy, 110) * .6;
-    el.style.opacity = Math.min(1, dy / 70); el.style.transform = `translate(-50%,${d}px) rotate(${dy * 3}deg)`; el.classList.toggle("ready", dy > 70);
+    if (!on) return; const t = e.touches[0]; dy = t.clientY - y0; const dx = t.clientX - x0;
+    if (window.scrollY > 0 || scs.some(n => n.scrollTop > 0) || Math.abs(dx) > Math.max(24, dy * .6)){ on = false; dy = 0; if (ind){ ind.style.opacity = 0; ind.classList.remove("ready"); } return; }   /* it is a scroll or a side swipe */
+    if (dy <= 12){ if (ind) ind.style.opacity = 0; return; }
+    const el = mk(), d = Math.min(dy, 150) * .5;
+    el.style.opacity = Math.min(1, dy / PULL); el.style.transform = `translate(-50%,${d}px) rotate(${dy * 3}deg)`; el.classList.toggle("ready", dy > PULL);
   }, {passive: true});
   const end = () => {
     if (!on) return; on = false;
-    const go = dy > 70 && !skip(); dy = 0;
+    const go = dy > PULL && !skip(); dy = 0;
     if (ind){ if (go){ ind.classList.add("spin"); ind.style.transform = "translate(-50%,44px)"; } else ind.style.opacity = 0; }
     if (go){ U.buzz && U.buzz(); setTimeout(() => { const h = view.offsetHeight, sy = window.scrollY; view.style.minHeight = h + "px"; /* v7.4: keep height so nothing jumps while the page re-renders */ try { window.Cloud && Cloud.on && Cloud.sync && Cloud.sync(); } catch {} try { App.route(); } catch {} requestAnimationFrame(() => { window.scrollTo(0, sy); setTimeout(() => { view.style.minHeight = ""; }, 400); }); if (ind){ ind.classList.remove("spin", "ready"); ind.style.opacity = 0; ind.style.transform = "translate(-50%,0)"; } }, 450); }
     else if (ind) ind.classList.remove("ready");

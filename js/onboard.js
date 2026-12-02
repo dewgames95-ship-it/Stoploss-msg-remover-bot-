@@ -79,14 +79,14 @@ function close(){
 function show(key, persist = true){
   if (el) return;
   if (persist){ const f = rd("nt_onb", {}) || {}; f[key] = Date.now(); wr("nt_onb", f); }   /* once per account, even if the app is closed mid-way */
-  el = document.createElement("div"); el.className = "ob2"; el.setAttribute("role", "dialog"); el.setAttribute("aria-modal", "true"); el.setAttribute("aria-label", "Welcome");
+  el = document.createElement("div"); el.className = "nwc"; el.setAttribute("role", "dialog"); el.setAttribute("aria-modal", "true"); el.setAttribute("aria-label", "Welcome");
   /* v7.9 card style: the app stays visible (blurred) behind one centred card. The hidden .modal.show marker keeps the tour (js/tour.js) from starting underneath */
-  el.innerHTML = `<i class="modal show" hidden aria-hidden="true"></i><div class="ob2-card">
-    <button type="button" class="ob2-x" data-x aria-label="Close">${ic("x", 20, 2.2)}</button>
-    <div class="ob2-tr" data-tr>${SLIDES.map(([k, t, d, li], i) => `<section class="ob2-s" aria-roledescription="slide" aria-label="${i + 1} of ${SLIDES.length}"><div class="ob2-art">${ART[k]}</div>
+  el.innerHTML = `<i class="modal show" hidden aria-hidden="true"></i><div class="nwc-card">
+    <button type="button" class="nwc-x" data-x aria-label="Close">${ic("x", 20, 2.2)}</button>
+    <div class="nwc-tr" data-tr>${SLIDES.map(([k, t, d, li], i) => `<section class="nwc-s" aria-roledescription="slide" aria-label="${i + 1} of ${SLIDES.length}"><div class="nwc-art">${ART[k]}</div>
       <h2>${esc(t)}</h2><p>${esc(d)}</p>${li && li.length ? `<ul>${li.map(x => `<li>${ic("check", 14, 2.6)}<span>${esc(x)}</span></li>`).join("")}</ul>` : ""}</section>`).join("")}</div>
-    <div class="ob2-dots" role="tablist">${SLIDES.map((s, i) => `<button type="button" data-d="${i}" aria-label="Slide ${i + 1}"></button>`).join("")}</div>
-    <div class="ob2-bt"><button type="button" class="ob2-bk" data-bk>Skip</button><button type="button" class="ob2-nx" data-nx>Next</button></div></div>`;
+    <div class="nwc-dots" role="tablist">${SLIDES.map((s, i) => `<button type="button" data-d="${i}" aria-label="Slide ${i + 1}"></button>`).join("")}</div>
+    <div class="nwc-bt"><button type="button" class="nwc-bk" data-bk>Skip</button><button type="button" class="nwc-nx" data-nx>Next</button></div></div>`;
   document.body.appendChild(el); document.documentElement.style.overflow = "hidden";
   const tr = el.querySelector("[data-tr]"), nx = el.querySelector("[data-nx]"), bk = el.querySelector("[data-bk]"); let cur = 0;
   const w = () => tr.clientWidth || 1;
