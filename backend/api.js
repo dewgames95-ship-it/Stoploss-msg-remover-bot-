@@ -79,6 +79,8 @@ async function auth(db, req){
   return Object.assign(r, {th});
 }
 
+const DUMMY_HASH = `pbkdf2$${ITER}$AAAAAAAAAAAAAAAAAAAAAA==$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=`;
+
 const R = {};
 
 R["auth/register"] = async ({db, body, req, ip}) => {
@@ -101,7 +103,9 @@ R["auth/login"] = async ({db, body, req, ip}) => {
   await limit(db, "ip:" + ip, 30, 900e3);
   await limit(db, "em:" + email, 8, 900e3);
   const u = await db.prepare("SELECT * FROM users WHERE email = ?").bind(email).first();
-  if (!u || !(await checkPass(pass, u.pass))) throw new E("Incorrect email or password.", 401);
+  /* v7.9: an unknown email costs the same time as a wrong password (no account discovery by timing) */
+  if (!u){ await checkPass(pass, DUMMY_HASH); throw new E("Incorrect email or password.", 401); }
+  if (!(await checkPass(pass, u.pass))) throw new E("Incorrect email or password.", 401);
   if (u.blocked) throw new E("This account has been suspended. Please contact support.", 403);
   await db.prepare("DELETE FROM attempts WHERE key = ?").bind("em:" + email).run();
   await db.prepare("DELETE FROM sessions WHERE uid = ? AND exp < ?").bind(u.id, now()).run();
@@ -279,7 +283,10 @@ export async function handleApi(request, env, path){
   const o = request.headers.get("origin"); if (o && new URL(o).host !== new URL(request.url).host) return J({error: "Forbidden"}, 403);
   try {
     const len = +(request.headers.get("content-length") || 0); if (len > 4_000_000) throw new E("Request too large", 413);
-    const body = await request.json().catch(() => ({}));
+    /* v7.9: the real body size is checked too (a missing or false content-length cannot get a bigger body through) */
+    const raw = await request.text(); if (raw.length > 4_000_000) throw new E("Request too large", 413);
+    let body = {}; try { body = raw ? JSON.parse(raw) : {}; } catch { throw new E("Bad request"); }
+    if (!body || typeof body !== "object" || Array.isArray(body)) throw new E("Bad request");
     const db = env.DB, ip = request.headers.get("cf-connecting-ip") || "0";
     const me = OPEN.has(path) ? null : await auth(db, request);
     return J(await fn({db, body, req: request, ip, me, env}));

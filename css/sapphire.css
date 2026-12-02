@@ -1,0 +1,45 @@
+/* ===== v7.9 Royal Sapphire palette (owner's choice): #091747 #0D2C8E #1746A2 #3B82F6 #7DB2FF #E6F0FF
+   Uses the palette layer in css/palette.css (html[data-pal]). Remove data-pal="sapphire" from <html> = old look back.
+   Shades of one blue: deep navy page, sapphire cards, bright blue actions, soft ice tints. Buy/Sell green/red never change. ===== */
+html:root[data-pal="sapphire"][data-theme="dark"]{
+  --bg:#081233; --card:#0C1A45; --card-2:#102055; --chart-bg:#081233; --panel:#102055; --input:#12245E; --hover:#16306F;
+  --line:#162A63; --line-2:#1E3678; --text:#E6F0FF; --text-2:#A9C6F0; --muted:#7D97C4;
+  --surface:#0F1E50; --cardfill:#0F1E50; --glass:rgba(8,18,51,.92); --sky-soft:#102055; --grad-soft:#102055;
+  --bg-top:#0D2263; --bg-bot:#070F2C;
+  --card-g1:#11235C; --card-g2:#0B1945; --card-bd:#1B3274;
+  --surf-g1:#11235C; --surf-g2:#0B1945; --tile-g1:#15296A; --tile-g2:#0E1D4F;
+  --ctl-g1:#16306F; --ctl-g2:#11255C; --sel-bg:linear-gradient(180deg,#1E43A0,#16306F);
+  --brand:#7DB2FF; --brand-2:#3B82F6; --brand-soft:rgba(59,130,246,.16); --brand-soft-2:rgba(59,130,246,.26);
+  --pal-btn:linear-gradient(135deg,#7DB2FF 0%,#3B82F6 45%,#1746A2 100%); --pal-btn-tx:#FFFFFF;
+  --grad-brand:var(--pal-btn); --cta:var(--pal-btn); --grad:#3B82F6;
+  --ig-1:#E6F0FF; --ig-2:#7DB2FF; --focus-bd:#3B82F6; --pal-sheet:#0B1945;
+  --sap-hero:linear-gradient(135deg,#1746A2 0%,#0D2C8E 48%,#091747 100%); --sap-hero-tx:#FFFFFF; --sap-hero-mut:rgba(230,240,255,.72);
+}
+html:root[data-pal="sapphire"][data-theme="light"]{
+  --bg:#F2F7FF; --card:#FFFFFF; --card-2:#E6F0FF; --panel:#E6F0FF; --input:#EDF4FF; --hover:#DCE9FF;
+  --line:#DCE7FA; --line-2:#C4D7F5; --text:#091747; --text-2:#1746A2; --muted:#5D74A6;
+  --surface:#EDF4FF; --cardfill:#EDF4FF; --bg-top:#E6F0FF; --bg-bot:#F8FBFF;
+  --card-g1:#FFFFFF; --card-g2:#F1F6FF; --card-bd:#D6E4FB; --tile-g1:#FFFFFF; --tile-g2:#E9F1FF;
+  --brand:#1746A2; --brand-2:#0D2C8E; --brand-soft:rgba(59,130,246,.10); --brand-soft-2:rgba(59,130,246,.18);
+  --pal-btn:linear-gradient(135deg,#3B82F6 0%,#1746A2 60%,#0D2C8E 100%); --pal-btn-tx:#FFFFFF;
+  --grad-brand:var(--pal-btn); --cta:var(--pal-btn); --grad:#1746A2; --ig-1:#0D2C8E; --ig-2:#3B82F6; --pal-sheet:#FFFFFF;
+  --sap-hero:linear-gradient(135deg,#3B82F6 0%,#1746A2 50%,#0D2C8E 100%); --sap-hero-tx:#FFFFFF; --sap-hero-mut:rgba(230,240,255,.8);
+}
+/* blue-filled buttons keep white text in both themes (palette.css darkens text for light-accent palettes) */
+html:root[data-pal="sapphire"][data-theme="dark"] :is(.hm-dep,.cp,.tr-next,.cf-xf,.pd-xf,.at-xf,.at-fbtn,.cpy,.px-lv,.chips button.on,.bb-chips button.on,.pd-chips-row button.on,.btn-primary,.px-btn.pri){color:#FFFFFF!important}
+
+/* hero: Total assets card = deep sapphire gradient with a soft light sweep */
+html:root[data-pal="sapphire"] .hm-assets{background:var(--sap-hero)!important;border-color:transparent!important;color:var(--sap-hero-tx);position:relative;overflow:hidden;
+  box-shadow:0 14px 34px -18px rgba(13,44,142,.75)}
+html:root[data-pal="sapphire"] .hm-assets::after{content:"";position:absolute;inset:-40% -20% auto auto;width:70%;height:160%;pointer-events:none;
+  background:radial-gradient(closest-side,rgba(125,178,255,.35),rgba(125,178,255,0));transform:rotate(18deg)}
+html:root[data-pal="sapphire"] .hm-assets > *{position:relative;z-index:1}
+html:root[data-pal="sapphire"] .hm-assets :is(b,strong,h1,h2,.num,span,button,a,em){color:inherit}
+html:root[data-pal="sapphire"] .hm-assets :is(.hm-al,.hm-pnl,small,u){color:var(--sap-hero-mut)!important;text-decoration-color:var(--sap-hero-mut)}
+html:root[data-pal="sapphire"][data-theme] .hm-assets .hm-dep.hm-dep{background:#FFFFFF!important;color:#0D2C8E!important;box-shadow:0 6px 16px -8px rgba(0,0,0,.45)}
+html:root[data-pal="sapphire"] .hm-assets :is(.up,.dn,.down){filter:brightness(1.25)}
+
+/* active states use the bright sapphire */
+html:root[data-pal="sapphire"] .bnav a.on{color:var(--brand-2)}
+html:root[data-pal="sapphire"][data-theme="dark"] .bnav a.on{color:#7DB2FF}
+html:root[data-pal="sapphire"] .bnav{background:linear-gradient(180deg,var(--card-g1),var(--card-g2))}

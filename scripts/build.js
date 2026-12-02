@@ -36,6 +36,16 @@ fs.rmSync(DIST, { recursive: true, force: true });
 })(ROOT, DIST);
 
 fs.writeFileSync(path.join(DIST, "app.min.js"), jsOut);
+
+/* v7.9 security headers for every static file (Cloudflare Workers assets read dist/_headers). Generated from SEC in backend/worker.js,
+   so the API and the static site always send the same policy. */
+{
+  const w = fs.readFileSync(path.join(ROOT, "backend", "worker.js"), "utf8");
+  const csp = [...w.match(/const CSP = \[([\s\S]*?)\]\.join/)[1].matchAll(/"([^"]+)"/g)].map(m => m[1]).join("; ");
+  const sec = [...w.match(/const SEC = \{([\s\S]*?)\n\};/)[1].matchAll(/"([a-z-]+)":\s*(?:"([^"]*)"|CSP)/g)].map(m => `  ${m[1]}: ${m[2] === undefined ? csp : m[2]}`);
+  if (sec.length < 6) throw new Error("build: could not read security headers from backend/worker.js");
+  fs.writeFileSync(path.join(DIST, "_headers"), "/*\n" + sec.join("\n") + "\n");
+}
 fs.writeFileSync(path.join(DIST, "app.min.css"), cssOut);
 
 let out = html;

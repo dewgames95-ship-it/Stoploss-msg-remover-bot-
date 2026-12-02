@@ -16,10 +16,30 @@ mq.addEventListener?.("change", () => { if (S.settings.theme === "system") setTh
 function renderNav(active){
   $("#bnav").innerHTML = `<div class="bnav-in">${NAV.map(([k,n,i]) => `<a href="#/${k}" class="${active===k?"on":""}" ${active===k?'aria-current="page"':""}><span class="ni">${i === "nupdown" ? '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 20V5"/><path d="M4 9l4-4 4 4"/><path d="M16 4v15"/><path d="M12 15l4 4 4-4"/></svg>' : ic(i,24,1.6)}</span><span>${t(n)}</span></a>`).join("")}</div>`;
 }
+/* v7.9 opaque ids in the address bar: user / trader / event ids are shown as a SHA-256 token (#/copy/~Xy3...), never the raw id.
+   Raw links keep working (they are swapped for the token after the page opens); the token -> id map is kept on this device. */
+const IDM = (() => { let m = {}; try { m = JSON.parse(localStorage.getItem("nt_idmap") || "{}") || {}; } catch {} return m; })();
+const ID_AT = {copy: 1, admin: 2, apitrade: 2, predict: 2};                 /* page -> position of the id segment */
+const ID_SUB = {admin: /^user$/, apitrade: /^ch$/, predict: /^(m|book)$/};
+const idPos = parts => { const n = ID_AT[parts[0]]; if (!n || parts.length <= n) return -1; if (n === 2 && !ID_SUB[parts[0]].test(parts[1] || "")) return -1; return n; };
+async function maskUrl(parts, query){
+  try {
+    const i = idPos(parts); if (i < 0 || !crypto.subtle) return;
+    const v = parts[i]; if (!v || v[0] === "~") return;
+    const d = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode("nt|" + v)));
+    const tok = "~" + btoa(String.fromCharCode(...d.slice(0, 12))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+    IDM[tok] = v; const ks = Object.keys(IDM); if (ks.length > 400) ks.slice(0, ks.length - 400).forEach(k => delete IDM[k]);
+    try { localStorage.setItem("nt_idmap", JSON.stringify(IDM)); } catch {}
+    const cur = location.hash.replace(/^#\/?/, "").split("?")[0].split("/").filter(Boolean);
+    if (cur[i] !== v) return;                                                 /* the user already moved on */
+    cur[i] = tok; history.replaceState(history.state, "", "#/" + cur.join("/") + (query ? "?" + query : "")); lastHash = location.hash;
+  } catch {}
+}
 function route(){
   const raw = location.hash.replace(/^#\/?/, "") || "home";
   const [path, query] = raw.split("?");
-  const parts = path.split("/").filter(Boolean);
+  const parts = path.split("/").filter(Boolean).map(p => { if (p[0] !== "~") return p; return IDM[p] || IDM[decodeURIComponent(p)] || p; });
+  setTimeout(() => maskUrl(parts.slice(), query), 0);
   let name = parts[0] || "home";
   if (query && /ref=/.test(query) && !sessionStorage.getItem("refShown")){ sessionStorage.setItem("refShown", 1); setTimeout(() => toast("Invite code applied — welcome bonus unlocked!", "ok"), 600); }
   const factory = Pages[name] || Pages.notfound;
@@ -150,12 +170,13 @@ window.App = {route, setTheme, guardNav};
   /* pull to refresh */
   const view = document.getElementById("view"); if (!view) return;
   let y0 = 0, dy = 0, on = false, ind = null;
-  const skip = () => /^#\/(admin|racer|chart)/.test(location.hash) || document.querySelector("#scrim.show") || document.body.classList.contains("no-pull");
+  const skip = () => /^#\/(racer|chart)/.test(location.hash)   /* v7.9: admin pages refresh too */ || document.querySelector("#scrim.show") || document.body.classList.contains("no-pull");
   const mk = () => { if (!ind){ ind = document.createElement("div"); ind.className = "ptr"; ind.innerHTML = '<i></i>'; document.body.appendChild(ind); } return ind; };
   view.addEventListener("touchstart", e => {
     on = false; dy = 0;
     if (e.touches.length !== 1 || window.scrollY > 0 || document.scrollingElement.scrollTop > 0 || skip()) return;
     if (e.target.closest("input,textarea,select,canvas,.no-drag,.tabs,[data-nopull]")) return;
+    for (let n = e.target; n && n !== view; n = n.parentElement) if (n.scrollTop > 0) return;   /* v7.9: an inner list scrolled down scrolls back first */
     y0 = e.touches[0].clientY; on = true;
   }, {passive: true});
   view.addEventListener("touchmove", e => {
@@ -168,7 +189,7 @@ window.App = {route, setTheme, guardNav};
     if (!on) return; on = false;
     const go = dy > 70 && !skip(); dy = 0;
     if (ind){ if (go){ ind.classList.add("spin"); ind.style.transform = "translate(-50%,44px)"; } else ind.style.opacity = 0; }
-    if (go){ U.buzz && U.buzz(); setTimeout(() => { const h = view.offsetHeight, sy = window.scrollY; view.style.minHeight = h + "px"; /* v7.4: keep height so nothing jumps while the page re-renders */ try { App.route(); } catch {} requestAnimationFrame(() => { window.scrollTo(0, sy); setTimeout(() => { view.style.minHeight = ""; }, 400); }); if (ind){ ind.classList.remove("spin", "ready"); ind.style.opacity = 0; ind.style.transform = "translate(-50%,0)"; } }, 450); }
+    if (go){ U.buzz && U.buzz(); setTimeout(() => { const h = view.offsetHeight, sy = window.scrollY; view.style.minHeight = h + "px"; /* v7.4: keep height so nothing jumps while the page re-renders */ try { window.Cloud && Cloud.on && Cloud.sync && Cloud.sync(); } catch {} try { App.route(); } catch {} requestAnimationFrame(() => { window.scrollTo(0, sy); setTimeout(() => { view.style.minHeight = ""; }, 400); }); if (ind){ ind.classList.remove("spin", "ready"); ind.style.opacity = 0; ind.style.transform = "translate(-50%,0)"; } }, 450); }
     else if (ind) ind.classList.remove("ready");
   };
   view.addEventListener("touchend", end, {passive: true}); view.addEventListener("touchcancel", end, {passive: true});
@@ -192,4 +213,16 @@ window.App = {route, setTheme, guardNav};
     if (q) return; q = setTimeout(() => { q = 0; const p = [...pend]; pend.clear(); p.forEach(sweep); }, 120);
   }).observe(document.body, {childList: true, subtree: true});
   sweep(document.body);
+})();
+
+/* v7.9 launch splash (index.html #splash): stays while the app loads, at least ~0.5 s like other apps, then fades out. */
+(function(){
+  const sp = document.getElementById("splash"); if (!sp) return;
+  if (navigator.webdriver){ sp.remove(); return; }
+  const t0 = (performance && performance.timing && performance.timing.navigationStart) || Date.now();
+  let done = false;
+  const hide = () => { if (done) return; done = true; setTimeout(() => { sp.classList.add("out"); setTimeout(() => sp.remove(), 450); }, Math.max(0, 700 - (Date.now() - t0))); };
+  const ready = () => { const v = document.getElementById("view"); if (v && v.children.length) hide(); else setTimeout(ready, 60); };
+  if (document.readyState === "complete") ready(); else addEventListener("load", ready);
+  setTimeout(hide, 2500);
 })();

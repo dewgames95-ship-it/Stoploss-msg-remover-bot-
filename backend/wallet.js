@@ -17,6 +17,7 @@ export async function balances(db, uid){
 export async function move(db, uid, w, amtUsdt, kind, ref = "", note = ""){
   if (!WALLETS.includes(w)) throw new WErr("Unknown wallet");
   const m = toM(amtUsdt); if (!m) return null;
+  if (!Number.isSafeInteger(m) || Math.abs(m) > 1e15) throw new WErr("Invalid amount");   /* v7.9: no NaN / Infinity / huge values in the ledger */
   await db.prepare("INSERT OR IGNORE INTO wallets (uid, w, bal) VALUES (?, ?, 0)").bind(uid, w).run();
   const r = m > 0 ? await db.prepare("UPDATE wallets SET bal = bal + ? WHERE uid = ? AND w = ?").bind(m, uid, w).run()
                   : await db.prepare("UPDATE wallets SET bal = bal + ? WHERE uid = ? AND w = ? AND bal >= ?").bind(m, uid, w, -m).run();
