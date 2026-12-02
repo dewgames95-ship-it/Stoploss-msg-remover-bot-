@@ -29,7 +29,7 @@ function allTrades(){
   ((s.fut || {}).history || []).forEach(x => T.push({prod:"fut", sym:sym2(x.sym) + " " + (x.side === "long" ? "Long" : "Short"), t:x.closed, pnl:+x.profit || 0, inv:x.margin || 0}));
   ((s.opt || {}).history || []).forEach(x => T.push({prod:"opt", sym:(x.base || "") + " " + (x.type || "") + (x.strike ? " " + x.strike : ""), t:x.closed, pnl:+x.pnl || 0, inv:x.cost || 0}));
   const sp = spotTrades(); sp.trades.forEach(x => T.push(x));
-  ((s.copies || {}).history || []).forEach(x => T.push({prod:"copy", sym:x.name || "Copy trader", t:x.end, pnl:+x.pnl || 0, inv:x.amt || 0, tag: x.mk === "binary" ? "Up / Down" : "Perp"}));
+  ((s.copies || {}).history || []).filter(x => !x.mock).forEach(x => T.push({prod:"copy", sym:x.name || "Copy trader", t:x.end, pnl:+x.pnl || 0, inv:x.amt || 0, tag: x.mk === "binary" ? "Up / Down" : "Perp"}));
   /* Prediction: every realized result (sells, settlements) from the prediction store; read-only */
   try { const pk = window.ACCT ? ACCT.key("nt_predict") : "nt_predict", pd = JSON.parse(localStorage.getItem(pk) || "{}") || {};
     (pd.history || []).forEach(h => { if (typeof h.pnl === "number" && isFinite(h.pnl) && h.t) T.push({prod:"pred", sym:String(h.q || h.title || "Prediction").slice(0, 60) + (h.outcome ? " · " + h.outcome : ""), t:h.t, pnl:h.pnl, inv:Math.max(0, (+h.amount || 0) - h.pnl)}); }); } catch {}

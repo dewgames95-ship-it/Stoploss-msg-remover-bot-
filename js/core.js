@@ -102,7 +102,7 @@ function splitWallets(total){
 }
 const defaults = () => ({
   balance: START, wallets: splitWallets(START), walletsV1: true, positions: [], history: [], tx: [], notifs: [], unread: 0,
-  settings: {theme: "light", lang:"en", sound:true, haptic:true, hideBal:false, defAmt:10, defExp:30, lev:20, inds:["EMA","VOL"], chartType:"candle"},
+  settings: {theme: "light", lang:"en", sound:true, haptic:true, hideBal:false, defAmt:10, defExp:30, lev:20, inds:[], chartType:"candle"},
   fut: {positions:[], orders:[], history:[]}, alerts: [], favs: ["BTCUSDT","ETHUSDT","XAUUSD"], rewards: {checkins:[], claimed:{}, xp:0, used:{}}, vault: {bal:0, since:Date.now()},
   balHist: [],
   profile: {name:"Trader" + Math.floor(1000 + Math.random()*9000), uid: String(Math.floor(1000000000 + Math.random()*8999999999)), ref: Math.random().toString(36).slice(2,8).toUpperCase(), joined: Date.now()},
@@ -128,6 +128,7 @@ const PREF_DEF = {
 };
 for (const k in PREF_DEF){ const d = PREF_DEF[k]; S.settings[k] = typeof d === "object" ? Object.assign({}, d, S.settings[k] || {}) : (S.settings[k] ?? d); }
 if (!S.settings.klBot741){ S.settings.klBot741 = true; S.settings.layout.kline = "bottom"; }   // v7.4.1 one-time: chart back at the bottom (collapsed) for everyone; Preferences can still move it
+if (!S.settings.ind79){ S.settings.ind79 = true; if (JSON.stringify(S.settings.inds || []) === '["EMA","VOL"]') S.settings.inds = []; }   // v7.9 one-time: the old default (EMA + VOL) is removed, no indicator is on by default
 if (!S.settings.v5){ Object.assign(S.settings, {v5:true, theme:"light", sound:true, haptic:true}); }
 if (S.profile && S.profile.name === "Demo Trader") S.profile.name = "Trader" + Math.floor(1000 + Math.random()*9000);
 ["fut","rewards","vault"].forEach(k => S[k] = Object.assign(defaults()[k], S[k] || {}));
