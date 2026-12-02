@@ -48,6 +48,7 @@ export function walletRoutes(R, {E, limit}){
     const from = String(body.from || ""), to = String(body.to || ""), a = Math.floor((+body.amount || 0) * 100) / 100;
     if (!WALLETS.includes(from) || !WALLETS.includes(to) || from === to) throw new E("Choose two different wallets");
     if (!(a > 0)) throw new E("Enter a valid amount");
+    await limit(db, "xfer:" + me.id, 60, 60e3);   /* v7.9: no request flooding */
     const ref = "tr" + now().toString(36);
     await move(db, me.id, from, -a, "transfer_out", ref, "To " + to);
     await move(db, me.id, to, a, "transfer_in", ref, "From " + from);
