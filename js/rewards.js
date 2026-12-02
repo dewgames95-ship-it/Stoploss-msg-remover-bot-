@@ -109,7 +109,7 @@ function scan(){
       const dv = r2(v - a.pv); if (dv > 0){ let fp = FEE_RATE.pred; try { fp = Math.max(fp, (+PRED.cfg().feePct || 0) / 100); } catch {} add("pred", dv, dv * fp, aid); a.pv = v; ch++; } } } catch {}
     try { const d = window.RACER ? RACER.data() : null; arr(d && d.bets).forEach(x => { if (!x || !x.id || x.refunded || !fresh("g", x.id + ":" + (x.t || ""))) return; ch++; const v = +x.amount || 0; add("game", v, v * FEE_RATE.game, aid); if (x.win) T("game").w++; }); } catch {}
     arr(s.earn && s.earn.locked).forEach(x => { if (!x || !x.id || x.flex || !fresh("e", x.id)) return; ch++; const v = +x.amount || 0; add("earn", v, 0, aid); const t = T("earn"); t.w = Math.max(t.w || 0, v); });
-    arr(s.copies && s.copies.history).forEach(x => { if (!x || !x.id || !fresh("cp", x.id + ":" + (x.end || ""))) return; ch++; add("copy", 0, Math.max(0, +x.fee || 0), aid, 0); });
+    arr(s.copies && s.copies.history).forEach(x => { if (!x || x.mock || !x.id || !fresh("cp", x.id + ":" + (x.end || ""))) return; ch++; add("copy", 0, Math.max(0, +x.fee || 0), aid, 0); });
     arr(s.tx).forEach(x => { if (!x || x.kind !== "deposit" || !x.id) return; if (/earn|strategy|redemption|maturity|interest|refund|reward/i.test(String(x.method || ""))) return;
       if (/pending|reject|fail/i.test(String(x.status || ""))) return; if (!fresh("d", x.id)) return; ch++; const v = +x.amount || 0; T("dep").v = r2(T("dep").v + v); T("dep").n++; const b = BY(aid); b.dep = r2(b.dep + v); });
   } catch (e) { console.error(e); }
@@ -162,7 +162,7 @@ const bonusOf = k => { const e = bEntry(k); return e ? Math.max(0, +e.b || 0) : 
 const lockedOf = k => Math.min(bonusOf(k), store.wb(k));
 const freeOf = k => Math.max(0, fl2(store.wb(k) - lockedOf(k)));
 const bonusTotal = () => BW.reduce((a, k) => a + bonusOf(k), 0);
-function copiesOpen(mk){ const c = S().copies; return arr(c && c.active).some(x => mk === "bin" ? x.mk === "binary" : x.mk !== "binary"); }
+function copiesOpen(mk){ const c = S().copies; return arr(c && c.active).filter(x => !x.mock).some(x => mk === "bin" ? x.mk === "binary" : x.mk !== "binary"); }
 function flat(k){
   const s = S();
   try {

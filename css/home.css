@@ -249,3 +249,22 @@ a.hm-bxl{width:auto;height:38px;display:inline-flex;gap:8px;align-items:center;p
 .hm-nw{font-style:normal;white-space:nowrap;display:flex;align-items:center;justify-content:center;gap:2px;font-size:10.5px;letter-spacing:-.1px}
 .hm-sc a .hm-vt{margin-left:0;width:10px;height:10px;flex:0 0 10px;display:block}
 .hm-sc a span:has(>.hm-nw){font-size:10.5px;letter-spacing:-.1px;padding:0;white-space:nowrap}
+
+/* v7.9: AI Copy Trading cards on Home: ROI + PnL $, MDD, Copiers PnL, chips, Mock button */
+.hm-cp .nm>span{flex-wrap:wrap;row-gap:3px}
+.hm-chip{display:inline-flex;align-items:center;gap:3px;height:19px;padding:0 5px;border-radius:5px;background:var(--hover);color:var(--text-2);font-size:10.5px;font-weight:600;white-space:nowrap;flex:none}
+.hm-chip .num{color:var(--text);font-weight:700}
+.hm-cp .rw{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 8px;margin-top:2px}
+.hm-cp .rw .roi{font-size:24px}
+.hm-cp .rw .roi.dn,.hm-cp .rw .rp.dn{color:var(--down)}
+.hm-cp .rp{font-size:12px;font-weight:700;color:var(--up)}
+.hm-cp .mdd{margin-top:2px;font-size:11.5px;color:var(--text-2)}.hm-cp .mdd b{color:var(--text);font-weight:700;margin-left:2px}
+.hm-cp .sp{height:40px;margin:8px 0}
+.hm-cp .ft2{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:11.5px;color:var(--text-2);margin-bottom:10px}
+.hm-cp .ft2 span{min-width:0;white-space:nowrap}
+.hm-cp .ft2 b{color:var(--text);font-weight:700;margin-left:2px}
+.hm-cp .ft2 b.upc{color:var(--up)}.hm-cp .ft2 b.dn{color:var(--down)}
+.hm-cp .ft{gap:8px}
+.hm-cp .ft .mk,.hm-cp .ft .cp{flex:1 1 0;height:30px;padding:0 10px;border-radius:999px;font-size:12.5px;font-weight:700;text-align:center}
+.hm-cp .ft .mk{border:1px solid var(--brand);color:var(--brand);background:transparent}
+.hm-cp .ft .cp{pointer-events:none}

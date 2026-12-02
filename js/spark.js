@@ -25,7 +25,7 @@ function attach(el, pts, opts = {}){
   let P = (pts || []).filter(p => p && isFinite(+p[key])), W = 0, xs = [], ys = [], cur = -1, lastBuzz = 0, hideT = 0, down = false;
 
   function draw(){
-    W = el.clientWidth || 0; if (!W || P.length < 2){ pa.setAttribute("d", ""); pl.setAttribute("d", ""); return; }
+    W = el.clientWidth || 0; el.classList.toggle("spk-sm", H < 80 && W >= 300); if (!W || P.length < 2){ pa.setAttribute("d", ""); pl.setAttribute("d", ""); return; }
     svg.setAttribute("viewBox", `0 0 ${W} ${H}`); svg.setAttribute("width", W); svg.setAttribute("height", H);
     const v = P.map(p => +p[key]); let lo = Math.min(...v), hi = Math.max(...v); if (hi - lo < 1e-9){ hi += 1; lo -= 1; }
     const pad = 3, n = P.length;

@@ -308,7 +308,7 @@ function chCard(c){
   const on = followOn(c.id), l = lastSig(c);
   return `<a class="at-card at-ch" href="#/apitrade/ch/${c.id}" data-ch="${c.id}">
     <div class="at-ch-h">${avatar(c, 44)}<div class="at-ch-n"><b>${esc(c.name)}${c.verified ? VT() : ""}</b><small>${esc(c.style)}</small></div><span class="at-fbtn ${on ? "on" : ""}">${on ? "Following" : "Follow"}</span></div>
-    <div class="at-ch-s"><div><span>Win rate</span><b class="num">${c.wr}%</b></div><div><span>30D ROI</span><b class="num up">+${fmt(c.roi, 1)}%</b></div><div><span>Followers</span><b class="num">${fmt(followersOf(c), 0)}</b></div>${spark(c)}</div>
+    <div class="at-ch-s"><div><span>Win rate</span><b class="num">${c.wr}%</b></div><div><span>30D ROI</span><b class="num ${c.roi < 0 ? "down" : "up"}">${pc(c.roi)}</b></div><div><span>Followers</span><b class="num">${fmt(followersOf(c), 0)}</b></div>${spark(c)}</div>
     ${l ? `<div class="at-ch-l"><i class="at-pulse"></i><span>Last signal ${ago(l.t)} · ${esc(labelOf(l.sym))} <b class="${l.side === "long" ? "up" : "down"}">${l.side === "long" ? "Long" : "Short"}</b></span></div>` : ""}</a>`;
 }
 function listScreen(){
@@ -381,7 +381,7 @@ function chScreen(c){
   const offs = []; let root;
   const A = () => S(), F = () => A().follow[c.id];
   const stats = `<div class="at-card at-hero"><div class="at-hero-h">${avatar(c, 56)}<div class="at-ch-n"><b class="big">${esc(c.name)}${c.verified ? VT(17) : ""}</b><small>${esc(c.style)}</small></div></div>
-    <div class="at-stat4"><div><span>Win rate</span><b class="num">${c.wr}%</b></div><div><span>30D ROI</span><b class="num up">+${fmt(c.roi, 1)}%</b></div><div><span>Followers</span><b class="num">${fmt(followersOf(c), 0)}</b></div><div><span>Avg R:R</span><b class="num">1 : ${fmt((c.tp[0] + c.tp[1]) / (c.sl[0] + c.sl[1]), 1)}</b></div></div>
+    <div class="at-stat4"><div><span>Win rate</span><b class="num">${c.wr}%</b></div><div><span>30D ROI</span><b class="num ${c.roi < 0 ? "down" : "up"}">${pc(c.roi)}</b></div><div><span>Followers</span><b class="num">${fmt(followersOf(c), 0)}</b></div><div><span>Avg R:R</span><b class="num">1 : ${fmt((c.tp[0] + c.tp[1]) / (c.sl[0] + c.sl[1]), 1)}</b></div></div>
     <div class="at-roi"><span>30-day ROI</span><div data-atspk>${spark(c, 300, 54)}</div></div></div>`;
   const val = () => Object.assign({}, DEF, F() || {});
   function settings(){

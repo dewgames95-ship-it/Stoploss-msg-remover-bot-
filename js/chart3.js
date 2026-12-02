@@ -148,6 +148,10 @@ CH.mount = function(container, parts, cb){
       if (!parts.noInd && !row.querySelector('[data-ind="AI"]')){   // v7.1 AI Forecast (v7.5: on perp, spot, options, CFD too): last in the main-chart group, after Support/Resistance, SuperTrend, Liquidation
         const anchor = row.querySelector('[data-ind="LIQ"]') || row.querySelector('[data-ind="SR"]'); if (anchor) anchor.insertAdjacentHTML("afterend", `<button data-ind="AI">AI</button>`);
       }
+      { const g = k => row.querySelector(`[data-ind="${k}"]`), sep = row.querySelector(":scope > span");   // v7.9 order: premium (SuperTrend, S/R, Liquidation, AI Forecast) first, then MA, EMA, BOLL ... | VOL, RSI, MACD
+        const first = ["SUPER","SR","LIQ","AI","MA","EMA","BOLL","SAR","VWAP"].map(g).filter(Boolean), subs = ["VOL","RSI","MACD"].map(g).filter(Boolean);
+        if (sep) sep.remove(); first.forEach(b => row.appendChild(b));
+        if (subs.length){ const sp = document.createElement("span"); sp.style.color = "var(--line)"; sp.textContent = "|"; row.appendChild(sp); subs.forEach(b => row.appendChild(b)); } }
       const ib = root.querySelector("[data-indinfo]"); if (ib){ ib.innerHTML = ICON; ib.classList.add("ind-set"); ib.setAttribute("aria-label", "Indicator settings"); }
       if (!root._ch3){ root._ch3 = 1; root.addEventListener("click", e => { if (e.target.closest("[data-indinfo],[data-indset]")){ e.stopPropagation(); e.preventDefault(); open(); } }, true); }
     }
