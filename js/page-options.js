@@ -9,7 +9,7 @@ const STEP_PCT = {"15m":.005, "1h":.006, "4h":.0075, "d":.009, "w":.01};
 const DIST = {"15m":[.001,.002,.003,.005], "1h":[.002,.005,.01,.015], "4h":[.003,.006,.01,.02], "d":[.005,.01,.02,.03], "w":[.01,.02,.04,.06]};
 const ENTRY_C = "#F0B90B";
 const EXPS = [["15m","15m"],["1h","1H"],["4h","4H"],["d","Daily"],["w","Weekly"]];
-const SPREAD = 1.01, FEE = .0003, YEAR = 365*24*3600*1000, CLOSE_HAIRCUT = .99;
+const SPREAD = 1.01, FEE = 0 /* v7.9: options have no fee */, YEAR = 365*24*3600*1000, CLOSE_HAIRCUT = .99;
 const st = () => { const s = U.store.s; s.opt ||= {positions:[], history:[]}; return s.opt; };
 const P = base => M.get(base + "USDT");
 const spotOf = base => { const p = P(base); return p && p.price > 0 ? p.price : null; };

@@ -20,7 +20,7 @@ const METAL_SVG = {
 function flagImg(cc, sz, extra=""){
   const L = LG();
   if (L && !L.FLAG_BUNDLED.has(cc)) return L.flag(cc, sz, extra);
-  return `<img class="coin" src="assets/flags/${cc}.webp" data-cc="${cc}" data-sz="${sz}" data-x="${esc(extra)}" onerror="UI.flagErr(this)" alt="" loading="lazy" style="width:${sz}px;height:${sz}px;${extra}">`;
+  return `<img class="coin" src="assets/flags/${cc}.webp" data-cc="${cc}" data-sz="${sz}" data-x="${esc(extra)}" data-oe="flag" alt="" loading="lazy" style="width:${sz}px;height:${sz}px;${extra}">`;
 }
 function flagErr(img){ const L = LG(); if (L) img.outerHTML = L.flag(img.dataset.cc, +img.dataset.sz || 28, img.dataset.x || ""); else img.style.visibility = "hidden"; }
 /* stock logos: Financial Modeling Prep CDN -> jsDelivr ticker-icons -> crafted monogram. Names with no public logo skip the network. */
@@ -29,7 +29,7 @@ const WHITE_LOGO = new Set("ABBV AMZN ANET APP CAT CEG DIS FLNC HIMS HUT IBM IRE
 function stockImg(base, size, p){
   const L = LG(), b = String(base).toUpperCase();
   if (L && (NOLOGO.has(b) || (p && p.region))) return L.ticker(b, size);
-  return `<img class="coin st-ic" src="https://financialmodelingprep.com/image-stock/${encodeURIComponent(b)}.png" alt="${esc(b)}" loading="lazy" data-b="${esc(b)}" data-st="0" style="width:${size}px;height:${size}px${WHITE_LOGO.has(b) ? ";background:#1B1F26" : ""}" onerror="UI.stErr(this)">`;
+  return `<img class="coin st-ic" src="https://financialmodelingprep.com/image-stock/${encodeURIComponent(b)}.png" alt="${esc(b)}" loading="lazy" data-b="${esc(b)}" data-st="0" style="width:${size}px;height:${size}px${WHITE_LOGO.has(b) ? ";background:#1B1F26" : ""}" data-oe="st">`;
 }
 function stErr(img){
   const b = img.dataset.b, st = +img.dataset.st, sz = parseInt(img.style.width) || 28;
@@ -52,7 +52,7 @@ function coinImg(base, size=28){
   const k = String(base).toLowerCase(), ext = (window.LOCAL_ICONS || {})[k];
   if (k === "sol" && LG()) return LG().sol(size);
   const src = ext ? `assets/coins/${k}.${ext}` : CDN(k);
-  return `<img class="coin" src="${src}" alt="${esc(base)}" loading="lazy" decoding="async" data-k="${esc(k)}" data-st="${ext ? 0 : 1}" style="width:${size}px;height:${size}px" onerror="UI.icoErr(this)">`;
+  return `<img class="coin" src="${src}" alt="${esc(base)}" loading="lazy" decoding="async" data-k="${esc(k)}" data-st="${ext ? 0 : 1}" style="width:${size}px;height:${size}px" data-oe="ico">`;
 }
 function icoErr(img){
   const k = img.dataset.k, st = +img.dataset.st;
@@ -177,4 +177,15 @@ function feeBadge(k){ return `<button type="button" class="fee0" data-fee="${k |
 document.addEventListener("click", e => { const b = e.target.closest && e.target.closest("[data-fee]"); if (!b) return; e.preventDefault(); e.stopPropagation();
   const w = FEE_TX[b.dataset.fee] || "this"; tip("0% fee", `<p class="fee0-p"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8 16l8-8"/><circle cx="9" cy="9" r="1"/><circle cx="15" cy="15" r="1"/></svg><span>There is no fee for ${w} trading.</span></p>`); }, true);
 window.UI = {tip, feeBadge, pairIcon, coinImg, icoErr, flagErr, stErr, stockImg, mktBadges, mktTag, letter, usdt, logo, endcap, footer: () => "", fullName: p => p.type === "crypto" ? (window.COIN_NAMES[p.base] || p.base) : (p.name || p.base), pageHead, emptyState, openNotifs, openLang, openMenu};
+
+/* v7.9: image fallbacks without inline handlers (the CSP blocks inline scripts). <img data-oe="..."> on error, data-ol="pok" on load. */
+document.addEventListener("error", e => {
+  const el = e.target; if (!el || el.tagName !== "IMG" || !el.dataset || !el.dataset.oe) return;
+  const k = el.dataset.oe;
+  try {
+    if (k === "rm") el.remove(); else if (k === "hp"){ if (el.parentNode) el.parentNode.hidden = true; } else if (k === "vh") el.style.visibility = "hidden";
+    else if (k === "flag") flagErr(el); else if (k === "st") stErr(el); else if (k === "ico") icoErr(el);
+  } catch {}
+}, true);
+document.addEventListener("load", e => { const el = e.target; if (el && el.tagName === "IMG" && el.dataset && el.dataset.ol === "pok" && el.parentNode) el.parentNode.classList.add("ok"); }, true);
 })();

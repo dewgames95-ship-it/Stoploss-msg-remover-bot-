@@ -55,7 +55,7 @@ function cdAcquire(){ cdN++; if (!cdT) cdT = setInterval(cdTick, 1000); let done
 window.PDCD = {txt: cdTxt, el: cdEl, acquire: cdAcquire};
 /* v7.1: small countdown under the end date: "3d 7h 3m left" / "7h 3m left" / "12m left" (refreshed every minute) */
 const leftTxt = iso => { const t = Date.parse(iso); if (isNaN(t)) return ""; let m = Math.ceil((t - now()) / 60e3); if (m <= 0) return "Ended"; const d = Math.floor(m / 1440), h = Math.floor(m % 1440 / 60), mm = m % 60; return (d ? d + "d " : "") + (d || h ? h + "h " : "") + mm + "m left"; };
-const img = (src, cls = "pd-img", alt = "") => src ? `<img class="${cls}" src="${esc(src)}" alt="${esc(alt)}" loading="lazy" decoding="async" onerror="this.style.visibility='hidden'">` : `<span class="${cls} pd-img-ph">${ic("target", 18)}</span>`;
+const img = (src, cls = "pd-img", alt = "") => src ? `<img class="${cls}" src="${esc(src)}" alt="${esc(alt)}" loading="lazy" decoding="async" data-oe="vh">` : `<span class="${cls} pd-img-ph">${ic("target", 18)}</span>`;
 const raf = fn => { let q = false; return () => { if (q) return; q = true; requestAnimationFrame(() => { q = false; fn(); }); }; };
 const hap = (p = 8) => U.buzz && U.buzz(p);
 const notif = (title, body, tone = "info") => { try { if (U.pushNotif) U.pushNotif("predict", title, body, tone); else store.notify && store.notify(title, body, tone); } catch {} };
@@ -1241,7 +1241,7 @@ const wShort = w => w ? w.slice(0, 6) + "…" + w.slice(-4) : "";
 const pctS = v => (v > 0.04 ? "+" : v < -0.04 ? "-" : "") + fmt(Math.abs(v || 0), 1) + "%";
 const sgn = v => v > 0.004 ? "up" : v < -0.004 ? "down" : "";
 const pimg = o => (o && (o.profile_image_optimized || o.profile_image || o.profileImage || o.profile_image_url || o.pfp)) || "";
-const avPic = (name, img, size = 34) => `<span class="pd-avw" style="width:${size}px;height:${size}px">${nameAv(name || "?", size)}${img ? `<img class="pd-avi" src="${esc(img)}" alt="" loading="lazy" decoding="async" onerror="this.remove()">` : ""}</span>`;
+const avPic = (name, img, size = 34) => `<span class="pd-avw" style="width:${size}px;height:${size}px">${nameAv(name || "?", size)}${img ? `<img class="pd-avi" src="${esc(img)}" alt="" loading="lazy" decoding="async" data-oe="rm">` : ""}</span>`;
 const TCACHE = {};
 function normTrade(t, m){
   const oi = t.outcome_index != null ? +t.outcome_index : (t.outcome === m.outs[1] ? 1 : 0), w = t.proxy_wallet || "";

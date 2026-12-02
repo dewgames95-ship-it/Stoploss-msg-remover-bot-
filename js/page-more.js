@@ -271,7 +271,7 @@ Pages.earn = () => {
       <div class="pm-cols c2"><div><span>Cumulative interest</span><b class="num up" data-int>0.00</b></div><div><span>Today's estimated earnings</span><b class="num up" data-today>0.00</b></div></div>
       <div class="pm-acts"><button class="btn btn-primary" data-sub>Subscribe</button><button class="btn btn-ghost" data-red>Redeem</button></div></div>
     <section class="pm-sec"><h3 class="pm-st">Simple Earn <button class="hq" data-yh aria-label="How it works: where does the yield come from?" type="button">?</button></h3>
-      <nav class="pm-tabs" id="ePt" aria-label="Product type"><a href="javascript:void 0" data-t="flex" class="on">Flexible</a><a href="javascript:void 0" data-t="lock">Locked</a></nav>
+      <nav class="pm-tabs" id="ePt" aria-label="Product type"><a role="button" tabindex="0" data-t="flex" class="on">Flexible</a><a role="button" tabindex="0" data-t="lock">Locked</a></nav>
       <div class="ea-terms" id="eTerms" hidden>${TERMS.map(d => `<button data-term="${d}" class="${d === 30 ? "on" : ""}">${d} Days</button>`).join("")}</div>
       <div id="eList"></div></section>
     <section class="pm-sec" id="pmPos"></section>

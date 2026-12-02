@@ -52,7 +52,8 @@ for (const f of ADMIN_JS) fs.rmSync(path.join(DIST, f), { force: true });   /* v
   const csp = [...w.match(/const CSP = \[([\s\S]*?)\]\.join/)[1].matchAll(/"([^"]+)"/g)].map(m => m[1]).join("; ");
   const sec = [...w.match(/const SEC = \{([\s\S]*?)\n\};/)[1].matchAll(/"([a-z-]+)":\s*(?:"([^"]*)"|CSP)/g)].map(m => `  ${m[1]}: ${m[2] === undefined ? csp : m[2]}`);
   if (sec.length < 6) throw new Error("build: could not read security headers from backend/worker.js");
-  fs.writeFileSync(path.join(DIST, "_headers"), "/*\n" + sec.join("\n") + "\n");
+  const cspR = csp.replace("script-src 'self'", "script-src 'self' 'unsafe-inline'").replace("frame-ancestors 'none'", "frame-ancestors 'self'");   /* = CSP_RACER in backend/worker.js */
+  fs.writeFileSync(path.join(DIST, "_headers"), "/*\n" + sec.join("\n") + "\n\n/racer/*\n  ! content-security-policy\n  ! x-frame-options\n  content-security-policy: " + cspR + "\n  x-frame-options: SAMEORIGIN\n");
 }
 fs.writeFileSync(path.join(DIST, "app.min.css"), cssOut);
 

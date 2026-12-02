@@ -58,7 +58,7 @@ function tpslCheck(side, ref, tp, sl, liq){
 const UNDERS = ["BTC", "ETH", "BNB", "SOL", "XRP", "DOGE"];
 const IV0 = {BTC: .50, ETH: .60, BNB: .55, SOL: .75, XRP: .80, DOGE: .90};
 const MINQ = {BTC: .01, ETH: .1, BNB: .1, SOL: 1, XRP: 100, DOGE: 1000};
-const OSPREAD = 1.01, OFEE = .0003, YEAR = 365 * 24 * 3600 * 1000, CLOSE_HAIRCUT = .99, OKEYS = ["15m", "1h", "4h", "d", "w"];
+const OSPREAD = 1.01, OFEE = 0 /* v7.9: options have no fee (same as js/page-options.js) */, YEAR = 365 * 24 * 3600 * 1000, CLOSE_HAIRCUT = .99, OKEYS = ["15m", "1h", "4h", "d", "w"];
 function erf(x){ const s = x < 0 ? -1 : 1; x = Math.abs(x); const t = 1 / (1 + .3275911 * x);
   return s * (1 - (((((1.061405429 * t - 1.453152027) * t) + 1.421413741) * t - .284496736) * t + .254829592) * t * Math.exp(-x * x)); }
 const NN = x => .5 * (1 + erf(x / Math.SQRT2));

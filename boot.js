@@ -1,0 +1,2 @@
+/* v7.9: theme before first paint (was inline in index.html; the CSP blocks inline scripts). Not bundled: loaded in <head>. */
+try{var s=JSON.parse(localStorage.getItem("novatrade_v1")||"{}");document.documentElement.dataset.theme=(function(t){return t==="system"?(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light"):t})((s.settings&&s.settings.v5&&s.settings.theme)||"light")}catch(e){}

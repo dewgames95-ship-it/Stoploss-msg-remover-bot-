@@ -226,3 +226,6 @@ window.App = {route, setTheme, guardNav};
   if (document.readyState === "complete") ready(); else addEventListener("load", ready);
   setTimeout(hide, 2500);
 })();
+
+/* v7.9: service worker registration (was inline in index.html) */
+if ("serviceWorker" in navigator && location.protocol === "https:") addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));

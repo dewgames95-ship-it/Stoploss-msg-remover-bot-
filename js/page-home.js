@@ -299,7 +299,7 @@ function annSheet(x, cat){
     const sum = el.querySelector("#ansum"), fb = () => { if (el.isConnected) sum.textContent = "Tap View on Binance for the full announcement."; };
     jget("https://www.binance.com/bapi/composite/v1/public/cms/article/detail/query?articleCode=" + encodeURIComponent(x.code)).then(j => {
       if (!el.isConnected) return; const d = annText(j && j.data && j.data.body);
-      if (d && d.text){ sum.textContent = d.text.length > 340 ? d.text.slice(0, 337).replace(/\s+\S*$/, "") + "..." : d.text; if (d.img){ const m = el.querySelector("#anim"); m.hidden = false; m.innerHTML = `<img src="${esc(d.img)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.parentNode.hidden=true">`; } } else fb();
+      if (d && d.text){ sum.textContent = d.text.length > 340 ? d.text.slice(0, 337).replace(/\s+\S*$/, "") + "..." : d.text; if (d.img){ const m = el.querySelector("#anim"); m.hidden = false; m.innerHTML = `<img src="${esc(d.img)}" alt="" loading="lazy" referrerpolicy="no-referrer" data-oe="hp">`; } } else fb();
     }).catch(fb);
   });
 }
@@ -485,7 +485,7 @@ Pages.home = () => {
       const my = gen; let shown = 0;
       stb.innerHTML = `<p class="hm-cap">Binance Square posts aren't available via a public API — showing live crypto news.</p><div id="fl"></div><div id="fs" class="hm-sent"></div>`;
       const fl = stb.querySelector("#fl"), fs = stb.querySelector("#fs"); SOCIAL.bind(stb);
-      const card = x => `<div class="hm-fw"><a class="hm-fc" href="${esc(x.link)}" target="_blank" rel="noopener noreferrer"><div class="b"><div class="m"><i class="hm-src">${FAV[x.src] ? `<img src="https://www.google.com/s2/favicons?domain=${FAV[x.src]}&sz=64" alt="" width="20" height="20" referrerpolicy="no-referrer" onerror="this.remove()">` : ""}<u>${esc(x.src[0])}</u></i><span>${esc(x.src)}</span><span>· ${rel(x.ts)}</span></div><h4>${esc(x.title)}</h4>${x.desc ? `<p>${esc(x.desc)}</p>` : ""}</div>${x.img ? `<img src="${esc(x.img)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : ""}</a>${SOCIAL.bar("nw:" + SOCIAL.hash(x.link), 8 + SOCIAL.hash(x.link) % 190, 1 + SOCIAL.hash(x.title) % 22, {who:x.src, text:x.title, url:x.link, ts:x.ts})}</div>`;
+      const card = x => `<div class="hm-fw"><a class="hm-fc" href="${esc(x.link)}" target="_blank" rel="noopener noreferrer"><div class="b"><div class="m"><i class="hm-src">${FAV[x.src] ? `<img src="https://www.google.com/s2/favicons?domain=${FAV[x.src]}&sz=64" alt="" width="20" height="20" referrerpolicy="no-referrer" data-oe="rm">` : ""}<u>${esc(x.src[0])}</u></i><span>${esc(x.src)}</span><span>· ${rel(x.ts)}</span></div><h4>${esc(x.title)}</h4>${x.desc ? `<p>${esc(x.desc)}</p>` : ""}</div>${x.img ? `<img src="${esc(x.img)}" alt="" loading="lazy" referrerpolicy="no-referrer" data-oe="rm">` : ""}</a>${SOCIAL.bar("nw:" + SOCIAL.hash(x.link), 8 + SOCIAL.hash(x.link) % 190, 1 + SOCIAL.hash(x.title) % 22, {who:x.src, text:x.title, url:x.link, ts:x.ts})}</div>`;
       const err = m => { fs.innerHTML = errBox(m); fs.querySelector("[data-retry]").onclick = () => { feedCache.busy = false; fs.innerHTML = skel(3); step(); }; };
       async function step(){
         if (my !== gen || feedCache.busy) return;

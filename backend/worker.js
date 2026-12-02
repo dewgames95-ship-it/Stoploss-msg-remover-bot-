@@ -2,11 +2,11 @@
    v7.9 security headers on every response (OWASP: CSP, HSTS, no framing, no MIME sniffing, no referrer leaks, locked browser features). */
 import {handleApi, cleanup, scanDeposits, runCrons} from "./api.js";
 
-/* scripts: own files only, plus the two pinned CDNs the app loads on demand (QR reader, ethers for admin) and Worker blobs (admin code).
-   'unsafe-inline' stays for scripts until the inline image-fallback handlers are removed (see clauderules: CSP). */
+/* scripts: own files only, plus the two pinned CDNs the app loads on demand (QR reader, ethers for admin), blob: (admin code,
+   js/admload.js) and WebAssembly (3D race decoder). No inline scripts and no eval in the app. */
 const CSP = [
   "default-src 'self'",
-  "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' blob: https://cdn.jsdelivr.net https://unpkg.com",
+  "script-src 'self' 'wasm-unsafe-eval' blob: https://cdn.jsdelivr.net https://unpkg.com",
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
   "font-src 'self' data: https://fonts.gstatic.com",
   "img-src 'self' data: blob: https:",
@@ -14,13 +14,15 @@ const CSP = [
   "connect-src 'self' https: wss: blob: data:",
   "worker-src 'self' blob:",
   "manifest-src 'self'",
-  "frame-src 'none'",
+  "frame-src 'self'",
   "frame-ancestors 'none'",
   "object-src 'none'",
   "base-uri 'self'",
   "form-action 'self'",
   "upgrade-insecure-requests"
 ].join("; ");
+/* the Money Game page (racer/index.html) still has large inline scripts: same policy plus inline scripts, for /racer/ only */
+const CSP_RACER = CSP.replace("script-src 'self'", "script-src 'self' 'unsafe-inline'").replace("frame-ancestors 'none'", "frame-ancestors 'self'");   /* it runs in an iframe of the app */
 const SEC = {
   "content-security-policy": CSP,
   "strict-transport-security": "max-age=31536000; includeSubDomains",

@@ -41,6 +41,9 @@ These apply to every session, after /clear or /compact, and in every repo.
 - Still gated in Real: copy / AI copy (needs server copy-pot engine), bots, auto. Rewards starter tasks + daily check-in not on server yet.
 - Done v7.8.2: HD wallet on server (backend/hdw.js + hdw_crypto.js, js/srv-hdw.js): seed encrypted with Worker secret SEED_KEY, EVM (ETH, BSC, Polygon, Arbitrum, Optimism, Base, AVAX) + TRON addresses, deposit cron, sweeps to destination, hot-wallet auto-pay (off by default), fees/toggles, key view. BTC/LTC/DOGE/SOL not built. Owner must: enter seed, fund hot wallets, set destinations, then enable auto-pay.
 
+- Done v7.9.0: security pass (CSP without inline scripts, HSTS, no framing except /racer/ by the app, nosniff, referrer and permissions policy, generated into dist/_headers by scripts/build.js from backend/worker.js; body size/JSON checks; login timing; ledger amount guard; transfer rate limit). Admin panel code (admin2/3/4.js) is not in the public bundle: build writes backend/admin.gen.js (gitignored) and POST /api/admin/code serves it to admins only (js/admload.js, onAdmin(fn) for admin patches). URL ids are SHA-256 tokens (js/app.js). Options fee 0 (client + server). Mock 10K wallet for AI copy (Demo and Real). Owner keeps the OLD theme (Royal Sapphire was tested and rejected). Only kumar1@gmail.com is admin.
+- Never put inline <script> or on*="" handlers in the app: use files and data-oe/data-ol on images (js/ui.js).
+
 ## Safety (never break)
 - Never commit API keys (Gemini or any other). Before a commit, run `git grep -n "AQ\.Ab8"` and it must find nothing.
 - AI keys go only to the owner's device (Admin → AI settings or the `#aikey=` link).

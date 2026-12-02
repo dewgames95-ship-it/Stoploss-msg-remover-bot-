@@ -76,7 +76,7 @@ function pnlOf(st){ const p = st && st.all_time_pnl; if (!p) return null; for (c
 function avatar(src, seed, size){
   let h = 0; for (const ch of String(seed || "?")) h = (h * 31 + ch.charCodeAt(0)) >>> 0; const hue = h % 360;
   const l = esc((String(seed || "?").replace(/^0x/, "")[0] || "?").toUpperCase());
-  return `<span class="ps-av" style="width:${size}px;height:${size}px;font-size:${Math.round(size * .42)}px;background:linear-gradient(135deg,hsl(${hue} 70% 58%),hsl(${(hue + 50) % 360} 75% 48%))">${l}${src ? `<img src="${esc(src)}" alt="" loading="lazy" decoding="async" onerror="this.remove()">` : ""}</span>`;
+  return `<span class="ps-av" style="width:${size}px;height:${size}px;font-size:${Math.round(size * .42)}px;background:linear-gradient(135deg,hsl(${hue} 70% 58%),hsl(${(hue + 50) % 360} 75% 48%))">${l}${src ? `<img src="${esc(src)}" alt="" loading="lazy" decoding="async" data-oe="rm">` : ""}</span>`;
 }
 
 /* =====================================================================================================
@@ -120,7 +120,7 @@ function profile(arg){
         const nm = pf.name || pf.pseudonym; if (nm) f("name").textContent = nm;
         f("name").insertAdjacentHTML("beforeend", pf.verifiedBadge ? ' <i class="ps-ver" title="Verified">✓</i>' : "");
         if (pf.name && pf.pseudonym && pf.pseudonym !== pf.name) f("sub").textContent = pf.pseudonym;
-        const img = pf.profileImage; const av = root.querySelector(".ps-head .ps-av"); if (img && av && !av.querySelector("img")) av.insertAdjacentHTML("beforeend", `<img src="${esc(img)}" alt="" onerror="this.remove()">`);
+        const img = pf.profileImage; const av = root.querySelector(".ps-head .ps-av"); if (img && av && !av.querySelector("img")) av.insertAdjacentHTML("beforeend", `<img src="${esc(img)}" alt="" data-oe="rm">`);
         if (pf.bio){ const b = f("bio"); b.textContent = pf.bio; b.hidden = false; }
       }
       const joinMs = st && st.join_date ? st.join_date * 1000 : pf && pf.createdAt ? Date.parse(pf.createdAt) : NaN;
@@ -150,7 +150,7 @@ function profile(arg){
 function posRows(L){
   return L.map(p => {
     const pct = p.percent_pnl != null ? +p.percent_pnl : null, tp = p.total_pnl != null ? +p.total_pnl : (+p.unrealized_pnl || 0);
-    return `<div class="ps-row" ${p.event_slug ? `data-ps-go="${esc(p.event_slug)}" role="button" tabindex="0"` : ""}>${p.icon ? `<img class="ps-ico" src="${esc(p.icon)}" alt="" loading="lazy" onerror="this.style.visibility='hidden'">` : '<span class="ps-ico"></span>'}
+    return `<div class="ps-row" ${p.event_slug ? `data-ps-go="${esc(p.event_slug)}" role="button" tabindex="0"` : ""}>${p.icon ? `<img class="ps-ico" src="${esc(p.icon)}" alt="" loading="lazy" data-oe="vh">` : '<span class="ps-ico"></span>'}
       <div class="ps-rm"><b>${esc(p.title)}</b>
         <span><em class="${+p.outcome_index === 1 ? "down" : "up"}">${esc(p.outcome || "")}</em> <span class="num">${fmt(p.current_size, 2)} @ ${cents(+p.avg_price)}</span></span></div>
       <div class="ps-rr"><b class="num">${usd(+p.current_value || 0)}</b><small class="num ${sgn(tp)}">${usdS(tp)}${pct != null && isFinite(pct) ? ` (${pct > 0 ? "+" : ""}${fmt(pct, 1)}%)` : ""}</small></div></div>`;
@@ -162,7 +162,7 @@ function actRows(L){
     const tr = a.type === "TRADE", sell = a.side === "SELL", t = (+a.timestamp || 0) * 1000;
     const lead = tr ? (sell ? "Sold" : "Bought") : (ACT[a.type] || String(a.type || "Activity").replace(/_/g, " ").toLowerCase().replace(/^./, c => c.toUpperCase()));
     const det = tr ? `<em class="${+a.outcome_index === 1 ? "down" : "up"}">${esc(a.outcome || "")}</em> <span class="num">${fmt(a.size, 2)} @ ${cents(+a.price)}</span>` : a.outcome ? `<em>${esc(a.outcome)}</em> <span class="num">${fmt(a.size, 2)}</span>` : "";
-    return `<div class="ps-row" ${a.event_slug ? `data-ps-go="${esc(a.event_slug)}" role="button" tabindex="0"` : ""}>${a.icon ? `<img class="ps-ico" src="${esc(a.icon)}" alt="" loading="lazy" onerror="this.style.visibility='hidden'">` : '<span class="ps-ico ps-ico-t"></span>'}
+    return `<div class="ps-row" ${a.event_slug ? `data-ps-go="${esc(a.event_slug)}" role="button" tabindex="0"` : ""}>${a.icon ? `<img class="ps-ico" src="${esc(a.icon)}" alt="" loading="lazy" data-oe="vh">` : '<span class="ps-ico ps-ico-t"></span>'}
       <div class="ps-rm"><b>${esc(lead)}${a.title ? " · " + esc(a.title) : ""}</b><span>${det}</span></div>
       <div class="ps-rr"><b class="num">${usd(+a.usdc_size || 0)}</b><small>${t ? ago(t) : ""}</small></div></div>`;
   }).join("");
