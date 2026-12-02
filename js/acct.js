@@ -35,9 +35,23 @@ const ACCT = {
     U.buzz && U.buzz(20);
     location.reload();
   },
+  /* v7.9: Demo refill (replaces the crypto deposit flow in Demo). Adds to the Demo Spot wallet. */
+  REFILL: [1000, 10000, 100000],
+  refillHtml(){ return `<div class="ac-refill"><div class="ac-rh">Refill demo balance</div><div class="ac-rb">${ACCT.REFILL.map(v => `<button type="button" data-refill="${v}">+ ${v.toLocaleString("en-IN")} USDT</button>`).join("")}</div></div>`; },
+  refillBind(el){
+    el.querySelectorAll("[data-refill]").forEach(b => b.onclick = () => {
+      if (ACCT.isReal()) return;
+      const amt = +b.dataset.refill; if (!(amt > 0)) return;
+      store.addWallet("spot", amt, "Demo refill");
+      try { (store.s.tx ||= []).unshift({id: U.uid(), kind: "deposit", amount: amt, coin: "USDT", method: "Demo refill", t: Date.now()}); store.save(); } catch {}
+      U.buzz && U.buzz(12); toast(`Added ${amt.toLocaleString("en-IN")} USDT to Demo Spot`, "ok"); U.closeLayer && U.closeLayer();
+    });
+  },
+  refillSheet(){ U.sheet("Refill demo balance", `<p class="ac-rp">Demo money only. Choose how much to add to your Demo Spot wallet.</p>${ACCT.refillHtml().replace('<div class="ac-rh">Refill demo balance</div>', "")}`, el => ACCT.refillBind(el)); },
   sheet(){
     const row = (m, t, d) => `<button class="ac-opt ${m === MODE ? "on" : ""}" data-m="${m}"><span class="ac-ico ${m}">${ic(m === "real" ? "wallet" : "target", 20)}</span><span class="ac-tx"><b>${t}</b><small>${d}</small></span><span class="ac-rd"></span></button>`;
-    U.sheet("Account", `<div class="ac-list">${row("demo", "Demo account", "Virtual 10,000 USDT. Practice with live prices, no risk.")}${row("real", "Real account", "Your own balance. Deposits and withdrawals, synced with the server when it is connected.")}</div>`, el => {
+    U.sheet("Account", `<div class="ac-list">${row("demo", "Demo account", "Virtual 10,000 USDT. Practice with live prices, no risk.")}${row("real", "Real account", "Your own balance. Deposits and withdrawals, synced with the server when it is connected.")}</div>${MODE === "real" ? "" : ACCT.refillHtml()}`, el => {
+      ACCT.refillBind(el);
       el.querySelectorAll("[data-m]").forEach(b => b.onclick = () => { U.closeLayer(); ACCT.setMode(b.dataset.m); });
     });
   }
@@ -104,4 +118,24 @@ const run = () => setTimeout(inject, 0);
 addEventListener("hashchange", run);
 if (document.readyState === "loading") addEventListener("DOMContentLoaded", run); else run();
 const view = document.getElementById("view"); if (view) new MutationObserver(inject).observe(view, {childList: true});   // pages render by replacing #view children
+
+/* v7.9: Demo account: every Deposit entry opens the "Refill demo balance" sheet (no crypto deposit flow). Guests get "Sign up" instead (js/auth.js). */
+const isGuestNow = () => { try { return !!(window.Auth && Auth.isGuest && Auth.isGuest()); } catch { return false; } };
+document.addEventListener("click", e => {
+  if (ACCT.isReal() || isGuestNow()) return;
+  const t = e.target.closest("a[href^='#/deposit']"); if (!t) return;
+  e.preventDefault(); e.stopImmediatePropagation();
+  ACCT.refillSheet();
+}, true);
+function wireRefillRoute(){
+  const dep = window.Pages && Pages.deposit; if (!dep || dep.__refill) return;
+  const g = function(...a){
+    if (ACCT.isReal()) return dep.apply(this, a);
+    if (isGuestNow()) return {html: "", title: "Sign up", mount(){ try { sessionStorage.setItem("nt_ret", "#/home"); } catch {} location.hash = "#/register"; }};
+    const html = `<div class="px-page"><header class="px-hd"><button class="icon-btn" data-back aria-label="Back">${ic("back", 20)}</button><h1>Refill demo balance</h1><span style="width:40px"></span></header><p class="ac-rp" style="padding:8px 0">Demo money only. Choose how much to add to your Demo Spot wallet.</p>${ACCT.refillHtml().replace('<div class="ac-rh">Refill demo balance</div>', "")}</div>`;
+    return {html, title: "Refill demo balance", mount(r){ ACCT.refillBind(r); }};
+  };
+  Object.keys(dep).forEach(k => g[k] = dep[k]); g.__refill = true; Pages.deposit = g;
+}
+wireRefillRoute(); addEventListener("load", wireRefillRoute); addEventListener("DOMContentLoaded", wireRefillRoute);
 })();

@@ -582,3 +582,9 @@ html:root[data-theme] body .ax-lc .nm>.ellipsis{flex:0 1 auto;max-width:100%}
 .ax-trust .rw i{flex:none;display:grid;place-items:center;width:26px;height:26px;border-radius:8px;background:var(--grad-brand-soft,var(--card-2));color:var(--brand);font-style:normal}
 .ax-trust .rw b{display:block;font-size:12.5px}.ax-trust .rw span{display:block;font-size:11.5px;color:var(--muted);line-height:1.4;margin-top:1px}
 @media (max-width:380px){.ax-gi{grid-template-columns:22px minmax(0,1fr);}.ax-gi .mk{grid-column:2}.ax-pfs{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* v7.9 Real deposit / withdraw: only BEP20 open, rest greyed */
+.hd-off{opacity:.5;cursor:default;pointer-events:none;display:flex;align-items:center;gap:12px}
+.hd-un{flex:0 0 auto;font-size:11.5px;font-weight:600;padding:3px 9px;border-radius:999px;background:var(--input);color:var(--muted);white-space:nowrap}
+.hd-dr .grow{min-width:0}.hd-dr .px-mut{overflow-wrap:anywhere}
+.wd-net.hd-off{display:block}.wd-net .hd-un{display:inline-block}
