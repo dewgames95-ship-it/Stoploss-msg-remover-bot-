@@ -107,8 +107,9 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.addEventListener("mess
 addEventListener("load", () => { if (/^#\/[^?]*\?.*\bsec=/.test(location.hash) && window.NLINK) setTimeout(() => NLINK.go(location.hash), 1500); });
 
 /* ---------- admin: "Phone alerts" card in #/admin/notifs ---------- */
-const X = window.Admin2;
-if (X && X.V && X.V.notifs){
+/* v7.9: admin code is loaded only for admins (js/admload.js); this part runs when it arrives */
+onAdmin(X => {
+  if (!X.V.notifs) return;
   const {V, I, card, secH, pill, esc, ago, tstr} = X;
   const n0 = V.notifs;
   V.notifs = function(){
@@ -139,6 +140,6 @@ if (X && X.V && X.V.notifs){
     if (tb) tb.onclick = async () => { try { await call("pushn/test", {}); U.toast("Test sent", "ok"); } catch (e){ U.toast(e.message, "bad"); } };
     host.querySelectorAll("[data-pnrm]").forEach(b => b.onclick = async () => { try { await call("pushn/remove", {h: b.dataset.pnrm}); U.toast("Device removed", "ok"); } catch (e){ U.toast(e.message, "bad"); } draw(host); });
   }
-}
+});
 window.NTPUSH = {enable, register, state: () => ({dev: !!rd(DEV), apk: apk(), web: webOk(), perm: window.Notification ? Notification.permission : "n/a"})};
 })();

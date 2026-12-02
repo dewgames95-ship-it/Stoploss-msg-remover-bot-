@@ -58,8 +58,8 @@ wire();
 addEventListener("load", wire);
 
 /* ---------- admin: Real money screen + Real wallet on the user page ---------- */
-const X = window.Admin2;
-if (X && X.V){
+/* v7.9: admin code is loaded only for admins (js/admload.js); this part runs when it arrives */
+onAdmin(X => {
   const {V, I, secH, kv, field} = X;
   /* the Real money screen (V.realfin) lives in js/srv-hdw.js */
   /* user page: Real wallet (server) card */
@@ -81,5 +81,5 @@ if (X && X.V){
       load(); return out; };
     return p;
   };
-}
+});
 })();

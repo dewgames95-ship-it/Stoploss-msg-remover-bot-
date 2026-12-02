@@ -344,8 +344,8 @@ setTimeout(() => { try { const k = rdL(KK, null); if (k && k.status === "review"
 /* =====================================================================================================
    5. Admin panel: activity list, KYC requests, "Send message" on the user page
    ===================================================================================================== */
-const X = window.Admin2;
-if (X && X.V){
+/* v7.9: admin code is loaded only for admins (js/admload.js); this part runs when it arrives */
+onAdmin(X => {
   const {V, I, card, secH, chips, bindChips, empty, kv, tstr, ago, pill, confirmSheet, field} = X;
   const toast = (m, k) => U.toast(m, k);
   /* #/admin/notifs: every activity, newest first; a row opens its admin section */
@@ -436,7 +436,7 @@ if (X && X.V){
     };
     return sc;
   };
-}
+});
 
 window.ADMF = ADMF; window.ADMK = ADMK;
 window.NLINK = {go, derive, linkOf, next, admin: (k, text, o) => ADMF.add(k, text, o), queue, deliver, showMsg};

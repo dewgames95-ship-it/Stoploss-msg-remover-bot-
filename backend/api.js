@@ -16,6 +16,7 @@
 import {walletRoutes, scanDeposits, balances, move, notify, feed, WALLETS, WErr} from "./wallet.js";
 import {MODULES} from "./modules.js";
 import {alert as pushAlert} from "./pushn.js";
+import ADMIN_CODE from "./admin.gen.js";   /* built by scripts/build.js (npm run build) */
 export {scanDeposits};
 
 const CFG_PUBLIC = new Set(["nt_admin", "nt_brand", "nt_banners", "nt_adm_fin", "nt_adm_rw", "nt_adm_ref"]);
@@ -192,6 +193,12 @@ R["sync/push"] = async ({db, body, me}) => {
   }
   if (st.length) await db.batch(st);
   return {now: t, conflicts};
+};
+
+/* v7.9: the admin panel code is sent only to a signed-in admin (js/admload.js); it is not part of the public site */
+R["admin/code"] = async ({me}) => {
+  if (me.role !== "admin") throw new E("Not allowed", 403);
+  return {code: ADMIN_CODE};
 };
 
 R["admin/setpass"] = async ({db, body, me}) => {

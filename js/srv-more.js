@@ -116,8 +116,8 @@ addEventListener("hashchange", () => { if (/^#\/(rewards|referral|invite|refer)/
 if (window.RW_LIVE){ ["predict", "racer", "earn", "rewards"].forEach(n => RW_LIVE.add(n)); }
 
 /* ---------------- admin: per-user Money Game win % ---------------- */
-const X = window.Admin2;
-if (X && X.V){
+/* v7.9: admin code is loaded only for admins (js/admload.js); this part runs when it arrives */
+onAdmin(X => {
   const {V, I, secH, field, kv, esc} = X;
   X.TIPS.racerpct = ["Money Game win chance (Real)", `<p>In the <b>Real</b> account the <b>server</b> decides who wins each race <b>when the bet is placed</b>, before the race starts. The game page only plays the result.</p>
     <p><b>How the chance is chosen</b></p><p>1. <b>This user's win %</b> (set here). If it is filled, it is used for every race of this user.</p><p>2. Otherwise the <b>global win %</b> (Trading &rarr; Money Game &rarr; Player win chance).</p><p>3. If both are empty the race is <b>fair</b>: every car has the same chance (1 in 2 or 1 in 3).</p>
@@ -138,5 +138,5 @@ if (X && X.V){
       load(); return out; };
     return p;
   };
-}
+});
 })();

@@ -257,8 +257,9 @@ function wire(){
 wire(); addEventListener("load", wire);
 
 /* ======================= ADMIN ======================= */
-const X = window.Admin2;
-if (!X || !X.V) return;
+/* v7.9: admin code is loaded only for admins (js/admload.js); this part runs when it arrives */
+onAdmin(X => {
+if (!X.V) return;
 const {V, I, card, secH, kv, field, empty, tog, chips, bindChips, pill} = X;
 const TIPS = X.TIPS;
 try { const st = document.createElement("style"); st.textContent = `.hd-tw{overflow-x:auto;margin:0 -4px 10px}.hd-t{width:100%;border-collapse:collapse;font-size:12.5px}.hd-t th{text-align:left;font-weight:600;color:var(--muted);padding:6px 4px;white-space:nowrap}
@@ -399,4 +400,5 @@ V.hdw = (...a) => {
     Cloud.call("admin/hdw/status", {}).then(draw).catch(e => { box.innerHTML = empty(esc(e.message || "Could not load")); });
   }};
 };
+});
 })();

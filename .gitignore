@@ -11,3 +11,4 @@ tests/shots/
 .claude/worktrees/
 # local Worker secrets (SEED_KEY etc.)
 .dev.vars
+backend/admin.gen.js
