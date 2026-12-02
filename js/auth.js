@@ -190,14 +190,24 @@ Pages.register = () => authPage("register");
 
 /* ---------- guest in Real: account-needed actions become Log in / Sign up ---------- */
 const LI = `<a class="gl-btn pri" href="#/login" data-gl>Log in</a><a class="gl-btn" href="#/register" data-gl>Sign up</a>`;
+/* v7.9: any guest (Demo or Real): every Deposit button reads "Sign up" and opens sign up */
+function depToSignup(root){
+  root.querySelectorAll("a[href^='#/deposit']:not([data-gs])").forEach(a => {
+    a.setAttribute("data-gs", ""); a.setAttribute("data-gl", ""); a.setAttribute("href", "#/register");
+    const w = document.createTreeWalker(a, NodeFilter.SHOW_TEXT); let n, last = null; while ((n = w.nextNode())) if (/deposit/i.test(n.nodeValue)) last = n;
+    if (last) last.nodeValue = last.nodeValue.replace(/deposit/i, "Sign up");
+  });
+}
 function relabel(){
-  if (!realGuest()) return;
+  if (!isGuest()) return;
   const v = document.getElementById("view"); if (!v) return;
-  v.querySelectorAll(".hm-dep:not([data-gl])").forEach(a => { a.textContent = "Log in / Sign up"; a.setAttribute("href", "#/login"); a.setAttribute("data-gl", ""); });
+  depToSignup(v);
+  if (!realGuest()) return;
   v.querySelectorAll(".px-acts:not([data-glx]), .cs-acts:not([data-glx])").forEach(a => { a.setAttribute("data-glx", ""); a.classList.add("gl-acts"); a.innerHTML = LI; });
   v.querySelectorAll("[data-xfer]:not([data-gl]), [data-xf]:not([data-gl])").forEach(b => { b.setAttribute("data-gl", ""); if (/^transfer$/i.test(b.textContent.trim())) b.textContent = "Log in to transfer"; });
 }
 document.addEventListener("click", e => {
+  if (isGuest()){ const d = e.target.closest("a[href^='#/deposit']"); if (d){ e.preventDefault(); e.stopImmediatePropagation(); setRet(location.hash || "#/home"); U.buzz && U.buzz(10); location.hash = "#/register"; return; } }
   if (!realGuest()) return;
   const t = e.target.closest("[data-gl], a[href^='#/deposit'], a[href^='#/withdraw'], [data-xfer], [data-xf]");
   if (!t) return;
@@ -209,7 +219,8 @@ document.addEventListener("click", e => {
 { const v = document.getElementById("view"); if (v) new MutationObserver(relabel).observe(v, {childList:true, subtree:true}); else addEventListener("DOMContentLoaded", () => { const w = document.getElementById("view"); if (w) new MutationObserver(relabel).observe(w, {childList:true, subtree:true}); guestUI(); relabel(); }); }
 guestUI();
 /* deposit/withdraw routes themselves */
-addEventListener("hashchange", () => { if (realGuest() && /^#\/(deposit|withdraw)/.test(location.hash)){ history.replaceState(null, "", "#/home"); needAcctRoute(); } }, true);
+addEventListener("hashchange", () => { if (isGuest() && !realGuest() && /^#\/deposit/.test(location.hash)){ history.replaceState(null, "", "#/home"); setRet("#/home"); location.hash = "#/register"; return; }
+  if (realGuest() && /^#\/(deposit|withdraw)/.test(location.hash)){ history.replaceState(null, "", "#/home"); needAcctRoute(); } }, true);
 function needAcctRoute(){ setRet("#/home"); location.hash = "#/login"; }
 
 /* ---------- logout ---------- */

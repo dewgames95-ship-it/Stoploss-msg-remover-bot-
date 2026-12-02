@@ -325,6 +325,84 @@ window.LangPicker = {
   }
 };
 
+/* ---------- Global search (v7.9): tap the Home search bar -> full-width bar with back arrow, live results for everything in the app ---------- */
+const GS_KEY = "nt.srch";
+const gsHist = () => { try { const a = JSON.parse(localStorage.getItem(GS_KEY) || "[]"); return Array.isArray(a) ? a.filter(x => typeof x === "string").slice(0, 5) : []; } catch (e) { return []; } };
+const gsSave = q => { q = String(q || "").trim(); if (q.length < 2) return; try { const a = [q, ...gsHist().filter(x => x.toLowerCase() !== q.toLowerCase())].slice(0, 5); localStorage.setItem(GS_KEY, JSON.stringify(a)); } catch (e) {} };
+const gsClear = () => { try { localStorage.removeItem(GS_KEY); } catch (e) {} };
+/* name, icon, route, extra keywords */
+const GS_PAGES = [
+  ["Markets","chart","#/markets","coins crypto stocks forex"],["Spot","swap","#/spot","trade buy sell"],["Futures","layers","#/futures","perpetual leverage contract"],["Up / Down","clock","#/trade","binary trade"],["Options","target","#/options","call put"],
+  ["Prediction","predict","#/predict","events polymarket odds"],["Money Game","car","#/racer","racer game"],["AI Copy Trading","users","#/copy","copy traders ai"],["Earn","earn","#/earn","staking savings interest"],
+  ["Rewards Hub","trophy","#/rewards","tasks daily check-in badges bonus"],["Referral","share","#/referral","invite refer friends"],["Price Alerts","ring","#/alerts","alert notification"],["Learn","book","#/academy","tutorial academy lessons guide"],
+  ["Assets","wallet","#/assets","balance wallet funding"],["Deposit","down","#/deposit","add funds refill"],["Withdraw","up","#/withdraw","send funds"],["PnL Analysis","pie","#/pnl","profit loss"],["Trade History","history","#/history","orders transactions"],
+  ["AI Assistant","chat","#/ai","chat help"],["Community","chat","#/community","social posts"],["Support","headset","#/support","help contact"],["About Us","info","#/about","company"],["VIP","crown","#/vip","level fees"],["VIP Signals","crown","#/apitrade","api trading signals"],["CFD","layers","#/cfd","contracts for difference"]
+];
+const GS_SET = [
+  ["Settings","gear","#/settings","preferences"],["Security Center","lock","#/security","password 2fa login devices"],["Profile","user","#/profile","account uid"],["Edit profile","user","#/profileedit","name avatar"],
+  ["Language","grid","#/settings","language translate"],["Theme","gear","#/settings","dark light appearance"],["Sounds","gear","#/settings","sound volume"],["Vibration","gear","#/settings","haptics"],
+  ["Price colour","gear","#/settings","green red candle colour"],["Hide balances","gear","#/settings","privacy"],["Margin mode","gear","#/settings","cross isolated trading defaults"],["Default leverage","gear","#/settings","trading defaults"],
+  ["Order confirmation","gear","#/settings","confirm orders"]
+];
+function openGlobalSearch(){
+  if (document.getElementById("gsov")) return;
+  const ov = document.createElement("div"); ov.id = "gsov"; ov.className = "gs-ov"; ov.setAttribute("role", "dialog"); ov.setAttribute("aria-label", "Search");
+  ov.innerHTML = `<div class="gs-top"><button type="button" class="gs-back" data-gb aria-label="Back">${ic("back", 24, 2)}</button><label class="gs-bar"><input id="gsq" type="search" placeholder="Search coins, pages, events, traders" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" aria-label="Search"><button type="button" class="gs-x" data-gx aria-label="Clear" hidden>${ic("close", 16, 2.2)}</button><span class="gs-si">${ic("search", 20, 1.8)}</span></label></div><div class="gs-body" id="gsb"></div>`;
+  document.body.appendChild(ov); document.body.classList.add("gs-open");
+  const inp = ov.querySelector("#gsq"), body = ov.querySelector("#gsb"), xb = ov.querySelector("[data-gx]");
+  let gen = 0, ptimer = 0, pabort = null, pcache = {};
+  const close = () => { gen++; clearTimeout(ptimer); try { pabort && pabort.abort(); } catch (e) {} document.removeEventListener("keydown", onKey); removeEventListener("hashchange", close); ov.remove(); document.body.classList.remove("gs-open"); };
+  const onKey = e => { if (e.key === "Escape") close(); };
+  document.addEventListener("keydown", onKey); addEventListener("hashchange", close);
+  const grp = (title, rows) => rows.length ? `<h3 class="gs-h">${esc(title)}</h3><div class="gs-card">${rows.join("")}</div>` : "";
+  const row = (go, iconHtml, name, sub, right) => `<button type="button" class="gs-r" data-go="${esc(go)}">${iconHtml}<span class="gs-t"><b>${esc(name)}</b>${sub ? `<small>${esc(sub)}</small>` : ""}</span>${right || ""}</button>`;
+  const icb = n => `<span class="gs-i">${ic(n, 18, 1.8)}</span>`;
+  const match = (q, hay) => q.split(/\s+/).every(w => hay.includes(w));
+  const hist = () => {
+    const h = gsHist();
+    body.innerHTML = h.length ? `<div class="gs-hh"><h3 class="gs-h">Search History</h3><button type="button" class="gs-tr" data-clr aria-label="Clear search history">${ic("trash", 20, 1.7)}</button></div><div class="gs-chips">${h.map(x => `<button type="button" class="gs-chip" data-q="${esc(x)}">${esc(x)}</button>`).join("")}</div>`
+      : `<div class="gs-emp">${ic("search", 30, 1.5)}<p>Search coins, pages, prediction events, AI traders and settings</p></div>`;
+  };
+  const coinRows = q => {
+    const qq = q.toUpperCase().replace("/", "").replace(/\s+/g, ""), all = [...M.pairs.values()];
+    const l = all.filter(p => p.sym.includes(qq) || String(p.name || "").toUpperCase().includes(q.toUpperCase()) || M.label(p).replace("/", "").includes(qq)).sort((a, b) => (b.tradable - a.tradable) || ((a.rank || 999) - (b.rank || 999))).slice(0, 8);
+    return l.map(p => row((curSub() === "spot" ? "#/spot/" : "#/futures/") + p.sym, `<span class="gs-i gs-c">${UI.pairIcon(p, 30)}</span>`, p.type === "crypto" ? p.base + "/USDT" : M.label(p), UI.fullName(p), `<span class="gs-px"><b class="num">${M.fmtPx(p)}</b>${p.closed ? `<em>Closed</em>` : p.chg == null ? "" : `<em class="${p.chg < 0 ? "dn" : "up"}">${p.chg >= 0 ? "+" : ""}${p.chg.toFixed(2)}%</em>`}</span>`));
+  };
+  const lines = (list, q, n) => list.filter(x => match(q, (x[0] + " " + x[3]).toLowerCase())).slice(0, n).map(x => row(x[2], icb(x[1]), x[0], ""));
+  const traderRows = q => (window.COPY_LEADERS || []).filter(l => match(q, (l.name + " " + (l.tag || "") + " " + (l.model || "")).toLowerCase())).slice(0, 4).map(l => row("#/copy/" + l.id, `<span class="gs-i gs-c">${window.ART && ART.avatar ? ART.avatar(l.id, 30) : avatar(l.name, 30)}</span>`, l.name, l.tag || "AI trader", `<span class="gs-px"><b class="num up">+${(+l.roi || 0).toFixed(2)}%</b><em>30D</em></span>`));
+  const evRows = list => list.map(e => row("#/predict/m/" + encodeURIComponent(e.slug), icb("predict"), e.title, "Prediction event"));
+  let evHtml = "";
+  function draw(q, ev){
+    const sec = [grp("Coins & Markets", coinRows(q)), grp("Services & Pages", lines(GS_PAGES, q, 6)), grp("Prediction events", ev ? evRows(ev) : []), grp("AI Traders", traderRows(q)), grp("Settings", lines(GS_SET, q, 5))].join("");
+    body.innerHTML = sec || `<div class="gs-emp">${ic("search", 30, 1.5)}<p>No results for “${esc(q)}”</p></div>`;
+  }
+  function run(){
+    const q = inp.value.trim().toLowerCase(); xb.hidden = !inp.value; gen++; const my = gen;
+    if (!q){ clearTimeout(ptimer); hist(); return; }
+    draw(q, pcache[q]);
+    clearTimeout(ptimer); try { pabort && pabort.abort(); } catch (e) {}
+    if (pcache[q] || q.length < 2) return;
+    ptimer = setTimeout(async () => {
+      try {
+        pabort = window.AbortController ? new AbortController() : null;
+        const r = await fetch(`https://gamma-api.polymarket.com/public-search?q=${encodeURIComponent(q)}&limit_per_type=4&events_status=active`, pabort ? {signal: pabort.signal} : {});
+        const d = await r.json(); pcache[q] = (d.events || []).filter(e => e && e.slug && e.title).slice(0, 4);
+        if (my === gen && inp.value.trim().toLowerCase() === q) draw(q, pcache[q]);
+      } catch (e) {}
+    }, 350);
+  }
+  inp.addEventListener("input", run);
+  inp.addEventListener("keydown", e => { if (e.key === "Enter"){ gsSave(inp.value); inp.blur(); } });
+  ov.addEventListener("click", e => {
+    if (e.target.closest("[data-gb]")){ close(); return; }
+    if (e.target.closest("[data-gx]")){ inp.value = ""; run(); inp.focus(); return; }
+    if (e.target.closest("[data-clr]")){ gsClear(); hist(); return; }
+    const c = e.target.closest("[data-q]"); if (c){ inp.value = c.dataset.q; run(); inp.focus(); return; }
+    const g = e.target.closest("[data-go]"); if (g){ gsSave(inp.value); const h = g.dataset.go; close(); location.hash = h; }
+  });
+  hist(); inp.focus();
+}
+
 Pages.home = () => {
   let offs = [], timers = [], ml;
   const s = S();
@@ -366,10 +444,9 @@ Pages.home = () => {
     bindChips(root, ml);
     drawCopy(root);
     const qi = root.querySelector("#q"), hs = root.querySelector("#hs");
-    qi.addEventListener("input", () => { hs.classList.toggle("has", !!qi.value); ml.setQ(qi.value); });
-    qi.addEventListener("focus", () => hs.classList.add("has"));
-    qi.addEventListener("blur", () => hs.classList.toggle("has", !!qi.value));
-    qi.addEventListener("keydown", e => { if (e.key === "Enter") root.querySelector("#mlist").scrollIntoView({behavior:"smooth", block:"start"}); });
+    /* v7.9: tapping the bar opens the global search (full-width bar + live results) */
+    const openGs = () => { qi.blur(); openGlobalSearch(); };
+    qi.addEventListener("focus", openGs); hs.addEventListener("click", openGs);
     /* rotating placeholder */
     const rot = root.querySelector("#rot"); let ri = 0;
     const rv = setInterval(() => { ri++; rot.classList.add("anim"); rot.style.transform = `translateY(-${ri * 36}px)`;

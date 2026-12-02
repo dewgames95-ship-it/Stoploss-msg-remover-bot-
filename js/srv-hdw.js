@@ -29,6 +29,10 @@ const netIcon = code => ({BSC: "BNB", ETH: "ETH", TRX: "TRX", POL: "POL", ARBITR
 const pxOf = (j, c) => c === "USDT" || c === "USDC" ? 1 : (+((j && j.px) || {})[c] || (window.M && M.get && M.get(c + "USDT") ? +M.get(c + "USDT").price : 0));
 const RE = {evm: /^0x[0-9a-fA-F]{40}$/, tron: /^T[1-9A-HJ-NP-Za-km-z]{33}$/};
 const depLabel = s => ({credited: ["Completed", "g"], crediting: ["Processing", ""], below_min: ["Below minimum", "r"], pending: ["Processing", ""]}[s] || [s, ""]);
+/* v7.9: only USDT on BEP20 (network code BSC) is open for Real deposits / withdrawals; everything else is listed greyed as Unavailable */
+const OPEN_NET = "BSC", WD_FEE_TXT = "0.10";
+const isOpen = (x, k) => !!x && x.code === OPEN_NET && !!x[k];
+const UNAV = `<span class="hd-un">Unavailable</span>`;
 const loadingHtml = `<div class="px-empty"><div class="spin"></div><p>Loading...</p></div>`;
 const errHtml = m => `<div class="px-empty">${ic("info", 28, 1.5)}<p>${esc(m || "Could not load. Check your connection.")}</p></div>`;
 
@@ -37,6 +41,16 @@ const dhead = (title, right) => `<header class="px-hd"><button class="icon-btn" 
 function depHistory(coin){
   const l = ((INFO && INFO.deposits) || []).filter(d => !coin || d.coin === coin);
   U.sheet("Deposit history", l.length ? l.map(d => { const [t, k] = depLabel(d.status); return `<div class="wd-h"><div class="grow"><b>${esc(d.coin)} · ${esc(d.code || d.net)}</b><span>${tstr(d.t)}${d.tx ? " · " + esc(String(d.tx).slice(0, 10)) + "…" : ""}</span></div><div class="r"><b class="num">+${trimN(d.amt)}</b><em class="${k === "g" ? "ok" : "pr"}">${esc(t)}</em></div></div>`; }).join("") : `<div class="wd-emp">${ic("file", 28, 1.5)}<p>No deposits yet</p></div>`);
+}
+/* v7.9: pending / recent deposits from the server (wallet/hdw/info). The server gives status + tx, not a confirmation counter. */
+function depStatusHtml(k, coin){
+  const l = (k.deposits || []).filter(d => d.coin === coin).slice(0, 8);
+  if (!l.length) return `<div class="px-empty">${ic("file", 28, 1.5)}<p>No ${esc(coin)} deposits found yet</p></div>`;
+  return `<div class="px-grp">Deposits</div>` + l.map(d => {
+    const [t, c] = depLabel(d.status), done = d.status === "credited", cn = (k.coins.find(x => x.net === d.net && x.c === d.coin) || {}).conf, tx = d.tx ? String(d.tx) : "";
+    const cf = done ? (cn ? `${cn} / ${cn} confirmations` : "Confirmed") : d.status === "below_min" ? "Below minimum, not credited" : `Confirming${cn ? " (needs " + cn + ")" : ""}`;
+    return `<div class="px-row hd-dr"><span class="px-ico ${c}">${ic(done ? "check" : "clock", 16)}</span><div class="grow"><b class="num">+${trimN(d.amt)} ${esc(d.coin)}</b><div class="px-mut">${esc(d.code || d.net)} · ${tstr(d.t)}</div><div class="px-mut">${esc(cf)}${tx ? " · Tx " + esc(tx.slice(0, 8)) + "…" + esc(tx.slice(-4)) : ""}</div></div><span class="px-mut">${esc(t)}</span></div>`;
+  }).join("");
 }
 function rDeposit(params){
   const coin = (params[0] || "").toUpperCase(), net = (params[1] || "").toUpperCase();
@@ -51,13 +65,15 @@ function rSelectCoin(){
   return {html, title: "Deposit", async mount(r){
     let j; try { j = await info(); } catch (e) { r.querySelector("#cl").innerHTML = errHtml(e.message); return; }
     if (!j.ready){ r.querySelector("#cl").innerHTML = errHtml("Deposits are not open yet. Please check back soon."); return; }
-    const all = [...new Set(j.coins.filter(c => c.dep).map(c => c.c))].sort((a, b) => a === "USDT" ? -1 : b === "USDT" ? 1 : a.localeCompare(b));
-    const row = c => `<a class="px-row" href="#/deposit/${c}">${UI.coinImg(c, 36)}<div class="grow"><b>${c}</b><div class="px-mut">${esc(coinName(c))}</div></div><span style="color:var(--muted)">${ic("chev", 16)}</span></a>`;
+    const okC = c => j.coins.some(x => x.c === c && isOpen(x, "dep"));
+    const all = [...new Set(j.coins.map(c => c.c))].sort((a, b) => (okC(b) - okC(a)) || (a === "USDT" ? -1 : b === "USDT" ? 1 : a.localeCompare(b)));
+    const row = c => okC(c) ? `<a class="px-row" href="#/deposit/${c}">${UI.coinImg(c, 36)}<div class="grow"><b>${c}</b><div class="px-mut">${esc(coinName(c))}</div></div><span style="color:var(--muted)">${ic("chev", 16)}</span></a>`
+      : `<div class="px-row hd-off" aria-disabled="true">${UI.coinImg(c, 36)}<div class="grow"><b>${c}</b><div class="px-mut">${esc(coinName(c))}</div></div>${UNAV}</div>`;
     const render = q => {
       const box = r.querySelector("#cl"); q = (q || "").trim().toUpperCase();
       if (q){ const l = all.filter(c => c.includes(q) || coinName(c).toUpperCase().includes(q)); box.innerHTML = `<div style="padding-top:8px">${l.map(row).join("") || `<div class="px-empty">${ic("search", 28, 1.5)}<p>No coins found</p></div>`}</div>`; return; }
-      const pop = ["USDT", "USDC", "ETH", "BNB", "TRX"].filter(c => all.includes(c));
-      box.innerHTML = `<div class="px-grp">Popular</div><div class="px-chips" style="padding-bottom:6px">${pop.map(c => `<button data-go="${c}" style="display:inline-flex;align-items:center;gap:6px;height:34px">${UI.coinImg(c, 18)}${c}</button>`).join("")}</div>
+      const pop = ["USDT", "USDC", "ETH", "BNB", "TRX"].filter(c => all.includes(c) && okC(c));
+      box.innerHTML = `${pop.length ? '<div class="px-grp">Popular</div>' : ""}<div class="px-chips" style="padding-bottom:6px">${pop.map(c => `<button data-go="${c}" style="display:inline-flex;align-items:center;gap:6px;height:34px">${UI.coinImg(c, 18)}${c}</button>`).join("")}</div>
         <div class="px-grp">All coins</div>${all.map(row).join("")}`;
       box.querySelectorAll("[data-go]").forEach(b => b.onclick = () => location.hash = "#/deposit/" + b.dataset.go);
     };
@@ -70,8 +86,8 @@ function rChooseNet(coin){
     <div id="nl">${loadingHtml}</div></div>`;
   return {html, title: "Choose Network", async mount(r){
     let j; try { j = await info(); } catch (e) { r.querySelector("#nl").innerHTML = errHtml(e.message); return; }
-    const nets = j.coins.filter(c => c.c === coin && c.dep);
-    r.querySelector("#nl").innerHTML = nets.length ? nets.map(n => `<a class="px-net" href="#/deposit/${coin}/${n.code}">${UI.coinImg(netIcon(n.code), 32)}<div class="grow"><div class="tt">${esc(n.code)}<small>${esc(n.name)}</small></div><div class="mm">Min. deposit ${fnum(n.minDep)} ${esc(coin)} · ~${n.eta} min</div></div><span style="color:var(--muted)">${ic("chev", 16)}</span></a>`).join("") +
+    const nets = j.coins.filter(c => c.c === coin).sort((a, b) => isOpen(b, "dep") - isOpen(a, "dep"));
+    r.querySelector("#nl").innerHTML = nets.length ? nets.map(n => !isOpen(n, "dep") ? `<div class="px-net hd-off" aria-disabled="true">${UI.coinImg(netIcon(n.code), 32)}<div class="grow"><div class="tt">${esc(n.code)}<small>${esc(n.name)}</small></div></div>${UNAV}</div>` : `<a class="px-net" href="#/deposit/${coin}/${n.code}">${UI.coinImg(netIcon(n.code), 32)}<div class="grow"><div class="tt">${esc(n.code)}<small>${esc(n.name)}</small></div><div class="mm">Min. deposit ${fnum(n.minDep)} ${esc(coin)} · ~${n.eta} min</div></div><span style="color:var(--muted)">${ic("chev", 16)}</span></a>`).join("") +
       `<div class="px-notice">${ic("info", 14)}<span>Only networks supported by ${esc(window.CONFIG.APP_NAME)} are listed. Deposits are credited to your Spot account in USDT at the current price.</span></div>`
       : errHtml(`${coin} deposits are closed right now.`);
   }};
@@ -82,9 +98,8 @@ function rDepositPage(coin, code){
     r.querySelector("[data-hist]").onclick = () => depHistory(coin);
     const box = r.querySelector("#dp");
     let j, n, addr;
-    try { j = await info(); n = j.coins.find(c => c.c === coin && c.code === code && c.dep); if (!n) throw new Error(`${coin} on ${code} is not available for deposit right now.`); addr = await addrOf(n.fam); }
+    try { j = await info(); n = j.coins.find(c => c.c === coin && c.code === code && isOpen(c, "dep")); if (!n) throw new Error(`${coin} on ${code} is not available for deposit right now.`); addr = await addrOf(n.fam); }
     catch (e) { box.innerHTML = errHtml(e.message); return; }
-    const recent = j.deposits.filter(d => d.coin === coin).slice(0, 5);
     box.innerHTML = `<a class="px-net" href="#/deposit/${coin}">${UI.coinImg(coin, 32)}<div class="grow"><div class="px-mut">Network</div><div class="tt" style="margin-top:1px">${esc(n.code)}<small>${esc(n.name)}</small></div></div><span style="color:var(--muted)">${ic("chev", 16)}</span></a>
       <div class="px-sec" style="text-align:center;border:0;padding-bottom:12px"><div class="px-qr" id="qr"></div>
         <div class="px-mut" style="text-align:left;margin-bottom:6px">Deposit address</div>
@@ -93,12 +108,19 @@ function rDepositPage(coin, code){
         <div class="px-kv"><span>Deposit to</span><b>Spot account</b></div>
         <div class="px-kv"><span>Minimum deposit</span><b class="num">${fnum(n.minDep)} ${esc(coin)}</b></div>
         <div class="px-kv"><span>Credited after</span><b>${n.fam === "tron" ? "Network confirmation" : n.conf + " confirmations"}</b></div>
+        <div class="px-kv"><span>Deposit fee</span><b>No deposit fee</b></div>
         <div class="px-kv"><span>Estimated arrival</span><b>~${n.eta} min</b></div></div>
       <div class="px-notice" style="margin-top:14px">${ic("info", 14)}<span>Send only <b>${esc(coin)}</b> on <b>${esc(n.name)}</b> to this address. Other coins or networks can be lost. Deposits below the minimum are not credited.${coin === "USDT" ? "" : " Credited in USDT at the current price."}</span></div>
-      ${recent.length ? `<div class="px-grp">Recent deposits</div>${recent.map(d => { const [t, k] = depLabel(d.status); return `<div class="px-row"><span class="px-ico ${k}">${ic(k === "g" ? "check" : "clock", 16)}</span><div class="grow"><b>+${trimN(d.amt)} ${esc(d.coin)}</b><div class="px-mut">${esc(d.code || d.net)} · ${tstr(d.t)}${d.coin === "USDT" ? "" : " · ≈ " + money(d.usd) + " USDT"}</div></div><span class="px-mut">${esc(t)}</span></div>`; }).join("")}` : ""}`;
+      <button type="button" class="px-btn pri blk lg" data-chk style="margin-top:16px">Check deposit status</button><div id="dst"></div>`;
     const q = box.querySelector("#qr");
     try { const qr = window.qrcode(0, "M"); qr.addData(addr); qr.make(); q.innerHTML = `${qr.createSvgTag({cellSize: 5, margin: 0, scalable: true})}<span class="lg">${UI.coinImg(coin, 30)}</span>`; q.querySelector("svg").setAttribute("style", "width:100%;height:100%"); } catch { q.innerHTML = `<div class="px-empty">${ic("qr", 32, 1.4)}</div>`; }
     box.querySelector("[data-copy]").onclick = () => U.copyText(addr, "Address copied");
+    const chk = box.querySelector("[data-chk]"), dst = box.querySelector("#dst");
+    chk.onclick = async () => {
+      chk.disabled = true; chk.textContent = "Checking..."; dst.innerHTML = loadingHtml;
+      try { const k = await info(true); dst.innerHTML = depStatusHtml(k, coin); } catch (e) { dst.innerHTML = errHtml(e.message); }
+      chk.disabled = false; chk.textContent = "Check deposit status";
+    };
     const iv = setInterval(() => { if (!r.isConnected) return clearInterval(iv); const before = (INFO.deposits[0] || {}).id; info(true).then(k => { if ((k.deposits[0] || {}).id !== before && r.isConnected) toast("Deposit received", "ok"); }).catch(() => {}); }, 30e3);
     this.unmount = () => clearInterval(iv);
   }};
@@ -114,7 +136,11 @@ async function wdHistory(){
   U.sheet("Withdrawal history", l.length ? l.map(x => `<div class="wd-h"><div class="grow"><b>${esc(x.coin)} · ${esc(x.nname || x.net)}</b><span>${tstr(x.t)} · ${esc(String(x.addr || "").slice(0, 8))}…${esc(String(x.addr || "").slice(-6))}${x.tx ? " · Tx " + esc(String(x.tx).slice(0, 10)) + "…" : ""}</span></div><div class="r"><b class="num">-${trimN(x.amt)}</b><em class="${x.label === "Completed" ? "ok" : x.status === "cancelled" || x.status === "rejected" ? "" : "pr"}">${esc(x.label)}</em></div></div>`).join("") : `<div class="wd-emp">${ic("file", 28, 1.5)}<p>No withdrawals yet</p></div>`);
 }
 const usdt = w => (+store.wb(w) || 0);
-function rWithdraw(params){ const c = String((params && params[0]) || "").toUpperCase(); return c ? rChainPage(c) : rPickPage(); }
+function rWithdraw(params){
+  const c = String((params && params[0]) || "").toUpperCase();
+  if (c && c !== "USDT") return {html: whead(c + " On-chain") + `<div class="wd-pg">${errHtml(c + " withdrawals are unavailable. Only USDT on BEP20 is open.")}</div>`, title: "Withdraw"};
+  return c ? rChainPage(c) : rPickPage();
+}
 function rPickPage(){
   let q = "", hide0 = false, j = null;
   const html = whead("Select Assets", histBtn) + `<div class="wd-pg"><label class="wd-search">${ic("search", 16)}<input id="wq" placeholder="Search" autocomplete="off" aria-label="Search coins"></label>
@@ -124,9 +150,10 @@ function rPickPage(){
     const draw = () => {
       if (!j) return;
       const tot = usdt("funding") + usdt("spot");
-      const rows = [...new Set(j.coins.filter(c => c.wd).map(c => c.c))].map(c => { const p = pxOf(j, c); return {c, n: coinName(c), a: p ? tot / p : 0, v: tot}; })
-        .filter(x => (!hide0 || x.a > 0) && (!q || (x.c + x.n).toUpperCase().includes(q.toUpperCase())));
-      r.querySelector("#wl").innerHTML = rows.map(x => `<button class="wd-coin" data-c="${esc(x.c)}">${UI.coinImg(x.c, 36)}<div class="grow"><b>${esc(x.c)}</b><span>${esc(x.n)}</span></div><div class="r"><b class="num">${fmt(x.a, x.c === "USDT" || x.c === "USDC" ? 2 : 6)}</b><span class="num">≈ $${money(x.v)}</span></div></button>`).join("") || `<div class="wd-emp">${ic("search", 28, 1.5)}<p>No assets found</p></div>`;
+      const okW = c => c === "USDT" && j.coins.some(x => x.c === c && isOpen(x, "wd"));
+      const rows = [...new Set(j.coins.map(c => c.c))].map(c => { const p = pxOf(j, c); return {c, n: coinName(c), a: p ? tot / p : 0, v: tot, ok: okW(c)}; })
+        .filter(x => (!hide0 || !x.ok || x.a > 0) && (!q || (x.c + x.n).toUpperCase().includes(q.toUpperCase()))).sort((a, b) => (b.ok - a.ok) || a.c.localeCompare(b.c));
+      r.querySelector("#wl").innerHTML = rows.map(x => !x.ok ? `<div class="wd-coin hd-off" aria-disabled="true">${UI.coinImg(x.c, 36)}<div class="grow"><b>${esc(x.c)}</b><span>${esc(x.n)}</span></div>${UNAV}</div>` : `<button class="wd-coin" data-c="${esc(x.c)}">${UI.coinImg(x.c, 36)}<div class="grow"><b>${esc(x.c)}</b><span>${esc(x.n)}</span></div><div class="r"><b class="num">${fmt(x.a, x.c === "USDT" || x.c === "USDC" ? 2 : 6)}</b><span class="num">≈ $${money(x.v)}</span></div></button>`).join("") || `<div class="wd-emp">${ic("search", 28, 1.5)}<p>No assets found</p></div>`;
     };
     r.querySelector("#wq").oninput = e => { q = e.target.value.trim(); draw(); };
     r.querySelector("#wz").onchange = e => { hide0 = e.target.checked; draw(); };
@@ -137,7 +164,7 @@ function rPickPage(){
 }
 function rChainPage(coin){
   const DP = dpOf(coin), K = Math.pow(10, DP), st = {net: null, from: {funding: true, spot: true}};
-  let j = null, nets = [], px = 0;
+  let j = null, nets = [], allNets = [], px = 0;
   const html = whead(coin + " On-chain", histBtn) + `<div class="wd-pg wd-ch">
     <label class="wd-l" for="wad">${coin} address</label>
     <div class="wd-f"><input id="wad" placeholder="Enter Address" autocomplete="off" autocapitalize="off" spellcheck="false"><button type="button" data-paste aria-label="Paste">${ic("copy", 20, 1.7)}</button><button type="button" data-scan aria-label="Scan QR">${ic("qr", 20, 1.7)}</button></div>
@@ -152,8 +179,8 @@ function rChainPage(coin){
     <label class="wd-ac"><input type="checkbox" data-a="funding" checked><i></i><span>Funding Account</span><b class="num" id="wfb">--</b></label>
     <label class="wd-ac"><input type="checkbox" data-a="spot" checked><i></i><span>Spot Account</span><b class="num" id="wsb">--</b></label>
     <button class="wd-rm" type="button" data-rm>Remarks ${ic("chevd", 16, 2)}</button><textarea id="wrm" class="wd-rt" hidden rows="2" maxlength="60" placeholder="Optional note"></textarea>
-    <p class="wd-note">Always check the address and network before you confirm. Withdrawals to a wrong network cannot be recovered.${coin === "USDT" ? "" : " Paid from your USDT balance at the current price."}</p></div>
-    <div class="wd-bar"><div><b class="num" id="wrc">-- ${coin}</b><span id="wfe">Fee: -- ${coin}</span></div><button class="btn btn-primary wd-go" id="wgo">Withdraw</button></div>`;
+    <p class="wd-note">Always check the address and network before you confirm. Withdrawals to a wrong network cannot be recovered.</p></div>
+    <div class="wd-bar"><div><b class="num" id="wrc">-- ${coin}</b><span id="wfe">Fee: ${WD_FEE_TXT} ${coin}</span></div><button class="btn btn-primary wd-go" id="wgo">Withdraw</button></div>`;
   return {html, title: coin + " On-chain", async mount(r){
     document.body.classList.add("no-nav");
     const $ = q => r.querySelector(q), A = $("#wam"), AD = $("#wad");
@@ -164,14 +191,14 @@ function rChainPage(coin){
       $("#wfb").textContent = (coin === "USDT" ? "" : "≈ ") + fmt(inCoin(usdt("funding")), DP) + " " + coin; $("#wsb").textContent = (coin === "USDT" ? "" : "≈ ") + fmt(inCoin(usdt("spot")), DP) + " " + coin;
       $("#wav").textContent = fmt(avail(), DP) + " " + coin; A.placeholder = "Min. " + (n ? fnum(n.minWd) : "--");
       $("#wnn").textContent = n ? n.name : "Select Network"; $("#wnn").classList.toggle("ph", !n);
-      $("#wrc").textContent = n && v > 0 ? fmt(Math.max(0, v - n.fee), DP) + " " + coin : "-- " + coin;
-      $("#wfe").textContent = "Fee: " + (n ? fnum(n.fee) : "--") + " " + coin;
+      $("#wrc").textContent = n && v > 0 ? fmt(Math.max(0, v - (+WD_FEE_TXT)), DP) + " " + coin : "-- " + coin;
+      $("#wfe").textContent = "Fee: " + WD_FEE_TXT + " " + coin;
     };
     const setErr = (id, m) => { $(id).textContent = m || ""; };
-    const netSheet = () => U.sheet("Select withdrawal network", `<div class="wd-warn">${ic("info", 16, 2)}<span>Please ensure you select the same network on ${esc(window.CONFIG.APP_NAME)} and the receiving platform to avoid loss of assets.</span></div>${nets.map(n => `<button class="wd-net ${st.net && st.net.code === n.code ? "on" : ""}" data-k="${n.code}"><b>${esc(n.name)}</b><span>Fee: ${fnum(n.fee)} ${coin}${px ? ` (≈ $${(n.fee * px).toFixed(2)})` : ""}</span><span>Minimum withdrawal: ${fnum(n.minWd)} ${coin}</span><span>Est. arrival time ≈ ${n.eta} min</span></button>`).join("")}`, el => {
+    const netSheet = () => U.sheet("Select withdrawal network", `<div class="wd-warn">${ic("info", 16, 2)}<span>Please ensure you select the same network on ${esc(window.CONFIG.APP_NAME)} and the receiving platform to avoid loss of assets.</span></div>${allNets.map(n => !isOpen(n, "wd") ? `<div class="wd-net hd-off" aria-disabled="true"><b>${esc(n.name)}</b>${UNAV}</div>` : `<button class="wd-net ${st.net && st.net.code === n.code ? "on" : ""}" data-k="${n.code}"><b>${esc(n.name)}</b><span>Fee: ${WD_FEE_TXT} ${coin}</span><span>Minimum withdrawal: ${fnum(n.minWd)} ${coin}</span><span>Est. arrival time ≈ ${n.eta} min</span></button>`).join("")}`, el => {
       el.querySelectorAll("[data-k]").forEach(b => b.onclick = () => { st.net = nets.find(x => x.code === b.dataset.k); U.closeLayer(); setErr("#e2"); upd(); });
     });
-    $("#wnet").onclick = () => nets.length ? netSheet() : toast(`${coin} withdrawals are closed right now`, "info");
+    $("#wnet").onclick = () => allNets.length ? netSheet() : toast(`${coin} withdrawals are closed right now`, "info");
     $("[data-wh]").onclick = wdHistory;
     $("[data-rm]").onclick = () => { const t = $("#wrm"); t.hidden = !t.hidden; if (!t.hidden) t.focus(); };
     $("[data-all]").onclick = () => { A.value = Math.floor(avail() * K) / K || ""; setErr("#e3"); upd(); };
@@ -195,8 +222,8 @@ function rChainPage(coin){
       else if (n && v <= n.fee){ setErr("#e3", "Amount must be greater than the fee"); bad = true; }
       else if (v > avail() + 1e-9){ setErr("#e3", "Insufficient balance in the selected accounts"); bad = true; }
       if (bad) return U.fx && U.fx("err");
-      const rcv = Math.round((v - n.fee) * K) / K;
-      U.sheet("Confirm withdrawal", `<div class="wd-cf"><div><span>Network</span><b>${esc(n.name)}</b></div><div><span>Address</span><b class="mono">${esc(ad)}</b></div><div><span>Amount</span><b class="num">${fmt(v, DP)} ${coin}</b></div><div><span>Fee</span><b class="num">${fnum(n.fee)} ${coin}</b></div><div><span>Receive amount</span><b class="num">${fmt(rcv, DP)} ${coin}</b></div><div><span>Est. arrival</span><b>≈ ${n.eta} min</b></div></div>
+      const rcv = Math.round((v - (+WD_FEE_TXT)) * K) / K;
+      U.sheet("Confirm withdrawal", `<div class="wd-cf"><div><span>Network</span><b>${esc(n.name)}</b></div><div><span>Address</span><b class="mono">${esc(ad)}</b></div><div><span>Amount</span><b class="num">${fmt(v, DP)} ${coin}</b></div><div><span>Fee</span><b class="num">${WD_FEE_TXT} ${coin}</b></div><div><span>Receive amount</span><b class="num">${fmt(rcv, DP)} ${coin}</b></div><div><span>Est. arrival</span><b>≈ ${n.eta} min</b></div></div>
         <button class="btn btn-primary wd-cfm" data-ok>Confirm withdrawal</button>`, el => {
         const b = el.querySelector("[data-ok]");
         b.onclick = async () => {
@@ -211,7 +238,7 @@ function rChainPage(coin){
       });
     };
     try {
-      j = await info(); nets = j.coins.filter(c => c.c === coin && c.wd); px = pxOf(j, coin);
+      j = await info(); allNets = j.coins.filter(c => c.c === coin).sort((a, b) => isOpen(b, "wd") - isOpen(a, "wd")); nets = allNets.filter(c => isOpen(c, "wd")); px = pxOf(j, coin); if (nets.length === 1) st.net = nets[0];
       if (!nets.length) toast(`${coin} withdrawals are closed right now`, "info");
       try { const pd = JSON.parse(sessionStorage.getItem("wd_scan") || "null"); sessionStorage.removeItem("wd_scan"); if (pd && pd.coin === coin && Date.now() - pd.t < 15000) setTimeout(() => applyScan({addr: pd.addr, fam: pd.fam}), 60); } catch {}
     } catch (e) { toast(e.message || "Could not load", "bad"); }
