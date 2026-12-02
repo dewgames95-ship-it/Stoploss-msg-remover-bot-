@@ -4792,7 +4792,9 @@ body.mr-maint #centerStartCircle { filter: grayscale(1); opacity: .5; pointer-ev
 .mr-tag.ref { color: #aeb4bc; background: rgba(174,180,188,.12); }
 .mr-tag.mode { color: #848e9c; background: #1e2329; font-weight: 500; }
 .mr-pnl { font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.mr-pnl.up { color: #2ebd85; } .mr-pnl.dn { color: #f6465d; }
+.mr-pnl.up { color: #2ebd85; } .mr-pnl.dn { color: #f6465d; } .mr-pnl.mute { color: #5e6673; font-weight: 500; }
+.mr-mypnl { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; padding: 7px 9px; border-radius: 8px; background: #161a1e; min-width: 0; }
+.mr-mypnl small { font-size: 11px; color: #848e9c; }
 .mr-kv { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px 8px; margin-top: 9px; }
 .mr-kv div { min-width: 0; }
 .mr-kv small { display: block; font-size: 11px; color: #848e9c; }
@@ -4802,6 +4804,15 @@ body.mr-maint #centerStartCircle { filter: grayscale(1); opacity: .5; pointer-ev
 .mr-empty svg { width: 46px; height: 46px; display: block; margin: 0 auto 8px; color: #2b3139; }
 .mr-empty b { display: block; color: #848e9c; font-weight: 500; margin-bottom: 2px; }
 .mr-more { display: block; width: 100%; margin-top: 10px; padding: 10px; border: 1px solid #2b3139; border-radius: 8px; background: none; color: #eaecef; font: 500 13px inherit; font-family: inherit; cursor: pointer; }
+.fee0 { display: inline-flex; align-items: center; height: 20px; padding: 0 8px; border-radius: 999px; border: 1px solid rgba(46,189,133,.55); background: rgba(46,189,133,.14); color: #2ebd85; font: 700 11px/1 inherit; font-family: inherit; white-space: nowrap; cursor: pointer; flex: none; }
+.mr-fee { display: flex; align-items: center; gap: 8px; margin-top: 16px; font-size: 12px; color: #848e9c; min-width: 0; }
+.mr-fee span { min-width: 0; overflow-wrap: anywhere; }
+.mr-feepop { position: fixed; inset: 0; z-index: 80; display: flex; align-items: center; justify-content: center; padding: 20px; background: rgba(3,6,12,.6); }
+.mr-feepop[hidden] { display: none; }
+.mr-feecard { width: min(300px, 100%); border-radius: 12px; padding: 16px; background: #161a1e; border: 1px solid #2b3139; color: #eaecef; text-align: center; }
+.mr-feecard b { font-size: 15px; color: #2ebd85; }
+.mr-feecard p { margin: 8px 0 14px; font-size: 13.5px; line-height: 1.45; color: #cfd4da; }
+.mr-feecard button { appearance: none; border: 0; border-radius: 8px; padding: 9px 22px; background: #2e6bff; color: #fff; font: 600 13px inherit; font-family: inherit; cursor: pointer; }
 .mr-up { position: fixed; right: 12px; bottom: calc(14px + env(safe-area-inset-bottom, 0px)); z-index: 70; width: 38px; height: 38px; border-radius: 50%; border: 1px solid #2b3139; background: #1e2329; color: #eaecef; display: none; align-items: center; justify-content: center; box-shadow: 0 6px 16px rgba(0,0,0,.45); cursor: pointer; }
 .mr-up.show { display: flex; }
 /* ===== v6.9 ===== */
@@ -5982,6 +5993,8 @@ html.mr-pop, html.mr-pop body { overflow: hidden !important; overscroll-behavior
     <button type="button" role="tab" data-t="tx">Transfers<em id="mrNTx"></em></button>
   </div>
   <div id="mrList"></div>
+  <div class="mr-fee"><button type="button" class="fee0" id="mrFee" aria-label="0% fee. Tap for details">0% fee</button><span>No fee on Money Game</span></div>
+  <div class="mr-feepop" id="mrFeePop" hidden><div class="mr-feecard" role="dialog" aria-label="0% fee"><b>0% fee</b><p>There is no fee for Money Game trading.</p><button type="button" id="mrFeeX">Got it</button></div></div>
 </section>
 <button type="button" class="mr-up" id="mrUp" aria-label="Back to the game"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M18 15l-6-6-6 6"/></svg></button>
 
@@ -14082,7 +14095,11 @@ window.dispatchEvent(new Event('tr-three'));
             ['Time', dt(b.t)], ['Bet ID', esc(b.id || '--')], ['Mode', b.mode === 'real' ? 'Real' : 'Demo']])}</div>`;
   }
   function rowRace(r) {
+    const mine = (data.bets || []).filter((b) => b.raceId === r.id && !b.refunded);
+    const pnl = mine.reduce((a, b) => a + (b.win ? b.payout - b.amount : -b.amount), 0);
+    const pc = !mine.length ? '<span class="mr-pnl mute">No bet</span>' : `<span class="mr-pnl ${pnl >= 0 ? 'up' : 'dn'}">${pnl >= 0 ? '+' : '-'}${num(Math.abs(pnl))} USDT</span>`;
     return `<div class="mr-row"><div class="mr-r1"><div class="l"><b>${esc(r.id || '--')}</b></div><span class="mr-tag mode">${r.cars || '--'} cars</span></div>
+      <div class="mr-mypnl"><small>Your PnL</small>${pc}</div>
       ${kv([['Winner', r.winner ? dot(r.winner) + ' ' + esc(carName(r.winner)) : '--'], ['Your car', esc(carName(r.car))], ['Race length', len(r.dur)],
             ['Finish time', r.fin ? (+r.fin).toFixed(2) + ' s' : '--'], ['Cars', r.cars || '--'], ['Time', dt(r.t)]])}</div>`;
   }
@@ -14124,6 +14141,8 @@ window.dispatchEvent(new Event('tr-three'));
     tab = b.dataset.t; shown = 30; paint();
     try { window.MR && MR.buzz(8); } catch (err) {}
   });
+  const fp = $('#mrFeePop'); $('#mrFee').addEventListener('click', () => { fp.hidden = false; });
+  fp.addEventListener('click', (e) => { if (e.target === fp || e.target.id === 'mrFeeX') fp.hidden = true; });
   const up = $('#mrUp');
   up.addEventListener('click', () => { window.scrollTo({ top: 0, behavior: 'smooth' }); });
   let raf = 0;

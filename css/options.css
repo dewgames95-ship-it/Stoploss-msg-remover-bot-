@@ -256,3 +256,9 @@ b.hw-up,.hw .hw-up{color:var(--up)}b.hw-dn,.hw .hw-dn{color:var(--down)}
 .op-ti p{margin:4px 0 0;font-size:12.5px;line-height:1.45}.op-ti-e{color:var(--muted)}.op-ti-e b{font-size:12.5px;color:var(--text-2)}
 .hw .hp{padding:12px}.hw .hp p{margin:8px 0 0;font-size:13px;line-height:1.5;color:var(--text-2)}
 .op-pc .pc-h{flex-wrap:wrap;row-gap:4px}.op-pc [data-cd]{white-space:nowrap;font-size:12.5px}.op-pc .op-sym{overflow-wrap:anywhere;font-size:13px}
+/* v7.9: "for this period" help */
+.op-per{display:flex;flex-direction:column;gap:6px;margin:8px 0}
+.op-per-r{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;align-items:center;padding:8px 10px;border-radius:var(--r-ctl,8px);background:var(--input);font-size:12.5px;color:var(--text-2)}
+.op-per-r b,.op-per-r em{font-style:normal;font-weight:700;white-space:nowrap}
+.op-szc p{overflow-wrap:anywhere}
+.op-topr{display:flex;align-items:center;gap:6px;min-width:0}.op-topr .fee0{margin-left:0}

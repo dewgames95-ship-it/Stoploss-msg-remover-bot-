@@ -166,7 +166,29 @@ function reachSvg(rows){
     return `<rect class="${c}" x="${x}" y="${y.toFixed(1)}" width="34" height="${h.toFixed(1)}" rx="3"/><text class="hp-t ${r.pr > 0 ? "hp-up" : "hp-dn"}" x="${x + 17}" y="${(r.pr >= 0 ? y - 4 : y + h + 11).toFixed(1)}" text-anchor="middle">${signed(r.pr)}</text><text class="hp-t hp-b" x="${x + 17}" y="128" text-anchor="middle">${r.l}</text>`; }).join("");
   return hsv("0 0 320 136", `<line class="hp-ln" x1="8" y1="${z.toFixed(1)}" x2="312" y2="${z.toFixed(1)}"/>${bars}`, "Profit or loss at each price level");
 }
+/* "for this period": what 100 USDT does at expiry, from the page's own quote() + intrinsic() (live selection) */
+function periodHtml(){
+  const c0 = hctx && hctx(), d = c0 && c0.d;
+  if (!d || !c0.q100) return `<p>This option lasts until the expiry you picked. If the price does not pass your strike by then, the amount you paid is lost.</p>`;
+  const isC = c0.side === "call", q = c0.q100.qty, cost = c0.q100.c.cost, base = c0.base, be = isC ? d.K + cost/q : d.K - cost/q;
+  const rows = [.1, .2].map(l => { const T = d.K*(1 + (isC ? l : -l)/100), pr = intrinsic(c0.side, T, d.K)*q - cost; return {l, T, pr, roi: pr/cost*100}; });
+  const X = x => isC ? x : 320 - x, A = isC ? "start" : "end", B = isC ? "end" : "start";
+  const svg = hsv("0 0 320 118", `<rect class="hp-lose" x="${isC ? 8 : 160}" y="14" width="152" height="52" rx="6"/><rect class="hp-win" x="${isC ? 160 : 8}" y="14" width="152" height="52" rx="6"/>
+    <line class="hp-dash" x1="160" y1="10" x2="160" y2="92"/>
+    <text class="hp-t hp-dn" x="${X(16)}" y="36" text-anchor="${A}">Not past strike</text><text class="hp-t hp-dn" x="${X(16)}" y="54" text-anchor="${A}">Premium lost</text>
+    <text class="hp-t hp-up" x="${X(304)}" y="36" text-anchor="${B}">Past strike</text><text class="hp-t hp-up" x="${X(304)}" y="54" text-anchor="${B}">Payoff starts</text>
+    <circle class="hp-dot" cx="160" cy="66" r="4"/><text class="hp-t hp-b" x="160" y="110" text-anchor="middle">Strike</text>
+    <circle class="hp-dot2" cx="${X(212)}" cy="80" r="3"/><text class="hp-t hp-b" x="${X(212)}" y="96" text-anchor="middle">+0.1%</text>
+    <circle class="hp-dot3" cx="${X(262)}" cy="80" r="3"/><text class="hp-t hp-b" x="${X(262)}" y="96" text-anchor="middle">+0.2%</text>`, "Strike line: premium lost before it, payoff after it");
+  const tr = rows.map(r => `<div class="op-per-r"><span class="num">${isC ? "+" : "-"}${r.l}% past strike</span><b class="num ${r.pr > 0 ? "up" : "down"}">${signed(r.pr)} USDT</b><em class="num ${r.pr > 0 ? "up" : "down"}">${pct(r.roi)}</em></div>`).join("");
+  return `<p><b>For this period</b> means until your expiry (${cdx(d.exp - Date.now())} left). Only the price at expiry counts.</p>${svg}
+    <p><b class="down">Price does not pass the strike (${px(base, d.K)}):</b> the option expires worthless and the amount you paid is lost.</p>
+    <p><b class="up">Price passes the strike, even slightly:</b> you get paid the difference. Example with <b>${money(cost)} USDT</b> invested (${fq(q, base)} ${base}, ${isC ? "Call" : "Put"}):</p>
+    <div class="op-per">${tr}</div>
+    <p>A tiny move past the strike pays little, so it can still be a loss until the price also covers your premium (breakeven ${px(base, be)}). Numbers use your current expiry, strike and side.</p>`;
+}
 const HELP2 = {
+  period: ["For this period", periodHtml],
   size: [type => `Size (${type === "put" ? "Put" : "Call"})`, type => { const put = type === "put"; return `<p><b>Size</b> shows how big your position is: the <b>USDT value</b> of the coins it covers, then the <b>quantity</b> of coins. Example: <b>1,234.56 USDT / 0.02 BTC</b>.</p>
     ${sizeSvg(type)}
     <p><b>1. Filled.</b> Your order is filled the moment you buy. You pay the premium once and the position opens straight away.</p>
@@ -208,7 +230,7 @@ Pages.options = (params) => {
 
   const html = `
   <div class="tabs" style="gap:20px;margin:0 -16px;padding:4px 16px 0;border:0"><a class="tab" href="#/futures/BTCUSDT" style="font-size:17px">USDⓈ-M</a><a class="tab" href="#/spot/BTCUSDT" style="font-size:17px">Spot</a><a class="tab" href="#/trade/BTCUSDT" style="font-size:17px">Up / Down</a><a class="tab tab-hot" href="#/predict" style="font-size:17px">Prediction</a><a class="tab tab-hot" href="#/racer" style="font-size:17px">Money Game</a><button class="tab on" style="font-size:17px">Options</button><a class="tab" href="#/copy" style="font-size:17px">Copy</a></div>
-  <div class="op-top"><div class="seg op-mode" id="opMode"><button data-mode="simple">Simple</button><button data-mode="pro">Pro</button></div><button class="op-help" id="opHelp" aria-label="How options work">${ic("info",16)}<span>How it works</span></button></div>
+  <div class="op-top"><div class="seg op-mode" id="opMode"><button data-mode="simple">Simple</button><button data-mode="pro">Pro</button></div><span class="op-topr">${UI.feeBadge("options")}<button class="op-help" id="opHelp" aria-label="How options work">${ic("info",16)}<span>How it works</span></button></span></div>
   <header class="fx-head" id="opHead"><div class="grow"><button class="nm" data-pick aria-label="Choose underlying">${P(base) ? UI.pairIcon(P(base), 24) : ""}<span>${base}</span><span class="perp">Options</span>${ic("chevd",16)}</button></div>
     <div class="op-hpx"><b class="num" id="opLp">--</b><span class="num" id="opChg"></span></div></header>
   <div id="opChSlotP"></div>
@@ -342,7 +364,6 @@ Pages.options = (params) => {
       <div class="op-sec"><span>Expiry</span></div>
       <div class="op-exps op-sexps" id="sExps"></div>
       <div class="op-sec"><span>Target price (strike) <button type="button" class="op-ibtn" data-tginfo aria-label="Near, Moderate and Aggressive explained">${ic("info",15)}</button></span></div>
-      <button type="button" class="op-how" data-how>${ic("info",16)}<span>How options work</span></button>
       <div class="op-tgts" id="sTgts"></div>
       <div class="op-sec op-sec2"><span>Or pick a distance from the price <small id="sPdir"></small></span></div>
       <div class="op-pcts" id="sPcts"></div><div class="op-tgts" id="sPres"></div>
@@ -402,7 +423,7 @@ Pages.options = (params) => {
     q.innerHTML = `<div class="op-szc-h"><span>Position size ${hqx("size", side)}</span><b class="num">${money(big)} USDT</b></div>
       <div class="op-szc-r"><span>You pay (premium)</span><b class="num">${money(c.cost)} USDT</b></div>
       <div class="op-szc-r"><span>Quantity</span><b class="num">${fq(d.qty, base)} ${base}</b></div>
-      <p>You pay <b class="num">${money(c.cost)} USDT</b> and control <b class="num">${money(big)} USDT</b> of ${base}.</p>`;
+      <p>You pay <b class="num">${money(c.cost)} USDT</b> and control <b class="num">${money(big)} USDT</b> of ${base} for this period ${hq("period")}.</p>`;
     const rd = reachLv(isC).map(pc => { const T = d.S*(1 + pc/100), pr = intrinsic(side, T, d.K)*d.qty - c.cost; return {pc, T, pr, roi: pr/c.cost*100}; }), rmx = Math.max(...rd.map(r => Math.abs(r.pr)), 1e-9);
     const rowsT = rd.map(({pc, T, pr, roi}) =>
       `<div><span class="num">${pc > 0 ? "+" : ""}${pc}% · ${px(base, T)}<i class="op-pbar ${pr > 0 ? "up" : "dn"}"><s style="width:${Math.max(3, Math.abs(pr)/rmx*100).toFixed(1)}%"></s></i></span><b class="num ${pr > 0 ? "up" : "down"}">${signed(pr)}</b><em class="num ${pr > 0 ? "up" : "down"}">${pct(roi)}</em></div>`).join("");
@@ -661,7 +682,8 @@ Pages.options = (params) => {
     $("#opChain").onclick = e => { const b = e.target.closest("[data-buy]"); if (b) buySheet(+b.dataset.buy); };
     $("#opList").onclick = e => { let b = e.target.closest("[data-help]"); if (b) return helpOpen(b.dataset.help, b.dataset.ha); b = e.target.closest("[data-close]"); if (b) closePos(b.dataset.close); };
     $("#opList").addEventListener("keydown", e => { const h = e.target.closest && e.target.closest("[data-help]"); if (h && (e.key === "Enter" || e.key === " ")){ e.preventDefault(); helpOpen(h.dataset.help, h.dataset.ha); } });
-    hctx = () => { const d = simpleCalc(), qty = d ? (d.qty > 0 ? d.qty : d.min) : 0; return {d, side, qty, base, cq: d ? quote(side, d.K, d.exp, qty) : null}; };
+    hctx = () => { const d = simpleCalc(), qty = d ? (d.qty > 0 ? d.qty : d.min) : 0; const q100 = d ? (() => { const qq = Math.max(d.min, +(Math.floor(100/d.unit/d.min + 1e-9)*d.min).toPrecision(8)); const c = quote(side, d.K, d.exp, qq); return c ? {qty: qq, c} : null; })() : null;
+      return {d, side, qty, base, cq: d ? quote(side, d.K, d.exp, qty) : null, q100}; };
     root.querySelectorAll("[data-pt]").forEach(b => b.onclick = () => setPtab(b.dataset.pt));
     const onTick = x => { if (x !== base) return; renderHead(); if (tTimer) return;
       const wait = Math.max(0, 250 - (performance.now() - tT)); tTimer = setTimeout(() => { tTimer = 0; tT = performance.now(); if (!root) return; if (mode === "simple"){ renderSLive(); renderSDyn(); } else renderChain(); tickList(); }, wait); };

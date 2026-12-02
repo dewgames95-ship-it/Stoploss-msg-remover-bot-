@@ -451,7 +451,7 @@ function homePage(){
   const q$ = s => root && root.querySelector(s);
   const html = `<div class="cf-root cf-home">${STRIP}
     <section class="cf-card cf-hd">
-      <div class="cf-hd-t"><h1>CFD Trade</h1><button type="button" class="ac-pill ${window.ACCT && ACCT.isReal() ? "real" : "demo"}" data-acct aria-label="Switch account">${window.ACCT ? ACCT.label() : "Demo"}${ic("chevd", 12, 2.4)}</button><button type="button" class="cf-how" data-how aria-label="How CFD Trade works">${ic("info", 15, 2)}<span>How it works</span></button></div>
+      <div class="cf-hd-t"><h1>CFD Trade</h1>${UI.feeBadge("cfd")}<button type="button" class="ac-pill ${window.ACCT && ACCT.isReal() ? "real" : "demo"}" data-acct aria-label="Switch account">${window.ACCT ? ACCT.label() : "Demo"}${ic("chevd", 12, 2.4)}</button><button type="button" class="cf-how" data-how aria-label="How CFD Trade works">${ic("info", 15, 2)}<span>How it works</span></button></div>
       <div class="cf-hd-b"><div class="cf-bal"><span class="cf-k">CFD wallet</span><b class="num"><span data-bal>0.00</span> <small>USDT</small></b></div><button type="button" class="cf-xf" data-xf aria-label="Transfer to CFD wallet">${ic("plus", 16, 2.4)}<span>Transfer</span></button></div>
     </section>
     <section class="cf-ban" aria-label="Learn CFD trading" aria-roledescription="carousel">
@@ -522,7 +522,7 @@ function pairPage(sym){
   const maxLev = Math.max(...LEV[d.cat]);
   const html = `<div class="cf-root cf-pair">
     <header class="cp-head cf-ph"><button class="icon-btn" data-back aria-label="Back">${ic("back", 20)}</button>
-      <div class="grow"><button type="button" class="nm" data-pick aria-label="Switch instrument"><span class="cf-ic">${icon(sym, 20)}</span><span>${sym}</span><span class="perp">CFD</span>${ic("chevd", 12)}</button><div class="cp-sub">${esc(d.name)}</div></div>
+      <div class="grow"><button type="button" class="nm" data-pick aria-label="Switch instrument"><span class="cf-ic">${icon(sym, 20)}</span><span>${sym}</span><span class="perp">CFD</span>${ic("chevd", 12)}</button><div class="cp-sub">${esc(d.name)}${UI.feeBadge("cfd")}</div></div>
       <button class="icon-btn" data-star aria-label="Favorite"></button><button class="icon-btn" data-alert aria-label="Price alert">${ic("bell", 19)}</button></header>
     <div class="cp-tabs" role="tablist"><button type="button" role="tab" data-pt="chart">Chart</button><button type="button" role="tab" data-pt="pos">Positions (0)</button><button type="button" role="tab" data-pt="his">History</button><button type="button" role="tab" data-pt="info">Info</button></div>
     <div id="cfvChart">

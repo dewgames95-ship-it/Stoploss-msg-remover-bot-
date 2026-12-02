@@ -300,3 +300,6 @@ body.gs-open{overflow:hidden}
 .hm-cp .ft .mk,.hm-cp .ft .cp{flex:1 1 0;height:30px;padding:0 10px;border-radius:999px;font-size:12.5px;font-weight:700;text-align:center}
 .hm-cp .ft .mk{border:1px solid var(--brand);color:var(--brand);background:transparent}
 .hm-cp .ft .cp{pointer-events:none}
+/* v7.9: long symbols (PEPEUSDT) shrink with an ellipsis, the Perp badge stays whole */
+.hm-sym .hm-sy{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hm-sym em{flex-shrink:0}
