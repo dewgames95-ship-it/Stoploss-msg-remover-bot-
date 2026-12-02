@@ -249,3 +249,6 @@ a.hm-bxl{width:auto;height:38px;display:inline-flex;gap:8px;align-items:center;p
 .hm-nw{font-style:normal;white-space:nowrap;display:flex;align-items:center;justify-content:center;gap:2px;font-size:10.5px;letter-spacing:-.1px}
 .hm-sc a .hm-vt{margin-left:0;width:10px;height:10px;flex:0 0 10px;display:block}
 .hm-sc a span:has(>.hm-nw){font-size:10.5px;letter-spacing:-.1px;padding:0;white-space:nowrap}
+/* v7.9: long symbols (PEPEUSDT) shrink with an ellipsis, the Perp badge stays whole */
+.hm-sym .hm-sy{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hm-sym em{flex-shrink:0}

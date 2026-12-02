@@ -1395,3 +1395,5 @@ body.no-nav .cp-chart:not(.fs) .chart-wrap{height:calc(100svh - 440px - env(safe
 body.no-nav .cp-price{padding-top:8px;padding-bottom:8px}
 body.no-nav .perf{padding-top:8px;padding-bottom:8px}
 .fxc .legend{display:none}
+/* v7.9: History page tabs scroll sideways instead of spilling out at 360px */
+.ptabs-sc{overflow-x:auto;scrollbar-width:none}.ptabs-sc::-webkit-scrollbar{display:none}.ptabs-sc button{flex:none}

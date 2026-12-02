@@ -133,3 +133,9 @@ html[data-theme="light"] .card,html[data-theme="light"] .pf-tile,html[data-theme
 .toasts{top:calc(58px + env(safe-area-inset-top))}
 .scrim,.scrim.show{backdrop-filter:none!important;-webkit-backdrop-filter:none!important;background:rgba(0,0,0,.45)}
 html[data-theme="light"] .scrim.show{background:rgba(20,25,35,.35)}
+
+/* v7.9: shared "0% fee" badge + popup (UI.feeBadge) */
+.fee0{display:inline-flex;align-items:center;gap:3px;height:20px;padding:0 8px;margin-left:6px;border-radius:999px;border:1px solid color-mix(in srgb,var(--up) 55%,transparent);background:color-mix(in srgb,var(--up) 14%,transparent);color:var(--up);font-size:11px;font-weight:700;line-height:1;white-space:nowrap;vertical-align:middle;flex:none;cursor:pointer}
+.fee0:active{opacity:.7}
+.fee0-p{display:flex;align-items:center;gap:10px;margin:0;font-size:14px;line-height:1.45;color:var(--text-2)}
+.fee0-p svg{flex:none;color:var(--up)}

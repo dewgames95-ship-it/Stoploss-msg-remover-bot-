@@ -171,5 +171,10 @@ function tip(title, html){
   el.querySelector("[data-tipx]").onclick = () => U.closeLayer();
   return el;
 }
-window.UI = {tip, pairIcon, coinImg, icoErr, flagErr, stErr, stockImg, mktBadges, mktTag, letter, usdt, logo, endcap, footer: () => "", fullName: p => p.type === "crypto" ? (window.COIN_NAMES[p.base] || p.base) : (p.name || p.base), pageHead, emptyState, openNotifs, openLang, openMenu};
+/* v7.9: shared "0% fee" badge + tap popup. UI.feeBadge("options") -> html; one delegated click handler opens the popup. */
+const FEE_TX = {options: "options", cfd: "CFD", binary: "Up / Down", predict: "Prediction", game: "Money Game"};
+function feeBadge(k){ return `<button type="button" class="fee0" data-fee="${k || ""}" aria-label="0% fee. Tap for details">0% fee</button>`; }
+document.addEventListener("click", e => { const b = e.target.closest && e.target.closest("[data-fee]"); if (!b) return; e.preventDefault(); e.stopPropagation();
+  const w = FEE_TX[b.dataset.fee] || "this"; tip("0% fee", `<p class="fee0-p"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8 16l8-8"/><circle cx="9" cy="9" r="1"/><circle cx="15" cy="15" r="1"/></svg><span>There is no fee for ${w} trading.</span></p>`); }, true);
+window.UI = {tip, feeBadge, pairIcon, coinImg, icoErr, flagErr, stErr, stockImg, mktBadges, mktTag, letter, usdt, logo, endcap, footer: () => "", fullName: p => p.type === "crypto" ? (window.COIN_NAMES[p.base] || p.base) : (p.name || p.base), pageHead, emptyState, openNotifs, openLang, openMenu};
 })();
