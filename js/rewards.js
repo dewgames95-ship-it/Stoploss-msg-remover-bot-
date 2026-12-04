@@ -22,6 +22,7 @@ const fl2 = v => Math.floor((+v || 0) * 100 + 1e-6) / 100;
 const KN = n => window.ACCT ? ACCT.key(n) : n;
 const dayKey = (t = Date.now()) => { const d = new Date(t); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); };
 const accounts = () => { try { return (window.Auth && Auth.accounts()) || []; } catch { return []; } };
+const RCX = () => { try { return !!(window.RW && RW.RC && RW.RC()); } catch { return false; } };   /* v8.2: Real account */
 const meAcc = () => { try { const m = window.Auth && Auth.me(); return m && m.role !== "admin" ? m : null; } catch { return null; } };
 const meId = () => { const m = meAcc(); return m ? m.id : "guest"; };
 
@@ -123,9 +124,11 @@ let scT = 0; const later = () => { clearTimeout(scT); scT = setTimeout(scan, 500
 setInterval(() => { if (!document.hidden) scan(); }, 8000);
 
 /* ---------------- referral ---------------- */
-const myCode = () => String((S().profile || {}).ref || "").toUpperCase();
+const myCode = () => { let c = ""; try { const m = meAcc(); c = m && m.code; } catch {} return String(c || (S().profile || {}).ref || "").toUpperCase(); };   /* v8.2: the server owns the code of a signed-in account */
 function claimCode(){   /* the signed-in account owns this store's invite code */
-  const m = meAcc(); if (!m || m.code) return; const code = myCode(); if (!code) return;
+  const m = meAcc(); if (!m) return;
+  /* v8.2: a server account's code comes from the server (unique, can't be changed): show that code everywhere */
+  if (m.code){ try { const p = S().profile; if (p && String(m.code).toUpperCase() !== String(p.ref || "").toUpperCase()){ p.ref = String(m.code).toUpperCase(); store.save(); } } catch {} return; } const code = myCode(); if (!code) return;
   try { const l = accounts(), x = l.find(a => a.id === m.id); if (x && !x.code && !l.some(a => a.code === code)){ x.code = code; Auth.saveAccounts(l); } } catch {}
 }
 function refsOf(code){ if (window.RWD_SRV && RWD_SRV.on()) return RWD_SRV.refs(); code = String(code || "").toUpperCase(); if (!code) return []; const ownId = (ACCS || accounts()).find(a => String(a.code || "").toUpperCase() === code)?.id;
@@ -291,6 +294,7 @@ function bonusSheet(){
     <p>If the trade had lost 2 USDT instead, the bonus would drop to 3 USDT and your own money stays untouched.</p></div>`;
   const list = [["lock", "Margin only", "Use it as margin or stake in its product. It can't be transferred or withdrawn."], ["trend", "Keep the profit", "Everything you win above the bonus is free to transfer and withdraw."], ["shield", "Losses hit the bonus first", "Your own balance is used only after the bonus is gone."]];
   U.sheet("How the Trading bonus works", `<div class="rx-sh">${svg}<div class="rx-pts">${list.map(([i, a, b]) => `<div class="rx-pt"><span>${ic(i, 18, 1.9)}</span><p><b>${a}</b>${b}</p></div>`).join("")}</div>${ex}
+    ${RCX() ? `<div class="rx-sub"><b>Real account rules</b>: the Futures Trading bonus can be used only on <b>BTCUSDT</b> with up to <b>5x</b> leverage, and unused bonus <b>expires after 24 hours</b>. To withdraw, an account that got a bonus must have deposited at least <b>10 USDT</b>.</div>` : ""}
     <div class="rx-sub"><b>USDT rewards</b> (marked USDT) are normal balance: transfer or withdraw them any time.</div></div>`);
 }
 
@@ -321,7 +325,7 @@ Pages.rewards = () => {
     <div id="rxGroups"></div>
     <div class="px-sec"><div class="px-sec-h"><h2>Starter tasks</h2><span class="px-mut" id="tcnt"></span></div><div id="tasks"></div></div>
     <div class="px-sec"><div class="px-sec-h"><h2>Badges</h2></div><div class="px-badges" id="bdg"></div></div>
-    <p class="rx-foot">Rewards are paid in USDT. Trading bonus can be used as margin only; profit made with it can be withdrawn.</p></div>`;
+    <p class="rx-foot">Rewards are paid in USDT. Trading bonus can be used as margin only; profit made with it can be withdrawn.${RCX() ? " Real: Futures bonus is for BTCUSDT up to 5x, expires after 24 hours, and withdrawals need a 10 USDT deposit first." : ""}</p></div>`;
   return {html, title:"Rewards Hub", mount(r){
     const $ = q => r.querySelector(q);
     scan(); check();

@@ -25,13 +25,15 @@ function info(force){
 const ADDR = {};
 async function addrOf(fam){ const k = who() + ":" + fam; if (ADDR[k]) return ADDR[k]; const j = await Cloud.call("wallet/hdw/address", {fam}); return (ADDR[k] = j.addr); }
 const coinName = c => c === "USDT" ? "TetherUS" : c === "USDC" ? "USD Coin" : (window.COIN_NAMES && COIN_NAMES[c]) || c;
-const netIcon = code => ({BSC: "BNB", ETH: "ETH", TRX: "TRX", POL: "POL", ARBITRUM: "ARB", OPTIMISM: "OP", BASE: "ETH", AVAXC: "AVAX"}[code] || code);
+const netIcon = code => ({BSC: "BNB", ETH: "ETH", TRX: "TRX", POL: "POL", ARBITRUM: "ARB", OPTIMISM: "OP", BASE: "ETH", AVAXC: "AVAX", SOL: "SOL"}[code] || code);
 const pxOf = (j, c) => c === "USDT" || c === "USDC" ? 1 : (+((j && j.px) || {})[c] || (window.M && M.get && M.get(c + "USDT") ? +M.get(c + "USDT").price : 0));
 const RE = {evm: /^0x[0-9a-fA-F]{40}$/, tron: /^T[1-9A-HJ-NP-Za-km-z]{33}$/};
 const depLabel = s => ({credited: ["Completed", "g"], crediting: ["Processing", ""], below_min: ["Below minimum", "r"], pending: ["Processing", ""]}[s] || [s, ""]);
 /* v7.9: only USDT on BEP20 (network code BSC) is open for Real deposits / withdrawals; everything else is listed greyed as Unavailable */
 const OPEN_NET = "BSC", WD_FEE_TXT = "0.10";
-const isOpen = (x, k) => !!x && x.code === OPEN_NET && !!x[k];
+/* v8.2: also open for deposits only: SOL on Solana and TRX on Tron */
+const DEP_ONLY = {SOL: "SOL", TRX: "TRX"};
+const isOpen = (x, k) => !!x && !!x[k] && (x.code === OPEN_NET || (k === "dep" && DEP_ONLY[x.c] === x.code));
 const UNAV = `<span class="hd-un">Unavailable</span>`;
 const loadingHtml = `<div class="px-empty"><div class="spin"></div><p>Loading...</p></div>`;
 const errHtml = m => `<div class="px-empty">${ic("info", 28, 1.5)}<p>${esc(m || "Could not load. Check your connection.")}</p></div>`;
@@ -72,7 +74,7 @@ function rSelectCoin(){
     const render = q => {
       const box = r.querySelector("#cl"); q = (q || "").trim().toUpperCase();
       if (q){ const l = all.filter(c => c.includes(q) || coinName(c).toUpperCase().includes(q)); box.innerHTML = `<div style="padding-top:8px">${l.map(row).join("") || `<div class="px-empty">${ic("search", 28, 1.5)}<p>No coins found</p></div>`}</div>`; return; }
-      const pop = ["USDT", "USDC", "ETH", "BNB", "TRX"].filter(c => all.includes(c) && okC(c));
+      const pop = ["USDT", "USDC", "ETH", "BNB", "TRX", "SOL"].filter(c => all.includes(c) && okC(c));
       box.innerHTML = `${pop.length ? '<div class="px-grp">Popular</div>' : ""}<div class="px-chips" style="padding-bottom:6px">${pop.map(c => `<button data-go="${c}" style="display:inline-flex;align-items:center;gap:6px;height:34px">${UI.coinImg(c, 18)}${c}</button>`).join("")}</div>
         <div class="px-grp">All coins</div>${all.map(row).join("")}`;
       box.querySelectorAll("[data-go]").forEach(b => b.onclick = () => location.hash = "#/deposit/" + b.dataset.go);
@@ -107,7 +109,7 @@ function rDepositPage(coin, code){
       <div style="padding:0 0 12px;border-bottom:1px solid var(--line)">
         <div class="px-kv"><span>Deposit to</span><b>Spot account</b></div>
         <div class="px-kv"><span>Minimum deposit</span><b class="num">${fnum(n.minDep)} ${esc(coin)}</b></div>
-        <div class="px-kv"><span>Credited after</span><b>${n.fam === "tron" ? "Network confirmation" : n.conf + " confirmations"}</b></div>
+        <div class="px-kv"><span>Credited after</span><b>${n.fam === "tron" ? "Network confirmation" : n.fam === "sol" ? "Finalized (about 1 min)" : n.conf + " confirmations"}</b></div>
         <div class="px-kv"><span>Deposit fee</span><b>No deposit fee</b></div>
         <div class="px-kv"><span>Estimated arrival</span><b>~${n.eta} min</b></div></div>
       <div class="px-notice" style="margin-top:14px">${ic("info", 14)}<span>Send only <b>${esc(coin)}</b> on <b>${esc(n.name)}</b> to this address. Other coins or networks can be lost. Deposits below the minimum are not credited.${coin === "USDT" ? "" : " Credited in USDT at the current price."}</span></div>
@@ -315,7 +317,7 @@ V.realfin = () => {
           ${errs.length ? `<div class="a2-lbl">Network problems</div>${errs.map(e => `<p class="a2-hint">${esc(e.k.slice(4).toUpperCase())}: ${esc(e.v.m)} (${tstr(e.t)})</p>`).join("")}` : ""}
           ${!s.trongridKey ? `<p class="a2-hint">Tip: add a free TronGrid API key as the Worker secret TRONGRID_KEY for reliable TRON deposits.</p>` : ""}<a class="a2-link" href="#/admin/hdw">${I("key", 16)}<span>Seed / xpub setup</span>${I("chev", 14)}</a>`) +
         card(secH(I("key", 18), "Hot wallets", "hdhot", `<button class="a2-b sm" id="hdhb">Check balances</button>`), s.mode === "seed" ? `${kv("EVM (all EVM networks)", `<span class="mono">${esc(s.hot.evm || "")}</span>`)}${kv("TRON", `<span class="mono">${esc(s.hot.tron || "")}</span>`)}<div id="hdhot"></div>` : `<p class="a2-hint">Hot wallets need the seed on the server (watch-only mode has none).</p>`) +
-        card(secH(I("out", 18), "Destination addresses", "hddest"), `${field("EVM destination (ETH, BSC, Polygon, Arbitrum, Optimism, Base, AVAX)", "hdde", s.dest.evm || "", {type: "text", ph: "0x..."})}${field("TRON destination", "hddt", s.dest.tron || "", {type: "text", ph: "T..."})}<button class="a2-b pri" id="hdds">Save destinations</button>`) +
+        card(secH(I("out", 18), "Destination addresses", "hddest"), `${field("EVM destination (ETH, BSC, Polygon, Arbitrum, Optimism, Base, AVAX)", "hdde", s.dest.evm || "", {type: "text", ph: "0x..."})}${field("TRON destination", "hddt", s.dest.tron || "", {type: "text", ph: "T..."})}${field("Solana destination (SOL deposits)", "hddsol", s.dest.sol || "", {type: "text", ph: "Solana address"})}<button class="a2-b pri" id="hdds">Save destinations</button>`) +
         card(secH(I("shield", 18), "Auto-pay", "hdauto"), `${tog("hdao", s.auto.on, "Auto-pay withdrawals", s.mode === "seed" ? "Pays small withdrawals from the hot wallet" : "Needs the seed on the server")}
           <div class="a2-g2">${field("Min per withdrawal (USDT)", "hdamn", s.auto.min, {step: "any", min: 0})}${field("Max per withdrawal (USDT)", "hdamx", s.auto.max, {step: "any", min: 0})}</div>
           <details class="a2-adv"><summary>Advanced ${X.tipBtn("hdadv")}</summary><div class="a2-g2">${field("Cooldown per address (minutes)", "hdacd", s.auto.cooldownMin, {step: 1, min: 0})}${field("Daily auto limit (USDT)", "hdadl", s.auto.dayMax, {step: "any", min: 0})}${field("TRON fee limit (TRX)", "hdtfl", s.tronFeeLimit, {step: 1, min: 5})}</div>
@@ -335,7 +337,7 @@ V.realfin = () => {
       const save = async (body, msg) => { try { await Cloud.call("admin/hdw/cfg", body); toast(msg || "Saved", "ok"); load(); } catch (e) { toast(e.message || "Save failed", "bad"); } };
       const hb = q("#hdhb"); if (hb) hb.onclick = async () => { const h = q("#hdhot"); if (!h) return; h.innerHTML = `<p class="a2-hint">Checking...</p>`;
         try { const j = await Cloud.call("admin/hdw/hot", {}); h.innerHTML = j.nets.map(n => kv(esc(n.name), n.err ? esc(n.err) : `${n.bal == null ? "?" : trimN(n.bal)} ${esc(n.native)}${n.tokens.map(t => ` · ${t.bal == null ? "?" : f2(t.bal)} ${esc(t.c)}`).join("")}`)).join(""); } catch (e) { h.innerHTML = `<p class="a2-hint">${esc(e.message)}</p>`; } };
-      q("#hdds").onclick = () => save({dest: {evm: q("#hdde").value.trim(), tron: q("#hddt").value.trim()}}, "Destinations saved");
+      q("#hdds").onclick = () => save({dest: {evm: q("#hdde").value.trim(), tron: q("#hddt").value.trim(), sol: q("#hddsol").value.trim()}}, "Destinations saved");
       q("#hdas").onclick = () => { const rpc = {}; NK.filter(k => s.nets[k].fam === "evm").forEach(k => rpc[k] = q("#hdrpc_" + k).value.trim());
         save({auto: {on: q("#hdao").checked, min: +q("#hdamn").value, max: +q("#hdamx").value, cooldownMin: +q("#hdacd").value, dayMax: +q("#hdadl").value}, tronFeeLimit: +q("#hdtfl").value, rpc}, "Auto-pay saved"); };
       q("#hdns").onclick = () => { const nets = {}; NK.forEach(k => nets[k] = {dep: q(`[data-nd="${k}"]`).checked, wd: q(`[data-nw="${k}"]`).checked}); save({nets}, "Networks saved"); };

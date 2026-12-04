@@ -261,7 +261,7 @@ function earnInfoHtml(){
       <text class="ey-t ey-s" x="96" y="28" text-anchor="middle">Lend</text><text class="ey-t ey-s" x="216" y="28" text-anchor="middle">Loan</text><text class="ey-t ey-s ey-g" x="100" y="68" text-anchor="middle">Interest</text><text class="ey-t ey-s ey-g" x="220" y="68" text-anchor="middle">Interest</text></svg>
     <div class="ea-g c1">${src.map(card).join("")}</div>
     <h3 class="pm-st">Trust and safety</h3><div class="ea-g">${trust.map(card).join("")}</div>
-    <p class="pm-risk">Rates are variable and may change. Early redemption of a locked product forfeits interest accrued since the last daily payout.</p></section>`;
+    <p class="pm-risk">Rates are variable and may change. Interest is paid for every full 24 hours; a day shorter than 24 h earns no interest when you redeem or cancel early. Cancelling a locked product early asks for your 2FA code.</p></section>`;
 }
 
 Pages.earn = () => {
@@ -346,7 +346,8 @@ Pages.earn = () => {
       const rl = e.target.closest("[data-rl]");
       if (rl){
         const p = earnS().locked.find(x => x.id === rl.dataset.rl); if (!p) return;
-        if (!await U.confirmBox("Redeem early?", `Early redemption forfeits the interest accrued since the last daily payout (${fmt(lockedAcc(p), 2)} USDT). ${money(p.amount)} USDT principal returns to your Earn wallet now.`, "Redeem early", true)) return;
+        const srvE = !!(window.EARN_SRV && EARN_SRV.on());
+        if (!await U.confirmBox(srvE ? "Cancel Locked Earn early?" : "Redeem early?", srvE ? `${money(p.amount)} USDT principal returns to your Earn wallet now. Interest is paid only for full 24 hours: the current day (less than 24 h) earns no interest. Interest already paid stays in your Funding wallet. If Google Authenticator is on, you will be asked for the 6-digit code.` : `Early redemption forfeits the interest accrued since the last daily payout (${fmt(lockedAcc(p), 2)} USDT). ${money(p.amount)} USDT principal returns to your Earn wallet now.`, srvE ? "Cancel early" : "Redeem early", true)) return;
         if (window.EARN_SRV && EARN_SRV.on()){ try { await EARN_SRV.redeem(p.id); U.fx("claim"); toast(`Redeemed ${money(p.amount)} USDT`, "ok"); } catch (er) { toast(er.message || "Redeem failed", "bad"); } return renderPos(); }
         const e2 = earnS(); e2.locked = e2.locked.filter(x => x.id !== p.id); store.addWallet("earn", p.amount, "earn"); store.save();
         S().tx.unshift({id:U.uid(), kind:"deposit", amount:p.amount, method:"Earn early redemption", t:Date.now()}); store.save();

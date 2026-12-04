@@ -38,7 +38,7 @@ store.transfer = function(from, to, amt){
 
 /* ---------- products closed in Real until they run on the server ---------- */
 const GATED = {trade: "Up / Down", futures: "Futures", spot: "Spot trading", options: "Options", predict: "Prediction", racer: "Money Game", earn: "Earn", copy: "Copy Trading",
-  apitrade: "API Trade", cfd: "CFD Trade", bots: "Trading bots", auto: "Auto trading", rewards: "Rewards"};
+  apitrade: "API Trade", cfd: "CFD Trade", rewards: "Rewards"};
 function soon(name){
   const t = GATED[name];
   return {title: t, html: `<div class="rw-soon"><span class="rw-si">${ic("shield", 30, 1.7)}</span><h2>${esc(t)} is coming to your Real account</h2>

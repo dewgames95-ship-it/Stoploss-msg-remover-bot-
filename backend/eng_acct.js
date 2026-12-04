@@ -50,12 +50,13 @@ async function ensure(db){
     db.prepare("CREATE INDEX IF NOT EXISTS errlog_t ON errlog(t)"),
     db.prepare("CREATE TABLE IF NOT EXISTS rw_ci (uid TEXT NOT NULL, d TEXT NOT NULL, amt REAL NOT NULL, w TEXT NOT NULL, t INTEGER NOT NULL, PRIMARY KEY (uid, d))")]); }
   catch { READY = false; }
+  try { await db.prepare("ALTER TABLE acct ADD COLUMN rec_enc TEXT DEFAULT ''").run(); } catch {}   /* v8.2: backup code kept encrypted so the owner can see it again */
 }
 async function row(db, uid){ await ensure(db); return (await db.prepare("SELECT * FROM acct WHERE uid = ?").bind(uid).first()) || {uid, tfa: "", tfa_on: 0, tfa_step: 0, rec: "", wd_lock: 0, pw_at: 0}; }
 async function put(db, uid, f){
   const cur = await row(db, uid), o = Object.assign({}, cur, f, {t: now()});
-  await db.prepare("INSERT OR REPLACE INTO acct (uid, tfa, tfa_on, tfa_step, rec, wd_lock, pw_at, t) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
-    .bind(uid, o.tfa || "", o.tfa_on ? 1 : 0, +o.tfa_step || 0, o.rec || "", +o.wd_lock || 0, +o.pw_at || 0, o.t).run();
+  await db.prepare("INSERT OR REPLACE INTO acct (uid, tfa, tfa_on, tfa_step, rec, wd_lock, pw_at, t, rec_enc) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
+    .bind(uid, o.tfa || "", o.tfa_on ? 1 : 0, +o.tfa_step || 0, o.rec || "", +o.wd_lock || 0, +o.pw_at || 0, o.t, o.rec_enc || "").run();
 }
 const ipOf = req => (req && req.headers.get("cf-connecting-ip")) || "";
 const ccOf = req => (req && req.headers.get("cf-ipcountry")) || "";
@@ -124,24 +125,26 @@ export function routes(R, ctx){
   R["auth/recovery"] = async ({db, body, me, env, req}) => {
     await limit(db, "pw:" + me.id, 6, 900e3);
     await passOk(me, body.pass);
-    await need2fa(db, env, me.id, body.otp, "create a recovery code");
-    const code = newCode(); await put(db, me.id, {rec: await sha("rc|" + me.id + "|" + codeNorm(code))}); await log(db, me.id, "recovery_code", req);
+    await need2fa(db, env, me.id, body.otp, body.view ? "see your backup code" : "create a backup code");
+    /* v8.2 backup code: works every time (not only once). view = show the saved code, otherwise a new code replaces the old one */
+    if (body.view){ const a = await row(db, me.id); if (a.rec && a.rec_enc){ const c = await open(env, a.rec_enc).catch(() => ""); if (c) return {code: c, old: true}; } }
+    const code = newCode(); await put(db, me.id, {rec: await sha("rc|" + me.id + "|" + codeNorm(code)), rec_enc: await seal(env, code)}); await log(db, me.id, "recovery_code", req);
     return {code};
   };
   R["auth/recover"] = async ({db, body, req, ip, env}) => {
     const email = String(body.email || "").trim().toLowerCase(), pass = String(body.pass || "");
     await limit(db, "rcip:" + ip, 10, 3600e3); await limit(db, "rcem:" + email, 5, 3600e3);
     if (pass.length < 8 || pass.length > 128) throw new E("New password must be at least 8 characters");
-    const bad = () => new E("Email or recovery code is not correct.", 403);
+    const bad = () => new E("Email or backup code is not correct.", 403);
     const u = await db.prepare("SELECT id, blocked FROM users WHERE email = ?").bind(email).first();
     const a = u ? await row(db, u.id) : null, h = await sha("rc|" + (u ? u.id : "-") + "|" + codeNorm(body.code));
     if (!u || !a || !a.rec || !eq(a.rec, h)) throw bad();
     if (u.blocked) throw new E("This account has been suspended. Please contact support.", 403);
     const t = now();
     await db.batch([db.prepare("UPDATE users SET pass = ?, updated = ? WHERE id = ?").bind(await ctx.hashPass(pass), t, u.id), db.prepare("DELETE FROM sessions WHERE uid = ?").bind(u.id)]);
-    await put(db, u.id, {rec: "", tfa: "", tfa_on: 0, tfa_step: 0, pw_at: t, wd_lock: t + LOCK}); await log(db, u.id, "recovered", req);
+    await put(db, u.id, {tfa: "", tfa_on: 0, tfa_step: 0, pw_at: t, wd_lock: t + LOCK}); await log(db, u.id, "recovered", req);   /* v8.2: the backup code stays valid */
     await db.prepare("DELETE FROM attempts WHERE key = ?").bind("em:" + email).run();
-    await alert(env, u.id, "Account recovered", "Your password was reset with your recovery code. Google Authenticator was turned off and withdrawals are paused for 24 hours. Create a new recovery code in Security.", "info", "#/security");
+    await alert(env, u.id, "Account recovered", "Your password was reset with your backup code. Google Authenticator was turned off and withdrawals are paused for 24 hours. Your backup code still works; you can change it in Security.", "info", "#/security");
     return {ok: true};
   };
   R["auth/2fa/setup"] = async ({db, me, env}) => {
@@ -196,9 +199,9 @@ export function routes(R, ctx){
     if (!ins.meta.changes) throw new E("Already checked in today. Come back tomorrow.");
     if (amt > 0){
       await move(db, me.id, w, amt, "checkin", dkey(t), `Daily check-in · Day ${day + 1}`);
-      try { if (c.kind === "bonus") await db.prepare("INSERT INTO rw_bonus (uid, w, b) VALUES (?, ?, ?) ON CONFLICT(uid, w) DO UPDATE SET b = b + excluded.b").bind(me.id, w, amt).run();
+      try { if (c.kind === "bonus"){ if (ctx.bonusAdd) await ctx.bonusAdd(db, me.id, w, amt); else await db.prepare("INSERT INTO rw_bonus (uid, w, b) VALUES (?, ?, ?) ON CONFLICT(uid, w) DO UPDATE SET b = b + excluded.b").bind(me.id, w, amt).run(); }
         await db.prepare("INSERT INTO rw_log (uid, t, tid, amt, kind, w) VALUES (?, ?, ?, ?, ?, ?)").bind(me.id, t, "checkin", amt, c.kind, w).run(); } catch {}
-      await notify(db, me.id, "Daily check-in", `+${amt} USDT${c.kind === "bonus" ? " Trading bonus (Futures)" : ""} · Day ${day + 1}`, "ok", "#/rewards");
+      await notify(db, me.id, "Daily check-in", `+${amt} USDT${c.kind === "bonus" ? " Trading bonus (Futures · BTCUSDT up to 5x · expires in 24 h)" : ""} · Day ${day + 1}`, "ok", "#/rewards");
     }
     return {amt, day: day + 1, kind: c.kind, ci: Object.assign(c, await ciState(db, me.id))};
   };
@@ -241,7 +244,14 @@ export function routes(R, ctx){
   wrap("wallet/hdw/withdraw", async (o, a) => {
     const x = await row(a.db, a.me.id);
     if (x.wd_lock > now()) throw new E(`Withdrawals are paused until ${new Date(x.wd_lock).toISOString().slice(0, 16).replace("T", " ")} UTC after a security change on your account.`, 403);
+    if (ctx.bonusWdCheck) await ctx.bonusWdCheck(a.db, a.me.id);
     await need2fa(a.db, a.env, a.me.id, a.body.otp, "withdraw");
+    return o(a);
+  });
+  /* v8.2: cancelling a Locked Earn position early asks for the 2FA code */
+  wrap("earn/redeem", async (o, a) => {
+    const p = await a.db.prepare("SELECT flex FROM earn_pos WHERE id = ? AND uid = ?").bind(String(a.body.id || ""), a.me.id).first();
+    if (p && !p.flex) await need2fa(a.db, a.env, a.me.id, a.body.otp, "cancel this Locked Earn early");
     return o(a);
   });
   wrap("rewards/state", async (o, a) => { const st = await o(a); try { st.ci = Object.assign(await ciCfg(a.db), await ciState(a.db, a.me.id)); } catch {} return st; });

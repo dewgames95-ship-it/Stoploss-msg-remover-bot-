@@ -320,6 +320,13 @@
 .pd-sticky .pd-ynb{height:44px}
 .pd-sticky .pd-ynb.yes{background:var(--up);color:#fff}
 .pd-sticky .pd-ynb.no{background:var(--down);color:#fff}
+.pd-sticky .pd-ynb:not(.on){opacity:.45}
+.pd-sticky .pd-ynb.yes.on{box-shadow:0 0 0 2px var(--bg),0 0 0 4px var(--up)}
+.pd-sticky .pd-ynb.no.on{box-shadow:0 0 0 2px var(--bg),0 0 0 4px var(--down)}
+.pd-buying{display:flex;align-items:center;gap:8px;padding:10px 12px;border-radius:var(--r-ctl,8px);font-size:15px;font-weight:600}
+.pd-buying span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pd-buying.yes{background:var(--up-bg);color:var(--up)}
+.pd-buying.no{background:var(--down-bg);color:var(--down)}
 @media (min-width:1024px){.pd-sticky{display:none}.pd-det{padding-bottom:8px}}
 
 /* portfolio */

@@ -142,4 +142,25 @@ onAdmin(X => {
   }
 });
 window.NTPUSH = {enable, register, state: () => ({dev: !!rd(DEV), apk: apk(), web: webOk(), perm: window.Notification ? Notification.permission : "n/a"})};
+
+/* ---------- v8.2 price alerts on the server (backend/eng_alert.js): fire even when the app is closed ---------- */
+const PA = {sig: "", t: 0, busy: false};
+window.PA_SRV = {on: () => logged()};
+async function paSync(force){
+  if (!logged() || PA.busy || !window.U || !U.store || !U.store.s) return;
+  /* active alerts + the ones this device already fired in the last 10 minutes (the server marks them done without sending them again) */
+  const S = U.store.s, list = (S.alerts || []).filter(a => !a.done || (a.hit && Date.now() - a.hit < 600e3)).map(a => ({id: a.id, sym: a.sym, price: a.price, last: a.last, done: !!a.done}));
+  const sig = JSON.stringify(list.map(a => [a.id, a.sym, a.price, a.done]));
+  if (!force && sig === PA.sig && Date.now() - PA.t < 120e3) return;
+  PA.busy = true;
+  try {
+    const mode = window.ACCT && ACCT.isReal && ACCT.isReal() ? "real" : "demo";
+    const j = await call("alerts/sync", {mode, list}); PA.sig = sig; PA.t = Date.now();
+    let ch = false; for (const f of (j && j.fired) || []){ const a = (S.alerts || []).find(x => x.id === f.id && !x.done); if (a){ a.done = true; a.hit = f.hit || Date.now(); ch = true; } }
+    if (ch){ U.store.save(); try { U.bus && U.bus.emit("alerts"); } catch {} }
+  } catch {} finally { PA.busy = false; }
+}
+setInterval(() => { if (!document.hidden) paSync(false); }, 5000);
+addEventListener("load", () => setTimeout(() => paSync(true), 3000));
+document.addEventListener("visibilitychange", () => { if (!document.hidden) paSync(true); });
 })();

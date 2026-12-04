@@ -97,8 +97,8 @@ const SLAB = ["", "Weak", "Fair", "Good", "Strong"];
 /* v8.0: forgot password on a server account = recovery code (created in Security). No email needed. */
 function forgotSheet(emailEl){
   const fi = (id, ph, type) => `<input class="pm-in" id="${id}" type="${type}" placeholder="${ph}" aria-label="${ph}" autocomplete="off" style="margin-bottom:10px">`;
-  U.sheet("Forgot password?", `<p class="pm-s" style="font-size:13px;line-height:1.6;margin:0 0 12px">Enter your email and the <b>recovery code</b> you saved from Security. You can then set a new password. No recovery code? Contact Support from the app's Help page.</p>
-    ${fi("fgE", "Email", "email")}${fi("fgC", "Recovery code (XXXX-XXXX-XXXX-XXXX)", "text")}${fi("fgP", "New password (min 8 characters)", "password")}<div class="pm-err" id="fgX"></div>
+  U.sheet("Forgot password?", `<p class="pm-s" style="font-size:13px;line-height:1.6;margin:0 0 12px">Enter your email and your <b>backup code</b> (Profile → Security → Backup code). You can then set a new password. The backup code works every time. No backup code? Contact Support from the app's Help page.</p>
+    ${fi("fgE", "Email", "email")}${fi("fgC", "Backup code (XXXX-XXXX-XXXX-XXXX)", "text")}${fi("fgP", "New password (min 8 characters)", "password")}<div class="pm-err" id="fgX"></div>
     <button class="btn btn-primary au-btn" data-ok>Reset password</button>`, el => {
     const v = id => el.querySelector(id).value, er = el.querySelector("#fgX"), b = el.querySelector("[data-ok]");
     el.querySelector("#fgE").value = (emailEl && emailEl.value) || "";

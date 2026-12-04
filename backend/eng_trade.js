@@ -108,10 +108,18 @@ function engine(env, ctx, uid, P, adm){
     amt = r6(amt); if (!amt) return; balC = null;
     let r; try { r = await ctx.move(db, uid, w, amt, kind, ref, note); }
     catch (e) { if (/Insufficient/.test(e.message || "")) throw new E(WMSG[w] || "Insufficient balance"); throw e; }
-    /* Rewards / referral volume (backend/eng_more.js): money put into a new trade counts as volume */
-    const PR = {trade: ["bin", .02], futures: ["fut", .001], order: ["fut", .001], spot: ["spot", .001], option: ["opt", .01], cfd: ["cfd", .001]}[kind];
-    if (amt < 0 && PR && ctx.recordActivity) try { await ctx.recordActivity(db, uid, PR[0], -amt, -amt * PR[1]); } catch {}
     return r;
+  };
+  /* v8.2 Rewards / referral volume (backend/eng_more.js): counted only when a trade is really filled, with the fee really charged.
+     Placing or cancelling an order, changing leverage or adding margin is not volume. Zero-fee pairs (USDC/USDT) are not counted. */
+  X.act = async (p, vol, fee) => { if (ctx.recordActivity && vol > 0) try { await ctx.recordActivity(db, uid, p, r6(vol), r6(fee)); } catch {} };
+  /* v8.2 Trading bonus rules (check-in / reward bonus in the Futures wallet): while a bonus is active, a trade that uses it must be BTCUSDT and max 5x */
+  X.bonusRule = async (w, need, sym, lev) => {
+    const b = await db.prepare("SELECT b FROM rw_bonus WHERE uid = ? AND w = ?").bind(uid, w).first().catch(() => null);
+    if (!b || !(b.b > .004)) return;
+    const free = (await X.bal(w)) - b.b;
+    if (need <= free + 1e-9) return;
+    if (sym !== "BTCUSDT" || lev > 5) throw new E(`Trading bonus can only be used on BTCUSDT with up to 5x leverage. Your own balance: ${Math.max(0, Math.floor(free * 100) / 100)} USDT.`);
   };
   X.rows = async (k, sym) => {
     const q = sym ? db.prepare("SELECT id, v FROM tpos WHERE uid = ? AND k = ? AND st = 0 AND sym = ?").bind(uid, k, sym) : db.prepare("SELECT id, v FROM tpos WHERE uid = ? AND k = ? AND st = 0").bind(uid, k);
@@ -157,6 +165,7 @@ function engine(env, ctx, uid, P, adm){
     const pos = {id, sym, dir, amount, entry: p.price, open: t, exp: t + expiry * 1000, expiry, payout: payoutOf(m, (await P.rankInfo()).top, adm), source: String(b.source || "manual").slice(0, 16)};
     await X.move("binary", -amount, "trade", id);
     if (!(await X.ins("bin", id, sym, pos, pos.exp))){ await X.move("binary", amount, "refund", id); throw busy(); }
+    await X.act("bin", amount, amount * .02);
     return {pos};
   };
   X.binSettle = async row => {
@@ -234,6 +243,7 @@ function engine(env, ctx, uid, P, adm){
     if (margin * lev < 5) throw new E("Order value must be at least 5 USDT.");
     if (margin + margin * lev * C.FEE > (await X.bal("futures")) + 1e-9) throw new E("Insufficient Futures balance");
     if (lev < 1 || lev > maxLev(m)) throw new E(`Leverage must be 1x–${maxLev(m)}x.`);
+    await X.bonusRule("futures", margin + margin * lev * C.FEE, sym, lev);
     if (margin * lev > 5000000) throw new E("Max position size is 5,000,000 USDT.");
     if (type === "limit" && !(price > 0)) throw new E("Please enter the price.");
     let fee = r6(margin * lev * C.FEE * (type === "limit" ? 0.4 : 1));
@@ -255,6 +265,7 @@ function engine(env, ctx, uid, P, adm){
     let pos; try { pos = await X.addToPos(sym, side, margin, lev, p.price, fee, mode, tp, sl, b.cid); }
     catch (e) { await X.move("futures", margin + fee, "refund", ""); throw e; }
     await flog({sym, side, type: "Market", price: p.price, qty: margin * lev / p.price, fee, status: "Filled"});
+    await X.act("fut", margin, fee);
     return {pos};
   };
   X.futClose = async (row, reason, px, frac = 1) => {
@@ -301,6 +312,7 @@ function engine(env, ctx, uid, P, adm){
     if (lev < 1 || lev > maxLev(m || {type: "crypto"})) throw new E("Leverage out of range.");
     const need = pos.qty * pos.entry / lev, diff = need - pos.margin;
     if (diff > (await X.bal("futures")) + 1e-9) throw new E("Insufficient Futures balance");
+    if (lev > 5) await X.bonusRule("futures", need, pos.sym, lev);
     if (diff > 0) await X.move("futures", -diff, "futures", pos.id);
     pos.margin = need; pos.lev = lev;
     if (!(await X.cas(row, pos))){ if (diff > 0) await X.move("futures", diff, "refund", pos.id); throw busy(); }
@@ -343,6 +355,7 @@ function engine(env, ctx, uid, P, adm){
       try { await X.addToPos(sym, v.side, v.margin, v.lev, v.price, v.fee, v.mode || "cross", v.tp, v.sl, null); }
       catch { await X.move("futures", v.margin + v.fee, "refund", v.id); continue; }
       await flog({sym, side: v.side, type: "Limit", price: v.price, qty: v.margin * v.lev / v.price, fee: v.fee, status: "Filled"});
+      await X.act("fut", v.margin, v.fee);
       events.push({k: "fill", sym, side: v.side, price: v.price});
     }
     const avail = await X.favail();
@@ -381,6 +394,7 @@ function engine(env, ctx, uid, P, adm){
     if (o.side === "sell") await X.move("spot", o.qty * px * (1 - fr), "spot", o.sym);
     const hid = await X.newId(fid);
     await X.ins("sfill", hid, o.sym, {id: hid, sym: o.sym, side: o.side, price: px, qty: o.qty, fee, ts: now(), type: fromLimit ? "limit" : "market"}, 0, 1);
+    if (o.side === "buy" && fr > 0) await X.act("spot", o.qty * px, fee);
   };
   X.spotPlace = async b => {
     const sym = String(b.sym || "").toUpperCase(), side = b.side === "sell" ? "sell" : "buy", type = b.type === "limit" ? "limit" : "market", qty = +b.qty;
@@ -444,6 +458,7 @@ function engine(env, ctx, uid, P, adm){
     const id = await X.newId(b.cid), pos = {id, base, type, strike: K, exp, qty, cost, entryMark: g.price, entrySpot: S, iv: g.iv, open: t};
     await X.move("options", -cost, "option", id);
     if (!(await X.ins("opt", id, base + "USDT", pos, exp))){ await X.move("options", cost, "refund", id); throw busy(); }
+    await X.act("opt", cost, cost * .01);
     return {pos};
   };
   X.optClose = async b => {
@@ -504,6 +519,7 @@ function engine(env, ctx, uid, P, adm){
     const id = await X.newId(b.cid), pos = {id, sym, side, lots, lev, units: unitsOf(d, lots), entry, margin, tp, sl, t: now(), slip, req: side === "buy" ? q.ask : q.bid};
     await X.move("cfd", -margin, "cfd", id);
     if (!(await X.ins("cfd", id, sym, pos))){ await X.move("cfd", margin, "refund", id); throw busy(); }
+    await X.act("cfd", margin, margin * .001);
     return {pos, slip};
   };
   X.cfdClose = async (row, reason, lots, slip, hid) => {

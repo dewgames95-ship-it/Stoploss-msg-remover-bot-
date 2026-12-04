@@ -105,9 +105,9 @@ const ROUTES = {
   profile:["Profile", "Your stats, account and security.", "users"], support:["Support", "Contact us or browse quick help.", "headset"], copy:["Copy Trading", "Follow verified traders with a single tap.", "users"],
   predict:["Prediction", "Event markets with live odds.", "predict"], racer:["Money Game", "A fast arcade game with real rewards.", "car"], history:["History", "All your past trades and orders.", "history"],
   referral:["Referral", "Invite friends and earn commission.", "share"], about:["About", "About the app and data sources.", "info"], community:["Community", "Chat with other traders.", "chat"],
-  pnl:["PnL Analysis", "Profit and loss breakdown by period.", "chart"], security:["Security", "Password, Google Authenticator 2FA, recovery code and signed-in devices.", "lock"],
-  vip:["VIP", "Your VIP level, fee discounts and benefits.", "star"], apitrade:["API Trading", "Trade with your own API keys and strategies.", "zap"], bots:["Trading Bots", "Grid and DCA bots that trade for you.", "zap"],
-  auto:["Auto Trade", "Automatic trading rules.", "zap"], terms:["Terms of Use", "The rules for using the app.", "info"], privacy:["Privacy Policy", "What data we keep and why.", "info"], risk:["Risk Disclosure", "Risks of trading leveraged and short-term products.", "info"],
+  pnl:["PnL Analysis", "Profit and loss breakdown by period.", "chart"], security:["Security", "Password, Google Authenticator 2FA, backup code and signed-in devices.", "lock"],
+  vip:["VIP", "Your VIP level, fee discounts and benefits.", "star"], apitrade:["API Trading", "Trade with your own API keys and strategies.", "zap"],
+  terms:["Terms of Use", "The rules for using the app.", "info"], privacy:["Privacy Policy", "What data we keep and why.", "info"], risk:["Risk Disclosure", "Risks of trading leveraged and short-term products.", "info"],
   profileedit:["Edit profile", "Change your name, photo and details.", "users"], chart:["Chart", "Pro chart with indicators and drawing tools.", "chart"], ai:[NAME, "Ask anything or let me prepare an action.", "star"]
 };
 const SUBT = {"copy/my": ["My copies", "Your active copies with live PnL."], "predict/leaderboard": ["Prediction leaderboard", "Top prediction traders."], "predict/profile": ["Prediction profile", "Your prediction stats."], "predict/portfolio": ["Prediction portfolio", "Your prediction positions, orders and history."], "predict/copy": ["Prediction copy trading", "Traders you copy on Prediction."],
@@ -131,7 +131,7 @@ function routeMeta(route){
   return {hash, title: base[0], desc: base[1], icon: base[2]};
 }
 const PAGE_WORDS = [["security", /security|2fa|authenticator|password|recovery code|devices?/], ["vip", /\bvip\b/], ["terms", /\bterms?\b/], ["privacy", /privacy/], ["risk", /\brisk\b/],
-  ["apitrade", /\bapi\b/], ["bots", /\bbots?\b|grid|\bdca\b/], ["auto", /auto ?trad|\bauto\b/], ["profileedit", /edit profile|profile edit/], ["assets/fund", /funding|fund wallet/], ["copy/my", /my cop(y|ies)|meri cop/],
+  ["apitrade", /\bapi\b/], ["profileedit", /edit profile|profile edit/], ["assets/fund", /funding|fund wallet/], ["copy/my", /my cop(y|ies)|meri cop/],
   ["predict/portfolio", /predict\w* portfolio|portfolio/], ["predict/leaderboard", /leaderboard/], ["chart", /\bchart\b/], ["home", /\bhome\b|dashboard/], ["pnl", /\bpnl\b/], ["ai", /\bai\b|assistant/],
   ["futures", /futures?|perp/], ["spot", /\bspot\b/], ["markets", /markets?/], ["assets", /assets?|wallets?/], ["deposit", /deposit/], ["withdraw", /withdraw/], ["earn", /\bearn\b|savings?|vault|staking/],
   ["rewards", /rewards?/], ["alerts", /alerts?/], ["academy", /academy|lessons?|learn|tutorial/], ["settings", /settings?/], ["profile", /profile|account/], ["support", /support|help ?desk/], ["cfd", /\bcfd\b/],
@@ -820,11 +820,11 @@ async function exec(a){
       U.fx("notify"); return {ok: true, text: "Transferred", msg: DONE(a, {}, a.lang), cards: [{type: "balance"}]};
     }
     if (a.type === "copy_start"){
-      const r = COPYX.start(a.lid, a.amount); if (r.err) return {ok: false, text: r.err};
+      const r = await COPYX.start(a.lid, a.amount); if (r.err) return {ok: false, text: r.err};
       return {ok: true, text: "Copy started", msg: DONE(a, {}, a.lang), cards: [{type: "positions", product: "copy"}]};
     }
     if (a.type === "copy_stop"){
-      const r = COPYX.stop(a.cid); if (!r || r.err) return {ok: false, text: (r && r.err) || "Could not stop this copy"};
+      const r = await COPYX.stop(a.cid); if (!r || r.err) return {ok: false, text: (r && r.err) || "Could not stop this copy"};
       return {ok: true, text: "Copy stopped", msg: DONE(a, {pnl: r.pnl}, a.lang), cards: [{type: "balance"}]};
     }
     if (a.type === "earn_subscribe"){

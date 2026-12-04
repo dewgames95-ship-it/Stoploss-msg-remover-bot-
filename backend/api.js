@@ -23,7 +23,7 @@ const CFG_PUBLIC = new Set(["nt_admin", "nt_brand", "nt_banners", "nt_adm_fin", 
 const CFG_ADMIN = new Set(["nt_adm_notes", "nt_adm_feedL", "nt_adm_seen"]);
 const REC_KEYS = new Set(["nt_adm_feed", "nt_kyc_req", "nt_adm_msgq", "nt_adm_inbox"]);
 const PROTECTED = new Set(["id", "email", "role", "pass", "passHash", "createdAt", "created", "updated"]);
-const USER_SELF = new Set(["name", "code", "kyc", "lastActive", "bal", "acct"]);            // fields a user may change on their own account
+const USER_SELF = new Set(["name", "kyc", "lastActive", "bal", "acct"]);            // fields a user may change on their own account (v8.2: the referral code is set by the server only)
 const KEY_RE = /^[\w.\-]{1,64}$/;
 const DOC_MAX = 1_500_000, REC_MAX = 1_500_000, SESSION_DAYS = 30, ITER = 60000;
 
@@ -53,6 +53,28 @@ async function checkPass(pass, stored){
 function pubUser(u){
   let x = {}; try { x = JSON.parse(u.extra || "{}"); } catch {}
   return Object.assign(x, {id: u.id, email: u.email, name: u.name, role: u.role, ref: u.ref || "", blocked: !!u.blocked, createdAt: u.created});
+}
+
+/* v8.2: the referral code belongs to the server: 6 characters A-Z 0-9 (same look as before), unique, never changed by the user.
+   An account without a code, or with a code an older account already owns, gets a new one. */
+const RC_AB = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+async function ensureCode(db, u){
+  let x = {}; try { x = JSON.parse(u.extra || "{}"); } catch {}
+  if (u.role === "admin") return u;
+  let code = String(x.code || "").toUpperCase();
+  if (code && x.codeOk) return u;
+  if (code && /^[A-Z0-9]{4,16}$/.test(code)){
+    const o = await db.prepare("SELECT id FROM users WHERE json_extract(extra, '$.code') = ? AND id != ? AND (created < ? OR (created = ? AND id < ?)) LIMIT 1").bind(code, u.id, u.created, u.created, u.id).first();
+    if (o) code = "";
+  } else code = "";
+  for (let i = 0; !code && i < 12; i++){
+    const b = rnd(6), c = Array.from(b, v => RC_AB[v % 36]).join("");
+    if (!(await db.prepare("SELECT 1 FROM users WHERE json_extract(extra, '$.code') = ? LIMIT 1").bind(c).first())) code = c;
+  }
+  if (!code) return u;
+  x.code = code; x.codeOk = 1; const extra = JSON.stringify(x), t = now();
+  await db.prepare("UPDATE users SET extra = ?, updated = ? WHERE id = ?").bind(extra, t, u.id).run();
+  return Object.assign({}, u, {extra, updated: t});
 }
 
 async function limit(db, key, max, winMs){
@@ -95,7 +117,7 @@ R["auth/register"] = async ({db, body, req, ip}) => {
   const ref = String(body.ref || "").trim().toUpperCase().replace(/[^A-Z0-9_-]/g, "").slice(0, 16);
   await db.prepare("INSERT INTO users (id, email, name, pass, role, ref, extra, created, updated) VALUES (?, ?, ?, ?, 'user', ?, '{}', ?, ?)")
     .bind(id, email, name, await hashPass(pass), ref, t, t).run();
-  const u = await db.prepare("SELECT * FROM users WHERE id = ?").bind(id).first();
+  const u = await ensureCode(db, await db.prepare("SELECT * FROM users WHERE id = ?").bind(id).first());
   return {token: await newSession(db, id, req), user: pubUser(u)};
 };
 
@@ -117,6 +139,8 @@ R["auth/logout"] = async ({db, me}) => { await db.prepare("DELETE FROM sessions 
 R["auth/me"] = async ({me}) => ({user: pubUser(me)});
 
 R["sync/pull"] = async ({db, body, me, env}) => {
+  let okC = 1; try { okC = JSON.parse(me.extra || "{}").codeOk; } catch {}
+  if (!okC && me.role !== "admin") me = Object.assign(await ensureCode(db, me), {th: me.th});
   const since = Math.max(0, +body.since || 0), adm = me.role === "admin", t = now();
   const docs = {}, cfg = {}, recs = {};
   const d = await db.prepare("SELECT k, v, t FROM docs WHERE uid = ? AND t > ?").bind(me.id, since).all();
@@ -242,8 +266,17 @@ const AI_DEF = {
     "Q: What is Cashout? A: Selling your shares before the result at the current best buy price in the order book. With no buyers the cash-out value can be close to 0.",
     "Q: How do I switch between Demo and Real? A: Tap the account chip on Home or ask me to switch; Demo uses virtual funds, Real uses your own deposits.",
     "Q: How do I copy a trader? A: Copy Trading (#/copy) -> pick a trader -> enter an amount -> Copy. Stop any time under My copies (#/copy/my).",
-    "Q: Deposit not showing? A: Check coin and network match, wait for confirmations, then check the Funding wallet in Assets. Still missing after 30 minutes: open Support with the transaction ID.",
-    "Q: How do I turn on 2FA? A: Profile -> Security -> Google Authenticator, scan the QR code and enter the 6-digit code."
+    "Q: Deposit not showing? A: Check coin and network match, wait for confirmations, then check the Spot wallet in Assets (#/assets). Still missing after 30 minutes: open Support with the transaction ID.",
+    "Q: How do I turn on 2FA? A: Profile -> Security -> Google Authenticator, scan the QR code and enter the 6-digit code.",
+    "Q: Which coins can I deposit? A: Deposit (#/deposit): USDT, USDC and BNB on BNB Smart Chain (BEP20), SOL on Solana and TRX on Tron. SOL and TRX are deposit only. Deposits are credited in USDT to the Spot wallet.",
+    "Q: How do I withdraw? A: Withdraw (#/withdraw): USDT on BEP20. Withdrawals need your 2FA code if it is on, and pause for 24 hours after a password, 2FA or backup code change.",
+    "Q: I forgot my password. A: On Log in tap Forgot password?, enter your email, your backup code and a new password. The backup code is in Profile -> Security -> Backup code and works every time.",
+    "Q: What is the daily check-in bonus? A: Rewards (#/rewards) -> Check in. The Real bonus is a Futures Trading bonus: it can only be used on BTCUSDT with up to 5x leverage and expires after 24 hours. Accounts that got a bonus must deposit at least 10 USDT before they can withdraw.",
+    "Q: How does Earn interest work? A: Earn (#/earn) pays interest for every full 24 hours. Cancelling a Locked product early returns the principal; the current day (less than 24 h) earns no interest, and it asks for your 2FA code.",
+    "Q: How do price alerts work? A: Set an alert from the chart bell or Price alerts (#/alerts). You get a notification when the price is reached, even when the app is closed (allow notifications).",
+    "Q: Where is my referral code? A: Referral (#/referral). Your code is fixed and unique. You earn commission from the trading fees your friends really pay.",
+    "Q: How do trading rewards work? A: Rewards count trading volume only from filled trades (placing and cancelling orders does not count). Cash rewards can't be more than the trading fees you paid.",
+    "Q: Can I copy AI traders with my Real account? A: Yes. Copy Trading (#/copy) -> pick an AI trader -> Copy. The amount comes from your Futures wallet (Up / Down wallet for Up / Down traders). Mock uses 10,000 USDT practice money. A 10% profit share is taken from profit when you stop."
   ].join("\n")
 };
 async function aiCfg(db, env){

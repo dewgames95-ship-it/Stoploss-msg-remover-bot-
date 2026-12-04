@@ -14,7 +14,7 @@ const RC = () => { try { return !!(window.RW && RW.RC && RW.RC()); } catch { ret
 const fdt = t => { try { return new Date(t).toLocaleString(undefined, {day: "numeric", month: "short", hour: "2-digit", minute: "2-digit"}); } catch { return ""; } };
 const devName = ua => { ua = String(ua || ""); const os = /Android/i.test(ua) ? "Android" : /iPhone|iPad/i.test(ua) ? "iPhone" : /Windows/i.test(ua) ? "Windows" : /Mac OS/i.test(ua) ? "Mac" : /Linux/i.test(ua) ? "Linux" : "Device";
   const app = /; wv\)|NovaTradeApp/i.test(ua) ? "NovaTrade app" : /Edg\//.test(ua) ? "Edge" : /Firefox\//.test(ua) ? "Firefox" : /Chrome\//.test(ua) ? "Chrome" : /Safari\//.test(ua) ? "Safari" : "Browser"; return app + " · " + os; };
-const KIND = {login: "Login", signup: "Account created", password: "Password changed", recovered: "Password reset with recovery code", recovery_code: "New recovery code created",
+const KIND = {login: "Login", signup: "Account created", password: "Password changed", recovered: "Password reset with backup code", recovery_code: "Backup code created",
   "2fa_on": "Google Authenticator turned on", "2fa_off": "Google Authenticator turned off", "2fa_off_admin": "Google Authenticator turned off by support", signout_device: "Device signed out"};
 const inp = (id, ph, type = "password", extra = "") => `<input class="pm-in" id="${id}" type="${type}" placeholder="${esc(ph)}" aria-label="${esc(ph)}" autocomplete="off" ${extra} style="margin-bottom:10px">`;
 const note = t => `<p class="pm-s" style="font-size:13px;line-height:1.6;margin:0 0 12px">${t}</p>`;
@@ -46,7 +46,7 @@ function paint(r){
 function addRows(r){
   const pw = r.querySelector('[data-f="password"]'); if (!pw || r.querySelector('[data-f="recovery"]')) return;
   const b = document.createElement("button"); b.className = "pm-row tap"; b.dataset.f = "recovery";
-  b.innerHTML = `<div class="pm-main"><div class="pm-t">Recovery code</div><div class="pm-s">Reset your password if you forget it</div></div><span class="sc-st">…</span><span class="pe-ch">${pw.querySelector(".pe-ch")?.innerHTML || ""}</span>`;
+  b.innerHTML = `<div class="pm-main"><div class="pm-t">Backup code</div><div class="pm-s">Reset your password if you forget it</div></div><span class="sc-st">…</span><span class="pe-ch">${pw.querySelector(".pe-ch")?.innerHTML || ""}</span>`;
   pw.after(b);
 }
 const H = {
@@ -79,15 +79,18 @@ const H = {
     });
   },
   async recovery(r){
-    U.sheet("Recovery code", note("If you forget your password, the recovery code lets you set a new one from the Log in page. It works once. Creating a new code replaces the old one.<br><b>Save it somewhere safe and never share it.</b>") + inp("rcP", "Current password") +
-      `<div class="pm-err" id="rcE"></div><button class="btn btn-primary pm-cta" data-ok>${SEC && SEC.rec ? "Create a new code" : "Create recovery code"}</button>`, el => {
-      const b = el.querySelector("[data-ok]");
-      b.onclick = async () => { busy(b, true);
-        try { const j = await call("auth/recovery", {pass: el.querySelector("#rcP").value}); await loadSec(); paint(r);
-          U.sheet("Your recovery code", note("Write this down or save it in a password manager. It is shown only once.") +
+    /* v8.2 backup code: works every time you forget the password. Show = see the saved code again; New = replace it */
+    const has = !!(SEC && SEC.rec);
+    U.sheet("Backup code", note("If you forget your password, tap <b>Forgot password?</b> on the Log in page and enter your email + this backup code to set a new password. The code <b>works every time</b>; creating a new code replaces the old one.<br><b>Save it somewhere safe and never share it.</b>") + inp("rcP", "Current password") +
+      `<div class="pm-err" id="rcE"></div>${has ? `<button class="btn btn-primary pm-cta" data-v>Show my backup code</button><button class="btn pm-cta" data-ok style="margin-top:8px">Create a new code</button>` : `<button class="btn btn-primary pm-cta" data-ok>Create backup code</button>`}`, el => {
+      const go = async (b, view) => { busy(b, true);
+        try { const j = await call("auth/recovery", {pass: el.querySelector("#rcP").value, view: !!view}); await loadSec(); paint(r);
+          U.sheet("Your backup code", note(j.old ? "This is your saved backup code. It works every time." : "Write this down or save it in a password manager. You can see it again here with your password.") +
             `<div class="pm-row"><div class="pm-main"><div class="pm-t mono" style="font-size:18px;letter-spacing:1px">${esc(j.code)}</div></div><button class="pm-btn" data-cp>Copy</button></div><button class="btn btn-primary pm-cta" data-ok style="margin-top:12px">I saved it</button>`, e2 => {
-            e2.querySelector("[data-cp]").onclick = () => U.copyText(j.code, "Recovery code copied"); e2.querySelector("[data-ok]").onclick = U.closeLayer; });
+            e2.querySelector("[data-cp]").onclick = () => U.copyText(j.code, "Backup code copied"); e2.querySelector("[data-ok]").onclick = U.closeLayer; });
         } catch (e){ if (!e.cancel) el.querySelector("#rcE").textContent = e.message; busy(b, false); } };
+      el.querySelector("[data-ok]").onclick = e => go(e.currentTarget, false);
+      const v = el.querySelector("[data-v]"); if (v) v.onclick = e => go(e.currentTarget, true);
     });
   },
   async trusted(r){
@@ -130,7 +133,7 @@ window.CI_SRV = {
   set: c => { CI = c; },
   go(done){
     if (ciBusy) return; ciBusy = true;
-    call("rewards/checkin").then(j => { CI = j.ci; toast(`Day ${j.day} check-in: +${j.amt} USDT${j.kind === "bonus" ? " Trading bonus" : ""}`, "ok"); try { U.fx("claim"); } catch {} try { RW.applyReal && Cloud.call("wallet/state", {}).then(w => RW.applyReal(w.wallets)).catch(() => {}); } catch {} U.bus && U.bus.emit("rewards"); done && done(); })
+    call("rewards/checkin").then(j => { CI = j.ci; toast(`Day ${j.day} check-in: +${j.amt} USDT${j.kind === "bonus" ? " Trading bonus (BTCUSDT, up to 5x, 24 h)" : ""}`, "ok"); try { U.fx("claim"); } catch {} try { RW.applyReal && Cloud.call("wallet/state", {}).then(w => RW.applyReal(w.wallets)).catch(() => {}); } catch {} U.bus && U.bus.emit("rewards"); done && done(); })
       .catch(e => toast(e.message || "Could not check in", "bad")).finally(() => { ciBusy = false; });
   }
 };

@@ -531,7 +531,7 @@ function cstate(){
 }
 /* deterministic, time-based random walk in percent of invested capital */
 function copyPct(c, t = Date.now()){
-  const mp = window.SIM && SIM.copyPct(c, t); if (mp != null) return mp;
+  const mp = !c.srv && window.SIM && SIM.copyPct(c, t); if (mp != null && mp !== false) return mp;   /* v8.2: Real-wallet copies use this curve (the server uses the same one) */
   const ms = t - c.since; if (ms <= 0) return 0;
   const h = ms / 36e5, x = ms / 3e5, i = Math.floor(x), f = x - i, sm = f * f * (3 - 2 * f);
   const nz = k => hash01(c.seed + ":" + k) - .5, nv = nz(i) * (1 - sm) + nz(i + 1) * sm, ph = hash01(c.seed + "p") * 6.28;
@@ -541,6 +541,12 @@ function copyPct(c, t = Date.now()){
 const dur = ms => { const m = Math.floor(ms / 6e4); return m < 60 ? Math.max(1, m) + "m" : m < 1440 ? Math.floor(m / 60) + "h " + (m % 60) + "m" : Math.floor(m / 1440) + "d " + Math.floor(m % 1440 / 60) + "h"; };
 const PSHARE = .1;   /* AI trader profit share: 10% of the profit, deducted weekly (js/x3.js); the rest of the new profit is settled when the copy stops */
 function stopCopy(c, reason){
+  if (c.srv){   /* v8.2 Real wallet copy: the server settles it and pays the wallet */
+    const pct = copyPct(c), gross = c.amt * pct / 100, pnl = gross - (gross > 0 ? gross * PSHARE : 0), st0 = cstate();
+    st0.active = st0.active.filter(x => x.id !== c.id); store.save();
+    Cloud.call("copy/stop", {id: c.id, reason: reason || "Manual"}).then(cpApply).catch(e => { toast((e && e.message) || "Could not stop the copy", "bad"); cpLoad(true); });
+    U.fx("close"); return {pnl, pct};
+  }
   const st = cstate(), pct = copyPct(c), gross = c.amt * pct / 100, fi = window.SIM && SIM.feeInfo && SIM.feeInfo(c);
   const last = fi ? fi.due : (gross > 0 ? gross * PSHARE : 0), fee = last + (fi ? fi.paid : 0), pnl = gross - last, val = Math.max(0, c.amt + pnl);
   st.active = st.active.filter(x => x.id !== c.id);
@@ -554,8 +560,18 @@ function stopCopy(c, reason){
 
 /* copies of traders that no longer exist (old trader list) are closed and the money returns to the wallet */
 function migrateOld(){ const bad = cstate().active.filter(c => !leadById(c.lid)); bad.forEach(c => stopCopy(c, "Trader list updated")); if (bad.length) toast("Copies of retired traders were closed and refunded", "info"); }
-function checkCopies(){ migrateOld(); cstate().active.slice().forEach(c => { if (window.SIM && SIM.liveBin && SIM.liveBin(c)) return; const p = copyPct(c); if (c.sl && p <= -c.sl){ stopCopy(c, "Stop-loss"); toast(`${c.name}: stop-loss reached`, "bad"); } else if (c.tp && p >= c.tp){ stopCopy(c, "Take-profit"); toast(`${c.name}: take-profit reached`, "ok"); } }); }
+function checkCopies(){ migrateOld(); cstate().active.slice().forEach(c => { if (!c.srv && window.SIM && SIM.liveBin && SIM.liveBin(c)) return; const p = copyPct(c); if (c.sl && p <= -c.sl){ stopCopy(c, "Stop-loss"); toast(`${c.name}: stop-loss reached`, "bad"); } else if (c.tp && p >= c.tp){ stopCopy(c, "Take-profit"); toast(`${c.name}: take-profit reached`, "ok"); } }); }
 window.COPYX = {cstate, save: () => store.save(), check: checkCopies};
+/* v8.2 Real account: copies with the Real wallet are kept and settled by the server (backend/eng_more.js copy/*). Mock copies stay on this device. */
+const cpSrvOn = () => isRealAcct() && !!(window.Cloud && Cloud.on && Cloud.token && Cloud.token());
+function cpApply(j){
+  if (!j || !Array.isArray(j.active)) return;
+  const st = cstate(); st.active = j.active.concat(st.active.filter(c => !c.srv)); st.history = (j.history || []).concat(st.history.filter(h => !h.srv)).sort((a, b) => (b.end || 0) - (a.end || 0)).slice(0, 60);
+  store.save(); try { if (j.wallets && window.RW && RW.applyReal) RW.applyReal(j.wallets); } catch {}
+}
+let cpLoadT = 0;
+function cpLoad(force){ if (!cpSrvOn() || (!force && Date.now() - cpLoadT < 15000)) return Promise.resolve(); cpLoadT = Date.now(); return Cloud.call("copy/state", {}).then(cpApply).catch(() => {}); }
+COPYX.load = cpLoad;
 /* v7.9: the AI copy page also opens in Real (for Mock use only; the real Copy button there is disabled until the server engine exists) */
 (window.RW_LIVE = window.RW_LIVE || new Set()).add("copy");
 
@@ -902,7 +918,8 @@ function editCopySheet(c, mk, after){
     el.addEventListener("click", e => { const t = e.target.closest("[data-st]"); if (t) setTip(t.dataset.st); });
     q("#eok").onclick = () => { const mv = parseFloat(q("#emv").value), mo = q("#emo").value === "" ? 0 : parseFloat(q("#emo").value), sl = q("#esl").value === "" ? 0 : parseFloat(q("#esl").value), tp = q("#etp").value === "" ? 0 : parseFloat(q("#etp").value);
       const err = !(mv > 0) ? "Enter a valid copy amount." : (q("#emo").value !== "" && !(mo > 0)) ? "Enter a valid maximum per order, or leave it empty." : (q("#esl").value !== "" && !(sl >= 1 && sl <= 90)) ? "Stop-loss must be between 1% and 90%." : (q("#etp").value !== "" && !(tp >= 1)) ? "Take-profit must be at least 1%." : "";
-      q("#eer").textContent = err; if (err) return; c.modeVal = mv; c.maxOrder = mo; c.sl = sl; c.tp = tp; store.save(); U.fx("claim"); U.closeLayer(); toast("Copy settings updated", "ok"); after && after(); };
+      q("#eer").textContent = err; if (err) return; c.modeVal = mv; c.maxOrder = mo; c.sl = sl; c.tp = tp; store.save();
+      if (c.srv) Cloud.call("copy/edit", {id: c.id, modeVal: mv, maxOrder: mo, sl, tp}).then(cpApply).catch(e => { toast((e && e.message) || "Could not save", "bad"); cpLoad(true); }); U.fx("claim"); U.closeLayer(); toast("Copy settings updated", "ok"); after && after(); };
   });
 }
 
@@ -1082,12 +1099,13 @@ Pages.copy = (params) => {
   const sgU = v => (v >= 0 ? "+$" : "-$") + compact(Math.abs(v));
   const cellsOf = (l, s, mk) => { const pl = PERS[lp][0]; return [["Win rate", s.wr.toFixed(1) + "%", ""], [pl + " MDD", s.mdd.toFixed(1) + "%", ""], ["AUM", "$" + compact(s.aum), ""], ["Copiers PnL", sgU(s.cpnl), cls(s.cpnl)]]; };
   const ldCard = l => { const mk = mkOf(), s = lstats(l, lp, mk), pl = PERS[lp][0], cells = cellsOf(l, s, mk), real = isRealAcct();
-    return `<div class="px-lc ax-lc" data-ld="${l.id}" role="button" tabindex="0"><div class="h">${logoOfLead(l, 44)}<div class="grow"><div class="nm"><span class="ellipsis">${esc(l.name)}</span>${qBtn(`data-mq="${l.mid}"`, "About " + l.name)}${riskTag(l)}</div><div class="px-mut mt"><span>${tagOf()}</span><i class="sepv"></i><span>Profit share 10% weekly</span>${mk === "binary" ? `<i class="sepv"></i><span>Payout ${l.pay}%</span>` : ""}</div></div><div class="ax-cbs"><button type="button" class="mkb" data-mock="${l.id}">Mock</button><button type="button" class="cpy" data-cp="${l.id}"${real ? " disabled" : ""}>Copy</button></div></div>
+    return `<div class="px-lc ax-lc" data-ld="${l.id}" role="button" tabindex="0"><div class="h">${logoOfLead(l, 44)}<div class="grow"><div class="nm"><span class="ellipsis">${esc(l.name)}</span>${qBtn(`data-mq="${l.mid}"`, "About " + l.name)}${riskTag(l)}</div><div class="px-mut mt"><span>${tagOf()}</span><i class="sepv"></i><span>Profit share 10% weekly</span>${mk === "binary" ? `<i class="sepv"></i><span>Payout ${l.pay}%</span>` : ""}</div></div><div class="ax-cbs"><button type="button" class="mkb" data-mock="${l.id}">Mock</button><button type="button" class="cpy" data-cp="${l.id}">Copy</button></div></div>
       <div class="px-mut cpr">${chipsHtml(l)}</div>
       <div class="m"><div class="mm"><div class="px-mut" data-k="rl">${pl} ROI</div><div class="rw"><span class="roi num ${cls(s.roi)}" data-k="roi">${sgnPct(s.roi)}</span><span class="rp num ${cls(s.pnl)}" data-k="pnl">${sgU(s.pnl)}</span></div></div><div class="spk" data-k="spk"></div></div>
       <div class="b four">${cells.map(([a, b, c], i) => `<div><span data-k="sl${i}">${a}</span><b class="num ${c}" data-k="s${i}">${b}</b></div>`).join("")}</div></div>`; };
   return {html, title:"Copy Trading", mount(r){
     const $ = x => r.querySelector(x), body = $("#cbody"); let carIv = null, tick = 0, sayTok = 0; const feedMap = new Map(); let mySigV = "";
+    cpLoad(true).then(() => { if (body.isConnected){ try { nav(); if (view === "my") renderMy(); } catch {} } });   /* v8.2 Real wallet copies from the server */
     const pool = () => { let a = LEADS.filter(l => seg === "binary" ? l.bin : !l.bin); if (q) a = a.filter(l => (l.name + " " + l.model + " " + l.maker).toLowerCase().includes(q.toLowerCase())); return a.sort((x, y) => lstats(y, lp, mkOf()).roi - lstats(x, lp, mkOf()).roi); };
     const nav = () => { const n = cstate().active.length; if (seg === "binary" && view === "say") view = "plaza";
       $("#snav").innerHTML = [["plaza", "Copy Trading"], ["my", "My copying" + (n ? ` (${n})` : "")]].concat(seg === "perp" ? [["say", "Community"]] : []).map(([k, t]) => `<button data-sv="${k}" class="${view === k || (k === "plaza" && view === "how") ? "on" : ""}">${t}</button>`).join(""); };
@@ -1112,7 +1130,7 @@ Pages.copy = (params) => {
     function renderPlaza(){
       body.innerHTML = carHtml() + `<div class="px-sg" id="seg">${[["perp", "Perp"], ["binary", "Up / Down"]].map(([k, n]) => `<button data-s="${k}" class="${seg === k ? "on" : ""}">${n}</button>`).join("")}</div>
         <div class="ax-hd"><h2>AI traders ${qBtn("data-how", "How AI copy trading works")}</h2><span class="px-mut" id="cnt"></span></div>
-        <div class="ax-start">${ic("wallet", 14, 1.8)}<span>Every AI trader started with <b class="num">10,000 USDT</b> of its own. ROI and PnL grow from that balance, and every trade's PnL counts.</span></div>${isRealAcct() ? `<div class="px-notice ax-rn">${ic("info", 14)}<span>Copy is coming soon to Real. Tap <b>Mock</b> to try any AI trader with 10,000 USDT of practice money.</span></div>` : ""}${pseg("lps", lp)}
+        <div class="ax-start">${ic("wallet", 14, 1.8)}<span>Every AI trader started with <b class="num">10,000 USDT</b> of its own. ROI and PnL grow from that balance, and every trade's PnL counts.</span></div>${pseg("lps", lp)}
         <div id="lst" style="padding-top:12px"></div><div class="px-notice" style="margin-top:4px">${ic("info", 14)}<span>Past performance does not guarantee future results. AI copy trading can lose money. Never invest more than you can afford to lose.</span></div>${guideHtml(seg)}`;
       renderList(); startCar();
       $("#seg").onclick = e => { const b = e.target.closest("[data-s]"); if (b && b.dataset.s !== seg){ seg = b.dataset.s; nav(); renderPlaza(); } };
@@ -1215,7 +1233,7 @@ Pages.copy = (params) => {
           <div class="px-2c"><div class="px-fld"><label>${setLbl("sl", "", null, true)}</label><div class="px-inp"><input id="sl" type="number" inputmode="decimal" placeholder="Off"><span>%</span></div></div>
             <div class="px-fld"><label>${setLbl("tp", "", null, true)}</label><div class="px-inp"><input id="tp" type="number" inputmode="decimal" placeholder="Off"><span>%</span></div></div></div></div>
         <div class="px-notice" style="margin:12px 0">${ic("info", 14)}<span>Past performance does not guarantee future results. Profit share: 10% of your profit, deducted weekly. Nothing on a loss.</span></div>
-        <div class="px-err" id="fe"></div>${real ? `<div class="px-notice" style="margin:0 0 10px">${ic("info", 14)}<span>Copy is coming soon to Real. You can try this AI trader now with Mock.</span></div><button class="px-btn pri blk lg" id="go" disabled>Coming soon to Real</button><button type="button" class="px-btn blk lg" style="margin-top:8px" id="gomock">Try with Mock</button>` : `<button class="px-btn pri blk lg" id="go">${mock ? "Start Mock Copy" : "Start Copying"}</button>`}</div>`;
+        <div class="px-err" id="fe"></div><button class="px-btn pri blk lg" id="go">${mock ? "Start Mock Copy" : "Start Copying"}</button></div>`;
       const tstr = t => U.dateStr(t);
       const fresh = t => Date.now() - t < 20000 ? " fresh" : "";
       const agoS = t => { const sec = Math.max(0, Math.round((Date.now() - t) / 1000)); return sec < 60 ? sec + "s ago" : dur(Date.now() - t) + " ago"; };
@@ -1264,7 +1282,6 @@ Pages.copy = (params) => {
         if (focus) setTimeout(() => qs("#pf")?.scrollIntoView({block: "start"}), 360);
         if (qs("#gomock")) qs("#gomock").onclick = () => { U.closeLayer(); setTimeout(() => mockStart(l), 320); };
         qs("#go").onclick = async () => {
-          if (real) return;
           const num = id => qs(id).value === "" ? 0 : parseFloat(qs(id).value);
           const inv = parseFloat(qs("#inv").value), mv = parseFloat(qs("#mv").value), mo = num("#mo"), sl = num("#sl"), tp = num("#tp"), wname = mock ? "Mock wallet" : mk === "binary" ? "Up / Down" : "Futures";
           const err = !(inv >= 10) ? "Minimum investment is 10 USDT." : inv > bal() ? "Insufficient " + wname + " balance" : inv > 100000 ? "Maximum investment is 100,000 USDT." : !(mv > 0) ? "Enter the copy " + (mode === "fixed" ? "amount per order." : "ratio.") : (mode === "fixed" && mv > inv) ? "Per-order amount cannot exceed your investment." : (mode === "ratio" && (mv < .1 || mv > 10)) ? "Copy ratio must be between 0.1x and 10x." : (qs("#mo").value !== "" && !(mo > 0)) ? "Enter a valid maximum per order, or leave it empty." : (qs("#sl").value !== "" && !(sl >= 1 && sl <= 90)) ? "Stop-loss must be between 1% and 90%." : (qs("#tp").value !== "" && !(tp >= 1)) ? "Take-profit must be at least 1%." : "";
@@ -1273,7 +1290,13 @@ Pages.copy = (params) => {
             ["AI trader", esc(l.name)], ["Market", mk === "binary" ? "Up / Down (5m)" : "Perp (Futures)"]].concat(mock ? [["Wallet", "Mock (practice, no real money)"]] : []).concat([["Amount", `${money(inv)} USDT`], ["Copy mode", mode === "fixed" ? `Fixed amount, ${fmt(mv, 2)} USDT` : `Fixed ratio, ${fmt(mv, 2)}x`],
             ["Max per order", mo ? `${money(mo)} USDT` : "No cap"], ["Stop-loss", sl ? `-${sl}%` : "Off"], ["Take-profit", tp ? `+${tp}%` : "Off"], ["Profit share", "10% of profit, deducted weekly"]])});
           if (!ok) return;
-          if (real){ toast("Copy is coming soon to Real", "info"); return; }
+          if (real){   /* v8.2: Real wallet copy runs on the server */
+            const gb = qs("#go"); gb.disabled = true;
+            try { const j = await Cloud.call("copy/start", {lid: l.id, name: l.name, ini: l.ini, amt: inv, sizing: mode, modeVal: mv, maxOrder: mo, sl, tp, drift: Math.max(.003, l.roi[1] / 30 * .35 / 24)});
+              cpApply(j); U.fx("open"); toast("Copy trading started", "ok"); U.closeLayer(); view = "my"; show(); window.scrollTo(0, 0); }
+            catch (er){ gb.disabled = false; if (!(er && er.cancel)){ const m = (er && er.message) || "Could not start the copy"; if (qs("#fe")) qs("#fe").textContent = m; toast(m, "bad"); } }
+            return;
+          }
           if (inv > bal() + 1e-9){ toast("Insufficient " + wname + " balance", "bad"); if (!mock) UI.walletErr("Insufficient " + wname + " balance"); return; }
           cstate().active.unshift(newCopy(l, {mk, amt: inv, mock: mock ? true : undefined, mode: mk === "binary" ? "binary" : mode, sizing: mode, modeVal: mv, maxOrder: mo, sl, tp}));
           if (mock) mockEnsure(l.id).bal -= inv; else store.addWallet(mk === "binary" ? "binary" : "futures", -inv, "copy"); store.save();
@@ -1337,8 +1360,12 @@ Object.assign(window.COPYX, {
   lead: leadById, pct: c => copyPct(c),
   start(lid, inv){
     const l = leadById(lid); if (!l) return {err: "Trader not found"};
-    if (isRealAcct()) return {err: "Copy trading is coming soon to Real. You can try it with Mock on the AI Copy Trading page."};
     const mk = l.bin ? "binary" : "futures", wname = l.bin ? "Up / Down" : "Futures"; inv = Math.round(+inv * 100) / 100;
+    if (isRealAcct()){   /* v8.2: Real wallet copy on the server */
+      if (!(inv >= 10)) return {err: "Minimum investment is 10 USDT."};
+      return Cloud.call("copy/start", {lid: l.id, name: l.name, ini: l.ini, amt: inv, sizing: "ratio", modeVal: 1, maxOrder: 0, sl: 0, tp: 0, drift: Math.max(.003, l.roi[1] / 30 * .35 / 24)})
+        .then(j => { cpApply(j); U.fx("open"); return {copy: j.copy}; }).catch(e => ({err: (e && e.message) || "Could not start the copy"}));
+    }
     if (!(inv >= 10)) return {err: "Minimum investment is 10 USDT."};
     if (inv > 100000) return {err: "Maximum investment is 100,000 USDT."};
     if (inv > store.wb(mk) + 1e-9) return {err: "Insufficient " + wname + " balance"};
@@ -1348,7 +1375,7 @@ Object.assign(window.COPYX, {
   },
   stop(id){
     const c = cstate().active.find(x => x.id === id); if (!c) return {err: "This copy is no longer active"};
-    if (window.SIM && SIM.liveBin && SIM.liveBin(c)) return {err: "Wait for the live Up / Down trade to close, then stop copying."};
+    if (!c.srv && window.SIM && SIM.liveBin && SIM.liveBin(c)) return {err: "Wait for the live Up / Down trade to close, then stop copying."};
     return stopCopy(c);
   }
 });

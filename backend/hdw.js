@@ -18,7 +18,9 @@ export const NETS = {
   op:   {fam: "evm", code: "OPTIMISM", name: "Optimism", chainId: 10, rpc: ["https://optimism-rpc.publicnode.com", "https://mainnet.optimism.io"], eip1559: true, conf: 30, bps: 0.5, eta: 2, native: "ETH", range: 3000, l1: true},
   base: {fam: "evm", code: "BASE", name: "Base", chainId: 8453, rpc: ["https://base-rpc.publicnode.com", "https://mainnet.base.org"], eip1559: true, conf: 30, bps: 0.5, eta: 2, native: "ETH", range: 3000, l1: true},
   avax: {fam: "evm", code: "AVAXC", name: "AVAX C-Chain", chainId: 43114, rpc: ["https://avalanche-c-chain-rpc.publicnode.com", "https://api.avax.network/ext/bc/C/rpc"], eip1559: true, conf: 12, bps: 0.6, eta: 2, native: "AVAX", range: 2000},
-  tron: {fam: "tron", code: "TRX", name: "Tron (TRC20)", api: "https://api.trongrid.io", conf: 19, eta: 2, native: "TRX"}
+  tron: {fam: "tron", code: "TRX", name: "Tron (TRC20)", api: "https://api.trongrid.io", conf: 19, eta: 2, native: "TRX"},
+  /* v8.2 Solana: SOL deposits only (needs the seed on the server: ed25519 addresses can't come from an xpub) */
+  sol:  {fam: "sol", code: "SOL", name: "Solana", rpc: ["https://solana-rpc.publicnode.com", "https://api.mainnet-beta.solana.com"], conf: 32, eta: 1, native: "SOL"}
 };
 const EVM_NETS = Object.keys(NETS).filter(k => NETS[k].fam === "evm");
 /* default coins: c, net, contract ("" = native coin), decimals, withdrawal fee, min withdrawal, min deposit (coin units), sweep minimum (USDT value) */
@@ -31,7 +33,8 @@ export const DEF_COINS = [
   T("USDT", "op", "0x94b008aA00579c1307B0EF2c499aD98a8ce58e58", 6, 0.1, 10, 1, 10), T("USDC", "op", "0x0b2C639c533813f4Aa9D7837CAf62653d097Ff85", 6, 0.1, 10, 1, 10), T("ETH", "op", "", 18, 0.0001, 0.002, 0.0005, 10),
   T("USDC", "base", "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913", 6, 0.1, 10, 1, 10), T("USDT", "base", "0xfde4C96c8593536E31F229EA8f37b2ADa2699bb2", 6, 0.1, 10, 1, 10, true), T("ETH", "base", "", 18, 0.0001, 0.002, 0.0005, 10),
   T("USDT", "avax", "0x9702230A8Ea53601f5cD2dc00fDBc13d4dF4A8c7", 6, 0.1, 10, 1, 10), T("USDC", "avax", "0xB97EF9Ef8734C71904D8002F8b6Bc66Dd9c48a6E", 6, 0.1, 10, 1, 10), T("AVAX", "avax", "", 18, 0.01, 0.1, 0.01, 10),
-  T("USDT", "tron", "TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t", 6, 1, 10, 1, 50), T("TRX", "tron", "", 6, 1, 10, 1, 10)
+  T("USDT", "tron", "TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t", 6, 1, 10, 1, 50), Object.assign(T("TRX", "tron", "", 6, 1, 10, 1, 10), {wd: false}),   /* v8.2: TRX = deposit only */
+  Object.assign(T("SOL", "sol", "", 9, 0.01, 0.1, 0.01, 10), {wd: false})                                                                        /* v8.2: SOL = deposit only */
 ];
 const DEF_CFG = {mode: "", xpub: "", xpubTron: "", hot: {}, dest: {evm: "", tron: ""}, nets: {}, coins: {}, custom: [], rpc: {},
   auto: {on: false, min: 0, max: 100, cooldownMin: 60, dayMax: 1000}, tronFeeLimit: 60, keyViews: true};
@@ -52,7 +55,7 @@ export function coinList(cfg){
   const base = DEF_COINS.concat((cfg.custom || []).map(x => Object.assign({sweepMin: 10, dep: true, wd: true, fee: 0, minWd: 0, minDep: 0}, x, {custom: true})));
   return base.map(x => { const o = Object.assign({}, x, cfg.coins[cid(x.c, x.net)] || {}); o.id = cid(o.c, o.net); return o; }).filter(x => NETS[x.net]);
 }
-const netOn = (cfg, net, k) => { const n = cfg.nets[net] || {}; return n[k] !== false && (NETS[net].fam !== "tron" || !!cfg.xpubTron); };
+const netOn = (cfg, net, k) => { const n = cfg.nets[net] || {}, f = NETS[net].fam; return n[k] !== false && (f !== "tron" || !!cfg.xpubTron) && (f !== "sol" || (cfg.mode === "seed" && k === "dep")); };
 const coinOf = (cfg, c, net) => coinList(cfg).find(x => x.c === c && x.net === net);
 const rpcUrls = (cfg, net) => { const u = String(cfg.rpc[net] || "").trim(); return (u ? [u] : []).concat(NETS[net].rpc || []); };
 const destOf = (cfg, net) => String((cfg.dest || {})[net] || (cfg.dest || {})[NETS[net].fam] || "").trim();
@@ -151,7 +154,27 @@ async function tronAddr(db, uid, cfg, create = true){
   await db.prepare("INSERT OR IGNORE INTO hd_tron (uid, idx, addr, t) VALUES (?, ?, ?, ?)").bind(uid, e.idx, addr, now()).run();
   return db.prepare("SELECT idx, addr FROM hd_tron WHERE uid = ?").bind(uid).first();
 }
-const isOurs = async (db, a) => !!(await db.prepare("SELECT 1 FROM addrs WHERE addr = ? UNION SELECT 1 FROM hd_tron WHERE addr = ?").bind(String(a).toLowerCase(), a).first());
+/* v8.2 Solana addresses (same index as the EVM address). The m/44'/501' node is kept sealed with SEED_KEY in hdw_keys.solX */
+let SOL_T = false;
+async function solTable(db){ if (SOL_T) return; await db.prepare("CREATE TABLE IF NOT EXISTS hd_sol (uid TEXT PRIMARY KEY, idx INTEGER NOT NULL UNIQUE, addr TEXT NOT NULL UNIQUE, t INTEGER NOT NULL)").run(); SOL_T = true; }
+async function solRoot(env, db){
+  const r = await keyRow(db); if (!r) throw new Error("No seed on the server (watch-only mode)");
+  if (r.solX) return keys(env, db, "solX");
+  const mn = await keys(env, db, "mn"), root = K.solRootFromSeed(await K.mnemonicSeed(mn));
+  r.solX = await K.seal(env.SEED_KEY, "solX", root);
+  await db.prepare("INSERT OR REPLACE INTO secrets (k, v, t) VALUES ('hdw_keys', ?, ?)").bind(JSON.stringify(r), now()).run();
+  return root;
+}
+async function solAddr(env, db, uid, cfg, create = true){
+  await solTable(db);
+  let r = await db.prepare("SELECT idx, addr FROM hd_sol WHERE uid = ?").bind(uid).first();
+  if (r || !create || cfg.mode !== "seed") return r;
+  const e = await evmAddr(db, uid, cfg); if (!e) return null;
+  const addr = K.solAddrAt(await solRoot(env, db), e.idx);
+  await db.prepare("INSERT OR IGNORE INTO hd_sol (uid, idx, addr, t) VALUES (?, ?, ?, ?)").bind(uid, e.idx, addr, now()).run();
+  return db.prepare("SELECT idx, addr FROM hd_sol WHERE uid = ?").bind(uid).first();
+}
+const isOurs = async (db, a) => { try { await solTable(db); } catch {} return !!(await db.prepare("SELECT 1 FROM addrs WHERE addr = ? UNION SELECT 1 FROM hd_tron WHERE addr = ? UNION SELECT 1 FROM hd_sol WHERE addr = ?").bind(String(a).toLowerCase(), a, a).first()); };
 
 /* ---------- credit a deposit ---------- */
 async function credit(env, ctx, cfg, d){
@@ -182,7 +205,7 @@ async function finishCredit(env, ctx, d){
 async function queueSweep(db, net, coin, addr, uid){
   const a = await db.prepare("SELECT id, status FROM hd_sweep WHERE net = ? AND coin = ? AND addr = ? AND status IN ('new','wait','gas_sent','sent','failed')").bind(net, coin, addr).first();
   if (a){ if (a.status === "wait") await db.prepare("UPDATE hd_sweep SET status = 'new', upd = ? WHERE id = ?").bind(now(), a.id).run(); return; }
-  const r = NETS[net].fam === "tron" ? await db.prepare("SELECT idx FROM hd_tron WHERE uid = ?").bind(uid).first() : await db.prepare("SELECT idx FROM addrs WHERE uid = ?").bind(uid).first();
+  const f = NETS[net].fam, r = await db.prepare(`SELECT idx FROM ${f === "tron" ? "hd_tron" : f === "sol" ? "hd_sol" : "addrs"} WHERE uid = ?`).bind(uid).first();
   if (!r) return;
   await db.prepare("INSERT INTO hd_sweep (id, net, coin, addr, uid, idx, status, t, upd) VALUES (?, ?, ?, ?, ?, ?, 'new', ?, ?)").bind(rid("s"), net, coin, addr, uid, r.idx, now(), now()).run();
 }
@@ -268,6 +291,55 @@ async function scanTron(env, ctx, cfg){
       await credit(env, ctx, cfg, {id: `tron:${x.txID}`, uid: a.uid, net: "tron", coin: "TRX", addr: a.addr, raw: BigInt(v.amount), tx: x.txID, block: x.blockNumber || 0});
     }
   }
+}
+
+/* v8.2 Solana: finalized balance minus what we expect (same bookkeeping as EVM native coins: hd_nbal + hd_op) */
+async function scanSol(env, ctx, cfg){
+  const db = env.DB, co = coinOf(cfg, "SOL", "sol"); if (!co) return; await solTable(db);
+  const list = await pickAddrs(db, "hd_sol", "sol", 60); if (!list.length) return;
+  const res = await rpc(cfg, "sol", "getMultipleAccounts", [list.map(a => a.addr), {commitment: "finalized", encoding: "base64", dataSlice: {offset: 0, length: 0}}]);
+  const slot = res && res.context ? +res.context.slot : 0; if (!slot || !Array.isArray(res.value)) throw new Error("Solana RPC returned no data");
+  for (let i = 0; i < list.length; i++){
+    const a = list[i], v = res.value[i], bal = BigInt(v ? v.lamports : 0);
+    const ops = await rows(db.prepare("SELECT id, delta, block FROM hd_op WHERE net = 'sol' AND addr = ?").bind(a.addr));
+    if (ops.some(o => o.block == null || o.delta == null)) continue;
+    const nb = await db.prepare("SELECT known FROM hd_nbal WHERE net = 'sol' AND addr = ?").bind(a.addr).first();
+    let known = BigInt(nb ? nb.known : 0);
+    const fold = ops.filter(o => o.block <= slot); fold.forEach(o => known += BigInt(o.delta));
+    const diff = bal - known;
+    if (diff > 0n) await credit(env, ctx, cfg, {id: `sol:nat:${a.addr}:${slot}`, uid: a.uid, net: "sol", coin: "SOL", addr: a.addr, raw: diff, tx: "", block: slot});
+    const stmts = fold.map(o => db.prepare("DELETE FROM hd_op WHERE id = ?").bind(o.id));
+    stmts.push(db.prepare("INSERT OR REPLACE INTO hd_nbal (net, addr, known, t) VALUES ('sol', ?, ?, ?)").bind(a.addr, bal.toString(), now()));
+    await db.batch(stmts);
+  }
+}
+/* v8.2 Solana sweep: the deposit address pays its own fee (5000 lamports) and sends everything else to the destination */
+const SOL_FEE = 5000n;
+async function sweepSol(env, ctx, cfg, s, co, dest){
+  const db = env.DB, addr = s.addr;
+  if (s.status === "sent"){
+    const st = await rpc(cfg, "sol", "getSignatureStatuses", [[s.tx], {searchTransactionHistory: true}]), x = st && st.value && st.value[0];
+    if (x && x.confirmationStatus === "finalized"){
+      if (!x.err){ await db.prepare("UPDATE hd_op SET block = ? WHERE id = ?").bind(+x.slot, "s" + s.id).run(); return setSw(db, s, {status: "done", err: ""}); }
+      await db.prepare("UPDATE hd_op SET delta = ?, block = ? WHERE id = ?").bind((-SOL_FEE).toString(), +x.slot, "s" + s.id).run();
+      return setSw(db, s, {status: "failed", err: "Sweep failed on chain"});
+    }
+    if (!x && now() - s.upd > 150e3){ await db.prepare("DELETE FROM hd_op WHERE id = ?").bind("s" + s.id).run(); return setSw(db, s, {status: "new", err: "Sweep dropped, retrying"}); }
+    return;
+  }
+  if ((await rows(db.prepare("SELECT 1 FROM hd_op WHERE net = 'sol' AND addr = ? AND block IS NULL").bind(addr))).length) return;
+  const priv = K.solPrivAt(await solRoot(env, db), s.idx);
+  if (K.solAddrOfPriv(priv) !== addr) return setSw(db, s, {status: "failed", err: "Key does not match the deposit address"});
+  const b = await rpc(cfg, "sol", "getBalance", [addr, {commitment: "finalized"}]), bal = BigInt(b && b.value != null ? b.value : 0);
+  if (bal <= SOL_FEE) return setSw(db, s, {status: "done", err: "Nothing to sweep"});
+  const px = await price(co); if (!px) return;
+  if (!s.force && usdOf(co, bal, px) < (+co.sweepMin || 0) * MICRO) return setSw(db, s, {status: "wait", err: `Below sweep minimum (${co.sweepMin} USDT)`});
+  const bh = await rpc(cfg, "sol", "getLatestBlockhash", [{commitment: "finalized"}]), amt = bal - SOL_FEE;
+  const t = K.solTransfer(priv, dest, amt, bh.value.blockhash);
+  await db.prepare("INSERT OR REPLACE INTO hd_op (id, net, addr, delta, tx, block, t) VALUES (?, 'sol', ?, ?, ?, NULL, ?)").bind("s" + s.id, addr, (-bal).toString(), t.sig, now()).run();
+  try { await rpc(cfg, "sol", "sendTransaction", [t.raw, {encoding: "base64", preflightCommitment: "finalized"}]); }
+  catch (e){ await db.prepare("DELETE FROM hd_op WHERE id = ?").bind("s" + s.id).run(); return setSw(db, s, {status: "failed", err: String(e.message || e).slice(0, 150)}); }
+  return setSw(db, s, {status: "sent", tx: t.sig, raw: t.raw, amt: amt.toString(), err: ""});
 }
 
 /* ---------- sending (hot wallet + deposit addresses) ---------- */
@@ -426,8 +498,9 @@ async function sweepStep(env, ctx, cfg, s){
   const db = env.DB, n = NETS[s.net], co = coinOf(cfg, s.coin, s.net), dest = destOf(cfg, s.net);
   if (!co) return setSw(db, s, {status: "failed", err: "Coin not configured"});
   if (cfg.mode !== "seed") return setSw(db, s, {status: "wait", err: "Watch-only mode (no seed on the server)"});
-  if (!dest || (n.fam === "evm" ? !K.isEvmAddr(dest) : !K.isTronAddr(dest))) return setSw(db, s, {status: "wait", err: "Set a destination address first"});
+  if (!dest || (n.fam === "evm" ? !K.isEvmAddr(dest) : n.fam === "sol" ? !K.isSolAddr(dest) : !K.isTronAddr(dest))) return setSw(db, s, {status: "wait", err: "Set a destination address first"});
   if (n.fam === "evm") return sweepEvm(env, ctx, cfg, s, n, co, dest);
+  if (n.fam === "sol") return sweepSol(env, ctx, cfg, s, co, dest);
   return sweepTron(env, ctx, cfg, s, co, dest);
 }
 async function sweepEvm(env, ctx, cfg, s, n, co, dest){
@@ -575,11 +648,12 @@ export function routes(R, ctx){
     const cfg = await loadCfg(db), c = await appCoins(cfg);
     return Object.assign(c, {ready: !!cfg.xpub, tron: !!cfg.xpubTron, wallets: await balances(db, me.id)}, await userLists(db, me.id));
   };
-  R["wallet/hdw/address"] = async ({db, me, body}) => {
-    const cfg = await loadCfg(db), fam = body.fam === "tron" ? "tron" : "evm";
+  R["wallet/hdw/address"] = async ({db, me, body, env}) => {
+    const cfg = await loadCfg(db), fam = body.fam === "tron" ? "tron" : body.fam === "sol" ? "sol" : "evm";
     if (!cfg.xpub) throw new E("Deposits are not open yet. Please try later.", 503);
     if (fam === "tron" && !cfg.xpubTron) throw new E("TRON deposits are not open yet.", 503);
-    const a = fam === "tron" ? await tronAddr(db, me.id, cfg) : await evmAddr(db, me.id, cfg);
+    if (fam === "sol" && !netOn(cfg, "sol", "dep")) throw new E("Solana deposits are not open yet.", 503);
+    const a = fam === "tron" ? await tronAddr(db, me.id, cfg) : fam === "sol" ? await solAddr(env, db, me.id, cfg) : await evmAddr(db, me.id, cfg);
     if (!a) throw new E("Could not create a deposit address. Try again.");
     await db.prepare("INSERT OR REPLACE INTO hd_seen (uid, t) VALUES (?, ?)").bind(me.id, now()).run();
     return {addr: fam === "evm" ? K.checksum(a.addr) : a.addr};
@@ -645,7 +719,9 @@ export function routes(R, ctx){
       const m = K.cleanMnemonic(body.mnemonic); try { K.checkMnemonic(m); } catch (e) { throw new E(e.message); }
       const k = K.keysFromSeed(await K.mnemonicSeed(m));
       await sameAs(k.xpub, k.xpubTron);
-      const S = env.SEED_KEY, blob = {tag: K.keyTag(S), t: now(), mn: await K.seal(S, "mn", m), evmX: await K.seal(S, "evmX", k.evmX), tronX: await K.seal(S, "tronX", k.tronX), evmHot: await K.seal(S, "evmHot", k.evmHot), tronHot: await K.seal(S, "tronHot", k.tronHot)};
+      const seedB = await K.mnemonicSeed(m), solR = K.solRootFromSeed(seedB);
+      try { await solTable(db); for (const r of await rows(db.prepare("SELECT idx, addr FROM hd_sol ORDER BY idx LIMIT 3"))) if (K.solAddrAt(solR, r.idx) !== r.addr) throw new E("This wallet does not match the Solana deposit addresses users already have."); } catch (e) { if (e instanceof E) throw e; }
+      const S = env.SEED_KEY, blob = {tag: K.keyTag(S), t: now(), mn: await K.seal(S, "mn", m), evmX: await K.seal(S, "evmX", k.evmX), tronX: await K.seal(S, "tronX", k.tronX), evmHot: await K.seal(S, "evmHot", k.evmHot), tronHot: await K.seal(S, "tronHot", k.tronHot), solX: await K.seal(S, "solX", solR)};
       await db.prepare("INSERT OR REPLACE INTO secrets (k, v, t) VALUES ('hdw_keys', ?, ?)").bind(JSON.stringify(blob), now()).run();
       Object.assign(cfg, {mode: "seed", xpub: k.xpub, xpubTron: k.xpubTron, hot: k.hot}); await saveCfg(db, cfg);
       await ctx.feed(db, me.id, me.name, "admin", "HD seed saved on the server (encrypted)", "#/admin/realfin");
@@ -665,7 +741,7 @@ export function routes(R, ctx){
   R["admin/hdw/cfg"] = async ({db, me, env, body}) => {
     adm(me); const cfg = await loadCfg(db);
     if (body.dest){ for (const [k, v] of Object.entries(body.dest)){ const a = String(v || "").trim(); if (!["evm", "tron", ...Object.keys(NETS)].includes(k)) continue;
-      const fam = k === "evm" || k === "tron" ? k : NETS[k].fam; if (a && (fam === "evm" ? !K.isEvmAddr(a) : !K.isTronAddr(a))) throw new E(`Destination for ${k.toUpperCase()} is not a valid address`); cfg.dest[k] = a; } }
+      const fam = k === "evm" || k === "tron" ? k : NETS[k].fam; if (a && (fam === "evm" ? !K.isEvmAddr(a) : fam === "sol" ? !K.isSolAddr(a) : !K.isTronAddr(a))) throw new E(`Destination for ${k.toUpperCase()} is not a valid address`); cfg.dest[k] = a; } }
     if (body.nets) for (const [k, v] of Object.entries(body.nets)) if (NETS[k]) cfg.nets[k] = {dep: !!v.dep, wd: !!v.wd};
     if (body.coins) for (const [id, v] of Object.entries(body.coins)){
       const [c, net] = id.split("@"); if (!coinOf(cfg, c, net)) continue; const o = {};
@@ -766,7 +842,7 @@ export function routes(R, ctx){
     const uid = String(body.uid || ""), fam = body.fam === "tron" ? "tron" : "evm";
     const a = fam === "tron" ? await db.prepare("SELECT idx, addr FROM hd_tron WHERE uid = ?").bind(uid).first() : await db.prepare("SELECT idx, addr FROM addrs WHERE uid = ?").bind(uid).first();
     if (!a) throw new E("No address", 404);
-    const used = await db.prepare(fam === "tron" ? "SELECT 1 FROM hd_dep WHERE uid = ? AND net = 'tron' LIMIT 1" : "SELECT 1 FROM hd_dep WHERE uid = ? AND net != 'tron' UNION SELECT 1 FROM deposits WHERE uid = ? LIMIT 1").bind(...(fam === "tron" ? [uid] : [uid, uid])).first();
+    const used = await db.prepare(fam === "tron" ? "SELECT 1 FROM hd_dep WHERE uid = ? AND net = 'tron' LIMIT 1" : "SELECT 1 FROM hd_dep WHERE uid = ? AND net NOT IN ('tron', 'sol') UNION SELECT 1 FROM deposits WHERE uid = ? LIMIT 1").bind(...(fam === "tron" ? [uid] : [uid, uid])).first();
     if (!used) throw new E("Keys are shown only for addresses that have received deposits");
     await limit(db, "pkview:" + me.id, 5, 3600e3);
     let priv; try { priv = K.privAt(await keys(env, db, fam === "tron" ? "tronX" : "evmX"), a.idx); } catch (e) { throw new E(e.message, 503); }
@@ -799,6 +875,7 @@ export async function cron(env, ctx, minute){
     /* native coins: one network per minute */
     for (const net of forced || (ev.length ? [ev[(minute + 1) % ev.length]] : [])){ try { await scanNative(env, ctx, cfg, net); await ok("nat:" + net); } catch (e) { await err("nat:" + net, e); } }
     if (cfg.xpubTron && netOn(cfg, "tron", "dep") && minute % 2 === 0){ try { await scanTron(env, ctx, cfg); await ok("tron"); } catch (e) { await err("tron", e); } }
+    if (netOn(cfg, "sol", "dep") && env.SEED_KEY && minute % 2 === 1){ try { await scanSol(env, ctx, cfg); await ok("sol"); } catch (e) { await err("sol", e); } }
     if (cfg.mode !== "seed" || !env.SEED_KEY) return;
     /* payouts: confirm sent ones, then send one queued auto-payout */
     for (const w of await rows(db.prepare("SELECT * FROM hd_wd WHERE status = 'sent' ORDER BY upd LIMIT 3"))){ try { await checkWd(env, ctx, cfg, w); } catch {} }

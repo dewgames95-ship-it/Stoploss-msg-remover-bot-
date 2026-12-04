@@ -29,3 +29,5 @@ CREATE INDEX IF NOT EXISTS hd_op_addr ON hd_op(net, addr);
 CREATE TABLE IF NOT EXISTS hd_state (k TEXT PRIMARY KEY, v TEXT NOT NULL, t INTEGER NOT NULL);
 -- short leases so two runs never use the hot wallet at the same time
 CREATE TABLE IF NOT EXISTS hd_lock (k TEXT PRIMARY KEY, until INTEGER NOT NULL);
+-- v8.2 Solana deposit addresses (same index as the EVM address; the server also creates this table on first use)
+CREATE TABLE IF NOT EXISTS hd_sol (uid TEXT PRIMARY KEY, idx INTEGER NOT NULL UNIQUE, addr TEXT NOT NULL UNIQUE, t INTEGER NOT NULL);

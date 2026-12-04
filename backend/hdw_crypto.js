@@ -7,7 +7,10 @@ import {wordlist} from "@scure/bip39/wordlists/english";
 import {keccak_256} from "@noble/hashes/sha3";
 import {sha256} from "@noble/hashes/sha256";
 import {secp256k1} from "@noble/curves/secp256k1";
-import {base58check as b58c} from "@scure/base";
+import {base58check as b58c, base58 as B58S} from "@scure/base";
+import {ed25519} from "@noble/curves/ed25519";
+import {hmac} from "@noble/hashes/hmac";
+import {sha512} from "@noble/hashes/sha512";
 
 const B58 = b58c(sha256);
 /* warm the secp256k1 precompute tables at module load (startup budget, not per-request CPU) */
@@ -158,3 +161,23 @@ export function signTron(t, priv){
 }
 export const trc20Data = (to, amount) => tronToHex(to).slice(2).padStart(64, "0") + BigInt(amount).toString(16).padStart(64, "0");
 export const TRC20_TRANSFER = "a9059cbb";
+
+/* ---------- Solana (v8.2, deposit only): SLIP-0010 ed25519, path m/44'/501'/i'/0' (Phantom / Solflare), base58 address ---------- */
+const H31 = 0x80000000;
+function slipChild(k, c, i){ const d = new Uint8Array(37); d[0] = 0; d.set(k, 1); new DataView(d.buffer).setUint32(33, (i | H31) >>> 0); const I = hmac(sha512, c, d); return [I.slice(0, 32), I.slice(32)]; }
+/* node at m/44'/501' (kept sealed on the server; user i = m/44'/501'/i'/0') */
+export function solRootFromSeed(seed){ const I = hmac(sha512, utf8("ed25519 seed"), seed); let k = I.slice(0, 32), c = I.slice(32); [k, c] = slipChild(k, c, 44); [k, c] = slipChild(k, c, 501); return hex(k) + ":" + hex(c); }
+export function solPrivAt(root, i){ const [kh, ch] = String(root).split(":"); let k = unhex(kh), c = unhex(ch); [k, c] = slipChild(k, c, i); [k] = slipChild(k, c, 0); return k; }
+export const solAddrOfPriv = priv => B58S.encode(ed25519.getPublicKey(priv));
+export const solAddrAt = (root, i) => solAddrOfPriv(solPrivAt(root, i));
+export function isSolAddr(a){ try { return /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(a) && B58S.decode(a).length === 32; } catch { return false; } }
+const cu16 = n => { const o = []; for (;;){ let b = n & 0x7f; n >>= 7; if (n){ o.push(b | 0x80); } else { o.push(b); break; } } return new Uint8Array(o); };
+/* signed legacy transaction: one SystemProgram transfer, the sender pays the fee. Returns {sig (base58), raw (base64)} */
+export function solTransfer(priv, to, lamports, blockhash){
+  const from = ed25519.getPublicKey(priv), toB = B58S.decode(to), sys = new Uint8Array(32), bh = B58S.decode(blockhash);
+  const data = new Uint8Array(12); const dv = new DataView(data.buffer); dv.setUint32(0, 2, true); dv.setBigUint64(4, BigInt(lamports), true);
+  const msg = cat(new Uint8Array([1, 0, 1]), cu16(3), from, toB, sys, bh, cu16(1), new Uint8Array([2]), cu16(2), new Uint8Array([0, 1]), cu16(12), data);
+  const sig = ed25519.sign(msg, priv), tx = cat(cu16(1), sig, msg);
+  let bin = ""; for (const b of tx) bin += String.fromCharCode(b);
+  return {sig: B58S.encode(sig), raw: btoa(bin)};
+}
