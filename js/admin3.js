@@ -469,7 +469,8 @@ V.hdw = () => {
 /* ================= AI assistant ================= */
 const KAI = "nt_ai_cfg", KUS = "nt_ai_usage";
 const MODELS = [{v:"gemini-3.5-flash-lite", l:"3.5 Flash Lite", s:"Default, fast"}, {v:"gemini-flash-latest", l:"Flash (latest)", s:"Balanced"}, {v:"gemini-2.5-flash", l:"2.5 Flash", s:"Fast"}, {v:"gemini-2.5-pro", l:"2.5 Pro", s:"Smartest"}];
-const aiCfg = () => Object.assign({key:"", model:"gemini-3.5-flash-lite", system:"", rules:"", cap:250}, rd(KAI, {}) || {});
+const aiCfg = () => Object.assign({key:"", model:"gemini-3.5-flash-lite", system:"", rules:"", faq:"", cap:250}, rd(KAI, {}) || {});
+let aiSrv = null;   /* v8.1.1: what the server holds (instructions, rules, FAQ, whether a Worker secret key is set) */
 const aiUse = () => { const u = rd(KUS, null), d = new Date().toISOString().slice(0, 10); return u && u.date === d ? u : {date:d, req:0, tok:0}; };
 const mask = k => k ? k.slice(0, 4) + "•".repeat(Math.max(4, Math.min(12, k.length - 8))) + k.slice(-4) : "";
 X.TIPS.aikey = ["API key", (window.Cloud && Cloud.on) ? "<p>Your Gemini API key. It is saved securely on the server (and on this device for you). Users chat through the server and never see the key. Remove it any time and the assistant falls back to built-in answers.</p>" : "<p>Your Gemini API key. It is stored only on this device and is never shown to users. Remove it any time and the assistant falls back to built-in answers.</p>"];
@@ -480,11 +481,12 @@ V.ai = () => {
   const draw = () => {
     const c = aiCfg(), u = aiUse(), pct = Math.min(100, Math.round(u.req / Math.max(1, c.cap) * 100));
     return card(secH(I("key", 18), "API key", "aikey"), c.key && !editing ? `${kv("Key", `<span class="mono">${esc(mask(c.key))}</span>`)}<div class="a2-btns"><button class="a2-b" id="a3chg">Change</button><button class="a2-b dng" id="a3rmk">Remove</button><button class="a2-b" id="a3tst">Test key</button></div><div class="a2-hint" id="a3tr"></div>`
+      : aiSrv && aiSrv.hasKey && !editing ? `<p class="a2-hint"><span class="up">Server key is set</span> (Worker secret). Users chat through the server and never see it.</p><div class="a2-btns"><button class="a2-b" id="a3chg">Use a different key</button><button class="a2-b" id="a3tst">Test key</button></div><div class="a2-hint" id="a3tr"></div>`
       : `<p class="a2-hint">No key set. The assistant uses built-in answers until you add one.</p>${field("Gemini API key", "a3k", "", {type:"password", ph:"AIza..."})}<button class="a2-b pri" id="a3sk">Save key</button>${editing ? '<button class="a2-b" id="a3ck">Cancel</button>' : ""}`) +
       card(secH(I("ai", 18), "Default model", null), chips("a3md", MODELS, c.model, "c3")) +
       card(secH(I("pulse", 18), "Usage today", "aiuse"), `<div class="a2-kpis c2">${kpi("Requests", n0(u.req), "pulse")}${kpi("Tokens", n0(u.tok), "chip")}</div><div class="a3-bar"><i style="width:${pct}%"></i></div><div class="a3-bl"><span>${n0(u.req)} of ${n0(c.cap)} requests (${pct}%)</span></div>${field("Daily request limit for this meter", "a3cap", c.cap, {step:1, min:1})}
         <p class="a2-hint">Free tier: each model has its own limits per minute and per day. The remaining quota is shown in Google AI Studio under Usage, because Google does not return it to apps. Set the limit above to match your plan.</p><a class="a2-link" href="https://aistudio.google.com/usage" target="_blank" rel="noopener noreferrer">${I("eye", 16)}<span>Open AI Studio usage</span>${I("chev", 14)}</a>`) +
-      card(secH(I("edit", 18), "Instructions and rules", "airules"), `<label class="a2-f"><span>Custom instructions</span><textarea id="a3sy" maxlength="2000" placeholder="e.g. Answer briefly. Use simple English.">${esc(c.system)}</textarea></label><label class="a2-f"><span>Rules (never to be broken)</span><textarea id="a3ru" maxlength="2000" placeholder="e.g. Never give financial advice. Never promise profit.">${esc(c.rules)}</textarea></label><button class="a2-b pri" id="a3sv">Save instructions and rules</button>`);
+      card(secH(I("edit", 18), "Instructions and rules", "airules"), `<label class="a2-f"><span>Custom instructions</span><textarea id="a3sy" maxlength="2000" placeholder="e.g. Answer briefly. Use simple English.">${esc(c.system)}</textarea></label><label class="a2-f"><span>Rules (never to be broken)</span><textarea id="a3ru" maxlength="2000" placeholder="e.g. Never give financial advice. Never promise profit.">${esc(c.rules)}</textarea></label><label class="a2-f"><span>FAQ (one "Q: ... A: ..." per line)</span><textarea id="a3fq" maxlength="8000" rows="8" placeholder="Q: How do I deposit? A: Open Deposit ...">${esc(c.faq)}</textarea></label><div class="a2-btns"><button class="a2-b pri" id="a3sv">Save instructions, rules and FAQ</button><button class="a2-b" id="a3df">Reset to defaults</button></div>`);
   };
   return {title:"AI Assistant", noMode:true, layout:"c2", html:`<div id="a3ai">${draw()}</div>`, mount(r){
     const box = r.querySelector("#a3ai"), save = o => { wr(KAI, Object.assign(aiCfg(), o)); };
@@ -498,10 +500,14 @@ V.ai = () => {
         try { const a = await AI.ask("Reply OK"); out.innerHTML = `<span class="up">Key works</span> (${Date.now() - t0} ms): ${esc(String(a).slice(0, 60))}`; } catch (e) { out.innerHTML = `<span class="down">Failed:</span> ${esc(String(e.message || e).slice(0, 140))}`; } ts.disabled = false; };
       bindChips(box, "a3md", v => { save({model:v}); toast("Default model updated", "ok"); });
       q("#a3cap").onchange = e => { const v = Math.max(1, Math.round(+e.target.value || 250)); save({cap:v}); render(); };
-      q("#a3sv").onclick = () => { save({system:q("#a3sy").value.trim(), rules:q("#a3ru").value.trim()}); toast("Instructions and rules saved", "ok"); };
+      const push = () => { if (window.Cloud && Cloud.on) Cloud.call("admin/aiconfig", aiCfg()).catch(e => toast(e.message || "Could not save on the server", "bad")); };
+      q("#a3sv").onclick = () => { save({system:q("#a3sy").value.trim(), rules:q("#a3ru").value.trim(), faq:q("#a3fq").value.trim()}); push(); toast("Instructions, rules and FAQ saved", "ok"); };
+      q("#a3df").onclick = async () => { if (!aiSrv || !aiSrv.def) return toast("Defaults load from the server", "info"); if (!await U.confirmBox("Reset to defaults?", "Your instructions, rules and FAQ are replaced with the built-in defaults.", "Reset")) return; save({system:aiSrv.def.system, rules:aiSrv.def.rules, faq:aiSrv.def.faq}); push(); render(); toast("Defaults restored", "ok"); };
     };
     const render = () => { box.innerHTML = draw(); bind(); };
     bind();
+    /* load what the server has, so the admin edits the live instructions, rules and FAQ */
+    if (window.Cloud && Cloud.on) Cloud.call("admin/aiconfig/get", {}).then(r => { aiSrv = r || null; if (!r) return; const c = aiCfg(); wr(KAI, Object.assign(c, {system: r.system || c.system, rules: r.rules || c.rules, faq: r.faq || c.faq, model: r.model || c.model})); if (box.isConnected) render(); }).catch(() => {});
   }};
 };
 })();

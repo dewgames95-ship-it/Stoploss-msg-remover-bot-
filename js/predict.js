@@ -295,7 +295,7 @@ function walkBuy(L, usdAmt, fb){
 function walkSell(L, shares, fb){
   let left = shares, got = 0, worst = 0;
   for (const [p, s] of L || []){ if (left <= 1e-9) break; if (!(p > 0)) continue; const take = Math.min(s, left); got += take * p; left -= take; worst = p; }
-  if (left > 1e-9){ const p = Math.max(.001, worst || fb || .5); got += left * p; worst = p; }
+  if (left > 1e-9){ const p = Math.max(0, worst || (fb > 0 ? fb : 0)); got += left * p; worst = p; }   /* v8.1.1: no bids = live price, never a 50¢ guess */
   return {proceeds: got, avg: shares ? got / shares : 0, worst};
 }
 function addPos(r, shares, cost){
@@ -768,6 +768,7 @@ function tradePanel(host, st, opts = {}){
     const w = walkSell(L, sh, fb); return {sh, usd: sh ? w.proceeds * (1 - f) : 0, avg: sh ? w.avg : fb};
   }
   function render(){
+    if (opts.simple){ st.type = "market"; st.side = "buy"; }   /* v8.1.1: outcome comes from the Buy Up / Buy Down bar, market order only */
     const {ev, m, oi, side, type, unit} = st, multi = ev.markets.length > 1, closed = m.closed || !m.accepting || roundEnded(ev);
     const pos = posNow();
     if (st.lp == null) st.lp = Math.round(Math.min(99, Math.max(1, outPx(m, oi) * 100)));
@@ -784,9 +785,9 @@ function tradePanel(host, st, opts = {}){
     const own = pos ? `<div class="pd-own">In position: invested <b class="num">${usd(pos.cost)}</b> · value <b class="num">${usd(posValue(pos))}</b></div>` : side === "sell" ? `<div class="pd-own muted">You have no ${esc(m.outs[oi])} position in this market.</div>` : "";
     host.classList.toggle("pd-tpc", !!opts.compact);
     host.innerHTML = `${opts.showQ ? `<div class="pd-tp-q">${img(m.img || ev.img, "pd-img sm")}<div><b>${esc(multi ? (m.gt || m.q) : ev.title)}</b>${multi ? `<small>${esc(ev.title)}</small>` : ""}</div></div>` : ""}
-      <div class="pd-c">${opts.compact ? "" : `<div class="pd-tp-top"><div class="pd-bs" role="tablist" aria-label="Buy or sell"><button type="button" role="tab" data-side="buy" class="${side === "buy" ? "on" : ""}" aria-selected="${side === "buy"}">Buy</button><button type="button" role="tab" data-side="sell" class="${side === "sell" ? "on" : ""}" aria-selected="${side === "sell"}">Sell</button></div>
+      ${opts.simple ? "" : `<div class="pd-c">${opts.compact ? "" : `<div class="pd-tp-top"><div class="pd-bs" role="tablist" aria-label="Buy or sell"><button type="button" role="tab" data-side="buy" class="${side === "buy" ? "on" : ""}" aria-selected="${side === "buy"}">Buy</button><button type="button" role="tab" data-side="sell" class="${side === "sell" ? "on" : ""}" aria-selected="${side === "sell"}">Sell</button></div>
         <div class="pd-ty" role="tablist" aria-label="Order type"><button type="button" data-type="market" class="${type === "market" ? "on" : ""}">Market</button><button type="button" data-type="limit" class="${type === "limit" ? "on" : ""}">Limit</button></div></div>`}
-        <div class="pd-oc">${[0, 1].map(i => `<button type="button" class="pd-ocb ${i ? "no" : "yes"} ${oi === i ? "on" : ""}" data-oi="${i}" aria-pressed="${oi === i}"><span>${esc(short(m.outs[i]))}</span><b class="num" data-tpx="${i}">${cents(px(i))}</b></button>`).join("")}</div>${opts.compact ? "" : own}</div>
+        <div class="pd-oc">${[0, 1].map(i => `<button type="button" class="pd-ocb ${i ? "no" : "yes"} ${oi === i ? "on" : ""}" data-oi="${i}" aria-pressed="${oi === i}"><span>${esc(short(m.outs[i]))}</span><b class="num" data-tpx="${i}">${cents(px(i))}</b></button>`).join("")}</div>${opts.compact ? "" : own}</div>`}${opts.simple && pos ? `<div class="pd-c">${own}</div>` : ""}
       ${closed ? `<div class="pd-c"><div class="pd-closed">${ic("lock", 16)}<span>${roundEnded(ev) && !m.closed ? "Round ended · result pending" : m.closed ? "This market is closed" + (m.prices.some(v => v >= .99) ? ` · resolved <b>${esc(m.outs[m.prices[0] >= .99 ? 0 : 1])}</b>` : " · awaiting resolution") : "Trading is paused for this market"}</span></div></div>` : `<div class="pd-c pd-c-in">${entry}</div>`}
       <div class="pd-c pd-c-sum" data-sumc><div class="pd-sum" data-sum></div></div>
       <button type="button" class="pd-go ${side === "sell" ? "sell" : oi ? "no" : "yes"}" data-go ${closed ? "disabled" : ""}>${goLabel()}</button>
@@ -864,7 +865,7 @@ function tradePanel(host, st, opts = {}){
       if (p > 0){ const best = side === "buy" ? buyPx(m, oi) : sellPx(m, oi), cross = side === "buy" ? best <= p : best >= p; rows.unshift(["Fills", cross ? "Instantly" : `When price ${side === "buy" ? "drops to" : "rises to"} ${cents(p)}`]); }
       if (side === "buy" && f) rows.splice(1, 0, ["Fee", usd(Q.sh * p * f)]);
     } else if (side === "buy"){
-      rows = [["Avg price", Q.sh ? cents(Q.avg) : cents(buyPx(m, oi))]];
+      rows = [[type === "market" ? "Fill price (avg)" : "Avg price", Q.sh ? cents(Q.avg) : cents(buyPx(m, oi))]];
       if (unit === "sh") rows.push(["Total cost", usd(Q.usd)]);
       if (f && Q.usd) rows.push(["Fee", usd(Q.usd * f)]);
       rows.push(["To win", `<em class="up">${usd(Q.sh)}</em>${Q.usd ? ` <small class="up">(+${fmt((Q.sh / Q.usd - 1) * 100, 0)}%)</small>` : ""}`, "big"]);
@@ -931,7 +932,7 @@ function tradePanel(host, st, opts = {}){
 }
 /* Cashout: sell the whole free position at the current book price — details, then one confirm */
 async function cashout(p){
-  if (roundEnded({slug: p.slug}) && Date.parse(p.end) < now()) return toast("Round ended. The result is being confirmed", "info");
+  if (roundEnded({slug: p.slug}) || Date.parse(p.end) < now()) return toast("Round ended. The result is being confirmed", "info");
   const {ev, m} = posMarket(p), free = r4(p.shares - (p.locked || 0));
   if (!(free > 0)) return toast("This position is locked in open sell orders", "info");
   if (!BOOK[m.tokens[0]] && !BOOK[m.tokens[1]]) await loadBooks(m.tokens).catch(() => {});
@@ -1439,7 +1440,7 @@ function detailScreen(key, mid){
       <section class="pd-sec"><div class="pd-tabs" role="tablist">${[["book", "Order Book"], ["activity", "Activity"], ["holders", "Top Holders"], ["makers", "Top Money Makers"], ["losers", "Top Losers"], ...(window.PSOC && (ev.cc == null || ev.cc > 0) ? [["comments", "Comments"]] : []), ["rules", "Rules"]].map(([k, l]) => `<button type="button" role="tab" data-tab="${k}" class="${k === tab ? "on" : ""}">${l}</button>`).join("")}</div><div id="pdTab"></div></section>
       <section class="pd-sec"><h3 class="pd-h3">Related markets</h3><div id="pdRel"><div class="pd-spin"></div></div></section>
       <div class="pd-sticky" id="pdSticky">${[0, 1].map(i => `<button type="button" class="pd-ynb ${i ? "no" : "yes"}" data-stk="${i}"><span>Buy ${esc(short(m.outs[i]))}</span><b class="num" data-stp="${i}">${cents(buyPx(m, i))}</b></button>`).join("")}</div>`;
-    panel = tradePanel($("#pdTrade"), st, {onOi: () => { renderTab(); }}); panel.render();
+    panel = tradePanel($("#pdTrade"), st, {simple: true, onOi: () => { renderTab(); }}); panel.render();
     renderMine(); renderTab(); renderRel();
     if (rd){ mountRoundChart(); stripInit(); } else loadChart();
   }
@@ -1855,7 +1856,7 @@ function detailScreen(key, mid){
       root.querySelectorAll(".pd-ai-pop:not([hidden])").forEach(x => { x.hidden = true; });
       const ob = t.closest("[data-ob]"); if (ob){ select(+ob.dataset.ob, +ob.dataset.oi); st.side = "buy"; panel.render(); $("#pdTrade").scrollIntoView({behavior: "smooth", block: "center"}); return; }
       const so = t.closest("[data-sel]"); if (so){ select(+so.dataset.sel); return; }
-      const sk = t.closest("[data-stk]"); if (sk){ st.oi = +sk.dataset.stk; st.side = "buy"; panel.render(); renderTab(); quickBuy(ev, selM(), st.oi); return; }
+      const sk = t.closest("[data-stk]"); if (sk){ st.oi = +sk.dataset.stk; st.side = "buy"; st.type = "market"; panel.render(); renderTab(); const tp = $("#pdTrade"); if (tp){ tp.scrollIntoView({behavior: "smooth", block: "center"}); const a = tp.querySelector("[data-amt],[data-ssh]"); if (a) setTimeout(() => a.focus({preventScroll: true}), 350); } return; }
       const pw = t.closest("[data-pw]"); if (pw && ev){ hap(6); traderSheet(pw.dataset.pw, pw.dataset.pwn, pw.dataset.pwi, selM(), deepX); return; }
       if (t.closest("[data-deepretry]")){ deep = null; deepErr = false; TCACHE[selM().cid] = null; renderTab(); loadDeep(); return; }
       const tb = t.closest("[data-tab]"); if (tb){ tab = tb.dataset.tab; root.querySelectorAll("[data-tab]").forEach(x => x.classList.toggle("on", x === tb)); hap(6); renderTab(); return; }

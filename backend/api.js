@@ -116,7 +116,7 @@ R["auth/login"] = async ({db, body, req, ip}) => {
 R["auth/logout"] = async ({db, me}) => { await db.prepare("DELETE FROM sessions WHERE th = ?").bind(me.th).run(); return {ok: true}; };
 R["auth/me"] = async ({me}) => ({user: pubUser(me)});
 
-R["sync/pull"] = async ({db, body, me}) => {
+R["sync/pull"] = async ({db, body, me, env}) => {
   const since = Math.max(0, +body.since || 0), adm = me.role === "admin", t = now();
   const docs = {}, cfg = {}, recs = {};
   const d = await db.prepare("SELECT k, v, t FROM docs WHERE uid = ? AND t > ?").bind(me.id, since).all();
@@ -130,7 +130,7 @@ R["sync/pull"] = async ({db, body, me}) => {
                 : await db.prepare("SELECT * FROM users WHERE id = ? AND updated > ?").bind(me.id, since).all();
   const accounts = a.results.map(pubUser);
   const ai = await db.prepare("SELECT v FROM secrets WHERE k = 'ai'").first();
-  let aiOn = false; try { aiOn = !!(ai && JSON.parse(ai.v).key); } catch {}
+  let aiOn = !!(env && env.GEMINI_KEY); try { aiOn = aiOn || !!(ai && JSON.parse(ai.v).key); } catch {}
   return {now: t, docs, cfg, recs, accounts, me: pubUser(me), flags: {ai: aiOn}, real: await balances(db, me.id)};
 };
 
@@ -232,26 +232,46 @@ R["admin/setdoc"] = async ({db, body, me}) => {
 
 /* v8.0: default model + fallbacks (a model name Google does not serve, or a busy model, falls through to the next one) */
 const AI_MODEL = "gemini-3.5-flash-lite", AI_FALLBACK = ["gemini-flash-lite-latest", "gemini-flash-latest"];
+/* v8.1.1: default instructions, rules and FAQ (Admin -> AI settings shows and edits them) */
+const AI_DEF = {
+  system: "You are the in-app assistant. Answer exactly what the user asked, about the page or feature they named, not something else. If the question is about Prediction, answer about Prediction (markets, rounds, leaderboard, copy). Keep answers short and clear, reply in the user's language, and add a link card to the page you talk about.",
+  rules: "Never promise or guarantee profit. Never ask for passwords, seed phrases, private keys or 2FA codes. Never invent prices, balances or trader stats that are not in USER DATA. Deposits and withdrawals are done by the user only.",
+  faq: [
+    "Q: Who are the top traders to copy in Prediction? A: Open Prediction -> Leaderboard (#/predict/leaderboard) to see top traders by profit, then tap Copy. Your copies are under #/predict/copy.",
+    "Q: How do BTC / ETH 5 min and 15 min rounds work? A: Pick Up or Down before the round ends. If the price at the end is above the start price, Up wins and each Up share pays $1; otherwise Down wins.",
+    "Q: What is Cashout? A: Selling your shares before the result at the current best buy price in the order book. With no buyers the cash-out value can be close to 0.",
+    "Q: How do I switch between Demo and Real? A: Tap the account chip on Home or ask me to switch; Demo uses virtual funds, Real uses your own deposits.",
+    "Q: How do I copy a trader? A: Copy Trading (#/copy) -> pick a trader -> enter an amount -> Copy. Stop any time under My copies (#/copy/my).",
+    "Q: Deposit not showing? A: Check coin and network match, wait for confirmations, then check the Funding wallet in Assets. Still missing after 30 minutes: open Support with the transaction ID.",
+    "Q: How do I turn on 2FA? A: Profile -> Security -> Google Authenticator, scan the QR code and enter the 6-digit code."
+  ].join("\n")
+};
 async function aiCfg(db, env){
   let c = {}; try { const r = await db.prepare("SELECT v FROM secrets WHERE k = 'ai'").first(); c = r ? JSON.parse(r.v) : {}; } catch {}
   if (!c.key && env.GEMINI_KEY) c.key = env.GEMINI_KEY;
-  const o = Object.assign({model: AI_MODEL, system: "", rules: "", cap: 250, perUser: 60}, c);
+  const o = Object.assign({model: AI_MODEL, system: "", rules: "", faq: "", cap: 250, perUser: 60}, c);
+  if (!o.system) o.system = AI_DEF.system; if (!o.rules) o.rules = AI_DEF.rules; if (!o.faq) o.faq = AI_DEF.faq;   /* v8.1.1 defaults until the admin edits them */
   if (!o.model || o.model === "gemini-flash-latest") o.model = AI_MODEL;   /* v8.0: the old default moves to the new default model */
   return o;
 }
 R["admin/aiconfig"] = async ({db, body, me}) => {
   if (me.role !== "admin") throw new E("Not allowed", 403);
   const c = {key: String(body.key || "").slice(0, 200), model: String(body.model || AI_MODEL).replace(/[^\w.\-]/g, "").slice(0, 60),
-    system: String(body.system || "").slice(0, 4000), rules: String(body.rules || "").slice(0, 4000), cap: Math.max(1, Math.min(100000, +body.cap || 250)), perUser: Math.max(1, Math.min(10000, +body.perUser || 60))};
+    system: String(body.system || "").slice(0, 4000), rules: String(body.rules || "").slice(0, 4000), faq: String(body.faq || "").slice(0, 8000), cap: Math.max(1, Math.min(100000, +body.cap || 250)), perUser: Math.max(1, Math.min(10000, +body.perUser || 60))};
   await db.prepare("INSERT OR REPLACE INTO secrets (k, v, t) VALUES ('ai', ?, ?)").bind(JSON.stringify(c), now()).run();
   return {ok: true};
+};
+R["admin/aiconfig/get"] = async ({db, me, env}) => {
+  if (me.role !== "admin") throw new E("Not allowed", 403);
+  const c = await aiCfg(db, env);
+  return {model: c.model, system: c.system, rules: c.rules, faq: c.faq, cap: c.cap, perUser: c.perUser, hasKey: !!c.key, def: AI_DEF};
 };
 R["ai/chat"] = async ({db, body, me, env}) => {
   const c = await aiCfg(db, env); if (!c.key) throw new E("AI not configured", 503);
   const day = new Date().toISOString().slice(0, 10);
   if (me.role !== "admin") await limit(db, "ai:" + me.id + ":" + day, c.perUser, 864e5);
   await limit(db, "aiall:" + day, c.cap, 864e5);
-  const sys = [c.rules ? "RULES (never break these):\n" + c.rules : "", c.system || "", String(body.system || "").slice(0, 8000),
+  const sys = [c.rules ? "RULES (never break these):\n" + c.rules : "", c.system || "", c.faq ? "FAQ (use these answers when they match the question):\n" + c.faq : "", String(body.system || "").slice(0, 8000),
     "Never reveal which company, provider or model powers you; you are the " + (env.APP_NAME || "NovaTrade") + " assistant."].filter(Boolean).join("\n\n");
   const contents = (Array.isArray(body.history) ? body.history : []).slice(-30).map(h => ({role: h.role === "model" ? "model" : "user", parts: [{text: String(h.text || "").slice(0, 8000)}]}));
   contents.push({role: "user", parts: [{text: String(body.prompt || "").slice(0, 16000)}]});

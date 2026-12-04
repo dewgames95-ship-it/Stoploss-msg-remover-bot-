@@ -1025,6 +1025,11 @@ function local(text, kind, lang){
   }
   const syms = findSyms(text), notQ = !/(what is|what's a|explain|define|kya hota|kya hai .*(matlab)|meaning)/.test(t);
   if (/^(hi|hello|hey|hii+|yo|namaste|namaskar|salam|hlo|helo|good (morning|evening|afternoon))\b/.test(t) && t.length < 30){ res.text = say("hello", lang, esc(S().profile?.name || "there")); return res; }
+  /* v8.1.1: traders / leaders / copy questions go to the leaderboard, not to top coins */
+  if (/leader|leaderboard|top trader|best trader|traders?\b|whom to copy|kise copy|kisko copy|to copy\b/.test(t)){
+    const pd = /predict|prediction|polymarket/.test(t);
+    res.text = hn ? (pd ? "Prediction ke top traders Leaderboard me hain. Profile kholo aur Copy pe tap karo." : "Top traders Copy Trading me hain. Trader choose karo, amount daalo aur Copy karo.") : (pd ? "The top Prediction traders are on the Leaderboard. Open a profile and tap Copy." : "Top traders are listed in Copy Trading. Pick one, enter an amount and tap Copy.");
+    res.cards.push({type: "link", route: pd ? "#/predict/leaderboard" : "#/copy"}); if (pd) res.cards.push({type: "link", route: "#/predict/copy"}); return res; }
   if (/best|top|gainer|perform|winner|leading|sabse (acha|achha|zyada|upar)/.test(t) && /(asset|coin|perform|today|aaj|gainer|market|crypto|best|top)/.test(t) && !/worst|loser|my |mera|meri|mere/.test(t)){
     const m = topMovers(3); if (m.length){ res.text = say("best", lang, M.label(m[0]), signed(m[0].chg)); res.cards.push({type: "prices", syms: m.map(p => p.sym)}); return res; } }
   if (/worst|loser|biggest drop|falling|sabse (kam|neeche|zyada gira)/.test(t) && !/my |mera/.test(t)){ const m = topMovers(3, true); if (m.length){ res.text = say("worst", lang, M.label(m[0]), signed(m[0].chg)); res.cards.push({type: "prices", syms: m.map(p => p.sym)}); return res; } }
@@ -1177,8 +1182,10 @@ function backBtn(){
   if (backEl && backEl.isConnected) return backEl;
   backEl = document.createElement("button"); backEl.type = "button"; backEl.className = "ai-back"; backEl.id = "aiBack"; backEl.hidden = true;
   backEl.setAttribute("aria-label", "Back to AI support"); backEl.title = "Back to AI support";
-  backEl.innerHTML = `<span class="ai-back-i">${AIC(18, 2)}</span><span class="ai-back-a">${ic("back", 12, 3)}</span>`;
+  backEl.innerHTML = `<span class="ai-back-i">${AIC(15, 2)}</span><span class="ai-back-a">${ic("back", 10, 3)}</span>`;
+  dragBack(backEl);
   backEl.onclick = () => {
+    if (backEl._drag){ backEl._drag = false; return; }
     const r = rdS(RET_KEY); U.buzz && U.buzz(8); hideBack();
     if (!r){ location.hash = "#/ai"; return; }
     r.back = true; wrS(RET_KEY, r);
@@ -1186,8 +1193,34 @@ function backBtn(){
   };
   document.body.appendChild(backEl); return backEl;
 }
+/* v8.1.1: drag the button anywhere; drop it on the X at the bottom to close it */
+let backPos = null;
+function dragBack(el){
+  let sx = 0, sy = 0, ox = 0, oy = 0, on = false, x = null, down = false;
+  const over = (cx, cy) => { if (!x) return false; const r = x.getBoundingClientRect(); return cx > r.left - 16 && cx < r.right + 16 && cy > r.top - 16 && cy < r.bottom + 16; };
+  el.addEventListener("dragstart", e => e.preventDefault());
+  el.addEventListener("pointerdown", e => { if (e.pointerType === "mouse") e.preventDefault(); const r = el.getBoundingClientRect(); sx = e.clientX; sy = e.clientY; ox = r.left; oy = r.top; on = false; down = true; try { el.setPointerCapture(e.pointerId); } catch {} });
+  el.addEventListener("pointermove", e => {
+    if (!down) return;
+    const dx = e.clientX - sx, dy = e.clientY - sy;
+    if (!on && Math.hypot(dx, dy) < 8) return;
+    if (!on){ on = true; el.classList.add("drag"); x = document.createElement("div"); x.className = "ai-x"; x.innerHTML = ic("x", 20, 2.6); document.body.appendChild(x); requestAnimationFrame(() => x && x.classList.add("on")); }
+    const w = el.offsetWidth, nx = Math.min(innerWidth - w - 4, Math.max(4, ox + dx)), ny = Math.min(innerHeight - w - 4, Math.max(4, oy + dy));
+    el.style.left = nx + "px"; el.style.top = ny + "px"; el.style.bottom = "auto";
+    x.classList.toggle("hot", over(e.clientX, e.clientY));
+  });
+  const end = e => {
+    down = false; if (!on) return; on = false; el._drag = true; el.classList.remove("drag");
+    const kill = over(e.clientX, e.clientY); if (x){ x.remove(); x = null; }
+    if (kill){ U.buzz && U.buzz(15); try { sessionStorage.removeItem(RET_KEY); } catch {} backPos = null; hideBack(); el.style.left = el.style.top = ""; return; }
+    const r = el.getBoundingClientRect(), left = r.left + r.width / 2 < innerWidth / 2 ? 8 : innerWidth - r.width - 8;
+    el.style.left = left + "px"; backPos = {left, top: r.top};
+  };
+  el.addEventListener("pointerup", end); el.addEventListener("pointercancel", end);
+}
 function placeBack(){
   const el = backEl; if (!el || el.hidden) return;
+  if (backPos){ el.style.left = Math.min(backPos.left, innerWidth - el.offsetWidth - 8) + "px"; el.style.top = Math.min(backPos.top, innerHeight - el.offsetHeight - 8) + "px"; el.style.bottom = "auto"; return; }
   const nav = document.getElementById("bnav"), navH = nav && getComputedStyle(nav).display !== "none" && !document.body.classList.contains("no-nav") ? nav.getBoundingClientRect().height : 0;
   let b = Math.round(navH + 12); el.style.bottom = `calc(${b}px + ${navH ? "0px" : "env(safe-area-inset-bottom)"})`;
   /* move up while something fixed and tappable (an order bar, a FAB) sits under the button */
