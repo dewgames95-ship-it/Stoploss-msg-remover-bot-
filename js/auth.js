@@ -65,7 +65,7 @@ function gate(){
   const name = (location.hash.replace(/^#\/?/, "") || "home").split("?")[0].split("/")[0];
   const u = me();
   let to = null;
-  if (!u && !pub(name) && !legalPg(name) && !isGuest()) { to = "#/welcome"; if (name !== "home" && name !== "notfound") setRet(location.hash); }   /* v8.4: visitors (no account, not guest) see the landing page first; a deep link is kept for after login */
+  if (!u && !pub(name) && !legalPg(name) && !isGuest()) to = "#/login";   /* v8.4: landing page (#/welcome) is built but not linked yet; owner connects it after review */
   else if (u && pub(name)) to = u.role === "admin" ? "#/admin" : "#/home";
   else if (name === "admin" && u?.role !== "admin") to = "#/home";
   if (to) history.replaceState(null, "", to);
