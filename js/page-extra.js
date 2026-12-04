@@ -23,22 +23,22 @@ Pages.rewards = () => {
   return {html, title:"Rewards Hub", mount(r){
     const $ = q => r.querySelector(q);
     const render = () => {
-      const lv = E.level(), s = S(), st = E.streak(), done = s.rewards.checkins.includes(E.dayKey());
+      const lv = E.level(), s = S(), CIS = window.CI_SRV && CI_SRV.on() ? CI_SRV.st() : null, RL = !!(window.RW && RW.RC && RW.RC()), st = CIS ? CIS.streak : E.streak(), done = CIS ? CIS.today : s.rewards.checkins.includes(E.dayKey()), CA = CIS ? CIS.amt : E.CHECKIN;   /* v8.0: Real check-in from the server */
       $("#lv").textContent = "Lv." + lv.lvl + " · " + (["Starter","Trader","Pro","Expert","Master"][Math.min(4, Math.max(0, lv.lvl - 1))]); $("#xpb").style.width = (lv.cur/lv.need*100) + "%"; $("#xpl").textContent = `${lv.cur} / ${lv.need} XP to Lv.${lv.lvl+1}`;
       $("#stk").textContent = `${st}-day streak`;
       const pos = done ? (st - 1) % 7 : st % 7;
-      $("#days").innerHTML = E.CHECKIN.map((a,i) => { const d = i < pos || (done && i === pos);
+      $("#days").innerHTML = CA.map((a,i) => { const d = i < pos || (done && i === pos);
         return `<div class="${d ? "done" : ""} ${i === pos && !done ? "now" : ""}"><span>${d ? ic("check",14,2.6) : "D" + (i+1)}</span><b class="num">+${a}</b></div>`; }).join("");
-      const ci = $("#ci"); ci.disabled = done; ci.textContent = done ? "Checked in today" : `Check in  +${E.CHECKIN[st % 7]} USDT`;
+      const ci = $("#ci"); ci.disabled = done; ci.textContent = done ? "Checked in today" : `Check in  +${CA[st % 7]} USDT`;
       const cl = E.TASKS.filter(t => s.rewards.claimed[t.k]).length; $("#tcnt").textContent = `${cl}/${E.TASKS.length} claimed`;
       $("#bdg").innerHTML = E.BADGES.map(b => `<div class="${E.taskDone(b.k) ? "got" : ""}"><span>${ic(BADGE_IC[b.k] || "award",18)}</span>${esc(b.n)}</div>`).join("");
       $("#tasks").innerHTML = E.TASKS.map(tk => { const ok = E.taskDone(tk.k), c = s.rewards.claimed[tk.k], [p, n] = taskProg(tk.k);
-        return `<div class="px-task"><span class="px-ico ${c ? "g" : ok ? "" : "n"}">${ic(c ? "check" : "target",16)}</span><div class="grow"><b style="font-size:14px;font-weight:600">${esc(tk.n)}</b><div class="px-mut">+${tk.reward} USDT, +${tk.xp} XP</div>${n > 1 && !c ? `<div class="px-bar"><i style="width:${p/n*100}%"></i></div>` : ""}</div>
+        return `<div class="px-task"><span class="px-ico ${c ? "g" : ok ? "" : "n"}">${ic(c ? "check" : "target",16)}</span><div class="grow"><b style="font-size:14px;font-weight:600">${esc(tk.n)}</b><div class="px-mut">${RL ? "" : `+${tk.reward} USDT, `}+${tk.xp} XP</div>${n > 1 && !c ? `<div class="px-bar"><i style="width:${p/n*100}%"></i></div>` : ""}</div>
           ${c ? `<span class="px-tag up">Claimed</span>` : ok ? `<button class="px-btn br sm" data-cl="${tk.k}">Claim</button>` : `<span class="px-mut num">${p}/${n}</span>`}</div>`; }).join("");
     };
     render();
-    $("#ci").onclick = () => { const x = E.checkIn(); if (x){ toast(`Day ${x.day} check-in: +${x.amt} USDT`, "ok"); U.fx("claim"); render(); } };
-    $("#tasks").addEventListener("click", e => { const b = e.target.closest("[data-cl]"); if (!b) return; const tk = E.claim(b.dataset.cl); if (tk){ toast(`Claimed +${tk.reward} USDT, +${tk.xp} XP`, "ok"); U.fx("claim"); render(); } });
+    $("#ci").onclick = () => { if (window.CI_SRV && CI_SRV.on()) return CI_SRV.go(render); const x = E.checkIn(); if (x){ toast(`Day ${x.day} check-in: +${x.amt} USDT`, "ok"); U.fx("claim"); render(); } };
+    $("#tasks").addEventListener("click", e => { const b = e.target.closest("[data-cl]"); if (!b) return; const tk = E.claim(b.dataset.cl); if (tk){ toast(`Claimed ${tk.reward ? "+" + tk.reward + " USDT, " : ""}+${tk.xp} XP`, "ok"); U.fx("claim"); render(); } });
     this.unmount = bus.on("rewards", render);
   }};
 };

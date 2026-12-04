@@ -94,6 +94,22 @@ function strength(p){
   return Math.min(4, Math.max(p ? 1 : 0, s - (p.length < 8 ? 1 : 0)));
 }
 const SLAB = ["", "Weak", "Fair", "Good", "Strong"];
+/* v8.0: forgot password on a server account = recovery code (created in Security). No email needed. */
+function forgotSheet(emailEl){
+  const fi = (id, ph, type) => `<input class="pm-in" id="${id}" type="${type}" placeholder="${ph}" aria-label="${ph}" autocomplete="off" style="margin-bottom:10px">`;
+  U.sheet("Forgot password?", `<p class="pm-s" style="font-size:13px;line-height:1.6;margin:0 0 12px">Enter your email and the <b>recovery code</b> you saved from Security. You can then set a new password. No recovery code? Contact Support from the app's Help page.</p>
+    ${fi("fgE", "Email", "email")}${fi("fgC", "Recovery code (XXXX-XXXX-XXXX-XXXX)", "text")}${fi("fgP", "New password (min 8 characters)", "password")}<div class="pm-err" id="fgX"></div>
+    <button class="btn btn-primary au-btn" data-ok>Reset password</button>`, el => {
+    const v = id => el.querySelector(id).value, er = el.querySelector("#fgX"), b = el.querySelector("[data-ok]");
+    el.querySelector("#fgE").value = (emailEl && emailEl.value) || "";
+    b.onclick = async () => {
+      if (v("#fgP").length < 8) return er.textContent = "New password must be at least 8 characters.";
+      b.disabled = true;
+      try { await Cloud.call("auth/recover", {email: v("#fgE").trim(), code: v("#fgC"), pass: v("#fgP")}); U.closeLayer(); if (emailEl) emailEl.value = v("#fgE").trim(); toast("Password reset. Log in with your new password.", "ok"); }
+      catch (e){ er.textContent = e.message || "Could not reset the password"; b.disabled = false; }
+    };
+  });
+}
 function setErr(f, msg){
   const w = f.closest(".au-field"); if (!w) return;
   w.classList.toggle("err", !!msg); const e = w.querySelector(".au-err"); if (e) e.textContent = msg || "";
@@ -137,7 +153,8 @@ function authPage(mode){
     r.querySelector("[data-g]").onclick = () => demoSheet("Google login");
     r.querySelector("[data-w]").onclick = () => demoSheet("Wallet connect");
     r.querySelectorAll("[data-terms]").forEach(a => a.onclick = e => { e.preventDefault(); U.sheet("Terms & Privacy", `<p class="au-p">NovaTrade is a demo trading platform. Balances are virtual and no real funds are involved. Your account details are stored on this device only until the server is connected. Trading involves risk.</p>`); });
-    const fg = q("[data-forgot]"); if (fg) fg.onclick = () => U.sheet("Forgot password?", `<div class="au-demo"><div class="au-demo-i">${ic("lock", 22)}</div><p>Password reset will be available soon.</p><button class="btn btn-primary au-btn" data-c>OK</button></div>`, el => el.querySelector("[data-c]").onclick = U.closeLayer);
+    const fg = q("[data-forgot]"); if (fg) fg.addEventListener("mousedown", e => e.preventDefault());   /* v8.0: keep focus in the email field, so its error text does not push this link down mid-tap */
+    if (fg) fg.onclick = () => CL() ? forgotSheet(q("#auE")) : U.sheet("Forgot password?", `<div class="au-demo"><div class="au-demo-i">${ic("lock", 22)}</div><p>Password reset will be available soon.</p><button class="btn btn-primary au-btn" data-c>OK</button></div>`, el => el.querySelector("[data-c]").onclick = U.closeLayer);
     const ids = {n:q("#auN"), e:q("#auE"), p:q("#auP"), c:q("#auC"), a:q("#auA"), r:q("#auR")};
     const V = {
       n: () => { const v = ids.n.value.trim(); return v.length < 2 ? "Enter a nickname (2-20 characters)" : ""; },

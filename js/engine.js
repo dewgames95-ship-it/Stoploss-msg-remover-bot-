@@ -327,8 +327,9 @@ function taskDone(k){
 function claim(k){
   const t = TASKS.find(x => x.k === k), r = S().rewards;
   if (!t || r.claimed[k] || !taskDone(k)) return false;
-  r.claimed[k] = Date.now(); r.xp += t.xp; store.addWallet("spot", t.reward, "reward");
-  store.notify("Reward claimed", `+${t.reward} USDT · +${t.xp} XP`, "ok"); bus.emit("rewards"); return t;
+  const real = (() => { try { return !!(window.RW && RW.RC && RW.RC()); } catch { return false; } })();   /* v8.0: Real = XP only (money rewards there are paid by the server) */
+  r.claimed[k] = Date.now(); r.xp += t.xp; if (!real) store.addWallet("spot", t.reward, "reward");
+  store.notify("Reward claimed", real ? `+${t.xp} XP` : `+${t.reward} USDT · +${t.xp} XP`, "ok"); bus.emit("rewards"); return real ? Object.assign({}, t, {reward: 0}) : t;
 }
 const dayKey = (d=new Date()) => d.toISOString().slice(0,10);
 function streak(){

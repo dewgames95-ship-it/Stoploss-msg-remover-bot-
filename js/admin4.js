@@ -43,7 +43,24 @@ V.promo = () => {
   const rwCard = card(secH(I("gift", 18), "Reward tasks", "promo", sw(rw.on, 'id="a4won" aria-label="All rewards on or off"')),
     `<p class="a4-hint" style="margin:0 0 6px">Shown in the Rewards Hub. Trading bonus goes to the product's own wallet and can only be used as margin there.</p>${R.TASKS.map(taskHtml).join("")}
     <div class="a2-err" id="a4we"></div><div class="a2-btns"><button class="a2-b pri" id="a4ws">${I("check", 16)} Save reward tasks</button><button class="a2-b" id="a4wr">Defaults</button></div>`, "s2");
-  return {title: "Rewards and Referral", noMode: true, layout: "c2", html: refCard + rwCard, mount(r){
+  /* v8.0: Real daily check-in (paid by the server, backend/eng_acct.js). Demo keeps its own fixed amounts. */
+  const CID = [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 1], ci0 = (() => { try { return (JSON.parse(localStorage.getItem("nt_adm_rw") || "{}") || {}).ci || {}; } catch { return {}; } })();
+  const ciA = Array.isArray(ci0.amt) && ci0.amt.length === 7 ? ci0.amt : CID;
+  const ciCard = (window.Cloud && Cloud.on) ? card(secH(I("gift", 18), "Daily check-in (Real)", "", sw(ci0.on !== false, 'id="a4cion" aria-label="Real daily check-in on or off"')),
+    `<p class="a4-hint" style="margin:0 0 6px">Real accounts get this once a day, day 1 to day 7, then it starts again. Missing a day restarts at day 1. Demo keeps its own amounts.</p>
+    <div class="a4-g4">${ciA.map((v, i) => inp("Day " + (i + 1), `data-ci="${i}"`, v)).join("")}</div>
+    <label class="a4-in" style="margin-top:8px"><span>Paid as</span><select id="a4cik"><option value="bonus" ${ci0.kind !== "cash" ? "selected" : ""}>Trading bonus (Futures)</option><option value="cash" ${ci0.kind === "cash" ? "selected" : ""}>USDT (Spot)</option></select></label>
+    <div class="a2-err" id="a4cie"></div><div class="a2-btns"><button class="a2-b pri" id="a4cis">${I("check", 16)} Save check-in</button></div>`, "s2") : "";
+  return {title: "Rewards and Referral", noMode: true, layout: "c2", html: refCard + rwCard + ciCard, mount(r){
+    const cis = r.querySelector("#a4cis");
+    if (cis){
+      const con = r.querySelector("#a4cion"); con.onclick = () => { const on = !con.classList.contains("on"); con.classList.toggle("on", on); con.setAttribute("aria-checked", on); };
+      cis.onclick = () => { const amt = [...r.querySelectorAll("[data-ci]")].map(x => +x.value);
+        if (amt.some(v => !(v >= 0 && v <= 1000))) return r.querySelector("#a4cie").textContent = "Each day must be 0 to 1000 USDT.";
+        r.querySelector("#a4cie").textContent = "";
+        const cur = (() => { try { return JSON.parse(localStorage.getItem("nt_adm_rw") || "{}") || {}; } catch { return {}; } })();
+        R.saveRwCfg(Object.assign(cur, {ci: {on: con.classList.contains("on"), amt, kind: r.querySelector("#a4cik").value}})); U.buzz && U.buzz(8); toast("Check-in saved", "ok"); };
+    }
     const q = s => r.querySelector(s), num = s => q(s).value === "" ? NaN : +q(s).value;
     q("#a4rs").onclick = () => {
       const n = {base: num("#a4rb"), boost: num("#a4rx"), need: Math.round(num("#a4rn")), minDep: num("#a4rd"), minVol: num("#a4rv")};
@@ -64,7 +81,8 @@ V.promo = () => {
         if (!(amt > 0 && amt <= 10000) || !(per > 0) || !(cap >= 0)) bad = `Check the numbers of "${t.t}".`;
         out.t[id] = {on: el.querySelector("[data-ton]").classList.contains("on"), amt, per, cap, kind: g("kind").value}; });
       if (bad) return q("#a4we").textContent = bad;
-      q("#a4we").textContent = ""; R.saveRwCfg(out); U.buzz && U.buzz(8); toast("Reward tasks saved", "ok");
+      q("#a4we").textContent = ""; const old = (() => { try { return JSON.parse(localStorage.getItem("nt_adm_rw") || "{}") || {}; } catch { return {}; } })(); if (old.ci) out.ci = old.ci;   /* v8.0: keep the Real check-in settings */
+      R.saveRwCfg(out); U.buzz && U.buzz(8); toast("Reward tasks saved", "ok");
     };
     q("#a4wr").onclick = () => X.confirmSheet("Restore reward defaults?", "", "Every task goes back to its default amount, unit, daily cap and type. Rewards users already claimed stay.", "Restore", "pri", () => { R.saveRwCfg({}); toast("Defaults restored", "ok"); App.route(); });
   }};
@@ -172,5 +190,46 @@ if (user0) V.user = id => {
     return out;
   };
   return sc;
+};
+})();
+
+/* ===== v8.0 Admin Logs (server): admin changes (audit), app errors, logins. And: turn off a user's Google Authenticator (support). ===== */
+(function(){
+const X = window.Admin2; if (!X || !(window.Cloud && Cloud.on)) return;
+const {V, I, esc, card, secH, empty, pill, TIPS} = X;
+const {toast} = U;
+const fdt = t => { try { return new Date(t).toLocaleString(undefined, {day: "numeric", month: "short", hour: "2-digit", minute: "2-digit"}); } catch { return ""; } };
+TIPS.logs = ["Logs", "<p><b>Admin changes</b>: every change made from the admin panel (who, what, when, from which IP). Passwords, keys and seeds are never written here, only ***.</p><p><b>App errors</b>: errors users' apps hit, with how many times and the page. Use them to find bugs before users report them.</p><p><b>Logins</b>: sign-ins, sign-ups, password and 2FA changes of every account.</p><p>Errors are kept 30 days, logins 180 days, admin changes 1 year.</p>"];
+const TABS = [["audit", "Admin changes"], ["err", "App errors"], ["logins", "Logins"]];
+const short = s => { s = String(s || ""); return s.length > 160 ? s.slice(0, 160) + "…" : s; };
+const rowOf = (k, x) => k === "err"
+  ? `<div class="a4-ref"><div class="a4-m"><b>${esc(short(x.msg))}</b><small>${esc(x.src || "")} · ${esc(x.page || "")} · v${esc(x.ver || "?")} · ${x.n}× · last ${esc(fdt(x.t))}</small></div></div>`
+  : k === "logins"
+  ? `<div class="a4-ref"><div class="a4-m"><b>${esc(x.email || x.uid)}</b><small>${esc(x.kind)} · ${esc(x.cc || "")} ${esc(x.ip || "")} · ${esc(fdt(x.t))}</small></div></div>`
+  : `<div class="a4-ref"><div class="a4-m"><b>${esc(x.path)}</b> ${pill(x.email || x.uid)}<small style="word-break:break-all">${esc(short(x.info))} · ${esc(x.ip || "")} · ${esc(fdt(x.t))}</small></div></div>`;
+V.logs = () => ({title: "Logs", noMode: true, layout: "c2",
+  html: card(secH(I("inbox", 18), "Logs", "logs"), `<div class="chips" id="lgT" role="tablist">${TABS.map(([k, n], i) => `<button type="button" role="tab" data-k="${k}" class="${i ? "" : "on"}">${n}</button>`).join("")}</div><div id="lgL" style="margin-top:10px"><p class="a2-hint">Loading…</p></div><div class="a2-btns" id="lgB" hidden><button class="a2-b" id="lgC">Clear app errors</button></div>`, "s2"),
+  mount(r){
+    const L = r.querySelector("#lgL"), B = r.querySelector("#lgB"); let cur = "audit";
+    const load = async () => { L.innerHTML = `<p class="a2-hint">Loading…</p>`; B.hidden = cur !== "err";
+      try { const j = await Cloud.call("admin/logs", {kind: cur}); L.innerHTML = j.list.length ? j.list.map(x => rowOf(cur, x)).join("") : empty("Nothing here yet."); }
+      catch (e){ L.innerHTML = empty(esc(e.message || "Could not load")); } };
+    r.querySelector("#lgT").onclick = e => { const b = e.target.closest("[data-k]"); if (!b) return; cur = b.dataset.k; r.querySelectorAll("#lgT button").forEach(x => x.classList.toggle("on", x === b)); load(); };
+    r.querySelector("#lgC").onclick = async () => { try { await Cloud.call("admin/errclear", {}); toast("App errors cleared", "ok"); load(); } catch (e){ toast(e.message, "bad"); } };
+    load();
+  }});
+/* user page: Google Authenticator / recovery code status + turn off (lost phone) */
+const vu = V.user;
+if (vu) V.user = (...a) => {
+  const p = vu(...a); if (!p || !p.html) return p;
+  const id = String(a[0] || "");
+  p.html += `<section class="a2-card s2"><div id="u2fa"><p class="a2-hint">Loading security…</p></div></section>`;
+  const m = p.mount;
+  p.mount = function(r){ const out = m && m.apply(this, arguments); const box = r.querySelector("#u2fa"); if (!box) return out;
+    const draw = j => { box.innerHTML = `${secH(I("key", 18), "Account security")}<div class="a4-ref"><div class="a4-m"><b>Google Authenticator</b><small>${j.tfa ? "On" : "Off"}</small></div></div><div class="a4-ref"><div class="a4-m"><b>Recovery code</b><small>${j.rec ? "Created" : "Not created"}</small></div></div>${j.wdLock ? `<p class="a2-hint">Withdrawals paused until ${esc(fdt(j.wdLock))}</p>` : ""}${j.tfa ? `<div class="a2-btns"><button class="a2-b" id="u2off">Turn off Google Authenticator</button></div><p class="a2-hint">Only when the user lost their phone and you checked it is really them. Withdrawals pause 24 hours.</p>` : ""}`;
+      const b = box.querySelector("#u2off"); if (b) b.onclick = () => X.confirmSheet("Turn off Google Authenticator?", "", "The user can log in with the password only. Withdrawals are paused for 24 hours.", "Turn off", "dng", async () => { try { draw(await Cloud.call("admin/user2fa", {uid: id, off: true})); toast("Google Authenticator turned off", "ok"); } catch (e){ toast(e.message, "bad"); } }); };
+    Cloud.call("admin/user2fa", {uid: id}).then(draw).catch(e => { box.innerHTML = `<p class="a2-hint">${esc(e.message || "Could not load")}</p>`; });
+    return out; };
+  return p;
 };
 })();

@@ -48,3 +48,7 @@ html[data-theme="dark"] .nwc-bk{color:#7DB2FF;border-color:#7DB2FF}
 @keyframes spIn{from{opacity:0;transform:scale(.86)}to{opacity:1;transform:none}}
 @keyframes spBar{0%{transform:translateX(-100%)}100%{transform:translateX(250%)}}
 
+
+/* v8.0 trade history: Export CSV */
+.hx-exp{display:block;margin:8px 16px 0 auto;padding:6px 14px;border-radius:999px;border:1px solid var(--line);background:transparent;color:var(--muted);font-weight:600;font-size:12px;line-height:1.2;font-family:inherit}
+.hx-exp:active{opacity:.7}

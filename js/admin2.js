@@ -397,6 +397,7 @@ const SECS = [
   {k:"ai", t:"AI Assistant", i:"ai", d:"API key, model, rules", tip:"ai"},
   {k:"promo", t:"Rewards and Referral", i:"gift", d:"Reward tasks, referral %, valid-referral rules", tip:"promo"},   /* v7.6.5 (js/admin4.js) */
   {k:"banners", t:"Banners", i:"image", d:"Banner carousels of every section", tip:"banners"},   /* v7.6.5 (js/admin4.js) */
+  ...((window.Cloud && Cloud.on) ? [{k:"logs", t:"Logs", i:"inbox", d:"Admin changes, app errors, logins", tip:"logs"}] : []),   /* v8.0 (js/admin4.js, backend/eng_acct.js) */
   {k:"settings", t:"Settings", i:"cog", d:"Banner, maintenance, announcement", tip:"settings"}
 ];
 const NAVI = [["", "Overview", "dash"], ["users", "Users", "users"], ["trading", "Trading", "trade"], ["finance", "Finance", "wallet"], ["requests", "Requests", "inbox"]];
@@ -706,7 +707,7 @@ function setAdminBody(on){
   if (on){ if (forced == null) forced = el.dataset.theme || "dark"; el.dataset.theme = "dark"; const m = document.querySelector('meta[name="theme-color"]'); if (m) m.content = "#1F2630"; }
   else { if (forced != null){ el.dataset.theme = forced; forced = null; const m = document.querySelector('meta[name="theme-color"]'); if (m) m.content = forced === "light" ? "#F5F7FB" : "#1F2630"; } document.getElementById("a2nav")?.remove(); }
 }
-const ROUTES = {"": "dash", users:"users", user:"user", trading:"trading", games:"trading", predict:"trading", finance:"finance", requests:"requests", notifs:"notifs", brand:"brand", ai:"ai", hdw:"hdw", settings:"settings", promo:"promo", banners:"banners", realfin:"realfin"};   /* v7.6.5: promo + banners screens live in js/admin4.js */
+const ROUTES = {"": "dash", users:"users", user:"user", trading:"trading", games:"trading", predict:"trading", finance:"finance", requests:"requests", notifs:"notifs", brand:"brand", ai:"ai", hdw:"hdw", settings:"settings", promo:"promo", banners:"banners", realfin:"realfin", logs:"logs"};   /* v7.6.5: promo + banners screens live in js/admin4.js */
 Pages.admin = (p = []) => {
   if (!ok()){ setTimeout(() => { location.hash = "#/home"; }, 0); return {html:"", title:"Admin"}; }
   RC = {};

@@ -276,11 +276,11 @@ async function alert(env, uid, title, body, tone = "info", link = "", o = {}){
   try { if (uid) await pushAlert(env, uid, {title, body, link}); } catch {}
   try { if (o.admins) await pushAlert(env, "admins", {title: o.adminTitle || title, body: o.adminBody || body, link: o.adminLink || link}); } catch {}
 }
-export const CTX = {E, limit, move, balances, notify, feed, alert, WALLETS, now, pubUser, auth};
+export const CTX = {E, limit, move, balances, notify, feed, alert, WALLETS, now, pubUser, auth, checkPass, hashPass};
 for (const m of MODULES) m.routes(R, CTX);
 export async function runCrons(env, minute){ for (const m of MODULES){ try { await m.cron(env, CTX, minute); } catch {} } }
 
-const OPEN = new Set(["auth/register", "auth/login", "pushn/inbox"]);   /* pushn/inbox: Android app polling, authorised by its device token */
+const OPEN = new Set(["auth/register", "auth/login", "pushn/inbox", "auth/recover", "log/err"]);   /* auth/recover: forgot password with a recovery code; log/err: app error reports (both rate limited) */   /* pushn/inbox: Android app polling, authorised by its device token */
 
 export async function handleApi(request, env, path){
   if (request.method === "OPTIONS") return new Response(null, {status: 204});

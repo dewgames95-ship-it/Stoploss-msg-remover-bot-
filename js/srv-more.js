@@ -80,6 +80,7 @@ function applyRw(st){
   const A = RWD.act(); A.tot = st.tot || {}; A.by = st.by || {}; A.comm = st.comm || {};
   const rx = st.rx || {}; A.rx = {claimed: rx.claimed || {}, day: {d: localDay(), amt: (rx.day && rx.day.amt) || {}}, log: rx.log || [], sum: rx.sum || {cash: 0, bonus: 0}};
   REFS = st.refs || [];
+  if (st.ci && window.CI_SRV) CI_SRV.set(st.ci);   /* v8.0 Real daily check-in state (backend/eng_acct.js) */
   const old = store.s.bonus && typeof store.s.bonus === "object" ? store.s.bonus : {};
   store.s.bonus = {w: st.bonus || {}, log: old.log || []};
   if (st.balances) setW(st.balances);
