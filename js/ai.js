@@ -6,7 +6,7 @@
 const CFG_KEY = "nt_ai_cfg", USE_KEY = "nt_ai_usage";
 const rd = k => { try { return JSON.parse(localStorage.getItem(k) || "null"); } catch { return null; } };
 const wr = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
-const cfg = () => Object.assign({key: "", model: "gemini-flash-latest", system: "", rules: ""}, rd(CFG_KEY) || {});
+const cfg = () => Object.assign({key: "", model: "gemini-3.5-flash-lite", system: "", rules: ""}, rd(CFG_KEY) || {});
 const today = () => new Date().toISOString().slice(0, 10);
 function track(tok){
   const u = rd(USE_KEY) || {}; const d = today();
@@ -30,9 +30,10 @@ async function ask(prompt, o = {}){
   if (o.temperature != null) body.generationConfig = Object.assign(body.generationConfig || {}, {temperature: o.temperature});   /* v7.6.5: varied, natural wording */
   const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), o.timeout || 25000);
   try {
-    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(o.model || c.model || "gemini-flash-latest")}:generateContent`, {
+    const go = m => fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(m)}:generateContent`, {
       method: "POST", headers: {"Content-Type": "application/json", "X-goog-api-key": c.key}, body: JSON.stringify(body), signal: ctl.signal});
-    const j = await r.json().catch(() => ({}));
+    let r = await go(o.model || c.model || "gemini-3.5-flash-lite"), j = await r.json().catch(() => ({}));
+    for (const fb of ["gemini-flash-lite-latest", "gemini-flash-latest"]){ if (r.ok || ![400, 404, 429, 503].includes(r.status)) break; r = await go(fb); j = await r.json().catch(() => ({})); }   /* v8.0: fallbacks */
     if (!r.ok) throw new Error((j.error && j.error.message) || ("HTTP " + r.status));
     const txt = (((j.candidates || [])[0] || {}).content || {}).parts?.map(p => p.text || "").join("") || "";
     track((j.usageMetadata && j.usageMetadata.totalTokenCount) || 0);

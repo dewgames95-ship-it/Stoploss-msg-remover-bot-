@@ -49,6 +49,11 @@ html[data-theme="dark"] .nwc-bk{color:#7DB2FF;border-color:#7DB2FF}
 @keyframes spBar{0%{transform:translateX(-100%)}100%{transform:translateX(250%)}}
 
 
-/* v8.0 trade history: Export CSV */
-.hx-exp{display:block;margin:8px 16px 0 auto;padding:6px 14px;border-radius:999px;border:1px solid var(--line);background:transparent;color:var(--muted);font-weight:600;font-size:12px;line-height:1.2;font-family:inherit}
-.hx-exp:active{opacity:.7}
+/* v8.0 legal pages (js/legal.js) */
+.lg .lg-nav{display:flex;gap:8px;overflow-x:auto;padding:4px 16px 8px;scrollbar-width:none}.lg .lg-nav::-webkit-scrollbar{display:none}
+.lg .lg-nav a{flex:none;padding:7px 12px;border-radius:999px;border:1px solid var(--line);color:var(--muted);font-size:13px;font-weight:600;text-decoration:none;white-space:nowrap}
+.lg .lg-nav a.on{background:var(--brand);border-color:var(--brand);color:#fff}
+.lg .lg-meta{margin:6px 16px 0;font-size:12.5px;line-height:1.55;color:var(--muted)}
+.lg .lg-b{padding:0 16px 4px;font-size:14px;line-height:1.6;color:var(--text)}
+.lg .lg-b p{margin:0 0 8px}.lg .lg-b ul{margin:0 0 8px;padding-left:18px}.lg .lg-b li{margin:0 0 6px}
+.lg .lg-ph{color:#E8A400;font-weight:600}

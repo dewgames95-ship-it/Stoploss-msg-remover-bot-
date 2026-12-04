@@ -923,7 +923,8 @@ function overlay(){
     const cd = left == null ? "" : sec < 60 ? mmss(Math.min(left, sec)) : left >= 3600 ? `${Math.floor(left/3600)}:${String(Math.floor(left%3600/60)).padStart(2,"0")}:${String(Math.floor(left%60)).padStart(2,"0")}` : mmss(left);
     // v7.6: the last-price dotted line runs only from the live candle to the price axis (like Binance), never through the candles
     if (cp.pl !== false){ const ts0 = chart.timeScale(), xl0 = ts0.logicalToCoordinate(L); let bs0 = 6; try { bs0 = ts0.options().barSpacing || 6; } catch {}
-      const x0 = xl0 == null ? null : Math.max(0, xl0 + ((tf === "tick" || type === "line") ? 2 : bs0 / 2 + 2));
+      let x0 = xl0 == null ? null : Math.max(0, xl0 + ((tf === "tick" || type === "line") ? 2 : bs0 / 2 + 2));
+      if (x0 == null || x0 >= axisX - 2) x0 = 0;   /* v8.0: live candle scrolled off to the right: the line runs across the whole chart, price + countdown stay in the right box */
       if (x0 != null && x0 < axisX - 2) h += `<div class="plive" style="left:${Math.round(x0)}px;width:${Math.round(axisX - x0)}px;top:${Math.round(y * 2) / 2}px"></div>`; }
     h += `<div class="pbox ${last.close >= last.open ? "pu" : "pd"}" style="top:${y}px">${M.fmtPx(p, last.close)}${cd ? `<br>${cd}` : ""}</div>`;
     // "+" next to the live price: drag it up/down to create TP (profit side) or SL (loss side) for the latest position

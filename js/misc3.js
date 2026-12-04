@@ -407,18 +407,6 @@ Pages.history = function(){
     if (prods.length) chips.innerHTML = ["All", ...prods].map(p => `<button type="button" role="tab" data-p="${p}">${p}</button>`).join("");
     else { chips.hidden = true; cur = "All"; }
     chips.onclick = e => { const b = e.target.closest("[data-p]"); if (!b) return; cur = b.dataset.p; apply(); };
-    /* v8.0: export the trade history (current product filter) as CSV. The Android app has no file download, so there it is copied for Sheets / Excel. */
-    if (recs.length){
-      const ex = document.createElement("button"); ex.type = "button"; ex.className = "hx-exp"; ex.textContent = "Export CSV"; ex.setAttribute("aria-label", "Export trade history as CSV");
-      (chips.hidden ? tabs : chips).after(ex);
-      ex.onclick = () => {
-        const rows = (cur === "All" ? recs : recs.filter(x => x.p === cur)), cell = v => { let c = String(v ?? ""); if (/^[=+\-@]/.test(c)) c = "'" + c; return /[",\r\n]/.test(c) ? '"' + c.replace(/"/g, '""') + '"' : c; };
-        const txt = [["Date", "Product", "Market", "Type", "Details", "PnL (USDT)"], ...rows.map(x => [new Date(x.t).toISOString().replace("T", " ").slice(0, 19), x.p, x.n, x.tag || "", x.sub || "", x.pnl == null ? "" : (+x.pnl).toFixed(2)])].map(r => r.map(cell).join(",")).join("\r\n");
-        if (/; wv\)/.test(navigator.userAgent)) return U.copyText(txt, "History copied as CSV. Paste it into Google Sheets or Excel.");
-        try { const bl = new Blob(["\ufeff" + txt], {type: "text/csv;charset=utf-8"}), a = document.createElement("a"); a.href = URL.createObjectURL(bl); a.download = "trade-history-" + new Date().toISOString().slice(0, 10) + ".csv"; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); U.toast(`Exported ${rows.length} trade${rows.length === 1 ? "" : "s"}`, "ok"); }
-        catch { U.copyText(txt, "History copied as CSV"); }
-      };
-    }
     if (prods.length) apply(); else { tabs.hidden = false; hu.hidden = true; if (!recs.length && lu) { /* original lists show their own empty state */ } }
   };
   return pg;

@@ -230,14 +230,18 @@ R["admin/setdoc"] = async ({db, body, me}) => {
   return {ok: true};
 };
 
+/* v8.0: default model + fallbacks (a model name Google does not serve, or a busy model, falls through to the next one) */
+const AI_MODEL = "gemini-3.5-flash-lite", AI_FALLBACK = ["gemini-flash-lite-latest", "gemini-flash-latest"];
 async function aiCfg(db, env){
   let c = {}; try { const r = await db.prepare("SELECT v FROM secrets WHERE k = 'ai'").first(); c = r ? JSON.parse(r.v) : {}; } catch {}
   if (!c.key && env.GEMINI_KEY) c.key = env.GEMINI_KEY;
-  return Object.assign({model: "gemini-flash-latest", system: "", rules: "", cap: 250, perUser: 60}, c);
+  const o = Object.assign({model: AI_MODEL, system: "", rules: "", cap: 250, perUser: 60}, c);
+  if (!o.model || o.model === "gemini-flash-latest") o.model = AI_MODEL;   /* v8.0: the old default moves to the new default model */
+  return o;
 }
 R["admin/aiconfig"] = async ({db, body, me}) => {
   if (me.role !== "admin") throw new E("Not allowed", 403);
-  const c = {key: String(body.key || "").slice(0, 200), model: String(body.model || "gemini-flash-latest").replace(/[^\w.\-]/g, "").slice(0, 60),
+  const c = {key: String(body.key || "").slice(0, 200), model: String(body.model || AI_MODEL).replace(/[^\w.\-]/g, "").slice(0, 60),
     system: String(body.system || "").slice(0, 4000), rules: String(body.rules || "").slice(0, 4000), cap: Math.max(1, Math.min(100000, +body.cap || 250)), perUser: Math.max(1, Math.min(10000, +body.perUser || 60))};
   await db.prepare("INSERT OR REPLACE INTO secrets (k, v, t) VALUES ('ai', ?, ?)").bind(JSON.stringify(c), now()).run();
   return {ok: true};
@@ -254,8 +258,12 @@ R["ai/chat"] = async ({db, body, me, env}) => {
   const req = {contents, systemInstruction: {parts: [{text: sys}]}};
   if (body.json) req.generationConfig = {responseMimeType: "application/json"};
   if (body.temperature != null) req.generationConfig = Object.assign(req.generationConfig || {}, {temperature: Math.max(0, Math.min(2, +body.temperature || 0))});
-  const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(c.model)}:generateContent`, {method: "POST", headers: {"content-type": "application/json", "x-goog-api-key": c.key}, body: JSON.stringify(req)});
-  const j = await r.json().catch(() => ({}));
+  let r, j = {};
+  for (const m of [c.model, ...AI_FALLBACK.filter(x => x !== c.model)]){
+    r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(m)}:generateContent`, {method: "POST", headers: {"content-type": "application/json", "x-goog-api-key": c.key}, body: JSON.stringify(req)});
+    j = await r.json().catch(() => ({}));
+    if (r.ok || ![400, 404, 429, 500, 503].includes(r.status) || r.status === 400 && !/model|not found|not supported/i.test(JSON.stringify(j.error || ""))) break;
+  }
   if (!r.ok) throw new E("AI is busy. Please try again in a moment.", 502);
   const text = (((j.candidates || [])[0] || {}).content || {}).parts?.map(p => p.text || "").join("") || "";
   if (!text) throw new E("Empty response", 502);

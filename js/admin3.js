@@ -468,8 +468,8 @@ V.hdw = () => {
 
 /* ================= AI assistant ================= */
 const KAI = "nt_ai_cfg", KUS = "nt_ai_usage";
-const MODELS = [{v:"gemini-flash-latest", l:"Flash (latest)", s:"Default"}, {v:"gemini-2.5-flash", l:"2.5 Flash", s:"Fast"}, {v:"gemini-2.5-pro", l:"2.5 Pro", s:"Smartest"}];
-const aiCfg = () => Object.assign({key:"", model:"gemini-flash-latest", system:"", rules:"", cap:250}, rd(KAI, {}) || {});
+const MODELS = [{v:"gemini-3.5-flash-lite", l:"3.5 Flash Lite", s:"Default, fast"}, {v:"gemini-flash-latest", l:"Flash (latest)", s:"Balanced"}, {v:"gemini-2.5-flash", l:"2.5 Flash", s:"Fast"}, {v:"gemini-2.5-pro", l:"2.5 Pro", s:"Smartest"}];
+const aiCfg = () => Object.assign({key:"", model:"gemini-3.5-flash-lite", system:"", rules:"", cap:250}, rd(KAI, {}) || {});
 const aiUse = () => { const u = rd(KUS, null), d = new Date().toISOString().slice(0, 10); return u && u.date === d ? u : {date:d, req:0, tok:0}; };
 const mask = k => k ? k.slice(0, 4) + "•".repeat(Math.max(4, Math.min(12, k.length - 8))) + k.slice(-4) : "";
 X.TIPS.aikey = ["API key", (window.Cloud && Cloud.on) ? "<p>Your Gemini API key. It is saved securely on the server (and on this device for you). Users chat through the server and never see the key. Remove it any time and the assistant falls back to built-in answers.</p>" : "<p>Your Gemini API key. It is stored only on this device and is never shown to users. Remove it any time and the assistant falls back to built-in answers.</p>"];

@@ -8,7 +8,7 @@
     const key = decodeURIComponent(m[1]).trim();
     if (/^[A-Za-z0-9._\-]{20,200}$/.test(key)){
       let c = {}; try { c = JSON.parse(localStorage.getItem("nt_ai_cfg") || "{}") || {}; } catch {}
-      c.key = key; if (!c.model) c.model = "gemini-flash-latest";
+      c.key = key; if (!c.model) c.model = "gemini-3.5-flash-lite";
       localStorage.setItem("nt_ai_cfg", JSON.stringify(c));
       sessionStorage.setItem("nt_aikey_saved", "1");
     }
