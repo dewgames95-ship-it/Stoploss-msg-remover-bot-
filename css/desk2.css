@@ -1,0 +1,137 @@
+/* v8.4 desktop 2: top navigation bar + wide layouts for the trading pages. Everything that changes the layout is inside @media (min-width:1100px); phones are untouched. */
+
+/* the desktop-only parts of the nav stay hidden on phones */
+#bnav .tb-brand,#bnav .tb-more{display:none}
+
+@media (min-width:1100px){
+  :root{--tb-h:56px}
+  /* ---------- top bar (replaces the bottom bar; the racer game keeps the bottom bar) ---------- */
+  html:not([data-rt=racer]) body:not(.no-nav){--nav-h:0px;--stk:calc(var(--tb-h) + var(--bn,0px))}
+  html:not([data-rt=racer]) body:has(#ntBanner){--bn:31px}
+  html:not([data-rt=racer]) body:has(#ntBanner):not(.no-nav) .au-banner{position:fixed;top:0;left:0;right:0;box-sizing:border-box;height:var(--bn);padding-top:0;padding-bottom:0;align-items:center;overflow:hidden;white-space:nowrap}
+  html:not([data-rt=racer]) body:not(.no-nav) #bnav{position:fixed;top:var(--bn,0px);left:0;right:0;bottom:auto;z-index:55;height:var(--tb-h);max-width:none;margin:0;padding:0 20px;display:flex;align-items:stretch;gap:28px;
+    background:var(--glass);backdrop-filter:saturate(180%) blur(18px);-webkit-backdrop-filter:saturate(180%) blur(18px);border:0;border-bottom:1px solid var(--line);border-radius:0;box-shadow:none}
+  body.lp-mode #bnav{display:none!important}
+  html:not([data-rt=racer]) body:not(.no-nav) #bnav .tb-brand{display:flex;flex-direction:row;align-items:center;gap:10px;flex:none;font-weight:800;color:var(--text);font-size:17px;letter-spacing:.2px;text-decoration:none}
+  #bnav .tb-brand img{width:28px;height:28px;border-radius:8px;display:block}
+  html:not([data-rt=racer]) body:not(.no-nav) #bnav .tb-brand b{font-weight:800;font-size:17px}
+  html:not([data-rt=racer]) body:not(.no-nav) #bnav .bnav-in{display:flex;align-items:stretch;gap:2px;height:auto;max-width:none;margin:0;padding:0;flex:0 1 auto;min-width:0}
+  html:not([data-rt=racer]) body:not(.no-nav) #bnav .bnav-in a,#bnav .tb-mb{position:relative;flex-direction:row;gap:0;height:100%;padding:0 14px;border-radius:0;font-size:14px;font-weight:600;color:var(--text-2);white-space:nowrap;transition:color .15s,background .15s}
+  html:not([data-rt=racer]) body:not(.no-nav) #bnav .bnav-in a .ni{display:none}
+  html:not([data-rt=racer]) body:not(.no-nav) #bnav .bnav-in a span{font-size:14px;font-weight:600}
+  html:not([data-rt=racer]) body:not(.no-nav) #bnav .bnav-in a:hover,#bnav .tb-mb:hover,#bnav .tb-more:focus-within .tb-mb{color:var(--text);background:var(--hover,var(--brand-soft))}
+  html:not([data-rt=racer]) body:not(.no-nav) #bnav .bnav-in a.on,#bnav .tb-mb.on{color:var(--text)!important;font-weight:700}
+  html:not([data-rt=racer]) body:not(.no-nav) #bnav .bnav-in a.on::after,#bnav .tb-mb.on::after{content:"";position:absolute;left:14px;right:14px;bottom:-1px;height:2px;border-radius:2px;background:var(--brand)}
+  html:not([data-rt=racer]) body:not(.no-nav) #bnav .tb-more{display:block;position:relative;margin-left:auto;flex:none}
+  #bnav .tb-mb{display:flex;align-items:center;gap:6px;height:var(--tb-h);background:none;border:0;cursor:pointer;font-family:inherit}
+  #bnav .tb-mb svg{opacity:.7;transition:transform .15s}
+  #bnav .tb-more:hover .tb-mb svg,#bnav .tb-more:focus-within .tb-mb svg{transform:rotate(180deg)}
+  #bnav .tb-menu{display:none;position:absolute;top:calc(100% - 4px);right:0;min-width:210px;padding:6px;border-radius:14px;background:var(--card);border:1px solid var(--line);box-shadow:var(--shadow-lg)}
+  #bnav .tb-more:hover .tb-menu,#bnav .tb-more:focus-within .tb-menu{display:block}
+  #bnav .tb-menu a{display:flex;flex-direction:row;justify-content:flex-start;align-items:center;height:40px;padding:0 12px;border-radius:10px;font-size:14px;font-weight:600;color:var(--text-2)}
+  #bnav .tb-menu a:hover{background:var(--brand-soft);color:var(--text)}
+  #bnav .tb-menu a.on{background:var(--brand-soft);color:var(--brand)}
+  html:not([data-rt=racer]) body:not(.no-nav):not(.auth-mode):not(.adm-mode) .app{padding-top:calc(var(--tb-h) + var(--bn,0px));padding-bottom:40px}
+
+  /* sticky page headers sit under the bar instead of behind it */
+  html:not([data-rt=racer]) body:not(.no-nav) :is(.topbar,.page-head,.trade-head,.cp-head,.fx-head,.at-head,.hm-top,.pf-top,.pd-head,.nt-tabs){top:var(--stk)}
+  html:not([data-rt=racer]) body:not(.no-nav) #pdCats.pd-chips-row{top:var(--stk)}
+  html:not([data-rt=racer]) body:not(.no-nav) .trade-grid .trade-side{top:calc(var(--stk) + 8px)}
+  html:not([data-rt=racer]) body:not(.no-nav) .bin-page>.bx{top:calc(var(--stk) + 12px)}
+
+  /* ---------- wide pages: lift the phone-width column (css/assets3.css) ---------- */
+  html:is([data-rt=markets],[data-rt=cfd],[data-rt=copy],[data-rt=predict],[data-rt=options]) .app{max-width:1440px!important;padding-left:24px;padding-right:24px}
+
+  /* ---------- Markets: full-width table ---------- */
+  html[data-rt=markets] .hm-pg{padding-top:18px}
+  html[data-rt=markets] .hm-pg h1{font-size:26px}
+  html[data-rt=markets] .hm-search{max-width:520px;height:40px}
+  html[data-rt=markets] .hm-kp.mk-sc{display:grid;grid-template-columns:repeat(9,minmax(0,1fr));gap:10px;overflow:visible;margin-left:0;margin-right:0;padding:0}
+  html[data-rt=markets] .hm-kp.mk-sc .mk-c{flex:none;width:auto;min-width:0}
+  html[data-rt=markets] .hm-chips{flex-wrap:wrap;overflow:visible;margin:14px 0 0;padding:0}
+  html[data-rt=markets] #ml{margin-top:6px}
+  html[data-rt=markets] .hm-hd,html[data-rt=markets] .hm-row{grid-template-columns:44px minmax(120px,1fr) minmax(150px,1.5fr) minmax(90px,.8fr) minmax(130px,1fr) 110px;column-gap:14px;padding-left:12px;padding-right:12px}
+  html[data-rt=markets] .hm-hd{padding-top:12px;padding-bottom:10px;border-bottom:1px solid var(--line);font-size:12px}
+  html[data-rt=markets] .hm-hd button{font-size:12px}
+  html[data-rt=markets] .hm-hn{display:contents}
+  html[data-rt=markets] .hm-hn u{display:none}
+  html[data-rt=markets] .hm-hn>button:first-of-type{grid-column:1/4;justify-self:start}
+  html[data-rt=markets] .hm-hn>button:last-of-type{grid-column:4;justify-self:end}
+  html[data-rt=markets] .hm-hd>span:nth-child(2){grid-column:5;justify-self:end}
+  html[data-rt=markets] .hm-hd>span:nth-child(3){grid-column:6;justify-self:end}
+  html[data-rt=markets] .hm-row{padding-top:9px;padding-bottom:9px;border-radius:10px}
+  html[data-rt=markets] .hm-row:hover{background:var(--hover,var(--card-2))}
+  html[data-rt=markets] .hm-row .hm-nm,html[data-rt=markets] .hm-row .hm-tx,html[data-rt=markets] .hm-row .hm-s2{display:contents}
+  html[data-rt=markets] .hm-row .hm-sym{min-width:0}
+  html[data-rt=markets] .hm-row .hm-fn{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px;color:var(--text-2)}
+  html[data-rt=markets] .hm-row .hm-vl{text-align:right;font-size:13px;color:var(--text-2)}
+  html[data-rt=markets] .hm-row .hm-px{text-align:right}
+  html[data-rt=markets] .hm-row>[data-chg]{justify-self:end}
+
+  /* ---------- CFD ---------- */
+  html[data-rt=cfd] .cf-home{display:grid;grid-template-columns:minmax(0,1fr) 400px;column-gap:16px;align-items:start}
+  html[data-rt=cfd] .cf-home>*{margin-left:0;margin-right:0;min-width:0}
+  html[data-rt=cfd] .cf-home>.tabs{grid-column:1/-1}
+  html[data-rt=cfd] .cf-home>.cf-hd{grid-column:1;grid-row:2;margin-top:12px}
+  html[data-rt=cfd] .cf-home>.cf-ban{grid-column:2;grid-row:2;margin-top:12px;align-self:stretch}
+  html[data-rt=cfd] .cf-home>.cf-ban .cf-ban-tr,html[data-rt=cfd] .cf-home>.cf-ban #cfBan{height:100%}
+  html[data-rt=cfd] .cf-home>.cf-cats{grid-column:1/-1;grid-row:3;flex-wrap:wrap;overflow:visible;margin-top:12px}
+  html[data-rt=cfd] .cf-home>.cf-cats button{flex:0 0 auto;min-width:96px;padding:0 20px}
+  html[data-rt=cfd] .cf-home>#cfHPos{grid-column:1/-1;grid-row:4}
+  html[data-rt=cfd] .cf-home>#cfList{grid-column:1;grid-row:5;margin:8px 0 0}
+  html[data-rt=cfd] .cf-home>.cf-gd{grid-column:2;grid-row:5;margin-top:8px;position:sticky;top:calc(var(--stk) + 12px)}
+  html[data-rt=cfd] .cf-home .cf-lh{grid-template-columns:minmax(0,1fr) 140px 140px;padding-left:18px;padding-right:18px;font-size:12px}
+  html[data-rt=cfd] .cf-home .cf-row{grid-template-columns:34px minmax(0,1fr) 140px 140px;padding:10px 18px;gap:10px}
+  html[data-rt=cfd] .cf-home .cf-row:hover{background:var(--hover,var(--card-2))}
+  /* CFD pair: chart left, order ticket right */
+  html[data-rt=cfd] .cf-pair>.cp-tabs{max-width:520px}
+  html[data-rt=cfd] .cf-pair #cfvChart:not([hidden]){display:grid;grid-template-columns:minmax(0,1fr) 400px;column-gap:16px;align-items:start}
+  html[data-rt=cfd] .cf-pair #cfvChart>*{min-width:0;margin-left:0;margin-right:0}
+  html[data-rt=cfd] .cf-pair #cfvChart:not([hidden]){grid-template-rows:auto auto 1fr auto}
+  html[data-rt=cfd] .cf-pair #cfvChart>.cf-px{grid-column:1/-1;grid-row:1}
+  html[data-rt=cfd] .cf-pair #cfvChart>.cf-chartbox{grid-column:1;grid-row:2/span 2}
+  html[data-rt=cfd] .cf-pair #cfvChart>#cfOrder{grid-column:2;grid-row:2;margin-top:0;position:sticky;top:calc(var(--stk) + 12px)}
+  html[data-rt=cfd] .cf-pair #cfvChart>.cf-set{grid-column:2;grid-row:3;align-self:start}
+  html[data-rt=cfd] .cf-pair #cfvChart>.cf-acc{grid-column:1/-1;grid-row:4}
+  html[data-rt=cfd] .cf-pair .cf-chartbox .cp-chart{height:auto!important}
+  html[data-rt=cfd] .cf-pair .cf-chartbox .cp-chart .chart-wrap{height:clamp(380px,calc(100vh - 380px),680px)!important}
+
+  /* ---------- AI Copy: trader cards in a grid ---------- */
+  html[data-rt=copy] .px-cp-pg{display:flex;flex-direction:column}
+  html[data-rt=copy] .px-cp-pg>#cbody{order:2}
+  html[data-rt=copy] .px-cp-pg>.px-subnav{order:1;position:static;justify-content:flex-start;pointer-events:auto;margin:10px 0 0}
+  html[data-rt=copy] .px-cp-pg>.px-subnav .card{max-width:520px;border:1px solid var(--line);border-radius:var(--r-card,12px);background:var(--card)}
+  html[data-rt=copy] #lst,html[data-rt=copy] #mlst{display:grid;grid-template-columns:repeat(auto-fill,minmax(400px,1fr));column-gap:14px;row-gap:14px;align-items:stretch}
+  html[data-rt=copy] #lst>:not(.px-lc),html[data-rt=copy] #mlst>:not(.px-lc){grid-column:1/-1}
+  html[data-rt=copy] #lst>.px-lc,html[data-rt=copy] #mlst>.px-lc{margin:0!important;box-sizing:border-box}
+  html[data-rt=copy] #cbody>.px-sg,html[data-rt=copy] #cbody>.ax-pseg{max-width:520px}
+
+  /* ---------- Prediction: event cards in a grid ---------- */
+  html[data-rt=predict] .pd-list{grid-template-columns:repeat(auto-fill,minmax(310px,1fr));gap:14px}
+  html[data-rt=predict] .pd-rounds.strip .pd-rcs{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));overflow:visible;margin:0;padding:0;gap:12px}
+  html[data-rt=predict] .pd-rounds.strip .pd-rc{flex:none;min-width:0}
+  html[data-rt=predict] #pdCats.pd-chips-row{margin-left:0;margin-right:0;padding-left:0;padding-right:0;flex-wrap:wrap;overflow:visible}
+  html[data-rt=predict] .pd-sub{max-width:none}
+
+  /* ---------- Options: chart left, ticket + expiries right, positions below ---------- */
+  html[data-rt=options] .op-wrap{grid-template-columns:minmax(0,1fr);gap:20px;max-width:none}
+  html[data-rt=options] .op-main{min-width:0}
+  html[data-rt=options] .op-simple{max-width:none;display:flow-root}
+  html[data-rt=options] .op-simple>*{box-sizing:border-box}
+  html[data-rt=options] .op-simple>.op-und,html[data-rt=options] .op-simple>#opChSlot{float:left;clear:left;width:calc(100% - 436px)}
+  html[data-rt=options] .op-simple>:not(.op-und):not(#opChSlot){float:right;clear:right;width:420px}
+  html[data-rt=options] .op-simple>#opQ{margin-top:10px}
+  html[data-rt=options] .op-simple .op-chart .cp-chart{height:auto!important}
+  html[data-rt=options] .op-simple .op-chart .cp-chart .chart-wrap{height:clamp(340px,calc(100vh - 360px),600px)!important}
+  html[data-rt=options] .op-simple .op-exps{margin:0;padding-left:0;padding-right:0}
+  html[data-rt=options] .op-und-spark{flex:0 1 420px;margin:0 auto}
+  html[data-rt=options] #opPro{max-width:980px}
+  html[data-rt=options] .op-side{margin-top:0}
+  html[data-rt=options] .op-top{margin-top:14px}
+
+  /* ---------- Up / Down, Perp, Spot polish ---------- */
+  .bin-page>.bx .ud .btn{height:58px;font-size:16px}
+  .bin-page>.bx .bx-time .exp-chip{height:44px}
+  .bin-page>.bx .bb-chips button{height:34px}
+  .bin-page>.bx{padding-bottom:14px}
+}

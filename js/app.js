@@ -14,7 +14,15 @@ function setTheme(th){
 }
 mq.addEventListener?.("change", () => { if (S.settings.theme === "system") setTheme("system"); });
 function renderNav(active){
-  $("#bnav").innerHTML = `<div class="bnav-in">${NAV.map(([k,n,i]) => `<a href="#/${k}" class="${active===k?"on":""}" ${active===k?'aria-current="page"':""}><span class="ni">${i === "nupdown" ? '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 20V5"/><path d="M4 9l4-4 4 4"/><path d="M16 4v15"/><path d="M12 15l4 4 4-4"/></svg>' : ic(i,24,1.6)}</span><span>${t(n)}</span></a>`).join("")}</div>`;
+  $("#bnav").innerHTML = deskBrand() + `<div class="bnav-in">${NAV.map(([k,n,i]) => `<a href="#/${k}" class="${active===k?"on":""}" ${active===k?'aria-current="page"':""}><span class="ni">${i === "nupdown" ? '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 20V5"/><path d="M4 9l4-4 4 4"/><path d="M16 4v15"/><path d="M12 15l4 4 4-4"/></svg>' : ic(i,24,1.6)}</span><span>${t(n)}</span></a>`).join("")}</div>${deskMore(active)}`;
+}
+/* desktop (>=1100px) top bar: logo + more products. Hidden on phones by css/desk2.css, the bottom bar there is unchanged. */
+const MORE = [["spot","Spot"],["options","Options"],["cfd","CFD Trade"],["predict","Prediction"],["copy","AI Copy Trading"]];
+const deskBrand = () => `<a class="tb-brand" href="#/home" aria-label="${C.APP_NAME}"><img src="favicon.svg" alt="" width="28" height="28"><b>${C.APP_NAME}</b></a>`;
+function deskMore(active){
+  const on = MORE.some(([k]) => k === active);
+  return `<div class="tb-more"><button type="button" class="tb-mb ${on ? "on" : ""}" aria-haspopup="true">${t("More")}<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>`
+    + `<div class="tb-menu">${MORE.map(([k,n]) => `<a href="#/${k}" class="${active===k?"on":""}" ${active===k?'aria-current="page"':""}>${t(n)}</a>`).join("")}</div></div>`;
 }
 /* v7.9 opaque ids in the address bar: user / trader / event ids are shown as a SHA-256 token (#/copy/~Xy3...), never the raw id.
    Raw links keep working (they are swapped for the token after the page opens); the token -> id map is kept on this device. */
