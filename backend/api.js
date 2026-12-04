@@ -315,6 +315,7 @@ R["ai/chat"] = async ({db, body, me, env}) => {
   for (const m of [c.model, ...AI_FALLBACK.filter(x => x !== c.model)]){
     r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(m)}:generateContent`, {method: "POST", headers: {"content-type": "application/json", "x-goog-api-key": c.key}, body: JSON.stringify(req)});
     j = await r.json().catch(() => ({}));
+    if (!r.ok) console.log("ai", m, r.status, String((j.error && (j.error.status + " " + j.error.message)) || "").slice(0, 160));
     if (r.ok || ![400, 404, 429, 500, 503].includes(r.status) || r.status === 400 && !/model|not found|not supported/i.test(JSON.stringify(j.error || ""))) break;
   }
   if (!r.ok) throw new E("AI is busy. Please try again in a moment.", 502);
