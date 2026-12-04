@@ -785,7 +785,7 @@ function tradePanel(host, st, opts = {}){
     const own = pos ? `<div class="pd-own">In position: invested <b class="num">${usd(pos.cost)}</b> · value <b class="num">${usd(posValue(pos))}</b></div>` : side === "sell" ? `<div class="pd-own muted">You have no ${esc(m.outs[oi])} position in this market.</div>` : "";
     host.classList.toggle("pd-tpc", !!opts.compact);
     host.innerHTML = `${opts.showQ ? `<div class="pd-tp-q">${img(m.img || ev.img, "pd-img sm")}<div><b>${esc(multi ? (m.gt || m.q) : ev.title)}</b>${multi ? `<small>${esc(ev.title)}</small>` : ""}</div></div>` : ""}
-      ${opts.simple ? "" : `<div class="pd-c">${opts.compact ? "" : `<div class="pd-tp-top"><div class="pd-bs" role="tablist" aria-label="Buy or sell"><button type="button" role="tab" data-side="buy" class="${side === "buy" ? "on" : ""}" aria-selected="${side === "buy"}">Buy</button><button type="button" role="tab" data-side="sell" class="${side === "sell" ? "on" : ""}" aria-selected="${side === "sell"}">Sell</button></div>
+      ${opts.sheet ? `<div class="pd-c"><div class="pd-tp-top pd-tp-sh"><b class="pd-tp-sht ${side === "sell" ? "" : oi ? "down" : "up"}">${side === "sell" ? "Sell" : "Buy"} ${esc(short(m.outs[oi]))}</b><div class="pd-ty" role="tablist" aria-label="Order type"><button type="button" data-type="market" class="${type === "market" ? "on" : ""}">Market</button><button type="button" data-type="limit" class="${type === "limit" ? "on" : ""}">Limit</button></div></div>${own}</div>` : ""}${opts.simple || opts.sheet ? "" : `<div class="pd-c">${opts.compact ? "" : `<div class="pd-tp-top"><div class="pd-bs" role="tablist" aria-label="Buy or sell"><button type="button" role="tab" data-side="buy" class="${side === "buy" ? "on" : ""}" aria-selected="${side === "buy"}">Buy</button><button type="button" role="tab" data-side="sell" class="${side === "sell" ? "on" : ""}" aria-selected="${side === "sell"}">Sell</button></div>
         <div class="pd-ty" role="tablist" aria-label="Order type"><button type="button" data-type="market" class="${type === "market" ? "on" : ""}">Market</button><button type="button" data-type="limit" class="${type === "limit" ? "on" : ""}">Limit</button></div></div>`}
         <div class="pd-oc">${[0, 1].map(i => `<button type="button" class="pd-ocb ${i ? "no" : "yes"} ${oi === i ? "on" : ""}" data-oi="${i}" aria-pressed="${oi === i}"><span>${esc(short(m.outs[i]))}</span><b class="num" data-tpx="${i}">${cents(px(i))}</b></button>`).join("")}</div>${opts.compact ? "" : own}</div>`}${opts.simple && pos ? `<div class="pd-c">${own}</div>` : ""}
       ${closed ? `<div class="pd-c"><div class="pd-closed">${ic("lock", 16)}<span>${roundEnded(ev) && !m.closed ? "Round ended · result pending" : m.closed ? "This market is closed" + (m.prices.some(v => v >= .99) ? ` · resolved <b>${esc(m.outs[m.prices[0] >= .99 ? 0 : 1])}</b>` : " · awaiting resolution") : "Trading is paused for this market"}</span></div></div>` : `<div class="pd-c pd-c-in">${entry}</div>`}
@@ -1406,7 +1406,19 @@ function traderPage(w, name, img){
 }
 
 function detailScreen(key, mid){
-  let root, ev = EV.get(key) || null, sel = 0, tf = sessionStorage.getItem("pd_tf") || "1d", tab = "book", panel = null, closeWS = null, offs = [], timers = [], loadErr = null;
+  let root, ev = EV.get(key) || null, sel = 0, tf = sessionStorage.getItem("pd_tf") || "1d", tab = "book", panel = null, pagePanel = null, sheetPanel = null, closeWS = null, offs = [], timers = [], loadErr = null;
+  /* v8.2.2: the trade form opens as a popup from the bottom Buy Up / Buy Down buttons (Market by default, Limit selectable) */
+  function openTrade(focus){
+    if (!cfg().enabled) return toast("Prediction market is under maintenance", "info");
+    if (sheetPanel){ sheetPanel.render(); return; }
+    hap(10);
+    U.sheet("Trade", `<div class="pd-qs pd-qtr" data-tp></div>`, el => {
+      el.style.maxHeight = "calc(100vh - 88px)";
+      sheetPanel = tradePanel(el.querySelector("[data-tp]"), st, {sheet: true, noConfirm: true, onOi: () => { renderTab(); }, onDone: r => { if (r && (r.fill || r.order)) setTimeout(() => U.closeLayer(), 700); }});
+      panel = sheetPanel; panel.render();
+      if (focus){ const a = el.querySelector("[data-amt],[data-ssh]"); if (a) setTimeout(() => a.focus({preventScroll: true}), 320); }
+    }, () => { sheetPanel = null; st.amt = ""; st.sh = ""; st.exact = null; panel = pagePanel; if (panel && panel.host && panel.host.isConnected) panel.render(); });
+  }
   let trades = [], holders = null, related = null, chartTok = "", series = [], cmtOff = null, cmtBox = null;
   let deep = null, deepX = [], deepXd = false, pmode = "price", probHist = [], probRec = [], probT = 0, tgEl = null, volT = 0;
   let rd = null, roundDone = false, startPx = null, slEl = null, svEl = null, rPoll = 0, shown = "", endPx = null, fsx = null, rollT = 0, rtry = 0;
@@ -1435,12 +1447,13 @@ function detailScreen(key, mid){
       ${rd ? roundStripHtml(rd) : ""}
       ${hero}
       ${multi ? `<section class="pd-sec"><h3 class="pd-h3">Outcomes <small>${ev.markets.length}</small></h3><div class="pd-outs" id="pdOuts">${outsHtml()}</div></section>` : ""}
-      <section class="pd-sec pd-trade" id="pdTrade"></section>
+      <section class="pd-sec pd-trade" id="pdTrade" hidden></section>
       <div id="pdMine"></div>
       <section class="pd-sec"><div class="pd-tabs" role="tablist">${[["book", "Order Book"], ["activity", "Activity"], ["holders", "Top Holders"], ["makers", "Top Money Makers"], ["losers", "Top Losers"], ...(window.PSOC && (ev.cc == null || ev.cc > 0) ? [["comments", "Comments"]] : []), ["rules", "Rules"]].map(([k, l]) => `<button type="button" role="tab" data-tab="${k}" class="${k === tab ? "on" : ""}">${l}</button>`).join("")}</div><div id="pdTab"></div></section>
       <section class="pd-sec"><h3 class="pd-h3">Related markets</h3><div id="pdRel"><div class="pd-spin"></div></div></section>
       <div class="pd-sticky" id="pdSticky">${[0, 1].map(i => `<button type="button" class="pd-ynb ${i ? "no" : "yes"}" data-stk="${i}"><span>Buy ${esc(short(m.outs[i]))}</span><b class="num" data-stp="${i}">${cents(buyPx(m, i))}</b></button>`).join("")}</div>`;
-    panel = tradePanel($("#pdTrade"), st, {simple: true, onOi: () => { renderTab(); }}); panel.render();
+    pagePanel = tradePanel($("#pdTrade"), st, {simple: true, onOi: () => { renderTab(); }});
+    if (sheetPanel){ panel = sheetPanel; panel.render(); } else { panel = pagePanel; panel.render(); }
     renderMine(); renderTab(); renderRel();
     if (rd){ mountRoundChart(); stripInit(); } else loadChart();
   }
@@ -1854,16 +1867,16 @@ function detailScreen(key, mid){
       const aq = t.closest("[data-aiq]"); if (aq){ e.stopPropagation(); const w = aq.closest(".pd-ai"), pop = w && w.querySelector(".pd-ai-pop"), open = pop && pop.hidden; root.querySelectorAll(".pd-ai-pop").forEach(x => { x.hidden = true; }); root.querySelectorAll("[data-aiq]").forEach(x => x.setAttribute("aria-expanded", "false")); if (pop && open){ pop.hidden = false; aq.setAttribute("aria-expanded", "true"); } hap(6); return; }
       if (t.closest(".pd-ai-pop")) return;
       root.querySelectorAll(".pd-ai-pop:not([hidden])").forEach(x => { x.hidden = true; });
-      const ob = t.closest("[data-ob]"); if (ob){ select(+ob.dataset.ob, +ob.dataset.oi); st.side = "buy"; panel.render(); $("#pdTrade").scrollIntoView({behavior: "smooth", block: "center"}); return; }
+      const ob = t.closest("[data-ob]"); if (ob){ select(+ob.dataset.ob, +ob.dataset.oi); st.side = "buy"; st.type = "market"; openTrade(); return; }
       const so = t.closest("[data-sel]"); if (so){ select(+so.dataset.sel); return; }
-      const sk = t.closest("[data-stk]"); if (sk){ st.oi = +sk.dataset.stk; st.side = "buy"; st.type = "market"; panel.render(); renderTab(); const tp = $("#pdTrade"); if (tp){ tp.scrollIntoView({behavior: "smooth", block: "center"}); const a = tp.querySelector("[data-amt],[data-ssh]"); if (a) setTimeout(() => a.focus({preventScroll: true}), 350); } return; }
+      const sk = t.closest("[data-stk]"); if (sk){ st.oi = +sk.dataset.stk; st.side = "buy"; st.type = "market"; st.lp = null; st.exact = null; renderTab(); openTrade(true); return; }
       const pw = t.closest("[data-pw]"); if (pw && ev){ hap(6); traderSheet(pw.dataset.pw, pw.dataset.pwn, pw.dataset.pwi, selM(), deepX); return; }
       if (t.closest("[data-deepretry]")){ deep = null; deepErr = false; TCACHE[selM().cid] = null; renderTab(); loadDeep(); return; }
       const tb = t.closest("[data-tab]"); if (tb){ tab = tb.dataset.tab; root.querySelectorAll("[data-tab]").forEach(x => x.classList.toggle("on", x === tb)); hap(6); renderTab(); return; }
       const bo = t.closest("[data-bkoi]"); if (bo){ st.oi = +bo.dataset.bkoi; st.lp = null; panel.render(); renderTab(); return; }
-      const bp = t.closest("[data-bkp]"); if (bp){ st.type = "limit"; st.lp = Math.round(+bp.dataset.bkp * 1000) / 10; st.side = bp.classList.contains("ask") ? "buy" : "sell"; if (st.side === "sell" && !findPos(selM().tokens[st.oi])) st.side = "buy"; hap(8); panel.render(); $("#pdTrade").scrollIntoView({behavior: "smooth", block: "center"}); return; }
+      const bp = t.closest("[data-bkp]"); if (bp){ st.type = "limit"; st.lp = Math.round(+bp.dataset.bkp * 1000) / 10; st.side = bp.classList.contains("ask") ? "buy" : "sell"; if (st.side === "sell" && !findPos(selM().tokens[st.oi])) st.side = "buy"; hap(8); openTrade(); return; }
       const ch = t.closest("[data-cash]"); if (ch){ const p = findPos(ch.dataset.cash); if (p) cashout(p); return; }
-      const sp = t.closest("[data-sellp]"); if (sp){ const p = findPos(sp.dataset.sellp); if (p){ st.oi = p.oi; const i = ev.markets.findIndex(x => x.id === p.mid); if (i >= 0 && i !== sel) select(i, p.oi); st.side = "sell"; st.type = "market"; st.unit = "usd"; st.amt = ""; st.sh = ""; st.exact = null; panel.render(); $("#pdTrade").scrollIntoView({behavior: "smooth", block: "center"}); } return; }
+      const sp = t.closest("[data-sellp]"); if (sp){ const p = findPos(sp.dataset.sellp); if (p){ st.oi = p.oi; const i = ev.markets.findIndex(x => x.id === p.mid); if (i >= 0 && i !== sel) select(i, p.oi); st.side = "sell"; st.type = "market"; st.unit = "usd"; st.amt = ""; st.sh = ""; st.exact = null; openTrade(true); } return; }
       const cc = t.closest("[data-cancel]"); if (cc){ cancelOrder(cc.dataset.cancel); return; }
     });
     timers.push(setInterval(() => { if (!document.hidden) liveChart(); }, 5000));

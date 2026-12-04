@@ -87,3 +87,6 @@ html:root :is(input,textarea,[contenteditable="true"],.sel-ok,.sel-ok *,.ai-bub,
 html:root[data-theme] .lqbox:not(.sm){width:auto;min-width:124px;max-width:min(200px,52vw);box-sizing:border-box}
 html:root[data-theme] .lqbox .lqb-s{padding-right:1px}
 html:root[data-theme] .lqbox .lqb-s .lqb-q{margin:0 0 0 6px!important}
+/* v8.2.2: chart help popups (Why Long / Short / Neutral) scroll inside their window */
+.lqpop .lqp-b{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y}
+.lqpop{touch-action:pan-y}

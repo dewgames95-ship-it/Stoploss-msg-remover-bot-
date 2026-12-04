@@ -974,3 +974,9 @@ body.pd-pm .pd-sec .pd-hc,body.pd-pm .pd-sec .pd-card{border-radius:max(8px,calc
 .pd-out-l .pd-ai b{display:inline;font-size:inherit;white-space:normal;overflow:visible;text-overflow:clip}
 .pd-out-l .pd-ai-pop b{color:#4FC3F7}
 .pd-out-l .pd-ai-p b{white-space:nowrap}
+
+/* v8.2.2: trade popup header (outcome + Market / Limit) */
+.pd-tp-sh{margin-bottom:0}
+.pd-tp-sht{font-size:16px;font-weight:700}
+.pd-tp-sht.up{color:var(--up)}
+.pd-tp-sht.down{color:var(--down)}
