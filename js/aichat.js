@@ -1221,7 +1221,7 @@ function dragBack(el){
 function placeBack(){
   const el = backEl; if (!el || el.hidden) return;
   if (backPos){ el.style.left = Math.min(backPos.left, innerWidth - el.offsetWidth - 8) + "px"; el.style.top = Math.min(backPos.top, innerHeight - el.offsetHeight - 8) + "px"; el.style.bottom = "auto"; return; }
-  const nav = document.getElementById("bnav"), navH = nav && getComputedStyle(nav).display !== "none" && !document.body.classList.contains("no-nav") ? nav.getBoundingClientRect().height : 0;
+  const nav = document.getElementById("bnav"), navH = nav && getComputedStyle(nav).display !== "none" && !document.body.classList.contains("no-nav") && nav.getBoundingClientRect().top > innerHeight / 2 ? nav.getBoundingClientRect().height : 0;
   let b = Math.round(navH + 12); el.style.bottom = `calc(${b}px + ${navH ? "0px" : "env(safe-area-inset-bottom)"})`;
   /* move up while something fixed and tappable (an order bar, a FAB) sits under the button */
   const fixedTap = n => { for (let x = n; x && x !== document.body && x !== document.documentElement; x = x.parentElement){ const cs = getComputedStyle(x); if (cs.position === "fixed" || cs.position === "sticky") return !!n.closest("button,a,input,select,textarea,[role=button],[data-go]") || x.offsetHeight < 260; } return false; };
