@@ -36,16 +36,28 @@ const ACCT = {
     location.reload();
   },
   /* v7.9: Demo refill (replaces the crypto deposit flow in Demo). Adds to the Demo Spot wallet. */
-  REFILL: [1000, 10000, 100000],
-  refillHtml(){ return `<div class="ac-refill"><div class="ac-rh">Refill demo balance</div><div class="ac-rb">${ACCT.REFILL.map(v => `<button type="button" data-refill="${v}">+ ${v.toLocaleString("en-IN")} USDT</button>`).join("")}</div></div>`; },
+  REFILL: [10, 50, 100, 1000, 5000], REFILL_MAX: 100000,
+  /* v8.3.1: pick a chip or type an amount, then Confirm (no deposit flow in Demo) */
+  refillHtml(){ return `<div class="ac-refill"><div class="ac-rh">Refill demo balance</div>
+    <div class="ac-ri"><input type="number" inputmode="decimal" min="1" max="${ACCT.REFILL_MAX}" step="any" placeholder="Enter amount" data-ramt aria-label="Refill amount"><span>USDT</span></div>
+    <div class="ac-rc">${ACCT.REFILL.map(v => `<button type="button" data-refill="${v}">${v.toLocaleString("en-IN")}</button>`).join("")}</div>
+    <div class="ac-re" data-rerr></div>
+    <button type="button" class="btn btn-primary btn-block ac-rok" data-rok disabled>Confirm</button></div>`; },
   refillBind(el){
-    el.querySelectorAll("[data-refill]").forEach(b => b.onclick = () => {
+    const inp = el.querySelector("[data-ramt]"), ok = el.querySelector("[data-rok]"), er = el.querySelector("[data-rerr]"); if (!inp || !ok) return;
+    const val = () => Math.round((parseFloat(inp.value) || 0) * 100) / 100;
+    const sync = () => { const v = val(); er.textContent = v > ACCT.REFILL_MAX ? `Maximum ${ACCT.REFILL_MAX.toLocaleString("en-IN")} USDT per refill` : "";
+      ok.disabled = !(v >= 1 && v <= ACCT.REFILL_MAX); ok.textContent = v >= 1 && v <= ACCT.REFILL_MAX ? `Confirm · add ${v.toLocaleString("en-IN")} USDT` : "Confirm";
+      el.querySelectorAll("[data-refill]").forEach(b => b.classList.toggle("on", +b.dataset.refill === v)); };
+    el.querySelectorAll("[data-refill]").forEach(b => b.onclick = () => { inp.value = b.dataset.refill; sync(); });
+    inp.oninput = sync; sync();
+    ok.onclick = () => {
       if (ACCT.isReal()) return;
-      const amt = +b.dataset.refill; if (!(amt > 0)) return;
+      const amt = val(); if (!(amt >= 1 && amt <= ACCT.REFILL_MAX)) return sync();
       store.addWallet("spot", amt, "Demo refill");
       try { (store.s.tx ||= []).unshift({id: U.uid(), kind: "deposit", amount: amt, coin: "USDT", method: "Demo refill", t: Date.now()}); store.save(); } catch {}
-      U.buzz && U.buzz(12); toast(`Added ${amt.toLocaleString("en-IN")} USDT to Demo Spot`, "ok"); U.closeLayer && U.closeLayer();
-    });
+      U.buzz && U.buzz(12); toast(`Added ${amt.toLocaleString("en-IN")} USDT to Demo Spot`, "ok"); inp.value = ""; sync(); U.closeLayer && U.closeLayer();
+    };
   },
   refillSheet(){ U.sheet("Refill demo balance", `<p class="ac-rp">Demo money only. Choose how much to add to your Demo Spot wallet.</p>${ACCT.refillHtml().replace('<div class="ac-rh">Refill demo balance</div>', "")}`, el => ACCT.refillBind(el)); },
   sheet(){

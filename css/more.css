@@ -300,3 +300,6 @@ a.pf-av{color:inherit}
 .ey-br:first-child i{background:var(--muted);opacity:.6}.ey-br b{text-align:right;color:var(--text);font-weight:600}
 @keyframes eyb{from{transform:scaleX(0)}}
 @media (prefers-reduced-motion:reduce){.ey-br i{animation:none}}
+
+/* v8.3.1 community */
+.cm-list{max-height:min(60vh,520px);overflow-y:auto;overscroll-behavior:contain}.cm-tx{white-space:pre-wrap;word-break:break-word;color:var(--text);margin-top:2px}.cm-team{display:inline-block;padding:1px 6px;border-radius:999px;font-size:10.5px;font-weight:700;color:var(--brand);background:color-mix(in srgb,var(--brand) 12%,transparent);vertical-align:1px}.cm-del{flex:none;width:30px;height:30px;display:grid;place-items:center;border-radius:8px;color:var(--muted);background:none}.cm-del:active{background:var(--hover)}

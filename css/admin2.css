@@ -1,5 +1,4 @@
-/* v7.1 admin panel: ALWAYS dark (the shell forces html[data-theme=dark] while open), app-style cards, tabs, icons */
-body.adm-mode{color-scheme:dark}
+/* v7.1 admin panel: app-style cards, tabs, icons. v8.3.1: follows the app theme and background (no forced dark) */
 body.adm-mode #bnav{display:none!important}
 body.adm-mode .app{padding:0 0 calc(74px + env(safe-area-inset-bottom));max-width:760px}
 body.adm-mode .au-banner{display:none}

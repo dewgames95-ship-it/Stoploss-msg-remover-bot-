@@ -568,9 +568,7 @@ Pages.settings = () => {
   if (st0.marginMode == null) st0.marginMode = "cross";
   if (st0.hideSmall == null) st0.hideSmall = false;
   if (st0.tips == null) st0.tips = true;
-  const SND_EV = [["open", "Order opened"], ["close", "Position closed"], ["win", "Trade won"], ["loss", "Trade lost"], ["alert", "Price alert"], ["notify", "Notification"], ["err", "Error"]];
   const CONF = [["market", "Market order", "Ask before placing a market order"], ["limit", "Limit order", "Ask before placing a limit order"], ["close", "Close position", "Ask before closing a position"], ["binary", "Up / Down trade", "Ask before opening a binary trade"], ["option", "Option trade", "Ask before opening an option trade"]];
-  const CHART = [["bs", "Buy / Sell markers", "Show your fills on the chart"], ["pos", "Position lines", "Entry price and liquidation lines"], ["ord", "Order lines", "Open limit orders on the chart"], ["hilo", "High / Low labels", "Highest and lowest visible price"], ["cd", "Candle countdown", "Time left on the current candle"]];
   const sg = (attr, val, items) => `<div class="pm-seg">${items.map(([k, n]) => `<button ${attr}="${k}" class="${String(val) === String(k) ? "on" : ""}">${n}</button>`).join("")}</div>`;
   const html = pwrap("Settings", `
     ${psec("Appearance",
@@ -582,8 +580,7 @@ Pages.settings = () => {
       `<button class="pm-row tap" data-guides><span class="pm-main"><span class="pm-t">Guides · 6</span><span class="pm-s" style="display:block">Replay the walkthrough of any screen.</span></span><span class="chev">${ic("chev", 16)}</span></button>` +
       `<button class="pm-row tap" data-tipsreset><span class="pm-main"><span class="pm-t">Reset all tips</span><span class="pm-s" style="display:block">Show every screen's guide again on your next visit.</span></span><span class="chev">${ic("chev", 16)}</span></button>`)}
     ${psec("Order confirmation", CONF.map(([k, n, s]) => prow(n, s, swb("confirm." + k, st0.confirm[k] !== false), "data-rsw")).join(""))}
-    ${psec("Sounds", prow("Sounds", "Master switch for all event sounds", swb("sound", st0.sound), "data-rsw") +
-      `<div id="pmSnd" class="${st0.sound ? "" : "dimmed"}">${SND_EV.map(([k, n]) => `<div class="pm-row ${st0.sound ? "" : "dim"}" data-rsw data-snd><div class="pm-main"><div class="pm-t">${n}</div></div><button class="pm-pv" data-pv="${k}" aria-label="Preview ${n}">${ic("play", 14)}</button>${swb("snd." + k, st0.snd[k] !== false)}</div>`).join("")}</div>`)}
+    ${psec("Sounds", prow("Sounds", "Turn every app sound on or off. Pick sounds one by one in Preferences → Notifications.", swb("sound", st0.sound), "data-rsw"))}
     ${psec("Haptics", prow("Vibration", "Vibrates on order fills, results and alerts, never on taps (Android only)", swb("haptic", st0.haptic), "data-rsw"))}
     ${psec("Trading defaults",
       prow("Default leverage", "Applied to new futures orders", `<div class="pm-step"><button data-lv="-1" aria-label="Decrease">${ic("minus", 16)}</button><input id="pmLev" type="number" inputmode="numeric" min="1" max="125" value="${st0.lev}" aria-label="Default leverage"><button data-lv="1" aria-label="Increase">${ic("plus", 16)}</button></div>`) +
@@ -591,7 +588,6 @@ Pages.settings = () => {
       prow("Default binary amount", "USDT per trade", `<input class="pm-num" id="pmAmt" type="number" inputmode="decimal" min="1" value="${st0.defAmt}" aria-label="Default binary amount">`) +
       prow("Default binary expiry", "", sg("data-de", st0.defExp, C.EXPIRIES.map(x => [x, x < 60 ? x + "s" : x / 60 + "m"]))) +
       prow("Hide small balances", "Hide assets worth less than 1 USDT", swb("hideSmall", st0.hideSmall), "data-rsw"))}
-    ${psec("Chart", CHART.map(([k, n, s]) => prow(n, s, swb("chart." + k, st0.chart[k] !== false), "data-rsw")).join(""))}
     ${psec("Privacy", prow("Hide balances", "Mask balances across the app", swb("hideBal", st0.hideBal), "data-rsw"))}
     ${psec("Data",
       `${window.ACCT && ACCT.isReal() ? "" : `<button class="pm-row tap" data-reset><span class="pm-main"><span class="pm-t pm-danger">Reset demo account</span><span class="pm-s" style="display:block">Balance back to ${money(C.START_BALANCE)} USDT, positions and history cleared. Settings are kept.</span></span><span class="chev">${ic("chev", 16)}</span></button>`}
@@ -683,35 +679,49 @@ Pages.support = () => {
 
 /* ---------- Community ---------- */
 Pages.community = () => {
-  const CH = [["announce", "Announcements", "Product news and updates", "12.4k"], ["crypto", "Crypto traders", "BTC, ETH, SOL setups", "48.1k"], ["forex", "Forex desk", "Majors and sessions", "21.7k"], ["strategy", "Strategy lab", "Share and test ideas", "9.8k"]];
-  const SEED = {
-    announce:[["NovaTrade Team", "New: 4h candles for gold & silver are live."], ["NovaTrade Team", "Tip: use the Tick chart for 30s trades and 1m candles for 5m trades."]],
-    crypto:[["Arjun", "BTC holding the range. Waiting for a breakout before going Up."], ["Mia", "SOL momentum looks strong on 15s candles."], ["Leo", "Don't over-trade. 2% of balance per trade max."]],
-    forex:[["Sara", "EUR/USD quiet in the Asian session, better moves at London open."], ["Kenji", "USD/JPY respecting the high of the day."]],
-    strategy:[["Priya", "Trend follow on 1m + 5m expiry has been my best combo so far."], ["Omar", "Testing a reversal strategy with 5 USDT size."]]
-  };
-  const LEAD = [["CryptoQueen", 18420], ["PipHunter", 12960], ["Satoshi_Jr", 9875], ["GoldBug", 7340], ["TrendRider", 6210]];
+  /* v8.3.1: real shared channels on the server (no fake members, messages or leaderboard) */
+  const CH = [["announce", "Announcements", "Product news from the team"], ["crypto", "Crypto traders", "BTC, ETH, SOL setups"], ["forex", "Forex desk", "Majors and sessions"], ["strategy", "Strategy lab", "Share and test ideas"]];
+  const signedIn = () => { try { return !!(window.Cloud && Cloud.on && Cloud.token && Cloud.token()); } catch { return false; } };
+  const call = (p, b) => Cloud.call(p, b || {});
+  const ago = t => { if (!t) return ""; const d = Date.now() - t; if (d < 60e3) return "just now"; if (d < 3600e3) return Math.floor(d / 60e3) + "m ago"; if (d < 864e5) return Math.floor(d / 3600e3) + "h ago"; return Math.floor(d / 864e5) + "d ago"; };
   const html = pwrap("Community", `
-    <section class="pm-sec"><div class="pm-pad row" style="gap:12px"><div class="grow"><div class="pm-t" style="font-size:16px;font-weight:600">${esc(C.APP_NAME)} Community</div><div class="pm-s">Discuss setups with other traders</div></div><button class="pm-btn" data-join></button></div></section>
-    ${psec("Channels", CH.map(([k, n, d, m]) => `<button class="pm-row tap" data-ch="${k}"><span class="pm-main"><span class="pm-t">${n}</span><span class="pm-s" style="display:block">${d} · ${m} members</span></span><span class="chev">${ic("chev", 16)}</span></button>`).join(""))}
-    ${psec("Weekly leaderboard", `<div id="lb"></div>`)}
-    ${psec("Community rules", `<p class="pm-note" style="padding:8px 0 12px">Be respectful. No spam or promotions. No requests for financial advice. Share results honestly.</p>`)}`);
+    <section class="pm-sec"><div class="pm-pad row" style="gap:12px"><div class="grow"><div class="pm-t" style="font-size:16px;font-weight:600">${esc(C.APP_NAME)} Community</div><div class="pm-s" id="cmMem">Discuss setups with other traders</div></div><button class="pm-btn" data-join hidden></button></div></section>
+    ${psec("Channels", CH.map(([k, n, d]) => `<button class="pm-row tap" data-ch="${k}"><span class="pm-main"><span class="pm-t">${n}</span><span class="pm-s" style="display:block" data-chs="${k}">${d}</span></span><span class="chev">${ic("chev", 16)}</span></button>`).join(""))}
+    ${psec("Most active this week", `<div id="lb"><p class="pm-note" style="padding:8px 0 12px">No messages yet this week.</p></div>`)}
+    ${psec("Community rules", `<p class="pm-note" style="padding:8px 0 12px">Be respectful. No spam, links or promotions. No requests for financial advice. Share results honestly.</p>`)}`);
   return {html, title:"Community", mount(r){
-    const s = S(), $ = q => r.querySelector(q);
-    const renderJoin = () => { const b = $("[data-join]"); b.innerHTML = s.joined ? ic("check", 14) + " Joined" : "Join"; b.classList.toggle("line", !!s.joined); };
-    renderJoin();
-    $("[data-join]").onclick = () => { s.joined = !s.joined; store.save(); renderJoin(); toast(s.joined ? "You joined the community" : "You left the community", s.joined ? "ok" : "info"); };
-    const net = E.stats().net;
-    const rows = [...LEAD, [s.profile.name + " (You)", Math.round(net)]].sort((a, b) => b[1] - a[1]);
-    $("#lb").innerHTML = rows.map(([n, v], i) => `<div class="pm-row" style="min-height:46px"><span class="pm-rank ${i < 3 ? "t" : ""}">${i + 1}</span><span class="pm-main pm-t ellipsis" style="font-weight:${n.includes("(You)") ? 700 : 500}">${esc(n)}</span><b class="mono ${v >= 0 ? "up" : "down"}">${signed(v, 0)}</b></div>`).join("");
+    const $ = q => r.querySelector(q); let st = null;
+    const render = () => {
+      if (!st) return;
+      $("#cmMem").textContent = st.members ? `${st.members.toLocaleString("en-IN")} member${st.members === 1 ? "" : "s"}` : "Be the first to join";
+      const b = $("[data-join]"); b.hidden = false; b.innerHTML = st.joined ? ic("check", 14) + " Joined" : "Join"; b.classList.toggle("line", !!st.joined);
+      CH.forEach(([k, , d]) => { const x = st.ch[k] || {}, el = r.querySelector(`[data-chs="${k}"]`); if (el) el.textContent = x.n ? `${d} · last message ${ago(x.t)}` : `${d} · no messages yet`; });
+      $("#lb").innerHTML = st.top && st.top.length ? st.top.map((x, i) => `<div class="pm-row" style="min-height:46px"><span class="pm-rank ${i < 3 ? "t" : ""}">${i + 1}</span><span class="pm-main pm-t ellipsis">${esc(x.name)}</span><b class="num">${x.n} msg${x.n === 1 ? "" : "s"}</b></div>`).join("") : `<p class="pm-note" style="padding:8px 0 12px">No messages yet this week.</p>`;
+    };
+    const load = () => signedIn() ? call("community/state").then(j => { if (j && !j.error){ st = j; if (r.isConnected) render(); } }).catch(() => {}) : null;
+    if (!signedIn()) $("#cmMem").textContent = "Log in to chat with other traders"; else load();
+    const needLogin = () => { toast("Log in to join the community chat", "info"); try { sessionStorage.setItem("nt_ret", "#/community"); } catch {} location.hash = "#/login"; };
+    $("[data-join]").onclick = () => { if (!signedIn()) return needLogin(); const on = !(st && st.joined);
+      call("community/join", {on}).then(j => { if (j && j.error) return toast(j.error, "bad"); st = j; render(); toast(on ? "You joined the community" : "You left the community", on ? "ok" : "info"); }).catch(() => toast("Network error. Try again.", "bad")); };
     r.querySelectorAll("[data-ch]").forEach(b => b.onclick = () => {
-      const k = b.dataset.ch, name = CH.find(c => c[0] === k)[1];
-      const msgs = () => [...SEED[k].map(([a, m]) => ({a, m, t:null})), ...s.posts.filter(p => p.ch === k)].map(x => `<div class="pm-row" style="align-items:flex-start;padding:10px 0"><span class="pm-av" style="width:32px;height:32px;font-size:13px">${esc(x.a[0])}</span><div class="pm-main"><div class="pm-t">${esc(x.a)} ${x.t ? `<span class="pm-s">${U.timeStr(x.t)}</span>` : ""}</div><div class="pm-s" style="font-size:13px;color:var(--text-2)">${esc(x.m)}</div></div></div>`).join("");
-      U.sheet(name, `<div id="cm">${msgs()}</div><form class="row" id="cf" style="margin-top:12px;position:sticky;bottom:0;background:var(--card);padding-top:8px"><input class="pm-in grow" id="ci" maxlength="200" placeholder="Write a message" aria-label="Message"><button class="btn btn-primary" style="height:46px;border-radius:10px" aria-label="Send">${ic("send", 18)}</button></form>`, el => {
-        el.querySelector("#cf").onsubmit = e => { e.preventDefault(); const v = el.querySelector("#ci").value.trim(); if (!v) return toast("Message can't be empty", "bad");
-          if (!s.joined){ s.joined = true; renderJoin(); }
-          s.posts.push({ch:k, a:s.profile.name, m:v, t:Date.now()}); s.posts = s.posts.slice(-100); store.save();
-          el.querySelector("#cm").innerHTML = msgs(); el.querySelector("#ci").value = ""; toast("Message posted", "ok", 1400); };
+      if (!signedIn()) return needLogin();
+      const k = b.dataset.ch, name = CH.find(c => c[0] === k)[1], canPost = k !== "announce" || (st && st.admin);
+      let last = 0, timer = 0, list = [];
+      const row = x => `<div class="pm-row cm-msg" style="align-items:flex-start;padding:10px 0" data-mid="${x.id}"><span class="pm-av" style="width:32px;height:32px;font-size:13px">${esc((x.name || "?")[0])}</span><div class="pm-main"><div class="pm-t">${esc(x.name)}${x.team ? ` <span class="cm-team">Team</span>` : ""} <span class="pm-s">${ago(x.t)}</span></div><div class="pm-s cm-tx">${esc(x.text)}</div></div>${x.mine || (st && st.admin) ? `<button class="cm-del" data-del="${x.id}" aria-label="Delete message">${ic("trash", 14)}</button>` : ""}</div>`;
+      const paint = el => { const box = el.querySelector("#cm"); if (!box) return; const atEnd = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
+        box.innerHTML = list.length ? list.map(row).join("") : `<p class="pm-note" style="padding:18px 0;text-align:center">No messages yet.${canPost ? " Start the conversation." : ""}</p>`; if (atEnd) box.scrollTop = box.scrollHeight; };
+      const pull = (el, full) => call("community/list", {ch: k, after: full ? 0 : last}).then(j => { if (!j || j.error || !el.isConnected) return;
+        list = full ? j.msgs : list.concat(j.msgs).slice(-150); if (list.length) last = list[list.length - 1].id; if (full || j.msgs.length) paint(el); }).catch(() => {});
+      U.sheet(name, `<div id="cm" class="cm-list"><p class="pm-note" style="padding:18px 0;text-align:center">Loading…</p></div>${canPost ? `<form class="row" id="cf" style="margin-top:12px;position:sticky;bottom:0;background:var(--card);padding-top:8px"><input class="pm-in grow" id="ci" maxlength="300" placeholder="Write a message" aria-label="Message"><button class="btn btn-primary" style="height:46px;border-radius:10px" aria-label="Send">${ic("send", 18)}</button></form>` : `<p class="pm-note" style="padding:10px 0 4px;text-align:center">Only the team posts in Announcements.</p>`}`, el => {
+        pull(el, true);
+        const tick = () => { if (!el.isConnected) return clearInterval(timer); if (!document.hidden) pull(el, false); };
+        timer = setInterval(tick, 5000);
+        el.addEventListener("click", e => { const d = e.target.closest("[data-del]"); if (!d) return;
+          call("community/del", {id: +d.dataset.del}).then(j => { if (j && j.error) return toast(j.error, "bad"); list = list.filter(x => x.id !== +d.dataset.del); paint(el); load(); }).catch(() => toast("Network error. Try again.", "bad")); });
+        const f = el.querySelector("#cf"); if (f) f.onsubmit = e => { e.preventDefault(); const inp = el.querySelector("#ci"), v = inp.value.trim(); if (!v) return toast("Message can't be empty", "bad");
+          const btn = f.querySelector("button"); btn.disabled = true;
+          call("community/post", {ch: k, text: v}).then(j => { btn.disabled = false; if (j && j.error) return toast(j.error, "bad"); inp.value = ""; pull(el, false).then(() => { const box = el.querySelector("#cm"); if (box) box.scrollTop = box.scrollHeight; }); load(); })
+            .catch(() => { btn.disabled = false; toast("Network error. Try again.", "bad"); }); };
       });
     });
   }};

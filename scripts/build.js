@@ -53,7 +53,9 @@ for (const f of ADMIN_JS) fs.rmSync(path.join(DIST, f), { force: true });   /* v
   const sec = [...w.match(/const SEC = \{([\s\S]*?)\n\};/)[1].matchAll(/"([a-z-]+)":\s*(?:"([^"]*)"|CSP)/g)].map(m => `  ${m[1]}: ${m[2] === undefined ? csp : m[2]}`);
   if (sec.length < 6) throw new Error("build: could not read security headers from backend/worker.js");
   const cspR = csp.replace("script-src 'self'", "script-src 'self' 'unsafe-inline'").replace("frame-ancestors 'none'", "frame-ancestors 'self'");   /* = CSP_RACER in backend/worker.js */
-  fs.writeFileSync(path.join(DIST, "_headers"), "/*\n" + sec.join("\n") + "\n\n/racer/*\n  ! content-security-policy\n  ! x-frame-options\n  content-security-policy: " + cspR + "\n  x-frame-options: SAMEORIGIN\n");
+  fs.writeFileSync(path.join(DIST, "_headers"), "/*\n" + sec.join("\n") + "\n\n/racer/*\n  ! content-security-policy\n  ! x-frame-options\n  content-security-policy: " + cspR + "\n  x-frame-options: SAMEORIGIN\n"
+    /* v8.3.1: logos, flags, icons and game images rarely change: browsers keep them 7 days instead of re-checking every visit */
+    + "\n/assets/*\n  cache-control: public, max-age=604800\n\n/racer/assets/*\n  cache-control: public, max-age=604800\n");
 }
 fs.writeFileSync(path.join(DIST, "app.min.css"), cssOut);
 
@@ -61,7 +63,11 @@ let out = html;
 let firstCss = true, firstJs = true;
 out = out.replace(cssRe, () => firstCss ? (firstCss = false, `<link rel="stylesheet" href="app.min.css?v=${ver}">\n`) : "");
 out = out.replace(jsRe, () => firstJs ? (firstJs = false, `<script src="app.min.js?v=${ver}"></script>\n`) : "");
-fs.writeFileSync(path.join(DIST, "index.html"), out);
+/* v8.3.1: share cards need absolute URLs. The site address comes from android/app.properties (siteUrl), the one place a new owner sets their domain. */
+let SITE = ""; try { SITE = (/^siteUrl=(\S+)/m.exec(fs.readFileSync(path.join(ROOT, "android/app.properties"), "utf8")) || [])[1] || ""; } catch {}
+if (SITE && !SITE.endsWith("/")) SITE += "/";
+const outSeo = SITE ? out.replace('<meta property="og:image" content="assets/og.jpg">', `<meta property="og:image" content="${SITE}assets/og.jpg">\n<meta property="og:url" content="${SITE}">\n<link rel="canonical" href="${SITE}">`) : out;
+fs.writeFileSync(path.join(DIST, "index.html"), outSeo);
 
 const kb = n => (n / 1024).toFixed(0) + " KB";
 const srcJs = jsFiles.reduce((a, f) => a + fs.statSync(path.join(ROOT, f)).size, 0);

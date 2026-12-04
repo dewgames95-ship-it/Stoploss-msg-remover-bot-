@@ -39,7 +39,7 @@ export function routes(R, ctx){
   const REF_DEF = {base: 40, boost: 60, need: 5, minDep: 20, minVol: 100, over: {}};
   async function refCfg(db){ const c = Object.assign({}, REF_DEF, await gcfg(db, "nt_adm_ref")); c.over = c.over || {}; ["base", "boost", "need", "minDep", "minVol"].forEach(k => { c[k] = +c[k] >= 0 ? +c[k] : REF_DEF[k]; }); return c; }
   const LEDGER_P = {futures: "fut", spot: "spot", binary: "bin", options: "opt", cfd: "cfd"};
-  /* friends of a referral code with deposit + volume. Volume = recorded activity, or (TODO until the trade engines call ctx.recordActivity) the money moved by trade ledger rows */
+  /* friends of a referral code with deposit + volume. v8.3.1: volume = only the activity each engine records on a real fill (ctx.recordActivity) */
   async function friends(db, code, ownerId){
     if (!code) return [];
     const us = (await db.prepare("SELECT id, name, email, created FROM users WHERE ref = ? AND id != ? AND role != 'admin' LIMIT 200").bind(code, ownerId || "").all()).results;
@@ -47,12 +47,10 @@ export function routes(R, ctx){
     const ids = us.map(u => u.id), ph = ids.map(() => "?").join(",");
     const dep = (await db.prepare(`SELECT uid, SUM(s) s FROM (SELECT uid, amt s FROM deposits WHERE status = 'credited' UNION ALL SELECT uid, usd s FROM hd_dep WHERE status = 'credited') WHERE uid IN (${ph}) GROUP BY uid`).bind(...ids).all().catch(() => ({results: []}))).results;
     const act = (await db.prepare(`SELECT uid, p, v, f FROM act_tot WHERE uid IN (${ph})`).bind(...ids).all()).results;
-    const led = (await db.prepare(`SELECT uid, w, SUM(-amt) s FROM ledger WHERE amt < 0 AND uid IN (${ph}) AND w IN ('futures','spot','binary','options','cfd') AND (kind LIKE 'trade%' OR kind LIKE 'open%') GROUP BY uid, w`).bind(...ids).all()).results;
     const comm = (await db.prepare("SELECT aid, earned FROM ref_comm WHERE code = ?").bind(code).all()).results;
     return us.map(u => {
       const p = {}; let fee = 0;
       act.filter(a => a.uid === u.id).forEach(a => { if (a.p !== "earn") p[a.p] = a.v; fee += a.f; });
-      led.filter(a => a.uid === u.id).forEach(a => { const k = LEDGER_P[a.w]; p[k] = Math.max(p[k] || 0, a.s / 1e6); });
       const d = (dep.find(x => x.uid === u.id) || {s: 0}).s / 1e6, vol = r2(Object.values(p).reduce((a, b) => a + b, 0));
       return {id: u.id, name: u.name, email: u.email, createdAt: u.created, dep: r2(d), vol, fee: r6(fee), p, comm: r6((comm.find(x => x.aid === u.id) || {earned: 0}).earned)};
     });
@@ -563,7 +561,7 @@ export function routes(R, ctx){
     {id: "bin", m: "bin", per: 100, amt: 1, cap: 10, kind: "bonus", w: "binary"}, {id: "pred", m: "pred", per: 100, amt: 1, cap: 10, kind: "bonus", w: "predict"},
     {id: "race", m: "races", per: 5, amt: 1, cap: 5, kind: "bonus", w: "games"}, {id: "win", m: "wins", per: 3, amt: 2, cap: 6, kind: "bonus", w: "games"},
     {id: "stake", type: "once", m: "stake1", per: 50, amt: 2, kind: "cash", w: "spot"}, {id: "stake5", type: "once", m: "stakeT", per: 500, amt: 5, kind: "cash", w: "spot"},
-    {id: "copy1", type: "once", m: "copyD", per: 1, amt: 2, kind: "bonus", w: "futures"}, {id: "copy5", type: "once", m: "copyD", per: 5, amt: 8, kind: "bonus", w: "futures"},
+    {id: "copy1", type: "once", m: "copyD", per: 1, amt: 0.5, kind: "bonus", w: "futures"}, {id: "copy5", type: "once", m: "copyD", per: 5, amt: 2, kind: "bonus", w: "futures"},
     {id: "ref1", type: "once", m: "valid", per: 1, amt: 5, kind: "cash", w: "spot"}, {id: "ref5", type: "once", m: "valid", per: 5, amt: 30, kind: "cash", w: "spot"}];
   const BW = ["futures", "binary", "options", "cfd", "predict", "games"];
   const VOL_M = new Set(["fut", "spot", "cfd", "opt", "bin", "pred"]), VOL_T = TASKS.filter(t => t.type !== "once" && VOL_M.has(t.m)).map(t => t.id);
@@ -575,9 +573,10 @@ export function routes(R, ctx){
   }
   async function myTotals(db, uid){
     const tot = {}; (await db.prepare("SELECT p, v, f, n, w FROM act_tot WHERE uid = ?").bind(uid).all()).results.forEach(a => { tot[a.p] = {v: a.v, f: a.f, n: a.n, w: a.w}; });
-    /* TODO: until the trade engines call ctx.recordActivity, volume = money moved by their trade ledger rows (kinds trade% / open% / order%) */
-    (await db.prepare("SELECT w, SUM(-amt) s FROM ledger WHERE uid = ? AND amt < 0 AND w IN ('futures','spot','binary','options','cfd') AND (kind LIKE 'trade%' OR kind LIKE 'open%') GROUP BY w").bind(uid).all()).results.forEach(x => {
-      const k = LEDGER_P[x.w], t = tot[k] || (tot[k] = {v: 0, f: 0, n: 0, w: 0}); t.v = Math.max(t.v, x.s / 1e6); });
+    /* v8.3.1: AI copy days = longest single copy (running or closed) on the server copy engine */
+    try { await cpTable(db); let ms = 0, t = now();
+      for (const r of (await db.prepare("SELECT v FROM cp_pos WHERE uid = ?").bind(uid).all()).results){ const c = P(r.v, {}); if (+c.since > 0) ms = Math.max(ms, (+c.end || t) - +c.since); }
+      tot.copy = {v: 0, f: 0, n: 0, w: 0, d: Math.floor(ms / 864e5)}; } catch {}
     return tot;
   }
   async function rwState(db, me){
@@ -603,7 +602,7 @@ export function routes(R, ctx){
     switch (m){
       case "races": return (t.game && t.game.n) || 0; case "wins": return (t.game && t.game.w) || 0;
       case "stake1": return (t.earn && t.earn.w) || 0; case "stakeT": return (t.earn && t.earn.v) || 0;
-      case "copyD": return 0;   /* TODO: AI copy trading engine (not on the server yet) */
+      case "copyD": return (t.copy && t.copy.d) || 0;
       case "valid": return valid; default: return (t[m] && t[m].v) || 0;
     }
   }
@@ -690,6 +689,53 @@ export function routes(R, ctx){
     await notify(db, uid, "Copy trading closed", `${c.name}: ${pnl >= 0 ? "+" : ""}${r2(pnl)} USDT${reason && reason !== "Manual" ? " (" + reason + ")" : ""}`, pnl >= 0 ? "ok" : "bad", "#/copy/my");
     return h;
   }
+  /* ---------- v8.3.1 Community: real shared channels (no fake members or messages) ---------- */
+  const CM_CH = ["announce", "crypto", "forex", "strategy"];
+  let CMT = false;
+  async function cmTable(db){ if (CMT) return; await db.batch([
+    db.prepare("CREATE TABLE IF NOT EXISTS cm_msg (id INTEGER PRIMARY KEY AUTOINCREMENT, ch TEXT NOT NULL, uid TEXT NOT NULL, name TEXT NOT NULL, text TEXT NOT NULL, t INTEGER NOT NULL, del INTEGER NOT NULL DEFAULT 0)"),
+    db.prepare("CREATE INDEX IF NOT EXISTS cm_msg_ch ON cm_msg (ch, id)"),
+    db.prepare("CREATE TABLE IF NOT EXISTS cm_join (uid TEXT PRIMARY KEY, t INTEGER NOT NULL)")]); CMT = true; }
+  const cmName = me => { const n = String(me.name || "").replace(/\s+/g, " ").trim(); return (n && !/@/.test(n) ? n : "Trader " + String(me.id || "").slice(-4).toUpperCase()).slice(0, 24); };
+  const cmOut = (m, me) => ({id: m.id, ch: m.ch, name: m.name, text: m.text, t: m.t, mine: m.uid === me.id, team: !!m.team});
+  R["community/state"] = async ({db, me}) => {
+    await cmTable(db); const wk = now() - 7 * 864e5;
+    const mem = await db.prepare("SELECT COUNT(*) n FROM cm_join").first(), j = await db.prepare("SELECT 1 FROM cm_join WHERE uid = ?").bind(me.id).first();
+    const last = (await db.prepare("SELECT ch, MAX(t) t, COUNT(*) n FROM cm_msg WHERE del = 0 GROUP BY ch").all()).results;
+    const top = (await db.prepare("SELECT name, COUNT(*) n FROM cm_msg WHERE del = 0 AND t > ? AND ch != 'announce' GROUP BY uid ORDER BY n DESC LIMIT 5").bind(wk).all()).results;
+    return {members: mem ? mem.n : 0, joined: !!j, admin: me.role === "admin", ch: Object.fromEntries(CM_CH.map(k => { const x = last.find(y => y.ch === k); return [k, {n: x ? x.n : 0, t: x ? x.t : 0}]; })), top};
+  };
+  R["community/join"] = async ({db, body, me}) => {
+    real(me); await limit(db, "cmj:" + me.id, 20, 60e3); await cmTable(db);
+    if (body.on === false) await db.prepare("DELETE FROM cm_join WHERE uid = ?").bind(me.id).run();
+    else await db.prepare("INSERT OR IGNORE INTO cm_join (uid, t) VALUES (?, ?)").bind(me.id, now()).run();
+    return R["community/state"]({db, me});
+  };
+  R["community/list"] = async ({db, body, me}) => {
+    await cmTable(db); const ch = String(body.ch || ""); if (!CM_CH.includes(ch)) throw new E("Channel not found");
+    const after = Math.max(0, +body.after || 0);
+    const rows = after ? (await db.prepare("SELECT m.*, (u.role = 'admin') team FROM cm_msg m LEFT JOIN users u ON u.id = m.uid WHERE m.ch = ? AND m.id > ? AND m.del = 0 ORDER BY m.id LIMIT 100").bind(ch, after).all()).results
+      : (await db.prepare("SELECT * FROM (SELECT m.*, (u.role = 'admin') team FROM cm_msg m LEFT JOIN users u ON u.id = m.uid WHERE m.ch = ? AND m.del = 0 ORDER BY m.id DESC LIMIT 60) ORDER BY id").bind(ch).all()).results;
+    return {msgs: rows.map(m => cmOut(m, me)), admin: me.role === "admin"};
+  };
+  R["community/post"] = async ({db, body, me, env}) => {
+    real(me); await cmTable(db);
+    const ch = String(body.ch || ""); if (!CM_CH.includes(ch)) throw new E("Channel not found");
+    if (ch === "announce" && me.role !== "admin") throw new E("Only the team posts in Announcements");
+    const text = String(body.text || "").replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, "").replace(/\n{3,}/g, "\n\n").trim();
+    if (!text) throw new E("Message can't be empty"); if (text.length > 300) throw new E("Keep messages under 300 characters");
+    if (me.role !== "admin" && /(https?:\/\/|www\.|t\.me\/|\b[\w-]+\.(com|net|org|io|xyz|ru|cn|me|app|link|ly)\b)/i.test(text)) throw new E("Links are not allowed in community messages");
+    await limit(db, "cmp:" + me.id, 5, 60e3); await limit(db, "cmpd:" + me.id, 100, 864e5);
+    const dup = await db.prepare("SELECT 1 FROM cm_msg WHERE uid = ? AND text = ? AND t > ?").bind(me.id, text, now() - 10 * 60e3).first(); if (dup) throw new E("You already posted this message");
+    await db.prepare("INSERT OR IGNORE INTO cm_join (uid, t) VALUES (?, ?)").bind(me.id, now()).run();
+    const r = await db.prepare("INSERT INTO cm_msg (ch, uid, name, text, t) VALUES (?, ?, ?, ?, ?)").bind(ch, me.id, me.role === "admin" ? String((env && env.APP_NAME) || "NovaTrade").slice(0, 18) + " Team" : cmName(me), text, now()).run();
+    return {id: r.meta.last_row_id};
+  };
+  R["community/del"] = async ({db, body, me}) => {
+    await cmTable(db); const id = +body.id || 0, m = await db.prepare("SELECT uid FROM cm_msg WHERE id = ?").bind(id).first(); if (!m) throw new E("Message not found");
+    if (m.uid !== me.id && me.role !== "admin") throw new E("Not allowed", 403);
+    await db.prepare("UPDATE cm_msg SET del = 1 WHERE id = ?").bind(id).run(); return {ok: true};
+  };
   R["copy/state"] = async ({db, me}) => cpState(db, me.id);
   R["copy/start"] = async ({db, body, me}) => {
     real(me); await limit(db, "cp:" + me.id, 30, 60e3); await cpTable(db);

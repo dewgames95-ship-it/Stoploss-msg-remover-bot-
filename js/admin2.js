@@ -702,10 +702,9 @@ V.settings = () => {
 /* ---------- router ---------- */
 let forced = null, pollT = 0, lastEv = 0, gsOff = null;
 function setAdminBody(on){
+  /* v8.3.1: the admin panel follows the app theme (light / dark) and background; it no longer forces dark */
   document.body.classList.toggle("adm-mode", !!on);
-  const el = document.documentElement;
-  if (on){ if (forced == null) forced = el.dataset.theme || "dark"; el.dataset.theme = "dark"; const m = document.querySelector('meta[name="theme-color"]'); if (m) m.content = "#1F2630"; }
-  else { if (forced != null){ el.dataset.theme = forced; forced = null; const m = document.querySelector('meta[name="theme-color"]'); if (m) m.content = forced === "light" ? "#F5F7FB" : "#1F2630"; } document.getElementById("a2nav")?.remove(); }
+  if (!on) document.getElementById("a2nav")?.remove();
 }
 const ROUTES = {"": "dash", users:"users", user:"user", trading:"trading", games:"trading", predict:"trading", finance:"finance", requests:"requests", notifs:"notifs", brand:"brand", ai:"ai", hdw:"hdw", settings:"settings", promo:"promo", banners:"banners", realfin:"realfin", logs:"logs"};   /* v7.6.5: promo + banners screens live in js/admin4.js */
 Pages.admin = (p = []) => {

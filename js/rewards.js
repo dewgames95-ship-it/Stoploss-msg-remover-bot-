@@ -45,8 +45,8 @@ const TASKS = [
   {id:"win", g:"game", m:"wins", ic:"trophy", t:"Win races", d:"Every {per} races won in Money Game", per:3, amt:2, cap:6, kind:"bonus", w:"games", go:"#/racer", u:"wins"},
   {id:"stake", g:"earn", type:"once", m:"stake1", ic:"earn", t:"Subscribe to locked staking", d:"Lock at least {per} USDT in one locked Earn product", per:50, amt:2, kind:"cash", w:"spot", go:"#/earn", u:"USDT"},
   {id:"stake5", g:"earn", type:"once", m:"stakeT", ic:"vault", t:"Lock 500 USDT in staking", d:"Subscribe {per} USDT in total to locked Earn products", per:500, amt:5, kind:"cash", w:"spot", go:"#/earn", u:"USDT"},
-  {id:"copy1", g:"copy", type:"once", m:"copyD", ic:"users", t:"Copy an AI trader for 1 day", d:"Keep one AI copy running for {per} day", per:1, amt:2, kind:"bonus", w:"futures", go:"#/copy", u:"days"},
-  {id:"copy5", g:"copy", type:"once", m:"copyD", ic:"rocket", t:"Copy an AI trader for 5 days", d:"Keep one AI copy running for {per} days", per:5, amt:8, kind:"bonus", w:"futures", go:"#/copy", u:"days"},
+  {id:"copy1", g:"copy", type:"once", m:"copyD", ic:"users", t:"Copy an AI trader for 1 day", d:"Keep one AI copy running for {per} day", per:1, amt:0.5, kind:"bonus", w:"futures", go:"#/copy", u:"days"},
+  {id:"copy5", g:"copy", type:"once", m:"copyD", ic:"rocket", t:"Copy an AI trader for 5 days", d:"Keep one AI copy running for {per} days", per:5, amt:2, kind:"bonus", w:"futures", go:"#/copy", u:"days"},
   {id:"ref1", g:"ref", type:"once", m:"valid", ic:"share", t:"Invite 1 valid friend", d:"{per} friend who deposits and trades", per:1, amt:5, kind:"cash", w:"spot", go:"#/referral", u:"valid"},
   {id:"ref5", g:"ref", type:"once", m:"valid", ic:"crown", t:"Invite 5 valid friends", d:"{per} friends who deposit and trade", per:5, amt:30, kind:"cash", w:"spot", go:"#/referral", u:"valid"}
 ];

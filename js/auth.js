@@ -131,6 +131,7 @@ function authPage(mode){
       ${reg ? `<div class="au-field"><label for="auC">Confirm password</label>${pw("auC", "Re-enter password", "new-password")}<div class="au-err"></div></div>
       <div class="au-ref" id="auRef"><button type="button" class="au-reft" data-ref>Referral ID (Optional) <span>${SV.chev}</span></button><div class="au-refb"><div class="au-input"><input id="auR" maxlength="16" placeholder="Enter referral code" autocapitalize="characters"></div></div></div>
       <div class="au-field au-agree"><label class="au-chk"><input type="checkbox" id="auA"><i></i><span>I agree to the <a href="#/about" data-terms>Terms of Use</a> &amp; <a href="#/about" data-terms>Privacy Notice</a></span></label><div class="au-err"></div></div>` : `<div class="au-forgot"><button type="button" data-forgot>Forgot password?</button></div>`}
+      <input class="au-hp" id="auHp" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
       <div class="au-err au-form-err" id="auFE" role="alert"></div>
       <button class="btn btn-primary au-btn au-main" type="submit"><span>${reg ? "Create Account" : "Log In"}</span></button>
     </form>
@@ -170,10 +171,13 @@ function authPage(mode){
       q("[data-ref]").onclick = () => q("#auRef").classList.toggle("open");
       const m = (location.hash.match(/ref=([\w-]+)/) || [])[1] || sessionStorage.getItem("ntRef"); if (m){ ids.r.value = m.toUpperCase(); q("#auRef").classList.add("open"); }
     }
+    const t0 = Date.now();
     f.onsubmit = async e => {
       e.preventDefault(); let bad = null;
       keys.forEach(k => { const m = V[k](); setErr(ids[k], m); if (m && !bad) bad = ids[k]; });
       if (bad){ bad.focus?.(); U.buzz?.("err"); return; }
+      /* v8.3.1 anti-spam: bots fill the hidden field or submit the sign-up form instantly */
+      if (reg && ((q("#auHp") && q("#auHp").value) || Date.now() - t0 < 1500)){ q("#auFE").textContent = "Please wait a moment and try again."; return; }
       const btn = q(".au-main"); btn.disabled = true; btn.classList.add("busy");
       await ready; const email = norm(ids.e.value), fe = q("#auFE");
       const fail = (m, el) => { btn.disabled = false; btn.classList.remove("busy"); if (el) setErr(el, m); else fe.textContent = m; U.buzz?.("err"); };

@@ -43,6 +43,9 @@ export default {
   async fetch(request, env){
     const u = new URL(request.url);
     if (u.pathname.startsWith("/api/")) return secure(await handleApi(request, env, u.pathname.slice(5)));
+    /* v8.3.1: crawler files for whatever domain the site runs on (no static copy, so a new domain needs no edit) */
+    if (u.pathname === "/robots.txt") return secure(new Response(`User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /racer/\n\nSitemap: ${u.origin}/sitemap.xml\n`, {headers: {"content-type": "text/plain; charset=utf-8", "cache-control": "public, max-age=3600"}}));
+    if (u.pathname === "/sitemap.xml") return secure(new Response(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n  <url><loc>${u.origin}/</loc><changefreq>weekly</changefreq><priority>1.0</priority></url>\n</urlset>\n`, {headers: {"content-type": "application/xml; charset=utf-8", "cache-control": "public, max-age=3600"}}));
     return secure(await env.ASSETS.fetch(request));
   },
   /* every minute: deposit scan + module crons; once an hour: cleanup */

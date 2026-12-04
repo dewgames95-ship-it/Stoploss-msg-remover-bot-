@@ -128,3 +128,5 @@ html:root[data-theme] body.auth-mode{background:radial-gradient(520px 260px at 5
 .au-tools{position:absolute;top:2px;right:48px;display:flex;gap:8px;z-index:2}
 .au-tb{width:40px;height:40px;border-radius:50%;border:1px solid var(--card-bd,rgba(127,140,170,.25));background:linear-gradient(180deg,var(--card-g1,var(--card)),var(--card-g2,var(--card)));color:var(--text-2);display:grid;place-items:center;cursor:pointer}
 .au-tb:active,.au-x:active{transform:scale(.94)}
+
+.au-hp{position:absolute!important;left:-9999px!important;width:1px!important;height:1px!important;opacity:0!important;pointer-events:none}
