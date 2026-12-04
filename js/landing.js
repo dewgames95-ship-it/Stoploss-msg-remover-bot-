@@ -50,17 +50,15 @@ const chgTxt = c => c == null ? "" : (c >= 0 ? "+" : "") + c.toFixed(2) + "%";
 /* ---------- static content ---------- */
 const GO = [["markets", "Markets", "nmkt"], ["spot", "Spot", "swap"], ["futures", "Perpetual", "nfut"], ["trade", "Up / Down", "ntrade"], ["options", "Options", "target"], ["cfd", "CFD", "candle"],
   ["predict", "Prediction", "predict"], ["racer", "Money Game", "car"], ["copy", "AI Copy", "bot"], ["earn", "Earn", "earn"], ["rewards", "Rewards", "gift"], ["apitrade", "API Trade", "auto"]];
-const HL = [
-  ["copy", "AI Copy Trading", "bot", "Let AI traders work for you", "Choose an AI trader by its track record, set your amount and stay in control. Stop any time.", ["Copy in one tap", "Your own stop-loss and take-profit", "Profit and loss updated live"], "Browse AI traders", 0],
-  ["trade", "Up / Down", "ntrade", "Call the next move in 30 seconds", "Pick Up or Down, choose an expiry and watch the live chart count down to your result.", ["92% payout on a win", "Expiries from 30 seconds to 15 minutes", "Clear result, no hidden fees"], "Place a practice trade", 1],
-  ["predict", "Prediction", "predict", "Trade on real-world outcomes", "Buy Yes or No on prices, economy and sport. Prices move with the crowd and you can sell before the result.", ["Yes and No shares", "Sell early to lock in profit", "Weekly leaderboard"], "Explore predictions", 0],
-  ["racer", "Money Game", "car", "Race, bet and win in seconds", "Bet on a car or take the wheel in Manual Drive and race other real players live.", ["Car Bet or Manual Drive", "Payout up to 2.5x", "Server decides every result"], "Start a race", 1],
-  ["cfd", "CFD Trade", "candle", "Forex, gold and indices", "Trade the world's biggest markets with tight spreads and leverage up to 1:1000.", ["EUR/USD, gold, US500 and more", "Lots from 0.01", "Take-profit and stop-loss on the chart"], "Open the CFD desk", 0],
-  ["earn", "Earn", "earn", "Put idle coins to work", "Flexible and locked savings that pay rewards every day, right inside your account.", ["Flexible or locked terms", "Rewards paid daily", "Redeem flexible savings any time"], "See savings plans", 0]];
-const MORE = [["gift", "Rewards Hub", "Daily check-in and tasks"], ["users", "Referral", "Invite friends, earn commission"], ["chat", "AI assistant", "Answers in your language"], ["ring", "Price alerts", "A ping when your price hits"],
-  ["auto", "API Trade", "Signal-based auto trading"], ["volume", "Notifications", "Fills, results and alerts"], ["phone", "Android app", "Install in one tap"], ["swap", "Demo and Real", "Switch any time"]];
-const SEC = [["shield", "Trades checked on the server", "Every Real trade and balance is verified by our server, not your device."], ["lock", "Two-factor login", "Google Authenticator protects login, password changes and withdrawals."],
-  ["clock", "Withdrawal pause", "Withdrawals wait 24 hours after any security change."], ["vault", "Encrypted wallet keys", "Deposit wallet keys are stored encrypted on the server."]];
+const GOD = {markets: "380+ live pairs", spot: "Buy and sell coins", futures: "Up to 125x", trade: "From 30 seconds", options: "Calls and puts", cfd: "Forex, gold, indices", predict: "Yes or No shares", racer: "Race and win", copy: "AI traders", earn: "Daily rewards", rewards: "Check-in and tasks", apitrade: "Signal trading"};
+/* product showcase: one big phone, tabs auto-advance */
+const SHOW = [
+  ["trade", "Up / Down", "ntrade", "Call the next move in 30 seconds", "Pick Up or Down, choose an expiry and watch the live chart count down to your result.", [["92%", "Payout on a win"], ["30s", "Shortest expiry"], ["0", "Hidden fees"]], "Place a practice trade"],
+  ["copy", "AI Copy", "bot", "Let AI traders work for you", "Choose an AI trader by its track record, set your amount and keep full control. Stop any time.", [["1 tap", "To start copying"], ["Live", "Profit and loss"], ["Yours", "Stop-loss and take-profit"]], "Browse AI traders"],
+  ["predict", "Prediction", "predict", "Trade on real-world outcomes", "Buy Yes or No on prices, economy and sport. Prices move with the crowd and you can sell before the result.", [["Yes / No", "Simple shares"], ["Early", "Sell to lock in profit"], ["Weekly", "Leaderboard"]], "Explore predictions"],
+  ["racer", "Money Game", "car", "Race, bet and win in seconds", "Bet on a car or take the wheel in Manual Drive and race other real players live.", [["2.5x", "Top payout"], ["Live", "Real players"], ["Server", "Decides every result"]], "Start a race"],
+  ["cfd", "CFD", "candle", "Forex, gold and indices", "Trade the world's biggest markets with tight spreads, leverage up to 1:1000 and stop-loss right on the chart.", [["1:1000", "Max leverage"], ["0.01", "Smallest lot"], ["TP / SL", "On the chart"]], "Open the CFD desk"],
+  ["earn", "Earn", "earn", "Put idle coins to work", "Flexible and locked savings that pay rewards every day, right inside your account.", [["Daily", "Rewards paid"], ["Flexible", "Or locked terms"], ["Any time", "Redeem flexible"]], "See savings plans"]];
 const FAQ = [["Is it free to start?", "Yes. Every account comes with a Demo account holding 10,000 USDT for practice. No card is needed."],
   ["What is the difference between Demo and Real?", "Demo uses virtual money. Real uses the USDT you deposit. You can switch between them at any time."],
   ["How do I deposit?", "Open Assets, tap Deposit and send USDT to your own deposit address. The supported networks are listed there."],
@@ -74,7 +72,7 @@ const NAV = [["lp-markets", "Markets", "nmkt", "Live prices"], ["lp-products", "
 const logo = n => `<img src="favicon.svg" alt="" width="${n}" height="${n}" class="lp-logo">`;
 const STAR = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.8l2.85 5.78 6.38.93-4.62 4.5 1.09 6.35L12 17.36l-5.7 3 1.09-6.35-4.62-4.5 6.38-.93z"/></svg>`;
 const stars = n => `<span class="lp-stars" role="img" aria-label="${n} out of 5">${[1, 2, 3, 4, 5].map(i => `<i class="${i <= n ? "on" : ""}">${STAR}</i>`).join("")}</span>`;
-const shot = (k, alt, full) => `<div class="lp-phone${full ? " full" : ""}"><img class="l" src="assets/landing/${k}-light.webp" alt="${esc(alt)}" loading="lazy" decoding="async" width="360" height="760"><img class="d" src="assets/landing/${k}-dark.webp" alt="${esc(alt)}" loading="lazy" decoding="async" width="360" height="760"></div>`;
+const shot = (k, alt, cls) => `<div class="lp-phone${cls ? " " + cls : ""}"><img class="l" src="assets/landing/${k}-light.webp" alt="${esc(alt)}" loading="lazy" decoding="async" width="360" height="760"><img class="d" src="assets/landing/${k}-dark.webp" alt="${esc(alt)}" loading="lazy" decoding="async" width="360" height="760"></div>`;
 const head = (h, p) => `<div class="lp-head"><h2>${esc(h)}</h2>${p ? `<p>${esc(p)}</p>` : ""}</div>`;
 const note = t => SAMPLE_NOTE ? `<p class="lp-sample">${ic("info", 13)}${esc(t)}</p>` : "";
 const btn = (cls, attrs, label, i) => { const a = attrs.startsWith("href"); return `<${a ? "a" : 'button type="button"'} class="lp-btn ${cls}" ${attrs}><span>${label}</span>${i ? ic(i, 16) : ""}</${a ? "a" : "button"}>`; };
@@ -116,10 +114,12 @@ function html(){
       <button type="button" class="lp-link lp-up" style="--d:3" data-go="home">Try Demo without an account${ic("chev", 15)}</button>
       <ul class="lp-trust lp-up" style="--d:4"><li>${ic("shield", 16)}Server-verified trades</li><li>${ic("lock", 16)}2FA on login and withdrawals</li><li>${ic("chat", 16)}24/7 AI support</li></ul>
     </div>
-    <div class="lp-hv lp-up" style="--d:2">${shot("home", app() + " home screen")}
+    <div class="lp-hv lp-up" style="--d:2"><div class="lp-cl">${shot("trade", "Up / Down screen", "s l")}${shot("racer", "Money Game screen", "s r")}${shot("home", app() + " home screen", "c")}</div>
       <div class="lp-glass lp-tick" data-q="BTCUSDT"><div class="lp-th">${icon("BTCUSDT", 26)}<span><b>BTC/USDT</b><small><i class="lp-live"></i>Live price</small></span></div>
         <b class="lp-tp num" data-px>${esc(q0.px)}</b><span class="lp-ch num ${q0.chg == null ? "" : q0.chg >= 0 ? "up" : "down"}" data-ch>${chgTxt(q0.chg)}</span><svg class="lp-spark" viewBox="0 0 120 34" preserveAspectRatio="none" aria-hidden="true"><path data-area d="M0,34 L120,34 Z"/><polyline data-line points="0,17 120,17"/></svg></div>
     </div></section>
+
+  <div class="lp-tape" aria-label="Live prices"><div class="lp-tt">${[0, 1].map(k => `<div class="lp-tg"${k ? ' aria-hidden="true"' : ""}>${[...BOARD.crypto, ...BOARD.forex, ...BOARD.more].map(s => `<button type="button" class="lp-ti" data-q="${s}" data-go="${routeOf(s)}"${k ? ' tabindex="-1"' : ""}>${icon(s, 18)}<b>${esc((NAMES[s] || [s])[0])}</b><span class="num" data-px></span><span class="num lp-ch" data-ch></span></button>`).join("")}</div>`).join("")}</div></div>
 
   <section class="lp-sec lp-stats" aria-label="Key figures"><div class="lp-sg">
     ${[["traders", STATS.traders, "Registered traders"], ["vol", STATS.volume, "24h trading volume"], ["mk", 0, "Markets"], ["lev", 125, "Max leverage on Perp"]].map(([k, v, l], i) => `<div class="lp-stat lp-in" style="--d:${i}"><b class="num" data-cnt="${k}" data-v="${v}">0</b><span>${esc(l)}</span></div>`).join("")}</div>${note("Sample figures. Replace them with your real numbers before launch.")}</section>
@@ -130,18 +130,37 @@ function html(){
       <button type="button" class="lp-link" data-go="markets">See all markets${ic("chev", 15)}</button></div></section>
 
   <section class="lp-sec" id="lp-products">${head("Twelve ways to trade, one account", "Every product works in Demo, so you can learn each one before you put real money in.")}
-    <div class="lp-go">${GO.map(([r, n, i], k) => `<button type="button" class="lp-gb lp-in" style="--d:${k % 6}" data-go="${r}"><span class="lp-gi">${ic(i, 22)}</span><b>${esc(n)}</b></button>`).join("")}</div></section>
+    <div class="lp-go">${GO.map(([r, n, i], k) => `<button type="button" class="lp-gb lp-in" style="--d:${k % 6}" data-go="${r}"><span class="lp-gi">${ic(i, 21)}</span><b>${esc(n)}</b><small>${esc(GOD[r] || "")}</small><span class="lp-ga">${ic("chev", 15)}</span></button>`).join("")}</div></section>
 
-  ${HL.map(([r, name, i, h, s, pts, cta, full], n) => `<section class="lp-sec lp-hl${n % 2 ? " rev" : ""}${full ? " big" : ""}">
-    <div class="lp-hlt lp-in"><span class="lp-tag">${ic(i, 16)}${esc(name)}</span><h2>${esc(h)}</h2><p>${esc(s)}</p>
-      <ul>${pts.map(x => `<li>${ic("check", 16)}${esc(x)}</li>`).join("")}</ul>${btn(n % 2 ? "pri" : "glass", `data-go="${r}"`, cta, "chev")}</div>
-    <div class="lp-hlv lp-in">${shot(r, name + " screen", full)}</div></section>`).join("")}
+  <section class="lp-sec lp-show" id="lp-tour"><div class="lp-head"><span class="lp-eye">Inside the app</span><h2>See it before you sign up</h2><p>Real screens from the app. Pick a product, or let the tour play.</p></div>
+    <div class="lp-sw lp-in" data-show>
+      <div class="lp-sl" role="tablist" aria-label="Products">${SHOW.map(([r, n, i, h], k) => `<button type="button" role="tab" class="lp-st" id="lp-st${k}" aria-controls="lp-sp${k}" aria-selected="${k ? "false" : "true"}" data-st="${k}"><span class="lp-sti">${ic(i, 18)}</span><span class="lp-stt"><b>${esc(n)}</b><small>${esc(h)}</small></span><i class="lp-sbar" aria-hidden="true"><i></i></i></button>`).join("")}</div>
+      <div class="lp-stg" data-stage>${SHOW.map(([r, n], k) => shot(r, n + " screen", k ? "" : "on")).join("")}</div>
+      <div class="lp-sps">${SHOW.map(([r, n, i, h, s, f, cta], k) => `<div class="lp-sp" role="tabpanel" id="lp-sp${k}" aria-labelledby="lp-st${k}"${k ? " hidden" : ""}><span class="lp-tag">${ic(i, 15)}${esc(n)}</span><h3>${esc(h)}</h3><p>${esc(s)}</p>
+        <dl class="lp-facts">${f.map(([v, l]) => `<div><dt class="num">${esc(v)}</dt><dd>${esc(l)}</dd></div>`).join("")}</dl>${btn("pri", `data-go="${r}"`, cta, "chev")}</div>`).join("")}</div>
+    </div></section>
 
-  <section class="lp-sec">${head("Also in the app")}
-    <div class="lp-more">${MORE.map(([i, b, p], n) => `<div class="lp-mi lp-in" style="--d:${n % 4}"><span class="lp-fi">${ic(i, 20)}</span><b>${esc(b)}</b><p>${esc(p)}</p></div>`).join("")}</div></section>
-
-  <section class="lp-sec" id="lp-security">${head("Your money, protected by design", "Every safeguard runs on our server, so nobody can get around it from a phone or a browser.")}
-    <div class="lp-secg">${SEC.map(([i, b, p], n) => `<div class="lp-si lp-in" style="--d:${n}"><span class="lp-fi">${ic(i, 20)}</span><div><b>${esc(b)}</b><p>${esc(p)}</p></div></div>`).join("")}</div></section>
+  <section class="lp-sec" id="lp-security"><div class="lp-head"><span class="lp-eye">Safety and tools</span><h2>Built for real money</h2><p>Every safeguard runs on our server, so nobody can get around it from a phone or a browser.</p></div>
+    <div class="lp-bento">
+      <article class="lp-bc w2 lp-in" style="--d:0"><div class="lp-bt"><span class="lp-bi">${ic("shield", 17)}</span><h3>Every Real trade is checked on our server</h3><p>Balances, results and payouts are decided by the server, never by your device.</p></div>
+        <div class="lp-log" aria-hidden="true">${[["BTC/USDT", "Up", "25.00"], ["XAU/USD", "Buy", "0.10 lot"], ["ETH/USDT", "Long 20x", "150.00"]].map(([m, d, a], k) => `<div style="--k:${k}"><b>${m}</b><span>${d}</span><span class="num">${a}</span><em>${ic("check", 13)}Verified</em></div>`).join("")}</div></article>
+      <article class="lp-bc lp-in" style="--d:1"><div class="lp-bt"><span class="lp-bi">${ic("lock", 17)}</span><h3>Two-factor security</h3><p>Google Authenticator on login, password and withdrawals.</p></div>
+        <div class="lp-otp" aria-hidden="true">${"482913".split("").map((d, k) => `<span${k === 3 ? ' class="gap"' : ""}>${d}</span>`).join("")}</div></article>
+      <article class="lp-bc lp-in" style="--d:2"><div class="lp-bt"><span class="lp-bi">${ic("clock", 17)}</span><h3>24 hour withdrawal pause</h3><p>After any security change, withdrawals wait a day.</p></div>
+        <div class="lp-ringw" aria-hidden="true"><svg viewBox="0 0 80 80"><circle cx="40" cy="40" r="34"/><circle class="v" cx="40" cy="40" r="34" pathLength="100"/></svg><b class="num">24h</b></div></article>
+      <article class="lp-bc lp-in" style="--d:0"><div class="lp-bt"><span class="lp-bi">${ic("vault", 17)}</span><h3>Encrypted wallet keys</h3><p>Deposit keys are stored encrypted on the server.</p></div>
+        <div class="lp-key num" aria-hidden="true"><span>0x7f3a</span><i></i><i></i><i></i><i></i><span>9c21</span></div></article>
+      <article class="lp-bc w2 lp-in" style="--d:1"><div class="lp-bt"><span class="lp-bi">${ic("chat", 17)}</span><h3>An AI assistant that speaks your language</h3><p>Ask anything about the app, any time of day.</p></div>
+        <div class="lp-chat" aria-hidden="true"><p class="me">How do I set a stop-loss?</p><p class="ai">Open your position, tap TP / SL and drag the red line on the chart to your price.</p><div class="lp-langs"><span>English</span><span>Hindi</span><span>Español</span><span>العربية</span><span>+11</span></div></div></article>
+      <article class="lp-bc lp-in" style="--d:2"><div class="lp-bt"><span class="lp-bi">${ic("ring", 17)}</span><h3>Price alerts</h3><p>A ping the moment your price hits.</p></div>
+        <div class="lp-ntf" aria-hidden="true">${icon("BTCUSDT", 28)}<span><b>BTC/USDT crossed your price</b><small>Price alert</small></span><em>now</em></div></article>
+      <article class="lp-bc lp-in" style="--d:0"><div class="lp-bt"><span class="lp-bi">${ic("gift", 17)}</span><h3>Daily check-in</h3><p>Rewards for showing up, every day.</p></div>
+        <div class="lp-days" aria-hidden="true">${[1, 2, 3, 4, 5, 6, 7].map(d => `<span class="${d < 5 ? "ok" : d === 5 ? "now" : ""}">${d < 5 ? ic("check", 12) : ""}<small>D${d}</small></span>`).join("")}</div></article>
+      <article class="lp-bc lp-in" style="--d:1"><div class="lp-bt"><span class="lp-bi">${ic("users", 17)}</span><h3>Invite and earn</h3><p>Commission when friends trade.</p></div>
+        <div class="lp-avs" aria-hidden="true">${["A", "R", "M", "S"].map((c, k) => `<span style="--k:${k}">${c}</span>`).join("")}<em>+ commission</em></div></article>
+      <article class="lp-bc w2 lp-in" style="--d:2"><div class="lp-bt"><span class="lp-bi">${ic("swap", 17)}</span><h3>Demo and Real, one tap apart</h3><p>Learn with 10,000 USDT of practice money, then switch to Real when you are ready.</p></div>
+        <div class="lp-dr" aria-hidden="true"><div class="on"><small>Demo</small><b class="num">10,000.00</b><span>USDT</span></div><div><small>Real</small><b class="num">Your funds</b><span>USDT</span></div></div></article>
+    </div></section>
 
   <section class="lp-sec" id="lp-reviews">${head("What traders say")}
     <div class="lp-rate"><b class="num">${STATS.rating.toFixed(1)}</b>${stars(5)}<span>${nf(STATS.reviews)} reviews</span></div>
@@ -192,7 +211,7 @@ Pages.welcome = () => ({title: "Trade crypto, forex and gold", html: html(), mou
   const walk = () => Object.keys(SIM).forEach(s => { const x = SIM[s]; if (Math.random() < .6){ const m = x.v * (Math.random() - .5) * x.vol; x.v = Math.max(x.v * .5, x.v + m); x.chg += m / x.v * 100; } });
   const paint = () => {
     if (!window.M) walk();
-    all("[data-q]").forEach(el => { const s = el.dataset.q, d = quote(s), p = el.querySelector("[data-px]"), c = el.querySelector("[data-ch]"), k = s + (el.classList.contains("lp-tick") ? "t" : "r");
+    all("[data-q]").forEach((el, n) => { const s = el.dataset.q, d = quote(s), p = el.querySelector("[data-px]"), c = el.querySelector("[data-ch]"), k = s + n;
       if (p && p.textContent !== d.px){ const was = last[k]; p.textContent = d.px; if (was != null && d.v != null && d.v !== was){ p.classList.remove("fu", "fd"); void p.offsetWidth; p.classList.add(d.v > was ? "fu" : "fd"); } }
       last[k] = d.v;
       if (c){ c.textContent = chgTxt(d.chg); c.classList.toggle("up", d.chg != null && d.chg >= 0); c.classList.toggle("down", d.chg != null && d.chg < 0); } });
@@ -226,11 +245,31 @@ Pages.welcome = () => ({title: "Trade crypto, forex and gold", html: html(), mou
   const key = e => { if (e.key === "Escape"){ setDrawer(false); setPop(false); } }; document.addEventListener("keydown", key); off.push(() => document.removeEventListener("keydown", key));
   /* button press: soft glow from the touch point */
   const buzz = () => { try { if (U.buzz) U.buzz(8); else if (navigator.vibrate) navigator.vibrate(8); } catch {} };
-  r.addEventListener("pointerdown", e => { const c = e.target.closest(".lp-gb,.lp-mi,.lp-si,.lp-rv,.lp-row:not(.lp-rh),.lp-q summary,.lp-dl,.lp-demo,.lp-stat,.lp-co,.lp-tabs button");
+  r.addEventListener("pointerdown", e => { const c = e.target.closest(".lp-gb,.lp-bc,.lp-st,.lp-rv,.lp-row:not(.lp-rh),.lp-q summary,.lp-dl,.lp-demo,.lp-stat,.lp-co,.lp-tabs button");
     if (c){ const g = c.closest(".lp-q") || c; g.classList.remove("tap"); void g.offsetWidth; g.classList.add("tap"); setTimeout(() => g.classList.remove("tap"), 700); }
     if (c || e.target.closest(".lp-btn,.lp-ib,.lp-link,.lp-get")) buzz(); });
   const top = q(".lp-top"), onSc = () => top && top.classList.toggle("sc", window.scrollY > 8); addEventListener("scroll", onSc, {passive: true}); onSc(); off.push(() => removeEventListener("scroll", onSc));
   r.addEventListener("pointerdown", e => { const b = e.target.closest(".lp-btn,.lp-gb"); if (!b) return; const k = b.getBoundingClientRect(); b.style.setProperty("--rx", (e.clientX - k.left) + "px"); b.style.setProperty("--ry", (e.clientY - k.top) + "px"); b.classList.remove("rip"); void b.offsetWidth; b.classList.add("rip"); });
+  /* product showcase: tabs, auto-play while visible, swipe on the phone */
+  const sw = q("[data-show]");
+  if (sw){
+    const tabs = [...sw.querySelectorAll("[data-st]")], ph = [...sw.querySelectorAll("[data-stage] .lp-phone")], pn = [...sw.querySelectorAll(".lp-sp")];
+    let cur = 0, timer = 0, seen = false, hold = false; const DUR = 6000;
+    const set = (k, user) => { cur = (k + SHOW.length) % SHOW.length;
+      tabs.forEach((t, i) => { t.setAttribute("aria-selected", i === cur ? "true" : "false"); t.tabIndex = i === cur ? 0 : -1; });
+      ph.forEach((x, i) => x.classList.toggle("on", i === cur)); pn.forEach((x, i) => { x.hidden = i !== cur; });
+      const t = tabs[cur], bar = t.parentElement; if (bar.scrollWidth > bar.clientWidth) bar.scrollTo({left: t.offsetLeft - (bar.clientWidth - t.offsetWidth) / 2, behavior: reduce ? "auto" : "smooth"});
+      if (user) hold = true; run(); };
+    const run = () => { clearTimeout(timer); sw.classList.remove("play"); if (reduce || hold || !seen) return; void sw.offsetWidth; sw.classList.add("play"); timer = setTimeout(() => set(cur + 1), DUR); };
+    sw.style.setProperty("--dur", DUR + "ms");
+    tabs.forEach((t, i) => t.addEventListener("click", () => set(i, true)));
+    sw.querySelector("[role=tablist]").addEventListener("keydown", e => { const d = e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1 : 0; if (!d) return; e.preventDefault(); set(cur + d, true); tabs[cur].focus(); });
+    sw.addEventListener("mouseenter", () => { if (!hold){ clearTimeout(timer); sw.classList.remove("play"); } }); sw.addEventListener("mouseleave", () => { if (!hold) run(); });
+    let x0 = null; const stg = sw.querySelector("[data-stage]");
+    stg.addEventListener("pointerdown", e => { x0 = e.clientX; }); stg.addEventListener("pointerup", e => { if (x0 == null) return; const dx = e.clientX - x0; x0 = null; if (Math.abs(dx) > 40){ buzz(); set(cur + (dx < 0 ? 1 : -1), true); } });
+    if ("IntersectionObserver" in window){ const so = new IntersectionObserver(es => es.forEach(e => { seen = e.isIntersecting; run(); }), {threshold: .35}); so.observe(sw); off.push(() => so.disconnect()); } else { seen = true; run(); }
+    off.push(() => clearTimeout(timer));
+  }
   /* reviews counter + arrow keys */
   const box = q("[data-revs]"), cn = q("[data-rvn]");
   if (box){
