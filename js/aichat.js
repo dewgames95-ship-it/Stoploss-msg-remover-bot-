@@ -105,11 +105,20 @@ const ROUTES = {
   profile:["Profile", "Your stats, account and security.", "users"], support:["Support", "Contact us or browse quick help.", "headset"], copy:["Copy Trading", "Follow verified traders with a single tap.", "users"],
   predict:["Prediction", "Event markets with live odds.", "predict"], racer:["Money Game", "A fast arcade game with real rewards.", "car"], history:["History", "All your past trades and orders.", "history"],
   referral:["Referral", "Invite friends and earn commission.", "share"], about:["About", "About the app and data sources.", "info"], community:["Community", "Chat with other traders.", "chat"],
-  pnl:["PnL Analysis", "Profit and loss breakdown by period.", "chart"], chart:["Chart", "Pro chart with indicators and drawing tools.", "chart"], ai:[NAME, "Ask anything or let me prepare an action.", "star"]
+  pnl:["PnL Analysis", "Profit and loss breakdown by period.", "chart"], security:["Security", "Password, Google Authenticator 2FA, recovery code and signed-in devices.", "lock"],
+  vip:["VIP", "Your VIP level, fee discounts and benefits.", "star"], apitrade:["API Trading", "Trade with your own API keys and strategies.", "zap"], bots:["Trading Bots", "Grid and DCA bots that trade for you.", "zap"],
+  auto:["Auto Trade", "Automatic trading rules.", "zap"], terms:["Terms of Use", "The rules for using the app.", "info"], privacy:["Privacy Policy", "What data we keep and why.", "info"], risk:["Risk Disclosure", "Risks of trading leveraged and short-term products.", "info"],
+  profileedit:["Edit profile", "Change your name, photo and details.", "users"], chart:["Chart", "Pro chart with indicators and drawing tools.", "chart"], ai:[NAME, "Ask anything or let me prepare an action.", "star"]
 };
-const SUBT = {"copy/my": ["My copies", "Your active copies with live PnL."], "predict/portfolio": ["Prediction portfolio", "Your prediction positions, orders and history."], "predict/copy": ["Prediction copy trading", "Traders you copy on Prediction."],
+const SUBT = {"copy/my": ["My copies", "Your active copies with live PnL."], "predict/leaderboard": ["Prediction leaderboard", "Top prediction traders."], "predict/profile": ["Prediction profile", "Your prediction stats."], "predict/portfolio": ["Prediction portfolio", "Your prediction positions, orders and history."], "predict/copy": ["Prediction copy trading", "Traders you copy on Prediction."],
   "assets/futures": ["Futures wallet", "Balance and PnL of your Futures wallet."], "assets/spot": ["Spot wallet", "Your coins and USDT in Spot."], "assets/fund": ["Funding wallet", "Deposits, withdrawals and transfers."], "assets/earn": ["Earn wallet", "Funds ready to subscribe."], "assets/cfd": ["CFD wallet", "Balance of your CFD account."], "assets/pred": ["Prediction wallet", "Balance for prediction markets."], "assets/game": ["Money Game wallet", "Balance for Money Game."], "assets/copy": ["Copy wallet", "Funds in copy trading."]};
 function routeMeta(route){
+  const pr = /^#?\/?predict\/m\/((btc|eth)-updown-(5|15)m-(\d+)|[A-Za-z0-9_.%-]+)(?:\/(\w+))?$/.exec(String(route || ""));
+  if (pr && window.Pages && Pages.predict){
+    const hash = "#/predict/m/" + pr[1] + (pr[5] ? "/" + pr[5] : "");
+    if (pr[2]) return {hash, title: `${pr[2].toUpperCase()} Up or Down · ${pr[3]} min`, desc: `Live ${pr[3]}-minute round: pick Up or Down before it ends.`, icon: "predict"};
+    return {hash, title: "Prediction market", desc: "Open this market with live odds.", icon: "predict"};
+  }
   const m = /^#?\/?([a-z0-9-]+)(?:\/([A-Za-z0-9_.-]+))?/.exec(String(route || "")); if (!m) return null;
   const name = m[1], arg = m[2], base = ROUTES[name]; if (!base || !(window.Pages && Pages[name])) return null;
   const hash = "#/" + name + (arg ? "/" + arg : "");
@@ -121,9 +130,12 @@ function routeMeta(route){
   }
   return {hash, title: base[0], desc: base[1], icon: base[2]};
 }
-const PAGE_WORDS = [["futures", /futures?|perp/], ["spot", /\bspot\b/], ["markets", /markets?/], ["assets", /assets?|wallets?/], ["deposit", /deposit/], ["withdraw", /withdraw/], ["earn", /\bearn\b|savings?|vault|staking/],
+const PAGE_WORDS = [["security", /security|2fa|authenticator|password|recovery code|devices?/], ["vip", /\bvip\b/], ["terms", /\bterms?\b/], ["privacy", /privacy/], ["risk", /\brisk\b/],
+  ["apitrade", /\bapi\b/], ["bots", /\bbots?\b|grid|\bdca\b/], ["auto", /auto ?trad|\bauto\b/], ["profileedit", /edit profile|profile edit/], ["assets/fund", /funding|fund wallet/], ["copy/my", /my cop(y|ies)|meri cop/],
+  ["predict/portfolio", /predict\w* portfolio|portfolio/], ["predict/leaderboard", /leaderboard/], ["chart", /\bchart\b/], ["home", /\bhome\b|dashboard/], ["pnl", /\bpnl\b/], ["ai", /\bai\b|assistant/],
+  ["futures", /futures?|perp/], ["spot", /\bspot\b/], ["markets", /markets?/], ["assets", /assets?|wallets?/], ["deposit", /deposit/], ["withdraw", /withdraw/], ["earn", /\bearn\b|savings?|vault|staking/],
   ["rewards", /rewards?/], ["alerts", /alerts?/], ["academy", /academy|lessons?|learn|tutorial/], ["settings", /settings?/], ["profile", /profile|account/], ["support", /support|help ?desk/], ["cfd", /\bcfd\b/],
-  ["options", /options?/], ["copy", /copy ?trad|\bbots?\b/], ["predict", /predict/], ["racer", /money ?game|racer|game/], ["history", /history/], ["referral", /referral|invite|refer/], ["about", /\babout\b/], ["community", /community/], ["trade", /binary|up ?\/? ?down/], ["pnl", /pnl analysis|analysis/]];
+  ["options", /options?/], ["copy", /\bcop(y|ying)\b/], ["predict", /predict/], ["racer", /money ?game|racer|game/], ["history", /history/], ["referral", /referral|invite|refer/], ["about", /\babout\b/], ["community", /community/], ["trade", /binary|up ?\/? ?down/], ["pnl", /pnl analysis|analysis/]];
 
 /* ---------------- storage ---------------- */
 let chats = (() => { const a = rd(CHAT_KEY, []); return Array.isArray(a) ? a.filter(c => c && c.id && Array.isArray(c.msgs)) : []; })();
@@ -224,6 +236,7 @@ function ctx(){
   return {
     now: new Date().toISOString(), user: {name: s.profile?.name, uid: s.profile?.uid, accountMode: isReal() ? "Real" : "Demo", vip, kyc},
     currentPage: String(location.hash || "#/home").replace(/~[\w-]+/g, "~id").slice(0, 60), appLanguage: (s.settings && s.settings.lang) || "en",   /* v8.0 */
+    account: window.ACCT ? ACCT.mode() : "demo", livePredictionRounds: {btc5m: roundRoute("btc 5m round"), btc15m: roundRoute("btc 15 min round"), eth5m: roundRoute("eth 5m round"), eth15m: roundRoute("eth 15 min round")},   /* v8.1.1 */
     totalBalanceUSDT: r2(s.balance || 0), walletsUSDT: w, otherAccount: otherAccount() || undefined,
     openPositions: pos, openPositionCount: rows.length, openOrders: ordersAll().map(strip),
     pnl: pnlInfo(), earn: earnInfo(), recentClosedTrades: closed, walletTransactions: txList(20).map(x => Object.assign({}, x, {t: iso(x.t)})),
@@ -269,8 +282,8 @@ function systemPrompt(c, kind){
     "LANGUAGE: always answer in the same language and script as the user's latest message. Hinglish (Hindi written in Latin letters) gets Hinglish, Hindi in Devanagari gets Hindi, English gets English, any other language gets that language (Chinese, Arabic, Spanish, Russian, Bengali, Urdu, Indonesian ...: understand it and reply in it). If the message is only numbers, a symbol or an emoji, use appLanguage from USER DATA. Keep numbers en-US formatted and keep product names, symbols and button names as they are.",
     "MEMORY: the earlier messages of this chat are included. Use them to understand follow-ups like \"close it\", \"that one\", \"same amount\", \"and ETH?\".",
     "DATA: USER DATA below is a live snapshot of this account taken right now. Every amount is USDT unless a field says otherwise; pnl is unrealized for open positions and realized for closed trades; roe is percent. Answer anything about balances, wallets, positions, PnL, orders, trade history, wallet transactions, earn, copy trading, rewards and referral strictly from it and be complete (mention every product that has something). Never invent or estimate numbers that are not there; if it is not in the snapshot, say you can't see it and give the link card to the page.",
-    'CARDS: to show data visually add ONE fenced block with language "card" holding a JSON object or an array of objects: {"type":"positions"} (optional "product": "futures|spot|updown|options|cfd|prediction|copy") | {"type":"balance"} | {"type":"pnl"} | {"type":"history"} (optional "product") | {"type":"transactions"} | {"type":"orders"} | {"type":"earn"} | {"type":"prices","syms":["BTCUSDT"]} | {"type":"link","route":"#/futures/BTCUSDT","tab":"pos","id":"<position id from USER DATA>","title":"...","desc":"..."}. Prefer a card over retyping a long list of numbers, then add a sentence or two of insight (biggest winner, distance to liquidation, what to watch).',
-    "LINKS: never write raw URLs. Link in-app pages only with a link card using these routes: " + ROUTE_LIST + ". Pair routes look like #/futures/BTCUSDT, #/spot/BTCUSDT, #/trade/BTCUSDT, #/chart/BTCUSDT, #/cfd/XAUUSD, #/options/BTC; also #/copy/my, #/predict/portfolio, #/assets/futures. For a specific position pass its route plus \"tab\" (pos, ord, hold, hist) and its \"id\" so the app opens exactly that position.",
+    'CARDS: to show data visually add ONE fenced block with language "card" holding a JSON object or an array of objects: {"type":"positions"} (optional "product": "futures|spot|updown|options|cfd|prediction|copy") | {"type":"balance"} | {"type":"pnl"} | {"type":"history"} (optional "product") | {"type":"transactions"} | {"type":"orders"} | {"type":"earn"} | {"type":"mode","mode":"real|demo"} (button to switch between the Real and Demo account) | {"type":"prices","syms":["BTCUSDT"]} | {"type":"link","route":"#/futures/BTCUSDT","tab":"pos","id":"<position id from USER DATA>","title":"...","desc":"..."}. Prefer a card over retyping a long list of numbers, then add a sentence or two of insight (biggest winner, distance to liquidation, what to watch).',
+    "LINKS: never write raw URLs. Link in-app pages only with a link card using these routes: " + ROUTE_LIST + ". Pair routes look like #/futures/BTCUSDT, #/spot/BTCUSDT, #/trade/BTCUSDT, #/chart/BTCUSDT, #/cfd/XAUUSD, #/options/BTC; also #/copy/my, #/predict/portfolio, #/predict/leaderboard, #/assets/futures, #/assets/fund. Live BTC or ETH 5 / 15 minute Up-or-Down prediction rounds: use the exact routes in livePredictionRounds from USER DATA. To switch between the Real and Demo account use the mode card (account in USER DATA is the current one). Always add a link card when the user asks to open, show or go to any page or tab. For a specific position pass its route plus \"tab\" (pos, ord, hold, hist) and its \"id\" so the app opens exactly that position.",
     kind === "support" ? "SUPPORT MODE: the user needs help with the app. Give 2 to 5 short numbered steps and one link card to the right page. Do not propose actions." :
     ["ACTIONS: you can prepare exactly ONE action per reply, only when the user clearly asks for it. Output it as one fenced block with language \"action\" containing one JSON object. The app then shows a confirmation card with the details and Confirm / Cancel and runs it only after the user taps Confirm, so never say it is already done; say you've prepared it for them to confirm. Use ids from USER DATA for existing positions. If a required value is missing or unclear (symbol, side, amount, which position), ask one short question instead. Check the wallet balance in USER DATA first; if it is too low, say so and offer a transfer instead.",
      "Action JSON shapes (wallet keys: " + (WKEYS().join(", ") || "spot, futures") + "):",
@@ -451,6 +464,7 @@ function cardHtml(c){
     if (c.type === "orders") return ordersCard();
     if (c.type === "pnl") return pnlCard();
     if (c.type === "earn") return earnCard();
+    if (c.type === "mode" && (c.mode === "real" || c.mode === "demo") && window.ACCT) return modeCard(c.mode);
     if (c.type === "link"){ const f = c.focus || (c.tab || c.id ? {tab: c.tab || undefined, id: c.id || undefined} : null); return linkCard(c.route, c.title, c.desc, f); }
   } catch (e) { console.error(e); }
   return "";
@@ -990,6 +1004,17 @@ function intentAction(text, lang){
   }
   return null;
 }
+/* live BTC / ETH 5m / 15m Up-or-Down prediction round ("btc 5 min prediction") */
+function roundRoute(t){
+  if (!/predict|prediction|round|up ?(or|ya|\/) ?down|updown/.test(t)) return null;
+  const a = /\beth|ethereum\b/.test(t) ? "eth" : /\bbtc|bitcoin\b/.test(t) ? "btc" : null; if (!a) return null;
+  const iv = /\b15\s*(m|min|mins|minutes?)\b/.test(t) ? 15 : 5, step = iv * 60;
+  return `#/predict/m/${a}-updown-${iv}m-${Math.floor(Date.now() / 1000 / step) * step}`;
+}
+function modeCard(m){
+  const on = ACCT.mode() === m, lbl = ACCT.label(m);
+  return `<div class="ai-card ai-lc"><span class="ai-lci">${ic(m === "real" ? "wallet" : "target", 18, 1.7)}</span><span class="ai-lct"><b>${lbl} account</b><small>${m === "real" ? "Your own balance. Deposits and withdrawals." : "Virtual 10,000 USDT to practice."}</small></span>${on ? `<button class="ai-open" type="button" data-go="#/assets">Assets</button>` : `<button class="ai-open" type="button" data-aimode="${m}">Switch</button>`}</div>`;
+}
 function local(text, kind, lang){
   lang = lang || langOf(text);
   const t = text.toLowerCase().trim(), res = {text: "", cards: [], acts: [], local: true}, hn = L2(lang) === "hn";
@@ -1029,10 +1054,16 @@ function local(text, kind, lang){
     const p = S().profile || {}, inv = Array.isArray(p.invited) ? p.invited : []; res.text = say("referral", lang, p.ref || "--", inv.length, fmt(inv.reduce((a, x) => a + (x.reward || 0), 0))); res.cards.push({type: "link", route: "#/referral"}); return res; }
   if (/(balance|wallet|funds|how much (money|usdt)|total asset|kitna (paisa|balance)|paise kitne|available)/.test(t) && !/(deposit|withdraw|history|transaction)/.test(t)){
     const ks = WKEYS().slice().sort((a, b) => store.wb(b) - store.wb(a)), top = ks[0] && store.wb(ks[0]) > 0 ? WN(ks[0]) : "";
-    res.text = say("balance", lang, fmt(S().balance || 0), top); res.cards.push({type: "balance"}); return res; }
+    res.text = say("balance", lang, fmt(S().balance || 0), top); res.cards.push({type: "balance"}); const wp = PAGE_WORDS.find(([k, re]) => /^assets\//.test(k) && re.test(t)); if (wp) res.cards.push({type: "link", route: "#/" + wp[0]}); return res; }
   if (syms.length && /\b(should|worth|good time|safe|invest|lena chahiye|kharidu|khareedna chahiye|buy karu)\b/.test(t)){
     res.text = say("should", lang, lbl(syms[0])); res.cards.push({type: "prices", syms: syms.slice(0, 3)}); return res; }
-  if (/\b(open|go to|take me|show me|kholo|dikhao|navigate|le chalo)\b/.test(t) && !/\b(what|explain|why|how|kya hota)\b/.test(t)){
+  const rd = roundRoute(t); if (rd){ res.text = say("go", lang); res.cards.push({type: "link", route: rd}); return res; }
+  const md = /\b(real|demo)\b/.exec(t);
+  if (md && /\b(open|switch|change|go|move|screen|account|acc|mode|wallet|kholo|khol|chalo|jao|karo|kardo|badlo|pe|par)\b/.test(t) && !/\b(what|difference|kya hota|vs)\b/.test(t)){
+    res.text = hn ? (ACCT.mode() === md[1] ? `Aap already ${ACCT.label(md[1])} account pe ho.` : `${ACCT.label(md[1])} account pe switch karne ke liye neeche tap karo.`) : (ACCT.mode() === md[1] ? `You're already on the ${ACCT.label(md[1])} account.` : `Tap below to switch to the ${ACCT.label(md[1])} account.`);
+    res.cards.push({type: "mode", mode: md[1]}); return res; }
+  const OPEN_RE = /\b(open|go to|goto|take me|show me|show|kholo|khol|kholna|dikhao|dikha|navigate|le chalo|le jao|chalo|jao|launch|page|screen|tab|section)\b/;
+  if (OPEN_RE.test(t) && !/\b(what|explain|why|how|kya hota)\b/.test(t)){
     const pg = PAGE_WORDS.find(([, re]) => re.test(t)); if (pg){ res.text = say("go", lang); res.cards.push({type: "link", route: "#/" + pg[0] + (syms[0] && /^(futures|spot|chart|trade)$/.test(pg[0]) ? "/" + syms[0] : "")}); return res; } }
   if (kind === "support" || /(deposit|withdraw|kyc|password|login|verify|not working|problem|issue|error|stuck|pending|refund|closed|nahi aa|nhi aa|nahi ho|nhi ho)/.test(t)){
     const s = supportLocal(t, lang); if (s) return Object.assign(res, s); }
@@ -1066,7 +1097,7 @@ function supportLocal(t, lang){
 }
 
 /* ---------------- parse the model reply ---------------- */
-const CARD_TYPES = ["balance", "positions", "prices", "link", "history", "transactions", "orders", "pnl", "earn"];
+const CARD_TYPES = ["balance", "positions", "prices", "link", "history", "transactions", "orders", "pnl", "earn", "mode"];
 function parseAI(raw, lang){
   const acts = [], cards = []; let note = "";
   const text = String(raw || "").replace(/```(json|card|cards|action|actions)?[ \t]*\n?([\s\S]*?)```/gi, (m, lng, body) => {
@@ -1336,7 +1367,7 @@ function supportMount(r){
   };
   F.onsubmit = e => { e.preventDefault(); ask(Q.value); };
   r.querySelectorAll("[data-sq]").forEach(b => b.onclick = () => ask(b.dataset.sq));
-  A.addEventListener("click", e => { const b = e.target.closest("[data-go]"); if (b) navFrom({from: location.hash || "#/support", top: window.scrollY}, b.dataset.go, focusOf(b)); });
+  A.addEventListener("click", e => { const mb = e.target.closest("[data-aimode]"); if (mb && window.ACCT){ ACCT.setMode(mb.dataset.aimode); return; } const b = e.target.closest("[data-go]"); if (b) navFrom({from: location.hash || "#/support", top: window.scrollY}, b.dataset.go, focusOf(b)); });
 }
 
 window.AICHAT = {open, ic: AIC, avatar: AV, supportHtml, supportMount, ask: (q, kind) => answer(q, [], kind || "chat"), _md: md, _ctx: ctx, _local: local, _parse: parseAI, _system: systemPrompt, _lang: langOf, _norm: normAction, _exec: exec, _rows: rowsAll, _memory: memory};
