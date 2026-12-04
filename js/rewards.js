@@ -59,7 +59,7 @@ function rwCfg(){
 function saveRwCfg(c){ wr("nt_adm_rw", c); bus.emit("rewards"); }
 
 /* ---------------- activity ledger ---------------- */
-const FEE_RATE = {bin:.01, opt:.01, cfd:.0003, pred:.01, game:.02};
+const FEE_RATE = {bin:.01, opt:.01, cfd:.0003, pred:.01, game:0};   /* v8.3: Money Game pays no referral commission */
 const PN = {fut:"Futures", spot:"Spot", bin:"Up / Down", opt:"Options", cfd:"CFD", pred:"Prediction", game:"Money Game", copy:"AI Copy Trading", earn:"Earn"};
 const AK = () => KN("nt_act");
 let A = null, SETS = {}, svT = 0;
@@ -423,7 +423,7 @@ Pages.referral = () => {
         <div class="rfx-bars"><div class="rfx-bar"><span>Default ${sum.base}%</span><div><i style="width:${sum.base}%"></i></div><b class="num">${money(exA)} USDT</b></div>
         <div class="rfx-bar hi"><span>${sum.need} valid ${sum.boost}%</span><div><i style="width:${sum.boost}%"></i></div><b class="num">${money(exB)} USDT</b></div></div>
         <p>That is <b class="num">+${money(exB - exA)} USDT</b> more for the same trading, just by having ${sum.need} valid friends.</p></div>
-      <div class="rfx-fees"><div class="rfx-fh">Fees that count</div>${[["Futures", "0.01% of position size"], ["Spot", "0.02% of the trade"], ["Up / Down", "1% of the stake"], ["Options", "1% of the premium"], ["CFD", "0.03% of position size"], ["Prediction", "1% of the amount"], ["Money Game", "2% of the entry"], ["AI Copy Trading", "Profit share"]].map(([a, b]) => `<div><span>${a}</span><b>${b}</b></div>`).join("")}</div></section>
+      <div class="rfx-fees"><div class="rfx-fh">Fees that count</div>${[["Futures", "0.01% of position size"], ["Spot", "0.02% of the trade"], ["Up / Down", "1% of the stake"], ["Options", "1% of the premium"], ["CFD", "0.03% of position size"], ["Prediction", "1% of the amount"], ["AI Copy Trading", "Profit share"]].map(([a, b]) => `<div><span>${a}</span><b>${b}</b></div>`).join("")}</div></section>
     <section class="pm-sec rfx-sec"><div class="rfx-sh"><h3>FAQ</h3></div><div class="faq">${[["When is commission paid?", "As soon as a friend's trade is recorded, your share is added to your Spot wallet."], ["Does the higher rate apply to everything?", `Yes. Once you have ${sum.need} valid friends, ${sum.boost}% applies to the fees of all your friends on every product.`], ["Who counts as valid?", `A new account that signed up with your code, deposited at least ${fmt(c.minDep, 0)} USDT and traded at least ${fmt(c.minVol, 0)} USDT on any product (leverage counted).`], ["Is there a limit?", "No limit on friends or on commission."]].map(([q, a]) => `<details><summary>${esc(q)} ${ic("chevd", 16)}</summary><p>${esc(a)}</p></details>`).join("")}</div></section>
   </div>`;
   return {html, title:"Referral", mount(r){

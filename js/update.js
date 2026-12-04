@@ -30,7 +30,9 @@
   async function prompt(v){
     if (document.querySelector(".tr-ov")) { setTimeout(() => prompt(v), 5000); shown = true; return; }   // wait for the guided tour to finish
     shown = true;
-    const ok = await U.confirmBox("Update available", `A new version (${v}) of the app is ready. Update now to get the latest features and fixes.`, "Update now");
+    const pr = U.confirmBox("Update available", `Version ${v} is ready with the latest fixes.`, "Update now");
+    const mEl = document.getElementById("modal"); if (mEl) mEl.classList.add("ui-glass");   /* v8.3: glass popup */
+    const ok = await pr; setTimeout(() => { if (mEl) mEl.classList.remove("ui-glass"); }, 300);
     if (ok) apply(); else setTimeout(() => { shown = false; }, 30 * 60e3);
   }
 

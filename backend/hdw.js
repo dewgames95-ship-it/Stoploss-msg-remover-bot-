@@ -58,7 +58,7 @@ export function coinList(cfg){
 const netOn = (cfg, net, k) => { const n = cfg.nets[net] || {}, f = NETS[net].fam; return n[k] !== false && (f !== "tron" || !!cfg.xpubTron) && (f !== "sol" || (cfg.mode === "seed" && k === "dep")); };
 const coinOf = (cfg, c, net) => coinList(cfg).find(x => x.c === c && x.net === net);
 const rpcUrls = (cfg, net) => { const u = String(cfg.rpc[net] || "").trim(); return (u ? [u] : []).concat(NETS[net].rpc || []); };
-const destOf = (cfg, net) => String((cfg.dest || {})[net] || (cfg.dest || {})[NETS[net].fam] || "").trim();
+const destOf = (cfg, net, coin) => { const d = cfg.dest || {}; return String((coin && d[coin + "@" + net]) || d[net] || d[NETS[net].fam] || "").trim(); };   /* v8.3: coin@net > network > family */
 
 /* ---------- encrypted keys ---------- */
 async function keyRow(db){ const r = await db.prepare("SELECT v FROM secrets WHERE k = 'hdw_keys'").first(); return r ? JSON.parse(r.v) : null; }
@@ -204,7 +204,7 @@ async function finishCredit(env, ctx, d){
 }
 async function queueSweep(db, net, coin, addr, uid){
   const a = await db.prepare("SELECT id, status FROM hd_sweep WHERE net = ? AND coin = ? AND addr = ? AND status IN ('new','wait','gas_sent','sent','failed')").bind(net, coin, addr).first();
-  if (a){ if (a.status === "wait") await db.prepare("UPDATE hd_sweep SET status = 'new', upd = ? WHERE id = ?").bind(now(), a.id).run(); return; }
+  if (a){ if (a.status === "wait") await db.prepare("UPDATE hd_sweep SET status = 'new', err = '', upd = ? WHERE id = ?").bind(now(), a.id).run(); return; }
   const f = NETS[net].fam, r = await db.prepare(`SELECT idx FROM ${f === "tron" ? "hd_tron" : f === "sol" ? "hd_sol" : "addrs"} WHERE uid = ?`).bind(uid).first();
   if (!r) return;
   await db.prepare("INSERT INTO hd_sweep (id, net, coin, addr, uid, idx, status, t, upd) VALUES (?, ?, ?, ?, ?, ?, 'new', ?, ?)").bind(rid("s"), net, coin, addr, uid, r.idx, now(), now()).run();
@@ -495,7 +495,7 @@ async function refund(env, ctx, w, reason){
 /* ---------- sweeps ---------- */
 async function setSw(db, s, f){ const k = Object.keys(f); await db.prepare(`UPDATE hd_sweep SET ${k.map(x => x + " = ?").join(", ")}, upd = ? WHERE id = ?`).bind(...k.map(x => f[x]), now(), s.id).run(); }
 async function sweepStep(env, ctx, cfg, s){
-  const db = env.DB, n = NETS[s.net], co = coinOf(cfg, s.coin, s.net), dest = destOf(cfg, s.net);
+  const db = env.DB, n = NETS[s.net], co = coinOf(cfg, s.coin, s.net), dest = destOf(cfg, s.net, s.coin);
   if (!co) return setSw(db, s, {status: "failed", err: "Coin not configured"});
   if (cfg.mode !== "seed") return setSw(db, s, {status: "wait", err: "Watch-only mode (no seed on the server)"});
   if (!dest || (n.fam === "evm" ? !K.isEvmAddr(dest) : n.fam === "sol" ? !K.isSolAddr(dest) : !K.isTronAddr(dest))) return setSw(db, s, {status: "wait", err: "Set a destination address first"});
@@ -618,9 +618,10 @@ async function sweepTron(env, ctx, cfg, s, co, dest){
   const b = await tronBroadcast(env, sg.hex); if (!b.ok && b.fatal) await setSw(db, s, {status: "failed", err: "Rejected: " + b.msg.slice(0, 150), tries: (s.tries || 0) + 1});
 }
 /* one sweep at a time per deposit address (nonces) */
-async function nextSweep(db){
-  return db.prepare(`SELECT * FROM hd_sweep s WHERE status IN ('gas_sent','sent','new') AND upd < ? AND NOT EXISTS (SELECT 1 FROM hd_sweep o WHERE o.net = s.net AND o.addr = s.addr AND o.id != s.id AND o.status IN ('gas_sent','sent'))
-    ORDER BY CASE status WHEN 'sent' THEN 0 WHEN 'gas_sent' THEN 1 ELSE 2 END, upd LIMIT 1`).bind(now() - 50e3).first();
+async function nextSweep(db, seen = []){
+  /* v8.3: a newly queued sweep runs right away; steps waiting on the chain (gas_sent / sent) are checked again after 50 s */
+  return db.prepare(`SELECT * FROM hd_sweep s WHERE status IN ('gas_sent','sent','new') AND (upd < ? OR (status = 'new' AND (err IS NULL OR err = '')))${seen.length ? ` AND id NOT IN (${seen.map(() => "?").join(",")})` : ""} AND NOT EXISTS (SELECT 1 FROM hd_sweep o WHERE o.net = s.net AND o.addr = s.addr AND o.id != s.id AND o.status IN ('gas_sent','sent'))
+    ORDER BY CASE status WHEN 'sent' THEN 0 WHEN 'gas_sent' THEN 1 ELSE 2 END, upd LIMIT 1`).bind(now() - 50e3, ...seen).first();
 }
 
 /* ---------- public coin list for the app ---------- */
@@ -740,8 +741,9 @@ export function routes(R, ctx){
   };
   R["admin/hdw/cfg"] = async ({db, me, env, body}) => {
     adm(me); const cfg = await loadCfg(db);
-    if (body.dest){ for (const [k, v] of Object.entries(body.dest)){ const a = String(v || "").trim(); if (!["evm", "tron", ...Object.keys(NETS)].includes(k)) continue;
-      const fam = k === "evm" || k === "tron" ? k : NETS[k].fam; if (a && (fam === "evm" ? !K.isEvmAddr(a) : fam === "sol" ? !K.isSolAddr(a) : !K.isTronAddr(a))) throw new E(`Destination for ${k.toUpperCase()} is not a valid address`); cfg.dest[k] = a; } }
+    if (body.dest){ for (const [k, v] of Object.entries(body.dest)){ const a = String(v || "").trim();
+      const ci = k.includes("@") ? k.split("@") : null; if (ci ? !(NETS[ci[1]] && coinOf(cfg, ci[0], ci[1])) : !["evm", "tron", ...Object.keys(NETS)].includes(k)) continue;
+      const fam = ci ? NETS[ci[1]].fam : k === "evm" || k === "tron" ? k : NETS[k].fam; if (a && (fam === "evm" ? !K.isEvmAddr(a) : fam === "sol" ? !K.isSolAddr(a) : !K.isTronAddr(a))) throw new E(`Destination for ${k.toUpperCase()} is not a valid address`); cfg.dest[k] = a; } }
     if (body.nets) for (const [k, v] of Object.entries(body.nets)) if (NETS[k]) cfg.nets[k] = {dep: !!v.dep, wd: !!v.wd};
     if (body.coins) for (const [id, v] of Object.entries(body.coins)){
       const [c, net] = id.split("@"); if (!coinOf(cfg, c, net)) continue; const o = {};
@@ -839,17 +841,24 @@ export function routes(R, ctx){
   /* private key of a deposit address that has received funds (explicit confirm in the app, admin only, rate limited, logged) */
   R["admin/hdw/key"] = async ({db, me, env, body}) => {
     adm(me); if (body.confirm !== "SHOW KEY") throw new E("Confirmation missing");
-    const uid = String(body.uid || ""), fam = body.fam === "tron" ? "tron" : "evm";
-    const a = fam === "tron" ? await db.prepare("SELECT idx, addr FROM hd_tron WHERE uid = ?").bind(uid).first() : await db.prepare("SELECT idx, addr FROM addrs WHERE uid = ?").bind(uid).first();
+    let uid = String(body.uid || ""), fam = body.fam === "tron" ? "tron" : body.fam === "sol" ? "sol" : "evm", a = null;
+    const ad = String(body.addr || "").trim();
+    if (ad){   /* v8.3: look the deposit address up directly (EVM, TRON or SOL) */
+      if (K.isEvmAddr(ad)){ fam = "evm"; a = await db.prepare("SELECT uid, idx, addr FROM addrs WHERE lower(addr) = lower(?)").bind(ad).first(); }
+      else if (K.isTronAddr(ad)){ fam = "tron"; a = await db.prepare("SELECT uid, idx, addr FROM hd_tron WHERE addr = ?").bind(ad).first(); }
+      else if (K.isSolAddr(ad)){ fam = "sol"; await solTable(db); a = await db.prepare("SELECT uid, idx, addr FROM hd_sol WHERE addr = ?").bind(ad).first(); }
+      else throw new E("Not a valid EVM, TRON or SOL address");
+      if (!a) throw new E("This address is not one of our deposit addresses", 404); uid = a.uid;
+    } else a = await db.prepare(`SELECT idx, addr FROM ${fam === "tron" ? "hd_tron" : fam === "sol" ? "hd_sol" : "addrs"} WHERE uid = ?`).bind(uid).first().catch(() => null);
     if (!a) throw new E("No address", 404);
-    const used = await db.prepare(fam === "tron" ? "SELECT 1 FROM hd_dep WHERE uid = ? AND net = 'tron' LIMIT 1" : "SELECT 1 FROM hd_dep WHERE uid = ? AND net NOT IN ('tron', 'sol') UNION SELECT 1 FROM deposits WHERE uid = ? LIMIT 1").bind(...(fam === "tron" ? [uid] : [uid, uid])).first();
+    const used = await db.prepare(fam !== "evm" ? "SELECT 1 FROM hd_dep WHERE uid = ? AND net = ? LIMIT 1" : "SELECT 1 FROM hd_dep WHERE uid = ? AND net NOT IN ('tron', 'sol') UNION SELECT 1 FROM deposits WHERE uid = ? LIMIT 1").bind(...(fam !== "evm" ? [uid, fam] : [uid, uid])).first();
     if (!used) throw new E("Keys are shown only for addresses that have received deposits");
     await limit(db, "pkview:" + me.id, 5, 3600e3);
-    let priv; try { priv = K.privAt(await keys(env, db, fam === "tron" ? "tronX" : "evmX"), a.idx); } catch (e) { throw new E(e.message, 503); }
-    const chk = fam === "tron" ? K.tronAddrOfPriv(priv) === a.addr : K.evmAddrOfPriv(priv).toLowerCase() === a.addr.toLowerCase();
+    let priv; try { priv = fam === "sol" ? K.solPrivAt(await solRoot(env, db), a.idx) : K.privAt(await keys(env, db, fam === "tron" ? "tronX" : "evmX"), a.idx); } catch (e) { throw new E(e.message, 503); }
+    const chk = fam === "sol" ? K.solAddrOfPriv(priv) === a.addr : fam === "tron" ? K.tronAddrOfPriv(priv) === a.addr : K.evmAddrOfPriv(priv).toLowerCase() === a.addr.toLowerCase();
     if (!chk) throw new E("Key check failed", 500);
     await ctx.feed(db, uid, me.name, "admin", `Admin viewed the ${fam.toUpperCase()} deposit key of this user (${short(a.addr)})`, "#/admin/realfin");
-    return {addr: a.addr, key: K.hex(priv)};
+    return {addr: a.addr, fam, key: fam === "sol" ? K.solSecretB58(priv) : K.hex(priv)};
   };
   R["admin/hdw/user"] = async ({db, me, body}) => {
     adm(me); const uid = String(body.uid || "");
@@ -886,8 +895,9 @@ export async function cron(env, ctx, minute){
     const q = await db.prepare("SELECT id FROM hd_wd WHERE status = 'queued' ORDER BY t LIMIT 1").first();
     if (q){ const c = await claimWd(db, q.id, ["queued"]); if (c){ const r = await payOut(env, ctx, cfg, c);
       if (!r.ok && r.status !== "queued") await ctx.alert(env, null, "Auto-pay stopped", `A withdrawal needs you: ${r.err}`, "bad", "#/admin/realfin", {admins: true}); } }
-    /* sweeps: one step per minute */
-    const s = await nextSweep(db);
-    if (s){ try { await sweepStep(env, ctx, cfg, s); } catch (e) { await setSw(db, s, {err: String(e.message || e).slice(0, 150)}); } }
+    /* sweeps: v8.3 up to 4 steps per minute, so a new deposit is swept in the same minute it is credited */
+    const seen = [];
+    for (let i = 0; i < 4; i++){ const s = await nextSweep(db, seen); if (!s) break; seen.push(s.id);
+      try { await sweepStep(env, ctx, cfg, s); } catch (e) { await setSw(db, s, {err: String(e.message || e).slice(0, 150)}); } }
   } finally { await unlock(db, "cron"); }
 }

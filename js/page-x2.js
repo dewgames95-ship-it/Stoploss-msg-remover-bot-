@@ -327,7 +327,7 @@ function depositPage(coin, net){
     r.querySelector("[data-dep]").onclick = () => {
       const px = coin === "USDT" ? 1 : (M.get(coin + "USDT")?.price || 0);
       U.sheet("Deposit " + coin, `<div class="px-fld"><label><span>Amount</span><span id="dvu"></span></label><div class="px-inp"><input id="dv" type="number" inputmode="decimal" value="${coin === "USDT" ? 1000 : +(1000/(px||1)).toFixed(6)}"><span>${esc(coin)}</span></div></div>
-        <div class="px-chips" style="margin-bottom:14px">${[100,500,1000,5000,10000].map(v => `<button data-u="${v}">$${fmt(v,0)}</button>`).join("")}</div><div class="px-err" id="de"></div>
+        <div class="px-chips" style="margin-bottom:14px">${[10,50,100,1000,5000].map(v => `<button data-u="${v}">$${fmt(v,0)}</button>`).join("")}</div><div class="px-err" id="de"></div>
         <button class="px-btn pri blk lg" data-ok>Confirm Deposit</button>`, el => {
         const upd = () => { const v = parseFloat(el.querySelector("#dv").value) || 0; el.querySelector("#dvu").textContent = `≈ ${money(v * px)} USDT`; };
         upd(); el.querySelector("#dv").oninput = upd;

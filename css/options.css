@@ -56,7 +56,7 @@
 [hidden]{display:none!important}
 .op-top{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:8px 0 4px}
 .op-mode{width:170px;flex:none}.op-mode button{min-height:34px}
-.op-help{display:flex;align-items:center;gap:5px;font-size:12px;color:var(--muted);padding:8px 4px}
+.op-help{display:flex;align-items:center;gap:5px;font-size:12px;white-space:nowrap;flex:none;color:var(--muted);padding:8px 4px}
 .op-help:active{color:var(--text)}
 .op-pulse{display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--brand);margin-right:5px;vertical-align:1px;box-shadow:0 0 0 0 rgba(46,107,255,.5);animation:opping 1.8s infinite}
 @keyframes opping{70%{box-shadow:0 0 0 6px rgba(46,107,255,0)}100%{box-shadow:0 0 0 0 rgba(46,107,255,0)}}
@@ -262,3 +262,5 @@ b.hw-up,.hw .hw-up{color:var(--up)}b.hw-dn,.hw .hw-dn{color:var(--down)}
 .op-per-r b,.op-per-r em{font-style:normal;font-weight:700;white-space:nowrap}
 .op-szc p{overflow-wrap:anywhere}
 .op-topr{display:flex;align-items:center;gap:6px;min-width:0}.op-topr .fee0{margin-left:0}
+
+@media (max-width:374px){.op-help span{display:none}.op-help{padding:8px 6px}}

@@ -489,6 +489,20 @@
     padding-bottom: 2px;
     border-bottom: 1px solid rgba(255, 255, 255, 0.10);
   }
+
+  /* v8.3: "How matching works" chip under the players card + its popup */
+  .hud-mm-btn { pointer-events: auto; align-self: flex-start; display: inline-flex; align-items: center; gap: 4px; margin-top: 3px; padding: 2px 6px 2px 3px; border-radius: 999px;
+    background: rgba(8, 13, 24, 0.52); border: 1px solid rgba(255, 255, 255, 0.16); color: #cbd5e1; font: 900 6.5px/1 inherit; letter-spacing: .3px; -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); cursor: pointer; }
+  .hud-mm-q { width: 11px; height: 11px; border-radius: 50%; border: 1px solid currentColor; display: grid; place-items: center; font-size: 7px; line-height: 1; }
+  .mm-help { position: fixed; inset: 0; z-index: 9000; display: none; align-items: center; justify-content: center; padding: 20px; background: rgba(2, 6, 14, .45); }
+  .mm-help.open { display: flex; }
+  .mm-help-c { width: min(320px, 100%); border-radius: 18px; padding: 16px 16px 14px; color: #f1f5f9; background: rgba(20, 28, 44, .62); border: 1px solid rgba(255, 255, 255, .16);
+    -webkit-backdrop-filter: blur(22px) saturate(170%); backdrop-filter: blur(22px) saturate(170%); box-shadow: inset 0 1px 0 rgba(255,255,255,.1), 0 18px 44px rgba(0,0,0,.5); font-family: inherit; }
+  .mm-help-h { display: flex; align-items: center; justify-content: space-between; font-weight: 900; font-size: 15px; font-style: italic; margin-bottom: 10px; }
+  .mm-help-x { width: 28px; height: 28px; border-radius: 50%; border: 1px solid rgba(255,255,255,.2); background: transparent; color: #fff; font-size: 16px; line-height: 1; cursor: pointer; }
+  .mm-help ol { margin: 0; padding: 0 0 0 18px; display: grid; gap: 6px; font-size: 12.5px; line-height: 1.4; color: #dbe4f0; }
+  .mm-help-ex { margin-top: 12px; padding: 9px 11px; border-radius: 12px; background: rgba(40, 224, 102, .12); border: 1px solid rgba(40, 224, 102, .3); font-size: 12px; line-height: 1.4; color: #c9f7d9; }
+  .mm-help-ex b { color: #fff; }
   .hud-players-list {
     display: flex;
     flex-direction: column;
@@ -4883,6 +4897,37 @@ html.mr-pop, html.mr-pop body { overflow: hidden !important; overscroll-behavior
 .hiw-res p b { color: #fff; font-variant-numeric: tabular-nums; }
 .hiw-res .big { display: block; margin-top: 4px; font-size: 16px; font-weight: 900; font-style: italic; font-variant-numeric: tabular-nums; }
 .hiw-res .w .big { color: #22E07A; } .hiw-res .l .big { color: #ff5d6c; }
+.hw-hero { position: relative; height: 128px; border-radius: 14px; overflow: hidden; background: #0b1220; border: 1px solid rgba(255,255,255,.12); }
+.hw-sky { position: absolute; inset: 0 0 52% 0; background: linear-gradient(180deg, #2a6fd6, #9fd0ff); }
+.hw-road { position: absolute; left: 0; right: 0; bottom: 0; height: 56%; background: linear-gradient(180deg, #3a4252, #262c38); border-top: 3px solid #e5e9f0; }
+.hw-road i { position: absolute; left: 0; right: 0; top: 46%; height: 2px; background: repeating-linear-gradient(90deg, #f5f7fb 0 16px, transparent 16px 30px); opacity: .7; animation: hwLane .8s linear infinite; }
+@keyframes hwLane { to { background-position: 30px 0; } }
+.hw-flag { position: absolute; left: 6px; top: 44%; bottom: 0; width: 12px; background: conic-gradient(#fff 25%, #111 0 50%, #fff 0 75%, #111 0) 0 0 / 12px 12px; opacity: .9; }
+.hw-c { position: absolute; height: auto; filter: drop-shadow(0 4px 4px rgba(0,0,0,.45)); animation: hwBob 1.6s ease-in-out infinite; }
+.hw-c.c1 { width: 30%; left: 8%; bottom: 40%; animation-delay: .2s; }
+.hw-c.c2 { width: 34%; left: 30%; bottom: 22%; animation-delay: .5s; }
+.hw-c.c3 { width: 40%; left: 52%; bottom: 4%; }
+@keyframes hwBob { 50% { transform: translateY(-2px); } }
+.hw-you { position: absolute; left: 68%; bottom: 52%; padding: 2px 7px; border-radius: 999px; background: #22E07A; color: #04220f; font-size: 9.5px; font-weight: 900; font-style: italic; }
+.hw-tm { position: absolute; right: 10px; top: 10px; padding: 3px 9px; border-radius: 999px; background: rgba(5,10,20,.7); border: 1px solid rgba(255,255,255,.25); color: #fff; font-size: 11px; font-weight: 900; font-variant-numeric: tabular-nums; }
+.hw-steps { display: grid; gap: 6px; margin-top: 10px; }
+.hw-st { display: flex; align-items: center; gap: 9px; padding: 7px 9px; border-radius: 12px; background: rgba(255,255,255,.045); border: 1px solid rgba(255,255,255,.1); }
+.hw-st > b { flex: none; display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: #2F7BFF; color: #fff; font-size: 11px; font-weight: 900; }
+.hw-st > img { flex: none; width: 52px; height: auto; }
+.hw-ic { flex: none; width: 52px; text-align: center; font-size: 22px; line-height: 1; }
+.hw-st h5, .hw-modes h5 { margin: 0; font-size: 12px; font-weight: 900; font-style: italic; text-transform: uppercase; color: #fff; }
+.hw-st p, .hw-modes p { margin: 1px 0 0; font-size: 11px; line-height: 1.35; font-weight: 600; color: #b9c6dd; }
+.hw-ex { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.hw-ex > div { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 6px; border-radius: 12px; background: rgba(255,255,255,.045); border: 1px solid rgba(255,255,255,.1); text-align: center; }
+.hw-ex .w { border-color: rgba(34,224,122,.45); } .hw-ex .l { border-color: rgba(255,93,108,.45); }
+.hw-ex img { width: 74%; height: auto; }
+.hw-ex span { font-size: 10.5px; font-weight: 900; font-style: italic; text-transform: uppercase; color: #b9c6dd; }
+.hw-ex strong { font-size: 18px; font-weight: 900; font-style: italic; font-variant-numeric: tabular-nums; }
+.hw-ex .w strong { color: #22E07A; } .hw-ex .l strong { color: #ff5d6c; }
+.hw-ex em { font-style: normal; font-size: 10.5px; font-weight: 700; color: #d4deef; }
+.hw-modes { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.hw-modes > div { padding: 8px 9px; border-radius: 12px; background: rgba(255,255,255,.045); border: 1px solid rgba(255,255,255,.1); }
+@media (prefers-reduced-motion: reduce) { .hw-c, .hw-road i { animation: none; } }
 .hiw-note { margin: 10px 2px 2px; font-size: 10.5px; line-height: 1.4; color: #94a3b8; font-weight: 600; text-align: center; }
 .hiw-go { display: block; width: 100%; margin-top: 12px; min-height: 44px; border-radius: 12px; border: 1px solid #6aa0ff; background: linear-gradient(180deg, #2F7BFF, #1B54C9); color: #fff; font: 900 italic 13px inherit; font-family: inherit; letter-spacing: .4px; cursor: pointer; }
 /* notifications from the app inside the game's popup */
@@ -5113,6 +5158,7 @@ html.mr-pop, html.mr-pop body { overflow: hidden !important; overscroll-behavior
         </div>
         <div class="hud-players-list" id="hudPlayersList"></div>
       </div>
+      <button type="button" class="hud-mm-btn" id="hudMatchHelp" aria-label="How matching works"><span class="hud-mm-q">?</span><span>MATCHING</span></button>
     </div>
 
     <div class="right-hud-stack">
@@ -5974,7 +6020,7 @@ html.mr-pop, html.mr-pop body { overflow: hidden !important; overscroll-behavior
   <div class="ui-pop" id="hiwPop" role="dialog" aria-modal="true" aria-label="How it works">
     <div class="ui-pop-card hiw-card">
       <button class="ui-pop-close" id="hiwClose" type="button" aria-label="Close"></button>
-      <div class="ui-pop-head"><div class="ui-pop-title">HOW IT WORKS</div><div class="ui-pop-sub">Bet, race, get paid</div></div>
+      <div class="ui-pop-head"><div class="ui-pop-title">HOW IT WORKS</div><div class="ui-pop-sub">Pick, race, get paid</div></div>
       <div class="hiw-body" id="hiwBody"></div>
     </div>
   </div>
@@ -8569,65 +8615,31 @@ window.dispatchEvent(new Event('tr-three'));
   (function hiw() {
     const btn = document.getElementById('howItWorksBtn'), pop = document.getElementById('hiwPop'), body = document.getElementById('hiwBody');
     if (!btn || !pop || !body) return;
-    const scr = (id, inner) => `<svg viewBox="0 0 120 150" role="img" aria-hidden="true"><defs>
-      <clipPath id="${id}c"><rect x="6" y="6" width="108" height="170" rx="13"/></clipPath>
-      <linearGradient id="${id}s" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3f95ff"/><stop offset="1" stop-color="#cfe9ff"/></linearGradient>
-      <linearGradient id="${id}f" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0b1220" stop-opacity="0"/><stop offset="1" stop-color="#0b1220" stop-opacity=".92"/></linearGradient>
-      <linearGradient id="${id}g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#34e07d"/><stop offset="1" stop-color="#119c4a"/></linearGradient></defs>
-      <rect x="2" y="2" width="116" height="180" rx="16" fill="#0b1220" stroke="#4a5b7a" stroke-width="2"/>
-      <g clip-path="url(#${id}c)">${inner}</g>
-      <rect x="44" y="9" width="32" height="5" rx="2.5" fill="#05080f"/>
-      <rect x="3" y="118" width="114" height="32" fill="url(#${id}f)"/></svg>`;
-    const car = (x, y, w, c, c2) => { const h = w * 1.45; return `<g transform="translate(${x - w / 2} ${y})"><rect width="${w}" height="${h}" rx="${w * 0.3}" fill="${c}"/><rect x="${w * 0.14}" y="${h * 0.18}" width="${w * 0.72}" height="${h * 0.26}" rx="${w * 0.1}" fill="#0b1424" opacity=".85"/><rect x="${w * 0.1}" y="${h * 0.8}" width="${w * 0.8}" height="${h * 0.1}" rx="1" fill="${c2}"/></g>`; };
-    const road = `<rect x="6" y="6" width="108" height="170" fill="#3f8f3a"/><rect x="6" y="6" width="108" height="56" fill="url(#IDs)"/><polygon points="47,62 73,62 112,176 8,176" fill="#3a4252"/><polygon points="45,62 47,62 8,176 4,176" fill="#e5e9f0"/><polygon points="73,62 75,62 116,176 112,176" fill="#e5e9f0"/><path d="M60 62V176" stroke="#f5f7fb" stroke-width="1.6" stroke-dasharray="6 7"/><path d="M53.5 62L34 176M66.5 62L86 176" stroke="#f5f7fb" stroke-width="1" stroke-dasharray="5 8" opacity=".7"/>`;
-    const txt = (x, y, t, sz, fill, wt, anchor) => `<text x="${x}" y="${y}" font-size="${sz}" fill="${fill}" font-weight="${wt || 800}" text-anchor="${anchor || 'middle'}" font-family="system-ui,Segoe UI,Arial,sans-serif" font-style="italic">${t}</text>`;
-    const bar = `<rect x="10" y="12" width="100" height="14" rx="7" fill="#0f1c33" stroke="#2d4670" stroke-width=".8"/>${txt(36, 22, 'BALANCE 1,000', 5.6, '#fff', 800)}<circle cx="102" cy="19" r="4.6" fill="#ffc83d"/>${txt(102, 21, 'D', 5.4, '#4a3200', 900)}`;
-    const SC = {
-      bet: () => scr('hb', road.replace('IDs', 'hbs') + bar +
-        `<circle cx="60" cy="72" r="19" fill="url(#hbg)" stroke="#fff" stroke-width="2"/>` + txt(60, 76, '10', 15, '#fff', 900) + txt(60, 84, 'SEC', 5, '#d8ffe8', 800) +
-        car(34, 112, 17, '#e53a45', '#7a1620') + car(60, 112, 17, '#2f7bff', '#123e9a') + car(86, 112, 17, '#f2b52a', '#8a5f08') +
-        `<rect x="10" y="142" width="100" height="34" rx="8" fill="#101a2e" stroke="#2d4670" stroke-width=".8"/>` + txt(36, 152, 'BET AMOUNT', 5.4, '#9fb1cf', 800) + txt(60, 164, '10 USDT', 10, '#ffd34d', 900)),
-      race: () => scr('hr', road.replace('IDs', 'hrs') + bar +
-        `<rect x="45" y="60" width="30" height="4" fill="#fff"/><path d="M45 60h5v2h-5zM55 60h5v2h-5zM65 60h5v2h-5z" fill="#111"/>` +
-        car(53, 70, 9, '#f2b52a', '#8a5f08') + car(71, 82, 12, '#e53a45', '#7a1620') +
-        `<g transform="translate(46 56)"><rect width="46" height="13" rx="6.5" fill="#fff"/><path d="M20 13l4 5 4-5z" fill="#fff"/></g>` + txt(69, 65.5, 'Catch me!', 5.8, '#05080f', 900) +
-        car(40, 100, 22, '#2f7bff', '#123e9a') +
-        `<rect x="29" y="92" width="22" height="9" rx="4.5" fill="url(#hrg)" stroke="#fff" stroke-width=".8"/>` + txt(40, 98.8, 'YOU', 5.6, '#fff', 900) +
-        `<rect x="10" y="30" width="30" height="12" rx="6" fill="url(#hrg)"/>` + txt(25, 38.6, '1ST', 7, '#fff', 900) + `<rect x="78" y="30" width="32" height="12" rx="6" fill="#0f1c33" stroke="#2d4670" stroke-width=".8"/>` + txt(94, 38.6, '00:42', 6.6, '#fff', 800) +
-        `<rect x="10" y="132" width="42" height="14" rx="7" fill="#0f1c33" stroke="#22e07a" stroke-width=".8"/>` + txt(31, 141.5, '187 KM/H', 6, '#22e07a', 900)),
-      win: () => scr('hw', `<rect x="6" y="6" width="108" height="170" fill="#0e1a33"/><circle cx="60" cy="52" r="46" fill="#17c964" opacity=".16"/>` +
-        [[18, 30, '#ffc83d'], [96, 26, '#2f7bff'], [28, 62, '#ff5c8a'], [90, 70, '#22e07a'], [48, 20, '#fff'], [74, 18, '#ffc83d'], [14, 84, '#2f7bff'], [104, 50, '#ff5c8a']].map(([x, y, c], i) => `<rect x="${x}" y="${y}" width="5" height="3" rx="1" fill="${c}" transform="rotate(${i * 37} ${x} ${y})"/>`).join('') +
-        `<path d="M44 32h32v20a16 16 0 0 1-32 0z" fill="#ffc83d" stroke="#b87400" stroke-width="1.4"/><path d="M44 36h-8v6a9 9 0 0 0 9 9M76 36h8v6a9 9 0 0 1-9 9" fill="none" stroke="#f2a81d" stroke-width="3" stroke-linecap="round"/><rect x="55" y="68" width="10" height="9" fill="#f2a81d"/><rect x="47" y="77" width="26" height="6" rx="2" fill="#ffc83d" stroke="#b87400" stroke-width="1"/>` +
-        txt(60, 100, 'YOU WON!', 11, '#fff', 900) + txt(60, 116, '+25 USDT', 13, '#ffd34d', 900) + txt(60, 126, 'Bet 10 x 2.5', 5.8, '#9fb1cf', 700) +
-        `<rect x="22" y="134" width="76" height="20" rx="8" fill="url(#hwg)"/>` + txt(60, 147.5, 'CLAIM', 9, '#fff', 900)),
-      lose: () => scr('hl', `<rect x="6" y="6" width="108" height="170" fill="#161225"/><circle cx="60" cy="52" r="46" fill="#ff5d6c" opacity=".12"/>` +
-        `<circle cx="60" cy="50" r="22" fill="#e23447" stroke="#ffb3ba" stroke-width="1.6"/><circle cx="52" cy="46" r="3" fill="#fff"/><circle cx="68" cy="46" r="3" fill="#fff"/><path d="M50 62c4-6 16-6 20 0" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round"/>` +
-        txt(60, 92, 'YOU LOST', 11, '#fff', 900) + txt(60, 108, '-10 USDT', 13, '#ff5d6c', 900) + txt(60, 120, '2nd place', 6.4, '#9fb1cf', 700) + txt(60, 128, 'Next race is yours', 5.6, '#9fb1cf', 700) +
-        `<rect x="22" y="134" width="76" height="20" rx="8" fill="#2f7bff"/>` + txt(60, 147.5, 'TRY AGAIN', 8.6, '#fff', 900))
-    };
+    const IMG = { red: 'assets/ui/car_f8_red.webp', blue: 'assets/ui/car_f8_blue.webp', gold: 'assets/ui/car_f8_yellow.webp' };
     const build = () => {
       const o2 = vcOdds(2), o3 = vcOdds(3), pay = 10 * o3, prof = pay - 10;
       body.innerHTML = `
-      <div class="hiw-shots">
-        <figure class="hiw-shot">${SC.bet()}<figcaption><b>1</b>Pick and bet</figcaption></figure>
-        <figure class="hiw-shot">${SC.race()}<figcaption><b>2</b>Race</figcaption></figure>
-        <figure class="hiw-shot">${SC.win()}<figcaption><b>3</b>Win</figcaption></figure>
-        <figure class="hiw-shot">${SC.lose()}<figcaption><b>4</b>Lose</figcaption></figure>
+      <div class="hw-hero" aria-hidden="true">
+        <div class="hw-sky"></div><div class="hw-road"><i></i></div><div class="hw-flag"></div>
+        <img class="hw-c c1" src="${IMG.gold}" alt=""><img class="hw-c c2" src="${IMG.red}" alt=""><img class="hw-c c3" src="${IMG.blue}" alt="">
+        <span class="hw-you">YOU</span><span class="hw-tm">10s</span>
       </div>
-      <div class="hiw-sec">Step by step</div>
-      <div class="ui-list">
-        <div class="ui-step" style="--c:#22E07A"><span class="ui-num">1</span><div><b>Pick a car and set your bet</b><p>Choose the Red, Blue or Gold Ferrari, set your bet in USDT, then tap the green circle.</p></div></div>
-        <div class="ui-step" style="--c:#38bdf8"><span class="ui-num">2</span><div><b>Wait for the start</b><p>Other players join within 10 seconds, bots fill empty seats. Then 3, 2, 1, GO!</p></div></div>
-        <div class="ui-step" style="--c:#FFC83D"><span class="ui-num">3</span><div><b>Race to the finish</b><p>The first car over the finish line wins. Obstacles slow cars down, boost pads speed them up. In Manual Drive you steer your own car.</p></div></div>
-        <div class="ui-step" style="--c:#a855f7"><span class="ui-num">4</span><div><b>Get paid</b><p>If your car wins, the payout is added to your Money Game wallet right away. If it does not, the bet is lost.</p></div></div>
+      <div class="hw-steps">
+        <div class="hw-st"><b>1</b><img src="${IMG.blue}" alt=""><div><h5>Pick a car + bet</h5><p>Choose Red, Blue or Gold and set USDT.</p></div></div>
+        <div class="hw-st"><b>2</b><span class="hw-ic">&#127937;</span><div><h5>Race</h5><p>First car over the finish line wins.</p></div></div>
+        <div class="hw-st"><b>3</b><span class="hw-ic">&#128176;</span><div><h5>Get paid</h5><p>Win = payout to your Money Game wallet at once.</p></div></div>
       </div>
-      <div class="hiw-sec">Worked example</div>
-      <div class="hiw-flow"><span class="hiw-chip">Bet 10 USDT</span><span class="hiw-arrow">&rarr;</span><span class="hiw-chip">3-car race</span><span class="hiw-arrow">&rarr;</span><span class="hiw-chip g">Win</span><span class="hiw-arrow">/</span><span class="hiw-chip r">Lose</span></div>
-      <div class="hiw-res">
-        <div class="w"><h4>If Blue finishes 1st</h4><p>Payout = <b>10 &times; ${vcFmt(o3)}</b></p><span class="big">+${vcFmt(prof)} USDT</span><p>You receive <b>${vcFmt(pay)} USDT</b> (your 10 back plus ${vcFmt(prof)} profit).</p></div>
-        <div class="l"><h4>If Blue finishes 2nd or 3rd</h4><p>The bet is not returned.</p><span class="big">-10 USDT</span><p>You lose the <b>10 USDT</b> you bet.</p></div>
+      <div class="hiw-sec">Example: 10 USDT on Blue, 3 cars</div>
+      <div class="hw-ex">
+        <div class="w"><img src="${IMG.blue}" alt=""><span>Blue 1st</span><strong>+${vcFmt(prof)}</strong><em>You get ${vcFmt(pay)} USDT</em></div>
+        <div class="l"><img src="${IMG.red}" alt=""><span>Red 1st</span><strong>-10</strong><em>Bet is lost</em></div>
       </div>
-      <p class="hiw-note">A 2-car race pays ${vcFmt(o2)}x, a 3-car race pays ${vcFmt(o3)}x. Tap TRANSFER to add funds to Money Game.</p>
+      <div class="hiw-sec">Two modes</div>
+      <div class="hw-modes">
+        <div><h5>Car Bet (Auto)</h5><p>Watch the race. Bots fill the field.</p></div>
+        <div><h5>Manual Drive</h5><p>You drive. Same bet within 5 sec = real players, own colour each.</p></div>
+      </div>
+      <p class="hiw-note">Payout: 2 cars ${vcFmt(o2)}x, 3 cars ${vcFmt(o3)}x. Tap TRANSFER to add funds.</p>
       <button class="hiw-go" id="hiwGo" type="button">GOT IT</button>`;
       const go = body.querySelector('#hiwGo'); if (go) go.addEventListener('click', close);
     };
@@ -13306,8 +13318,27 @@ window.dispatchEvent(new Event('tr-three'));
     } catch (e) {}
   };
 
-  // shared online rooms were a feature of the old VPS server; Money Game races locally (bots fill the seats)
-  function startRoomPolling() {}
+  // v8.3 matchmaking (Play mode): poll the server room once a second until the race result is fixed
+  function startRoomPolling(id) {
+    stopRoomPolling();
+    if (!id) return;
+    let busyPoll = false;
+    _roomPollTimer = setInterval(async () => {
+      if (busyPoll) return;
+      if (gameState !== 'MATCHMAKING' && gameState !== 'COUNTDOWN') { stopRoomPolling(); return; }
+      busyPoll = true;
+      try {
+        const rm = await MR.call('racer.room', { id, start: matchmakingTimer <= 4.6 });
+        if (rm && rm.room_id === id) {
+          applyRoomSnapshot(rm);
+          if (rm.started) {
+            if (rm.winner_car && pendingBet) pendingBet.target = rm.winner_car;
+            stopRoomPolling();
+          }
+        }
+      } catch (e) {} finally { busyPoll = false; }
+    }, 1000);
+  }
 
 
   async function refresh(force, boot) {
@@ -13333,6 +13364,8 @@ window.dispatchEvent(new Event('tr-three'));
   // Car Bet (auto): the race favourite is the car the bet was set up with (racer.bet -> target)
   const _pickFav = pickRaceFavourite;
   pickRaceFavourite = function () {
+    const rmw = window._trActiveRoom && window._trActiveRoom.winner_car;   // v8.3: matched room = one result for every player in it
+    if (rmw && roomHumanCount(window._trActiveRoom) >= 2) { const rc = cars.find(x => x.themeKey === rmw); if (rc) return rc.id; }
     if (!isAutoBetMode && !(MR.mode && MR.mode() === 'real')) return null;   // Real: the server decides manual races too
     const k = pendingBet && pendingBet.target;
     const c = k && cars.find(x => x.themeKey === k);
@@ -13360,13 +13393,23 @@ window.dispatchEvent(new Event('tr-three'));
     try { if (typeof initAudio === 'function') initAudio(); if (typeof audioCtx !== 'undefined' && audioCtx && audioCtx.state !== 'running') audioCtx.resume().catch(()=>{}); if (musicOn) startMusic(); } catch (e) {}
     busy = true;
     try {
-      const j = await MR.call('racer.bet', { amount, cars: raceModeCars, car: selectedPlayerTheme, field: raceField(), drive: isAutoBetMode ? 'auto' : 'manual', len: RACE_DURATION_SEC });
+      // v8.3: Play (Manual Drive) looks for players with the same amount and mode; Car Bet never matches
+      const isReal = !!(MR.mode && MR.mode() === 'real');
+      let room = null;
+      if (!isAutoBetMode && !isReal) {
+        try { room = await MR.call('racer.join', { amount, cars: raceModeCars, car: selectedPlayerTheme, len: RACE_DURATION_SEC, pid: getMyUidStr() }); } catch (e) { room = null; }
+        if (room && room.assigned_car && CAR_THEMES[room.assigned_car] && room.assigned_car !== selectedPlayerTheme) { applyAssignedCarUI(room.assigned_car); toast('Your car: ' + CAR_THEMES[room.assigned_car].nameLabel + ' (your colour was taken)', 'info'); }
+      }
+      const j = await MR.call('racer.bet', { amount, cars: raceModeCars, car: selectedPlayerTheme, field: raceField(), drive: isAutoBetMode ? 'auto' : 'manual', len: RACE_DURATION_SEC, pid: getMyUidStr() });
+      if (j && j.room) room = j.room;
+      if (room && room.assigned_car && CAR_THEMES[room.assigned_car] && room.assigned_car !== selectedPlayerTheme) { applyAssignedCarUI(room.assigned_car); toast('Your car: ' + CAR_THEMES[room.assigned_car].nameLabel + ' (your colour was taken)', 'info'); }
       pendingBet = j;
       state = Object.assign(state || {}, { balance: j.balance });
       applyBalanceUI();
       raceCount++;
       MR.lock(true);           // PLAY: scroll to the top and freeze the page until the result is shown
       startMatchmakingUI(j);
+      if (room && room.room_id) { applyRoomSnapshot(room); startRoomPolling(room.room_id); }
     } catch (e) {
       toast(e.message || 'Bet failed', 'error');
       if (/insufficient/i.test(e.message || '') && MR.embedded) setTimeout(openTransfer, 350);
@@ -14148,6 +14191,19 @@ window.dispatchEvent(new Event('tr-three'));
   let raf = 0;
   window.addEventListener('scroll', () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => up.classList.toggle('show', window.scrollY > window.innerHeight * 0.5)); }, { passive: true });
   paint(); load();
+})();
+</script>
+<div class="mm-help" id="mmHelp" role="dialog" aria-modal="true" aria-labelledby="mmHelpT"><div class="mm-help-c">
+  <div class="mm-help-h"><span id="mmHelpT">HOW MATCHING WORKS</span><button type="button" class="mm-help-x" id="mmHelpX" aria-label="Close">&times;</button></div>
+  <ol><li>Only in <b>Manual Drive</b>. Car Bet (Auto) always races bots.</li><li>Same amount, same mode (2P or 3P), start within <b>5 sec</b> = same race.</li><li>Every player gets a different car colour.</li><li>Empty seats are bots. Demo plays Demo, Real plays Real.</li></ol>
+  <div class="mm-help-ex"><b>Example:</b> you and a friend start Manual Drive with <b>10 USDT</b> in 2P within 5 sec. You race each other; the winner gets <b>19 USDT</b>.</div>
+</div></div>
+<script>
+(function(){ var p = document.getElementById('mmHelp'), b = document.getElementById('hudMatchHelp'), x = document.getElementById('mmHelpX');
+  if (!p || !b) return;
+  b.addEventListener('click', function(e){ e.stopPropagation(); p.classList.add('open'); });
+  x.addEventListener('click', function(){ p.classList.remove('open'); });
+  p.addEventListener('click', function(e){ if (e.target === p) p.classList.remove('open'); });
 })();
 </script>
 </body>

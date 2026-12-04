@@ -53,7 +53,13 @@ const RCM = {
 
 /* ---------------- API.call switch ---------------- */
 const ALL = Object.assign({}, PM, RCM), oc = API.call;
+/* v8.3 Money Game matchmaking (Play mode, Demo and Real): rooms live on the server; no cloud login = solo race */
+const RMM = {
+  "racer.join": q => call("racer/join", q).then(j => j.room).catch(() => null),
+  "racer.room": q => call("racer/room", q).then(j => j.room).catch(() => null)
+};
 API.call = function(name, data){
+  if (RMM[name]) return Cloud.on ? RMM[name](data || {}) : Promise.resolve(null);
   if (ALL[name] && RC()) return ALL[name](data || {});
   return oc.call(API, name, data);
 };

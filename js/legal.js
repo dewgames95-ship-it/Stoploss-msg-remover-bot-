@@ -6,7 +6,10 @@ if (!window.Pages || !window.UI || !window.U) return;
 const {esc} = U;
 const F = [["business", "Business name"], ["entity", "Business type"], ["owner", "Owner / responsible person"], ["title", "Owner title"], ["address", "Street address"], ["city", "City"],
   ["state", "State / region"], ["zip", "ZIP / postal code"], ["country", "Country"], ["email", "Support email"], ["phone", "Phone"], ["law", "Governing law (country / state)"]];
-const L = () => { try { return (window.Brand && Brand.get().legal) || {}; } catch { return {}; } };
+/* v8.3: sample details until the owner saves real ones in Admin -> Branding -> Legal details */
+const SAMPLE = {business: "NovaTrade Technologies Ltd.", entity: "Private limited company", owner: "Operations Manager", title: "Director", address: "Suite 4, 21 Market Street", city: "Victoria", state: "Mahe",
+  zip: "00000", country: "Seychelles", email: "support@novatrade.app", phone: "+248 400 0000", law: "Seychelles"};
+const L = () => { let o = {}; try { o = (window.Brand && Brand.get().legal) || {}; } catch {} const r = Object.assign({}, SAMPLE); Object.keys(o).forEach(k => { if (String(o[k] || "").trim()) r[k] = o[k]; }); return r; };
 const v = k => { const x = String(L()[k] || "").trim(); return x ? `<b>${esc(x)}</b>` : `<span class="lg-ph">[${esc((F.find(f => f[0] === k) || [k, k])[1])}]</span>`; };
 const app = () => esc((window.CONFIG && CONFIG.APP_NAME) || "NovaTrade");
 const upd = () => { const t = L().updated; return t ? new Date(t).toLocaleDateString(undefined, {day: "numeric", month: "long", year: "numeric"}) : new Date().toLocaleDateString(undefined, {month: "long", year: "numeric"}); };

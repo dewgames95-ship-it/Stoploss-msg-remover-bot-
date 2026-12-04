@@ -57,3 +57,14 @@ html[data-theme="dark"] .nwc-bk{color:#7DB2FF;border-color:#7DB2FF}
 .lg .lg-b{padding:0 16px 4px;font-size:14px;line-height:1.6;color:var(--text)}
 .lg .lg-b p{margin:0 0 8px}.lg .lg-b ul{margin:0 0 8px;padding-left:18px}.lg .lg-b li{margin:0 0 6px}
 .lg .lg-ph{color:#E8A400;font-weight:600}
+
+/* v8.3: in-app popups (toasts, done pill, update alert) = transparent liquid glass, icons in one colour (no coloured circles) */
+html body .toast,html body .done-pill{background:rgba(255,255,255,.52)!important;color:var(--text);border:1px solid rgba(255,255,255,.7)!important;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.75),0 10px 28px -6px rgba(15,20,30,.22)!important;-webkit-backdrop-filter:blur(22px) saturate(180%)!important;backdrop-filter:blur(22px) saturate(180%)!important}
+html[data-theme="dark"] body .toast,html[data-theme="dark"] body .done-pill{background:rgba(32,37,46,.5)!important;border-color:rgba(255,255,255,.14)!important;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.08),0 10px 28px -6px rgba(0,0,0,.55)!important}
+html body .toast .ti,html body .toast.ok .ti,html body .toast.bad .ti,html body .toast.warn .ti{background:transparent!important;color:var(--text)!important;border:1.5px solid currentColor!important;width:18px;height:18px}
+html body .done-pill .done-ck{background:transparent!important;color:var(--text)!important;border:1.5px solid currentColor;box-shadow:none!important}
+html body #modal.ui-glass{background:rgba(255,255,255,.55)!important;border:1px solid rgba(255,255,255,.7)!important;-webkit-backdrop-filter:blur(26px) saturate(180%);backdrop-filter:blur(26px) saturate(180%);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.75),0 18px 44px -10px rgba(15,20,30,.3)!important}
+html[data-theme="dark"] body #modal.ui-glass{background:rgba(32,37,46,.55)!important;border-color:rgba(255,255,255,.14)!important;box-shadow:inset 0 1px 0 rgba(255,255,255,.08),0 18px 44px -10px rgba(0,0,0,.6)!important}

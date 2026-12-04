@@ -336,6 +336,7 @@ export function routes(R, ctx){
   const betOut = b => ({id: pad3(b.no), raceId: pad3(b.no), car: b.car, cars: b.cars, amount: b.amount, mult: b.mult, win: !!b.win, payout: b.payout, mode: "real", t: b.done || b.t, drive: b.drive, rank: b.rank || (b.win ? 1 : null)});
   const raceOut = b => ({id: pad3(b.no), winner: b.target, cars: b.cars, dur: b.len, t: b.done || b.t, fin: b.fin, car: b.car});
   async function rcSettle(db, env, b, rank, fin){
+    if (b.room){ await rmStart(db, env, b.room, true); b = await db.prepare("SELECT * FROM rc_bet WHERE id = ?").bind(b.id).first(); if (!b || b.status !== "open") return null; }   /* v8.3: matched room result first */
     const win = b.target === b.car, payout = win ? r2(b.amount * b.mult) : 0;
     const r = await db.prepare("UPDATE rc_bet SET status = 'done', win = ?, payout = ?, rank = ?, fin = ?, done = ? WHERE id = ? AND status = 'open'").bind(win ? 1 : 0, payout, rank || (win ? 1 : 2), fin || null, now(), b.id).run();
     if (!r.meta.changes) return null;
@@ -350,6 +351,86 @@ export function routes(R, ctx){
   }
   const rcPending = async (db, uid) => { const b = await db.prepare("SELECT * FROM rc_bet WHERE uid = ? AND status = 'open' ORDER BY t DESC LIMIT 1").bind(uid).first();
     return b ? {betId: pad3(b.no), raceId: pad3(b.no), no: b.no, car: b.car, cars: b.cars, field: P(b.field, []), amount: b.amount, mult: b.mult, drive: b.drive, target: b.target, mode: "real", len: b.len, t: b.t} : null; };
+  /* ---------- v8.3 matchmaking (Play / Manual Drive only, Demo and Real kept apart) ----------
+     Players who start a Play race with the same amount, the same car count (2P / 3P) and the same account type
+     within 5 seconds of each other race together in one room. Each player gets their own car colour; empty seats are bots.
+     Rooms: rc_room(id, mode, cars, amount, len, t0, st 0=waiting 1=started, seats JSON [{k, car, pid, bet}], target, v).
+     A matched room (2+ players) has a fair result picked by the server (crypto RNG, every car the same chance);
+     a single player keeps the normal solo result. The race starts 10 s after the room opened. */
+  const RM_JOIN = 5000, RM_START = 10000;
+  let RM_T = false;
+  async function rmTable(db){
+    if (RM_T) return;
+    await db.prepare("CREATE TABLE IF NOT EXISTS rc_room (id TEXT PRIMARY KEY, mode TEXT NOT NULL, cars INTEGER NOT NULL, amount REAL NOT NULL, len INTEGER NOT NULL, t0 INTEGER NOT NULL, st INTEGER NOT NULL DEFAULT 0, seats TEXT NOT NULL, target TEXT, v INTEGER NOT NULL DEFAULT 0)").run();
+    await db.prepare("CREATE INDEX IF NOT EXISTS rc_room_q ON rc_room(mode, cars, amount, st, t0)").run();
+    try { await db.prepare("ALTER TABLE rc_bet ADD COLUMN room TEXT").run(); } catch {}
+    RM_T = true;
+  }
+  const pidOf = (body, me) => { const d = String(body.pid || "").replace(/\D/g, "").slice(-10); return d.length >= 4 ? d : String(parseInt(String(me.id).replace(/[^0-9a-f]/gi, "").slice(-8) || "0", 16) % 1e10).padStart(10, "0"); };
+  /* public view of a room for one player (other players only show a masked id) */
+  function rmView(r, uid){
+    const seats = P(r.seats, []), me = seats.find(x => x.k === uid), humans = seats.length;
+    const used = seats.map(x => x.car), bots = CARS.filter(k => !used.includes(k)).slice(0, Math.max(0, r.cars - humans));
+    const slots = seats.map((x, i) => ({slot_index: i, car: x.car, uid: x.k === uid ? "me" : "p" + i, masked_id: x.pid, is_bot: false, me: x.k === uid}))
+      .concat(bots.map((k, i) => ({slot_index: humans + i, car: k, uid: null, masked_id: null, is_bot: true})));
+    return {room_id: r.id, mode: r.mode, cars: r.cars, amount: r.amount, joined_count: humans, slots, assigned_car: me ? me.car : null,
+      remaining_sec: Math.max(0, (r.t0 + RM_START - now()) / 1000), started: r.st === 1, winner_car: r.st === 1 && humans >= 2 ? r.target : null, race_duration_sec: r.len};
+  }
+  /* join an open room with the same settings, or open a new one */
+  async function rmJoin(db, me, o){
+    await rmTable(db);
+    const t = now(), want = CARS.includes(o.car) ? o.car : "red";
+    const open = (await db.prepare("SELECT * FROM rc_room WHERE mode = ? AND cars = ? AND amount = ? AND st = 0 AND t0 > ? ORDER BY t0 LIMIT 6").bind(o.mode, o.cars, o.amount, t - RM_JOIN).all()).results;
+    for (const r of open){
+      const seats = P(r.seats, []); if (seats.length >= r.cars || seats.some(x => x.k === me.id)) continue;
+      const used = seats.map(x => x.car), car = used.includes(want) ? CARS.find(k => !used.includes(k)) : want;
+      const ns = seats.concat([{k: me.id, car, pid: o.pid, bet: o.bet || null}]);
+      const up = await db.prepare("UPDATE rc_room SET seats = ?, v = v + 1 WHERE id = ? AND v = ? AND st = 0").bind(JSON.stringify(ns), r.id, r.v).run();
+      if (up.meta.changes) return Object.assign({}, r, {seats: JSON.stringify(ns), v: r.v + 1});
+    }
+    const r = {id: "R" + uid6(), mode: o.mode, cars: o.cars, amount: o.amount, len: o.len, t0: t, st: 0, seats: JSON.stringify([{k: me.id, car: want, pid: o.pid, bet: o.bet || null}]), target: null, v: 0};
+    await db.prepare("INSERT INTO rc_room (id, mode, cars, amount, len, t0, st, seats, target, v) VALUES (?, ?, ?, ?, ?, ?, 0, ?, NULL, 0)").bind(r.id, r.mode, r.cars, r.amount, r.len, r.t0, r.seats).run();
+    return r;
+  }
+  /* close the room once the join window is over (or it is full) and fix the result for everyone in it */
+  async function rmStart(db, env, id, force){
+    let r = await db.prepare("SELECT * FROM rc_room WHERE id = ?").bind(id).first(); if (!r) return null;
+    if (r.st === 1) return r;
+    const seats = P(r.seats, []); if (!force && now() < r.t0 + RM_JOIN && seats.length < r.cars) return r;
+    const used = seats.map(x => x.car), field = used.concat(CARS.filter(k => !used.includes(k))).slice(0, r.cars);
+    const target = seats.length >= 2 ? field[Math.floor(rnd() * field.length)] : null;
+    const up = await db.prepare("UPDATE rc_room SET st = 1, target = ?, v = v + 1 WHERE id = ? AND st = 0 AND v = ?").bind(target, id, r.v).run();
+    if (!up.meta.changes) return db.prepare("SELECT * FROM rc_room WHERE id = ?").bind(id).first();
+    if (r.mode === "real") for (const x of seats) if (x.bet){
+      /* matched Real bets follow the room result; a single player keeps the solo result from racer/bet */
+      if (target) await db.prepare("UPDATE rc_bet SET target = ?, field = ?, car = ?, len = ? WHERE id = ? AND status = 'open'").bind(target, JSON.stringify(field), x.car, r.len, x.bet).run();
+      else await db.prepare("UPDATE rc_bet SET car = ?, len = ? WHERE id = ? AND status = 'open'").bind(x.car, r.len, x.bet).run();
+    }
+    return Object.assign({}, r, {st: 1, target});
+  }
+  ctx.__rm = {rmStart};
+  /* Demo Play: join a Demo room (no money on the server; the Demo wallet stays on the device) */
+  R["racer/join"] = async ({db, body, me}) => {
+    await limit(db, "rcj:" + me.id, 60, 60e3);
+    const c = await rcCfg(db); if (!c.enabled) throw new E("Money Game is under maintenance");
+    const amount = r2(body.amount), cars = +body.cars === 2 ? 2 : 3;
+    if (!(amount >= c.minBet && amount <= c.maxBet)) throw new E(`Bet must be ${c.minBet}–${c.maxBet} USDT`);
+    const r = await rmJoin(db, me, {mode: "demo", cars, amount, car: body.car, len: Math.max(10, Math.min(300, +body.len || 60)), pid: pidOf(body, me)});
+    return {room: rmView(r, me.id)};
+  };
+  /* poll a room; start:true closes it when the join window is over */
+  R["racer/room"] = async ({db, body, me, env}) => {
+    await rmTable(db);
+    let r = await db.prepare("SELECT * FROM rc_room WHERE id = ?").bind(String(body.id || "")).first();
+    if (!r || !P(r.seats, []).some(x => x.k === me.id)) throw new E("Room not found", 404);
+    if (r.st === 0 && (body.start || now() >= r.t0 + RM_JOIN)) r = await rmStart(db, env, r.id);
+    const v = rmView(r, me.id);
+    if (r.st === 1 && !v.winner_car && r.mode === "real"){   /* single player in a Real room: the solo result fixed at bet time */
+      const mine = P(r.seats, []).find(x => x.k === me.id), b = mine && mine.bet ? await db.prepare("SELECT target FROM rc_bet WHERE id = ?").bind(mine.bet).first() : null;
+      if (b) v.winner_car = b.target;
+    }
+    return {room: v};
+  };
   R["racer/config"] = async ({db}) => rcCfg(db);
   R["racer/state"] = async ({db, body, me, env}) => {
     if (body.boot){ for (const b of (await db.prepare("SELECT * FROM rc_bet WHERE uid = ? AND status = 'open'").bind(me.id).all()).results) await rcSettle(db, env, b, null, null); } else await rcOrphan(db, env, me.id);
@@ -359,23 +440,28 @@ export function routes(R, ctx){
   R["racer/bet"] = async ({db, body, me, env}) => {
     real(me); const c = await rcCfg(db); if (!c.enabled) throw new E("Money Game is under maintenance");
     await limit(db, "rc:" + me.id, 120, 60e3);
-    const amount = r2(body.amount), cars = +body.cars === 2 ? 2 : 3, car = CARS.includes(body.car) ? body.car : "red";
+    await rmTable(db);
+    const amount = r2(body.amount), cars = +body.cars === 2 ? 2 : 3; let car = CARS.includes(body.car) ? body.car : "red";
     if (!(amount >= c.minBet && amount <= c.maxBet)) throw new E(`Bet must be ${c.minBet}–${c.maxBet} USDT`);
     await rcOrphan(db, env, me.id);
     if (await db.prepare("SELECT 1 FROM rc_bet WHERE uid = ? AND status = 'open'").bind(me.id).first()) throw new E("Finish your current race first");
+    await move(db, me.id, "games", -amount, "game_bet", "", "Money Game bet");
+    /* v8.3: Play (Manual Drive) joins a room with players who bet the same amount in the same mode; Car Bet never matches */
+    const id = "rb" + uid6(), len = Math.max(10, Math.min(300, +body.len || 60)); let room = null;
+    if (body.drive === "manual"){ try { room = await rmJoin(db, me, {mode: "real", cars, amount, car, len, pid: pidOf(body, me), bet: id}); } catch (e) { console.log("rmJoin", e && e.message); } }
+    if (room){ const s0 = P(room.seats, []).find(x => x.k === me.id); if (s0) car = s0.car; }
     let field = Array.isArray(body.field) ? body.field.filter(k => CARS.includes(k)) : [];
     if (field.length !== cars || !field.includes(car)) field = [car].concat(CARS.filter(k => k !== car)).slice(0, cars);
-    await move(db, me.id, "games", -amount, "game_bet", "", "Money Game bet");
     /* the SERVER decides now: per-user win % > global win % > fair odds (crypto RNG) */
     const ur = await db.prepare("SELECT pct FROM rc_user WHERE uid = ?").bind(me.id).first();
     const pct = ur && ur.pct != null ? +ur.pct : c.playerWinPct, others = field.filter(k => k !== car);
     const target = pct != null ? (rnd() * 100 < pct ? car : others[Math.floor(rnd() * others.length)]) : field[Math.floor(rnd() * field.length)];
     await db.prepare("INSERT INTO rc_user (uid, seq) VALUES (?, 1) ON CONFLICT(uid) DO UPDATE SET seq = seq + 1").bind(me.id).run();
-    const no = (await db.prepare("SELECT seq FROM rc_user WHERE uid = ?").bind(me.id).first()).seq, id = "rb" + uid6(), mult = c.odds[cars];
-    await db.prepare("INSERT INTO rc_bet (id, uid, no, car, cars, field, amount, mult, drive, target, len, status, t) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', ?)")
-      .bind(id, me.id, no, car, cars, JSON.stringify(field), amount, mult, body.drive === "manual" ? "manual" : "auto", target, Math.max(10, Math.min(300, +body.len || 60)), now()).run();
-    await recordActivity(db, me.id, "game", amount, amount * .02, 1, 0);
-    return {betId: pad3(no), raceId: pad3(no), no, raceNo: no, car, cars, amount, mult, target, balance: (await balances(db, me.id)).games};
+    const no = (await db.prepare("SELECT seq FROM rc_user WHERE uid = ?").bind(me.id).first()).seq, mult = c.odds[cars];
+    await db.prepare("INSERT INTO rc_bet (id, uid, no, car, cars, field, amount, mult, drive, target, len, status, t, room) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, ?)")
+      .bind(id, me.id, no, car, cars, JSON.stringify(field), amount, mult, body.drive === "manual" ? "manual" : "auto", target, room ? room.len : len, now(), room ? room.id : null).run();
+    await recordActivity(db, me.id, "game", amount, 0, 1, 0);   /* v8.3: Money Game pays no referral commission */
+    return {betId: pad3(no), raceId: pad3(no), no, raceNo: no, car, cars, amount, mult, target: room ? null : target, balance: (await balances(db, me.id)).games, room: room ? rmView(room, me.id) : null};
   };
   R["racer/settle"] = async ({db, body, me, env}) => {
     const m = /^#(\d{3,})$/.exec(String(body.betId || "")); if (!m) throw new E("Bet not found");

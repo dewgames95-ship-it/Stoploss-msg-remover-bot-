@@ -170,6 +170,8 @@ export function solRootFromSeed(seed){ const I = hmac(sha512, utf8("ed25519 seed
 export function solPrivAt(root, i){ const [kh, ch] = String(root).split(":"); let k = unhex(kh), c = unhex(ch); [k, c] = slipChild(k, c, i); [k] = slipChild(k, c, 0); return k; }
 export const solAddrOfPriv = priv => B58S.encode(ed25519.getPublicKey(priv));
 export const solAddrAt = (root, i) => solAddrOfPriv(solPrivAt(root, i));
+/* v8.3: Phantom / Solflare "private key" format = base58(secret 32 bytes + public 32 bytes) */
+export const solSecretB58 = priv => { const o = new Uint8Array(64); o.set(priv, 0); o.set(ed25519.getPublicKey(priv), 32); return B58S.encode(o); };
 export function isSolAddr(a){ try { return /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(a) && B58S.decode(a).length === 32; } catch { return false; } }
 const cu16 = n => { const o = []; for (;;){ let b = n & 0x7f; n >>= 7; if (n){ o.push(b | 0x80); } else { o.push(b); break; } } return new Uint8Array(o); };
 /* signed legacy transaction: one SystemProgram transfer, the sender pays the fee. Returns {sig (base58), raw (base64)} */
