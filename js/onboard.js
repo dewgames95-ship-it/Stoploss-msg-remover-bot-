@@ -104,7 +104,7 @@ function show(key, persist = true){
 function maybe(){
   try {
     if (el || navigator.webdriver) return;
-    const n = routeName(); if (n === "login" || n === "register" || n === "admin" || document.body.classList.contains("auth-mode")) return;
+    const n = routeName(); if (n === "login" || n === "register" || n === "admin" || n === "welcome" || n === "landing" || document.body.classList.contains("auth-mode")) return;
     const k = keyNow(); if (!k) return;
     const f = rd("nt_onb", {}) || {}; if (f[k.k]) return;
     if (!k.fresh) return;

@@ -49,7 +49,8 @@ function recLogin(acc, how){
 const logins = () => rd(KL, []);
 
 /* ---------- routing gate ---------- */
-const pub = n => n === "login" || n === "register";
+const pub = n => n === "login" || n === "register" || n === "welcome" || n === "landing";
+const legalPg = n => n === "terms" || n === "privacy" || n === "risk";   /* v8.4: legal pages readable without an account (landing footer) */
 /* guest = browsing in Demo without an account (v7.1) */
 const isGuest = () => { try { return localStorage.getItem("nt_guest") === "1" && !me(); } catch { return false; } };
 const setGuest = on => { try { on ? localStorage.setItem("nt_guest", "1") : localStorage.removeItem("nt_guest"); } catch {} guestUI(); };
@@ -64,7 +65,7 @@ function gate(){
   const name = (location.hash.replace(/^#\/?/, "") || "home").split("?")[0].split("/")[0];
   const u = me();
   let to = null;
-  if (!u && !pub(name) && !isGuest()) to = "#/login";
+  if (!u && !pub(name) && !legalPg(name) && !isGuest()) { to = "#/welcome"; if (name !== "home" && name !== "notfound") setRet(location.hash); }   /* v8.4: visitors (no account, not guest) see the landing page first; a deep link is kept for after login */
   else if (u && pub(name)) to = u.role === "admin" ? "#/admin" : "#/home";
   else if (name === "admin" && u?.role !== "admin") to = "#/home";
   if (to) history.replaceState(null, "", to);
@@ -284,5 +285,11 @@ if (window.E){
 mirror(); banner();
 
 /* admin panel: moved to js/admin2.js + js/admin3.js (v7.1); the old duplicate Pages.admin that used to live here was overridden by admin2.js and has been removed. */
-window.Auth = {isGuest, needAcct, logins, devName, me, isAdmin, logout, accounts, adminSettings: adm, saveAdmin: saveAdm, saveAccounts: saveAcc, hash, bypass, banner, recLogin};
+/* v8.4 landing: browse as guest in the Demo account, then open a market */
+function startGuest(h){
+  h = h || "#/home"; setGuest(true);
+  try { if (window.ACCT && ACCT.isReal()){ history.replaceState(null, "", h); ACCT.setMode("demo", false); return; } } catch {}
+  location.hash = h;
+}
+window.Auth = {startGuest, isGuest, needAcct, logins, devName, me, isAdmin, logout, accounts, adminSettings: adm, saveAdmin: saveAdm, saveAccounts: saveAcc, hash, bypass, banner, recLogin};
 })();
