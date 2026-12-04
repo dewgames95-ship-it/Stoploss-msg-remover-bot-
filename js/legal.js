@@ -12,7 +12,7 @@ const SAMPLE = {business: "NovaTrade Technologies Ltd.", entity: "Private limite
   zip: "00000", country: "Seychelles", email: "support@novatrade.app", phone: "+248 400 0000", law: "Seychelles"};
 const L = () => { let o = {}; try { o = (window.Brand && Brand.get().legal) || {}; } catch {} const r = Object.assign({}, SAMPLE); Object.keys(o).forEach(k => { if (String(o[k] || "").trim()) r[k] = o[k]; }); return r; };
 window.LEGAL = {get: () => L(), F};
-const v = k => { const x = String(L()[k] || "").trim(); return x ? `<b>${esc(x)}</b>` : `<span class="lg-ph">[${esc((F.find(f => f[0] === k) || [k, k])[1])}]</span>`; };
+const v = k => { const x = String(L()[k] || "").trim(); return x ? (k === "email" ? `<a href="mailto:${esc(x)}"><b>${esc(x)}</b></a>` : k === "phone" ? `<a href="tel:${esc(x.replace(/[^\d+]/g, ""))}"><b>${esc(x)}</b></a>` : `<b>${esc(x)}</b>`) : `<span class="lg-ph">[${esc((F.find(f => f[0] === k) || [k, k])[1])}]</span>`; };
 const app = () => esc((window.CONFIG && CONFIG.APP_NAME) || "NovaTrade");
 const upd = () => { const t = L().updated; return t ? new Date(t).toLocaleDateString(undefined, {day: "numeric", month: "long", year: "numeric"}) : new Date().toLocaleDateString(undefined, {month: "long", year: "numeric"}); };
 const addr = () => `${v("address")}, ${v("city")}, ${v("state")} ${v("zip")}, ${v("country")}`;
