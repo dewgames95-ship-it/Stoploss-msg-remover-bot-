@@ -980,3 +980,5 @@ body.pd-pm .pd-sec .pd-hc,body.pd-pm .pd-sec .pd-card{border-radius:max(8px,calc
 .pd-tp-sht{font-size:16px;font-weight:700}
 .pd-tp-sht.up{color:var(--up)}
 .pd-tp-sht.down{color:var(--down)}
+/* v8.2.3: liquidation help popup (? and i) scrolls on the Prediction chart too */
+.pd-chc .chart-wrap .lqpop,.pd-chc .chart-wrap .lqpop *,.pd-fsc .chart-wrap .lqpop,.pd-fsc .chart-wrap .lqpop *{touch-action:pan-y}

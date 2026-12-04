@@ -1478,7 +1478,7 @@ function detailScreen(key, mid){
     if (!window.CH) return;
     try { CH.mount(host, {sym: rd.sym, tf: sessionStorage.getItem("tf_ch3") || "1m", indicators: true, compact: true, tfbar: true, mode: "none", height: "280px", tfs: ["1s", "1m", "5m", "15m", "1h", "4h", "1d"]}); } catch (e){ console.warn(e); }
     /* drags that start on the chart pan / scale the chart only; the page does not scroll (touch-action:none in css + this guard) */
-    const cw = host.closest(".chart-wrap"); if (cw && !cw._pdTm){ cw._pdTm = 1; cw.addEventListener("touchmove", e => { if (e.cancelable) e.preventDefault(); }, {passive: false}); }
+    const cw = host.closest(".chart-wrap"); if (cw && !cw._pdTm){ cw._pdTm = 1; cw.addEventListener("touchmove", e => { if (e.target && e.target.closest && e.target.closest(".lqpop,.ip-body")) return; if (e.cancelable) e.preventDefault(); }, {passive: false}); }   /* v8.2.3: help popups inside the chart still scroll */
     if (phase() === "live") startPrice(rd).then(v => { if (phase() === "live"){ startPx = v != null ? v : livePx(rd.sym); updateRound(); } });
     updateRound(); cancelAnimationFrame(fr); fr = requestAnimationFrame(frameLoop);
   }
@@ -1869,7 +1869,7 @@ function detailScreen(key, mid){
       root.querySelectorAll(".pd-ai-pop:not([hidden])").forEach(x => { x.hidden = true; });
       const ob = t.closest("[data-ob]"); if (ob){ select(+ob.dataset.ob, +ob.dataset.oi); st.side = "buy"; st.type = "market"; openTrade(); return; }
       const so = t.closest("[data-sel]"); if (so){ select(+so.dataset.sel); return; }
-      const sk = t.closest("[data-stk]"); if (sk){ st.oi = +sk.dataset.stk; st.side = "buy"; st.type = "market"; st.lp = null; st.exact = null; renderTab(); openTrade(true); return; }
+      const sk = t.closest("[data-stk]"); if (sk){ st.oi = +sk.dataset.stk; st.side = "buy"; st.type = "market"; st.lp = null; st.exact = null; renderTab(); openTrade(); return; }
       const pw = t.closest("[data-pw]"); if (pw && ev){ hap(6); traderSheet(pw.dataset.pw, pw.dataset.pwn, pw.dataset.pwi, selM(), deepX); return; }
       if (t.closest("[data-deepretry]")){ deep = null; deepErr = false; TCACHE[selM().cid] = null; renderTab(); loadDeep(); return; }
       const tb = t.closest("[data-tab]"); if (tb){ tab = tb.dataset.tab; root.querySelectorAll("[data-tab]").forEach(x => x.classList.toggle("on", x === tb)); hap(6); renderTab(); return; }
