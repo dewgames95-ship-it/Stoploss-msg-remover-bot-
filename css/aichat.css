@@ -209,3 +209,8 @@ html:root[data-theme] .ai-form textarea,html:root[data-theme] .ai-form textarea:
 .ai-x{position:fixed;left:50%;bottom:calc(28px + env(safe-area-inset-bottom));z-index:57;width:52px;height:52px;margin-left:-26px;border-radius:50%;display:grid;place-items:center;color:#fff;background:rgba(20,24,32,.72);border:2px solid rgba(255,255,255,.5);opacity:0;transform:translateY(16px) scale(.8);transition:opacity .15s,transform .15s,background .15s}
 .ai-x.on{opacity:1;transform:none}
 .ai-x.hot{background:var(--down,#E5484D);transform:scale(1.15)}
+
+/* v8.2.1: smaller floating AI button */
+.ai-back{width:32px;height:32px}
+.ai-back .ai-back-i svg{width:13px;height:13px}
+.ai-back-a{width:14px;height:14px;left:-3px;top:-3px}

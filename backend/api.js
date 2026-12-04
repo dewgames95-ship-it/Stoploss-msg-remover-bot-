@@ -258,7 +258,7 @@ R["admin/setdoc"] = async ({db, body, me}) => {
 const AI_MODEL = "gemini-3.5-flash-lite", AI_FALLBACK = ["gemini-flash-lite-latest", "gemini-flash-latest"];
 /* v8.1.1: default instructions, rules and FAQ (Admin -> AI settings shows and edits them) */
 const AI_DEF = {
-  system: "You are the in-app assistant. Answer exactly what the user asked, about the page or feature they named, not something else. If the question is about Prediction, answer about Prediction (markets, rounds, leaderboard, copy). Keep answers short and clear, reply in the user's language, and add a link card to the page you talk about.",
+  system: "You are the in-app assistant. Answer exactly what the user asked, about the page or feature they named, not something else. If the question is about Prediction, answer about Prediction (markets, rounds, leaderboard, copy). Questions about traders, leaders or whom to copy are about people (Leaderboard / Copy Trading), never about coin prices or top movers. Only use numbers that are in USER DATA. Keep answers short and clear, reply in the user's language, and add a link card to the page you talk about.",
   rules: "Never promise or guarantee profit. Never ask for passwords, seed phrases, private keys or 2FA codes. Never invent prices, balances or trader stats that are not in USER DATA. Deposits and withdrawals are done by the user only.",
   faq: [
     "Q: Who are the top traders to copy in Prediction? A: Open Prediction -> Leaderboard (#/predict/leaderboard) to see top traders by profit, then tap Copy. Your copies are under #/predict/copy.",
@@ -276,7 +276,17 @@ const AI_DEF = {
     "Q: How do price alerts work? A: Set an alert from the chart bell or Price alerts (#/alerts). You get a notification when the price is reached, even when the app is closed (allow notifications).",
     "Q: Where is my referral code? A: Referral (#/referral). Your code is fixed and unique. You earn commission from the trading fees your friends really pay.",
     "Q: How do trading rewards work? A: Rewards count trading volume only from filled trades (placing and cancelling orders does not count). Cash rewards can't be more than the trading fees you paid.",
-    "Q: Can I copy AI traders with my Real account? A: Yes. Copy Trading (#/copy) -> pick an AI trader -> Copy. The amount comes from your Futures wallet (Up / Down wallet for Up / Down traders). Mock uses 10,000 USDT practice money. A 10% profit share is taken from profit when you stop."
+    "Q: Can I copy AI traders with my Real account? A: Yes. Copy Trading (#/copy) -> pick an AI trader -> Copy. The amount comes from your Futures wallet (Up / Down wallet for Up / Down traders). Mock uses 10,000 USDT practice money. A 10% profit share is taken from profit when you stop.",
+    "Q: How do I buy in a Prediction round? A: Tap Buy Up or Buy Down at the bottom, enter the amount and tap Buy. It is a market order: the fill price shown updates with your amount, because bigger amounts fill across more price levels.",
+    "Q: Why can't I cash out after the round ended? A: When the round ends the result is being confirmed. Winning shares pay $1 each automatically once it is resolved; losing shares pay 0.",
+    "Q: What does the price in cents mean in Prediction? A: It is the price of one share. A share pays $1 if that outcome wins, so 30\u00a2 means about a 30% chance and $1 buys about 3.3 shares.",
+    "Q: How do I move money between wallets? A: Assets (#/assets) -> Transfer. Each product (Spot, Futures, Up / Down, Options, Prediction, Earn) uses its own wallet.",
+    "Q: What is leverage and liquidation in Futures? A: Leverage multiplies your position size and your risk. If losses use up your margin the position is liquidated. Use a stop-loss and lower leverage to control risk.",
+    "Q: How do Up / Down trades work? A: Pick a coin, an amount and a time, then tap Up or Down. If the price ends on your side you win the shown payout; otherwise you lose the amount.",
+    "Q: Where are trading bots or auto trade? A: They are not available in the app. You can use Copy Trading or set TP / SL on Futures instead.",
+    "Q: How do I get more Demo money? A: Demo funds are virtual practice money. Profile -> Reset demo account sets the balance back to the starting amount (positions and history are cleared).",
+    "Q: How do I contact support? A: Open Support (#/support) to contact us or browse quick help.",
+    "Q: How do I see my trade history? A: Profile -> Practical Functions -> Trade history, or the history tab on each trading page. You can export it as CSV or PDF."
   ].join("\n")
 };
 async function aiCfg(db, env){

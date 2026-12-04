@@ -270,7 +270,7 @@ Referral (#/referral): share code or link; commission from friends' trading fees
 Alerts (#/alerts): price alerts per pair; notifications must be allowed.
 History (#/history): all products, filter chips; Export (top right) picks time range (7D / 30D / 90D / All), product and CSV or PDF; the Android app saves it to Downloads.
 Security (#/security): Password change, Google Authenticator (scan QR, enter code), Recovery code (create it once and save it; Log in > Forgot password? uses it), Signed-in devices (sign out others), Account activities (login history), Lock account (signs out everywhere).
-Forgot password: Log in > Forgot password? > email + recovery code + new password. Without a recovery code: contact Support.
+Forgot password: Log in > Forgot password? > email + backup code + new password. The backup code (Profile > Security > Backup code) works every time. Without one: contact Support.
 Settings (#/settings): language, theme (light / dark), currency display, notifications, chart preferences. Profile (#/profile) edits nickname and avatar. KYC from Profile.
 Support (#/support) and Academy (#/academy) for help and lessons. Legal: #/terms, #/privacy, #/risk.
 Common problems: order button disabled = not enough balance in that product's wallet (Transfer first) or market closed; price not moving = connection, pull to refresh; can't log in = check email, Caps Lock, use Forgot password; 2FA code wrong = phone time must be automatic, use the newest code; deposit not showing = wrong network or still confirming, use Check deposit status.`;

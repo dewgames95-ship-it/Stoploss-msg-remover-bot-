@@ -769,7 +769,6 @@ function tradePanel(host, st, opts = {}){
   }
   function render(){
     if (opts.simple){ st.type = "market"; st.side = "buy"; }   /* v8.1.1: outcome comes from the Buy Up / Buy Down bar, market order only */
-    if (opts.simple) document.querySelectorAll("[data-stk]").forEach(b => { const on = +b.dataset.stk === st.oi; b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); });   /* v8.2: the chosen outcome is highlighted */
     const {ev, m, oi, side, type, unit} = st, multi = ev.markets.length > 1, closed = m.closed || !m.accepting || roundEnded(ev);
     const pos = posNow();
     if (st.lp == null) st.lp = Math.round(Math.min(99, Math.max(1, outPx(m, oi) * 100)));
@@ -788,7 +787,7 @@ function tradePanel(host, st, opts = {}){
     host.innerHTML = `${opts.showQ ? `<div class="pd-tp-q">${img(m.img || ev.img, "pd-img sm")}<div><b>${esc(multi ? (m.gt || m.q) : ev.title)}</b>${multi ? `<small>${esc(ev.title)}</small>` : ""}</div></div>` : ""}
       ${opts.simple ? "" : `<div class="pd-c">${opts.compact ? "" : `<div class="pd-tp-top"><div class="pd-bs" role="tablist" aria-label="Buy or sell"><button type="button" role="tab" data-side="buy" class="${side === "buy" ? "on" : ""}" aria-selected="${side === "buy"}">Buy</button><button type="button" role="tab" data-side="sell" class="${side === "sell" ? "on" : ""}" aria-selected="${side === "sell"}">Sell</button></div>
         <div class="pd-ty" role="tablist" aria-label="Order type"><button type="button" data-type="market" class="${type === "market" ? "on" : ""}">Market</button><button type="button" data-type="limit" class="${type === "limit" ? "on" : ""}">Limit</button></div></div>`}
-        <div class="pd-oc">${[0, 1].map(i => `<button type="button" class="pd-ocb ${i ? "no" : "yes"} ${oi === i ? "on" : ""}" data-oi="${i}" aria-pressed="${oi === i}"><span>${esc(short(m.outs[i]))}</span><b class="num" data-tpx="${i}">${cents(px(i))}</b></button>`).join("")}</div>${opts.compact ? "" : own}</div>`}${opts.simple ? `<div class="pd-c"><div class="pd-buying ${oi ? "no" : "yes"}" aria-live="polite">${ic("check", 15, 2.4)}<span>Buying <b>${esc(short(m.outs[oi]))}</b></span><b class="num" data-tpx="${oi}">${cents(px(oi))}</b></div>${pos ? own : ""}</div>` : ""}
+        <div class="pd-oc">${[0, 1].map(i => `<button type="button" class="pd-ocb ${i ? "no" : "yes"} ${oi === i ? "on" : ""}" data-oi="${i}" aria-pressed="${oi === i}"><span>${esc(short(m.outs[i]))}</span><b class="num" data-tpx="${i}">${cents(px(i))}</b></button>`).join("")}</div>${opts.compact ? "" : own}</div>`}${opts.simple && pos ? `<div class="pd-c">${own}</div>` : ""}
       ${closed ? `<div class="pd-c"><div class="pd-closed">${ic("lock", 16)}<span>${roundEnded(ev) && !m.closed ? "Round ended · result pending" : m.closed ? "This market is closed" + (m.prices.some(v => v >= .99) ? ` · resolved <b>${esc(m.outs[m.prices[0] >= .99 ? 0 : 1])}</b>` : " · awaiting resolution") : "Trading is paused for this market"}</span></div></div>` : `<div class="pd-c pd-c-in">${entry}</div>`}
       <div class="pd-c pd-c-sum" data-sumc><div class="pd-sum" data-sum></div></div>
       <button type="button" class="pd-go ${side === "sell" ? "sell" : oi ? "no" : "yes"}" data-go ${closed ? "disabled" : ""}>${goLabel()}</button>
@@ -1440,7 +1439,7 @@ function detailScreen(key, mid){
       <div id="pdMine"></div>
       <section class="pd-sec"><div class="pd-tabs" role="tablist">${[["book", "Order Book"], ["activity", "Activity"], ["holders", "Top Holders"], ["makers", "Top Money Makers"], ["losers", "Top Losers"], ...(window.PSOC && (ev.cc == null || ev.cc > 0) ? [["comments", "Comments"]] : []), ["rules", "Rules"]].map(([k, l]) => `<button type="button" role="tab" data-tab="${k}" class="${k === tab ? "on" : ""}">${l}</button>`).join("")}</div><div id="pdTab"></div></section>
       <section class="pd-sec"><h3 class="pd-h3">Related markets</h3><div id="pdRel"><div class="pd-spin"></div></div></section>
-      <div class="pd-sticky" id="pdSticky">${[0, 1].map(i => `<button type="button" class="pd-ynb ${i ? "no" : "yes"}${st.oi === i ? " on" : ""}" data-stk="${i}" aria-pressed="${st.oi === i}"><span>Buy ${esc(short(m.outs[i]))}</span><b class="num" data-stp="${i}">${cents(buyPx(m, i))}</b></button>`).join("")}</div>`;
+      <div class="pd-sticky" id="pdSticky">${[0, 1].map(i => `<button type="button" class="pd-ynb ${i ? "no" : "yes"}" data-stk="${i}"><span>Buy ${esc(short(m.outs[i]))}</span><b class="num" data-stp="${i}">${cents(buyPx(m, i))}</b></button>`).join("")}</div>`;
     panel = tradePanel($("#pdTrade"), st, {simple: true, onOi: () => { renderTab(); }}); panel.render();
     renderMine(); renderTab(); renderRel();
     if (rd){ mountRoundChart(); stripInit(); } else loadChart();
