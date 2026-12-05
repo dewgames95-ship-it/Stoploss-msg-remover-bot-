@@ -22,7 +22,7 @@ const CFG = new Set(["nt_admin", "nt_brand", "nt_banners", "nt_adm_fin", "nt_adm
 const CFGA = new Set(["nt_adm_notes", "nt_adm_feedL", "nt_adm_seen"]);
 const REC = new Set(["nt_adm_feed", "nt_kyc_req", "nt_adm_msgq", "nt_adm_inbox"]);
 const ACC = "nt_accounts", SESS = "nt_session", META = "nt_cloud", STASH = "nt_cloud_stash", VIEW = "nt_cloud_view", FLAGS = "nt_cloud_flags";
-const DEVICE = /^(nt_apitrade|tr_guest_uid|nt_sim_v\d+|synth_px_v1|nt_session|nt_cloud.*|nt_ai_cfg|nt_aikey_saved|nt_onb.*|nt_guest|nt_ret|nt_authtest|nt_usdtusd|nt_fx|nt_okx_h|nt_predict_cache|nt_nl_pend|nt_adminmode|nt_admview|nt_ai_ret|nt_racer_ready|ntIg.*|ntList|ntEmpty|ntBanner|nt_ai_usage)$/;
+const DEVICE = /^(nt\.lang|nt\.i18n.*|nt\.i18nscan|nt_apitrade|tr_guest_uid|nt_sim_v\d+|synth_px_v1|nt_session|nt_cloud.*|nt_ai_cfg|nt_aikey_saved|nt_onb.*|nt_guest|nt_ret|nt_authtest|nt_usdtusd|nt_fx|nt_okx_h|nt_predict_cache|nt_nl_pend|nt_adminmode|nt_admview|nt_ai_ret|nt_racer_ready|ntIg.*|ntList|ntEmpty|ntBanner|nt_ai_usage)$/;
 const isUser = k => /^(novatrade_|nt|tr_|draw_|opMode$|opChart$)/.test(k) && !DEVICE.test(k) && !CFG.has(k) && !CFGA.has(k) && !REC.has(k) && k !== ACC;
 const synced = k => isUser(k) || CFG.has(k) || CFGA.has(k) || REC.has(k) || k === ACC;
 const LS = localStorage;
@@ -142,6 +142,7 @@ async function pull(full){
   const reload = {};
   if (j.flags) set(FLAGS, JSON.stringify(j.flags));
   for (const [k, d] of Object.entries(viewing() ? {} : (j.docs || {}))){
+    if (DEVICE.test(k)) continue;          /* v8.5: device-only (app language and its dictionary), old server copies are ignored */
     const v = await gunz(d.v), h = hsh(v);
     m.t[k] = Math.max(m.t[k] || 0, d.t);
     if (m.h[k] === h) continue;          /* the server has what this device last sent */

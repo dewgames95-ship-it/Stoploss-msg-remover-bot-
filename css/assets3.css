@@ -84,7 +84,7 @@
 .sc-help code{font-size:12.5px;background:var(--input);padding:1px 5px;border-radius:4px}.sc-ok{width:100%;height:46px;margin-top:10px}
 
 /* ===== v7.1 Assets: 5-action row, dust row, product tabs, tab line fix ===== */
-.px-as .px-acts{grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;padding:12px 0 14px}
+.px-as .px-acts{grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;padding:12px 0 14px}
 .px-as .px-acts a,.px-as .px-acts button{gap:6px;font-size:11px;min-width:0;white-space:nowrap}
 html .px-as .px-acts a span,html .px-as .px-acts button span{width:48px;height:48px;border-radius:14px}
 .px-as .px-acts a span svg,.px-as .px-acts button span svg{width:20px;height:20px}
