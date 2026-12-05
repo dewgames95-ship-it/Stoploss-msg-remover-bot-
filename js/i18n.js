@@ -76,7 +76,11 @@ function doText(n){
   if (blocked(n.parentElement)) return;
   const t = tr(en);
   if (on && t != null && t !== en){ wrote.set(n, t); n.data = t; }
+  /* Arabic / Urdu: a price or % on its own ("-16.47%") keeps its minus sign on the left */
+  if (rtl && NUMONLY.test(en)){ const p = n.parentElement; if (p && INL.test(p.tagName) && !p.classList.contains("i18n-n")) p.classList.add("i18n-n"); }
 }
+const NUMONLY = /^[\s$€£¥₹+\-−–]*[\d.,]+[\s%xX×$KMBkmb+\-]*$/, INL = /^(SPAN|B|STRONG|SMALL|EM|I|LABEL|A|TD|BUTTON|SUP|SUB)$/;
+let rtl = false;
 function doAttrs(el){
   if (el.nodeType !== 1 || (!on && !seen)) return;
   let m = null;
@@ -146,6 +150,7 @@ function applyHtml(c){
   const h = document.documentElement; h.lang = c === "hi-en" ? "en-IN" : c;
   h.dir = isAdmin() || (document.body && document.body.classList.contains("lp-mode")) ? "ltr" : dirOf(c);   /* admin and landing stay LTR */
   h.classList.toggle("rtl", h.dir === "rtl");
+  rtl = h.dir === "rtl";
   /* Arabic / Urdu layout CSS is loaded only for those two languages */
   if (dirOf(c) === "rtl" && !document.getElementById("i18n-rtl")){ const l = document.createElement("link"); l.id = "i18n-rtl"; l.rel = "stylesheet"; l.href = "css/rtl.css?v=" + VER; document.head.appendChild(l); }
 }

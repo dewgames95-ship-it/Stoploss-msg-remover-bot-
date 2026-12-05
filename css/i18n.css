@@ -5,3 +5,4 @@ html.i18n-wait #view{visibility:hidden}
 #view{transition:opacity .14s ease}
 #view.i18n-fade,body.i18n-fade{opacity:0}
 @media (prefers-reduced-motion:reduce){#view{transition:none}}
+html[dir=rtl] .i18n-n{direction:ltr;unicode-bidi:isolate}
