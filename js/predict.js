@@ -901,14 +901,18 @@ function tradePanel(host, st, opts = {}){
     } else { req.shares = Q.sh; if (!(req.shares > 0)) return bad(pos ? "Enter an amount" : "You have no position to sell"); }
     /* confirmation with details — executes only on Confirm */
     const out = `<span class="pd-pill ${oi ? "no" : "yes"}">${esc(short(m.outs[oi]))}</span>`, f = feeR();
+    let cAvg = 0;
     const mkRows = () => {
-      const Qn = type === "limit" ? Q : quote(), rows = [["Outcome", out], ["Order type", type === "limit" ? "Limit" : "Market"]];
+      const Qn = type === "limit" ? Q : quote(); cAvg = Qn.avg; const rows = [["Outcome", out], ["Order type", type === "limit" ? "Limit" : "Market"]];
       if (side === "buy"){ rows.push([type === "limit" ? "Limit price" : "Avg price", cents(type === "limit" ? req.price : Qn.avg)], ["Shares", shr(Qn.sh)], ["Total", usd(Qn.usd)]); if (f) rows.push(["Fee", usd(Qn.usd * f / (1 + (type === "limit" ? f : 0)))]); rows.push(["To win", usd(Qn.sh), "big up"]); }
       else { const basis = pos ? pos.avg * Qn.sh : 0, pl = Qn.usd - basis; rows.push([type === "limit" ? "Limit price" : "Avg price", cents(type === "limit" ? req.price : Qn.avg)], ["Shares", shr(Qn.sh)], ["Invested", usd(basis)], ["Est. PnL", `<span class="${pl >= 0 ? "up" : "down"}">${usdS(pl)} (${pl >= 0 ? "+" : "-"}${fmt(Math.abs(basis ? pl / basis * 100 : 0), 1)}%)</span>`], ["You'll receive", usd(Qn.usd), "big up"]); }
       return {rows, px: cents(side === "buy" ? buyPx(m, oi) : sellPx(m, oi))};
     };
     const ok = opts.noConfirm ? true : await pdConfirm({title: side === "buy" ? "Confirm buy" : "Confirm sell", sub: esc(ev.markets.length > 1 ? (m.gt || m.q) + " · " + ev.title : ev.title), live: mkRows, ok: `${side === "buy" ? "Buy" : "Sell"} ${short(m.outs[oi])}`, tone: side === "sell" ? "sell" : oi ? "no" : "yes"});
     if (!ok || !host.isConnected) return;
+    /* v8.5.4 slippage guard: if the market price moved more than 5% against you after you confirmed, ask again */
+    if (type === "market" && cAvg > 0 && !opts.noConfirm){ const nq = quote(), worse = side === "buy" ? nq.avg > cAvg * 1.05 : nq.avg < cAvg * 0.95;
+      if (worse && !(await U.confirmBox("Price changed", `The ${side === "buy" ? "average buy" : "average sell"} price moved from ${cents(cAvg)} to ${cents(nq.avg)}. Continue at the new price?`, "Continue"))) return; }
     busyGo = true; btn.classList.add("loading"); btn.setAttribute("aria-busy", "true");
     try {
       req.levels = levels(m, oi, side === "buy" ? "ask" : "bid").slice(0, 60);

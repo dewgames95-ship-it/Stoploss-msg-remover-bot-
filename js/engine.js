@@ -145,6 +145,7 @@ function futValidate(sym, margin, lev, price){
   if (lev < 1 || lev > maxLev(p)) return `Leverage must be 1x–${maxLev(p)}x.`;
   if (margin * lev > 5000000) return "Max position size is 5,000,000 USDT.";
   if (price != null && !(price > 0)) return "Please enter the price.";
+  if (price != null && p.price > 0 && (price < p.price * 0.5 || price > p.price * 2)) return "Limit price must be within 50% of the market price.";   // v8.5.4 price band (same as the server)
   return null;
 }
 function tpslCheck(side, ref, tp, sl, liq){
@@ -236,6 +237,8 @@ function cancelOrder(id){
 }
 function setTpSl(id, tp, sl){
   const pos = F().positions.find(x => x.id === id); if (!pos) return "Position not found.";
+  tp = +tp > 0 && isFinite(+tp) ? +tp : null; sl = +sl > 0 && isFinite(+sl) ? +sl : null;   // v8.5.4 no NaN / Infinity
+  const ref0 = M.get(pos.sym)?.price ?? pos.entry; if ((tp && tp > ref0 * 100) || (sl && sl > ref0 * 100)) return "Price is too far from the market.";
   const e = tpslCheck(pos.side, M.get(pos.sym)?.price ?? pos.entry, tp, sl, pos.liq); if (e) return e;
   pos.tp = tp || null; pos.sl = sl || null; store.save(); bus.emit("positions"); return null;
 }

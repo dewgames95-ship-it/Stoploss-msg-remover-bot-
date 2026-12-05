@@ -329,7 +329,7 @@ Pages.earn = () => {
     async function redeemFlexN(id){
       const e = earnS(), p = e.locked.find(x => x.id === id && x.flex); if (!p) return;
       const acc = Math.round(lockedAcc(p) * 100) / 100;
-      if (!await U.confirmBox("Redeem " + p.coin + " Flexible?", `${eFmt(p.qty, p.coin)} ${p.coin} (${money(p.amount)} USDT) plus ${fmt(acc, 2)} USDT interest returns to your Earn wallet now.`, "Redeem")) return;
+      if (!await U.confirmBox("Redeem " + p.coin + " Flexible?", `${p.coin === "USDT" ? money(p.amount) + " USDT" : eFmt(p.qty, p.coin) + " " + p.coin + " (" + money(p.amount) + " USDT)"}${acc >= 0.005 ? " plus " + fmt(acc, 2) + " USDT interest" : ""} returns to your Earn wallet now.`, "Redeem")) return;
       if (window.EARN_SRV && EARN_SRV.on()){ try { const st = await EARN_SRV.redeem(id); U.fx("claim"); toast(`Redeemed ${eFmt(p.qty, p.coin)} ${p.coin} + ${fmt(st.interest || 0, 2)} USDT interest`, "ok"); } catch (er) { toast(er.message || "Redeem failed", "bad"); } return renderPos(); }
       e.locked = e.locked.filter(x => x.id !== id); e.flexInt += acc; store.addWallet("earn", p.amount + acc, "earn"); store.save();
       S().tx.unshift({id:U.uid(), kind:"deposit", amount:p.amount + acc, method:"Earn redemption", t:Date.now()}); store.save();

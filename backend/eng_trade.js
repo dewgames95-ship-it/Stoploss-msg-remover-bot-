@@ -258,6 +258,7 @@ function engine(env, ctx, uid, P, adm){
     await X.bonusRule("futures", margin + margin * lev * C.FEE, sym, lev);
     if (margin * lev > 5000000) throw new E("Max position size is 5,000,000 USDT.");
     if (type === "limit" && !(price > 0)) throw new E("Please enter the price.");
+    if (type === "limit" && (price < p.price * 0.5 || price > p.price * 2)) throw new E("Limit price must be within 50% of the market price.");   /* v8.5.4 price band */
     let fee = r6(margin * lev * C.FEE * (type === "limit" ? 0.4 : 1));
     if (type === "limit"){
       if (side === "long" ? price >= p.price : price <= p.price){ type = "market"; fee = r6(margin * lev * C.FEE); }

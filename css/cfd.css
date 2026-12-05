@@ -109,7 +109,7 @@
 .cf-ohlc{display:grid;grid-template-columns:auto auto;grid-auto-flow:column;grid-template-rows:auto auto auto auto;column-gap:16px;row-gap:1px;flex:none;font-size:11px}
 .cf-ohlc span{color:var(--muted);line-height:1.25}
 .cf-ohlc b{font-size:12px;font-weight:600;line-height:1.35;margin-bottom:3px;white-space:nowrap}
-.cf-chartbox{margin:0 -16px;min-width:0}
+.cf-chartbox{margin:0 -16px;min-width:0;min-height:324px}   /* v8.5.4 room for the chart (tf bar 30 + chart 250 + indicators 44) before it mounts: no jump */
 .cf-chartbox .ch3-box .tfbar{padding:0 6px 0 8px}
 .cf-chartbox .indbar.x3{margin:0}
 .cf-chartbox .cp-chart{margin:0}
