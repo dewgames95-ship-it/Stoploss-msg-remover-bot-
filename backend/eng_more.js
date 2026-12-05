@@ -31,7 +31,7 @@ async function gcfg(db, k){
 }
 
 export function routes(R, ctx){
-  const {E, limit, move, balances, notify, feed} = ctx;
+  const {E, limit, move, balances, notify, feed, atomicMove} = ctx;
   const adm = me => { if (me.role !== "admin") throw new E("Not allowed", 403); };
   const real = me => { if (me.blocked) throw new E("Account suspended", 403); let ex = P(me.extra, {}); if (ex.frozen) throw new E("Your account is frozen. Please contact support.", 403); };
 
@@ -256,10 +256,11 @@ export function routes(R, ctx){
   };
   R["predict/cancel"] = async ({db, body, me}) => {
     const o = await db.prepare("SELECT * FROM pm_ord WHERE id = ? AND uid = ?").bind(String(body.id || ""), me.id).first(); if (!o) throw new E("Order not found");
-    const del = await db.prepare("DELETE FROM pm_ord WHERE id = ?").bind(o.id).run(); if (!del.meta.changes) throw new E("Order not found");
     const meta = P(o.v, {}); let refund = 0;
-    if (o.side === "buy"){ refund = o.reserved; await move(db, me.id, "predict", refund, "predict_refund", o.mid, "Order cancelled"); }
-    else await db.prepare("UPDATE pm_pos SET locked = MAX(0, locked - ?) WHERE uid = ? AND token = ?").bind(o.shares, me.id, o.token).run();
+    if (o.side === "buy") refund = o.reserved;
+    /* v8.5.3 delete the order + refund in one batch */
+    if (!(await atomicMove(db, db.prepare("DELETE FROM pm_ord WHERE id = ?").bind(o.id), [{uid: me.id, w: "predict", amt: refund, kind: "predict_refund", ref: o.mid, note: "Order cancelled"}]))) throw new E("Order not found");
+    if (o.side !== "buy") await db.prepare("UPDATE pm_pos SET locked = MAX(0, locked - ?) WHERE uid = ? AND token = ?").bind(o.shares, me.id, o.token).run();
     await pmHist(db, me.id, "cancel", meta, {side: o.side, shares: o.shares, price: o.price, amount: refund});
     return Object.assign(await pmState(db, me.id), {ok: true, refund});
   };
@@ -337,9 +338,10 @@ export function routes(R, ctx){
   async function rcSettle(db, env, b, rank, fin){
     if (b.room){ await rmStart(db, env, b.room, true); b = await db.prepare("SELECT * FROM rc_bet WHERE id = ?").bind(b.id).first(); if (!b || b.status !== "open") return null; }   /* v8.3: matched room result first */
     const win = b.target === b.car, payout = win ? r2(b.amount * b.mult) : 0;
-    const r = await db.prepare("UPDATE rc_bet SET status = 'done', win = ?, payout = ?, rank = ?, fin = ?, done = ? WHERE id = ? AND status = 'open'").bind(win ? 1 : 0, payout, rank || (win ? 1 : 2), fin || null, now(), b.id).run();
-    if (!r.meta.changes) return null;
-    if (payout > 0) await move(db, b.uid, "games", payout, "game_win", b.id, "Money Game win");
+    /* v8.5.3 result + payout in one batch: a win is paid exactly once */
+    const done = await atomicMove(db, db.prepare("UPDATE rc_bet SET status = 'done', win = ?, payout = ?, rank = ?, fin = ?, done = ? WHERE id = ? AND status = 'open'").bind(win ? 1 : 0, payout, rank || (win ? 1 : 2), fin || null, now(), b.id),
+      [{uid: b.uid, w: "games", amt: payout, kind: "game_win", ref: b.id, note: "Money Game win"}]);
+    if (!done) return null;
     if (win) await db.prepare("INSERT INTO act_tot (uid, p, v, f, n, w) VALUES (?, 'game', 0, 0, 0, 1) ON CONFLICT(uid, p) DO UPDATE SET w = w + 1").bind(b.uid).run();
     if (win && payout >= 100) await ctx.alert(env, b.uid, "Big win in Money Game", `You won ${payout} USDT (${b.mult}x)`, "ok", "#/racer");
     return Object.assign({}, b, {status: "done", win: win ? 1 : 0, payout, rank: rank || (win ? 1 : 2), fin: fin || null, done: now()});
@@ -520,9 +522,10 @@ export function routes(R, ctx){
     if (!EARN_COINS.includes(coin)) throw new E("Choose a coin"); if (d && !TERMS.includes(d)) throw new E("Choose a term");
     const usd = r2(+body.usd), min = d ? 10 : 1; if (!(usd >= min)) throw new E(`Minimum subscription is ${min} USDT.`);
     const px = await price(coin), qty = eFloor(usd / px, coin); if (!(qty > 0)) throw new E("Enter a valid amount.");
-    await move(db, me.id, "earn", -usd, "earn_sub", coin, `Earn ${coin} ${d ? d + "D Locked" : "Flexible"}`);
     const id = "e" + uid6(), t = now();
-    await db.prepare("INSERT INTO earn_pos (id, uid, coin, days, flex, apr, amount, qty, start, last, auto) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").bind(id, me.id, coin, d || 36500, d ? 0 : 1, eApr(coin, d), usd, qty, t, t, body.auto ? 1 : 0).run();
+    /* v8.5.3 payment + position in one batch */
+    if (!(await atomicMove(db, db.prepare("INSERT INTO earn_pos (id, uid, coin, days, flex, apr, amount, qty, start, last, auto) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").bind(id, me.id, coin, d || 36500, d ? 0 : 1, eApr(coin, d), usd, qty, t, t, body.auto ? 1 : 0),
+      [{uid: me.id, w: "earn", amt: -usd, kind: "earn_sub", ref: coin, note: `Earn ${coin} ${d ? d + "D Locked" : "Flexible"}`}]))) throw new E("Busy, please try again.", 409);
     if (d) await recordActivity(db, me.id, "earn", usd, 0, 1, usd);
     return Object.assign(await earnState(db, me.id), {id, qty});
   };
@@ -530,8 +533,8 @@ export function routes(R, ctx){
     const p = await db.prepare("SELECT * FROM earn_pos WHERE id = ? AND uid = ?").bind(String(body.id || ""), me.id).first(); if (!p) throw new E("Position not found");
     const early = !p.flex; if (early && now() >= p.start + p.days * DAY) throw new E("This position has matured and is being paid out");
     const acc = r2(accOf(p));
-    const del = await db.prepare("DELETE FROM earn_pos WHERE id = ? AND last = ?").bind(p.id, p.last).run(); if (!del.meta.changes) throw new E("Position not found");
-    await move(db, me.id, "earn", r6(p.amount + acc), early ? "earn_early" : "earn_redeem", p.id, early ? "Early redemption" : "Redemption");
+    if (!(await atomicMove(db, db.prepare("DELETE FROM earn_pos WHERE id = ? AND last = ?").bind(p.id, p.last),
+      [{uid: me.id, w: "earn", amt: r6(p.amount + acc), kind: early ? "earn_early" : "earn_redeem", ref: p.id, note: early ? "Early redemption" : "Redemption"}]))) throw new E("Position not found");
     if (acc > 0) await addInt(db, me.id, true, acc);
     return Object.assign(await earnState(db, me.id), {amount: r6(p.amount + acc), interest: acc});
   };
@@ -545,11 +548,15 @@ export function routes(R, ctx){
       for (let b = last + DAY; b <= Math.min(t, end) && n < 800; b += DAY, n++){ pay(amount * p.apr * DAY / YR); last = b; }   /* v8.2: full 24 h periods from the start */
       const matured = !p.flex && t >= end;
       if (matured) pay(amount * p.apr * Math.max(0, end - last) / YR);
-      const r = matured ? await db.prepare("DELETE FROM earn_pos WHERE id = ? AND last = ?").bind(p.id, p.last).run()
-        : await db.prepare("UPDATE earn_pos SET amount = ?, qty = ?, last = ? WHERE id = ? AND last = ?").bind(amount, qty, last, p.id, p.last).run();
-      if (!r.meta.changes) continue;
-      if (got > 0){ await addInt(db, p.uid, !!p.flex, got); if (!p.auto){ await move(db, p.uid, "funding", r6(got), "earn_interest", p.id, `Earn interest · ${p.coin}${p.flex ? " Flexible" : " " + p.days + "D"}`); sum.set(p.uid, (sum.get(p.uid) || 0) + got); } }
-      if (matured){ await move(db, p.uid, "earn", amount, "earn_maturity", p.id, "Earn maturity"); mat.push([p.uid, p.days, p.coin, amount]); }
+      /* v8.5.3 position update + interest + principal in one batch: paid exactly once per period */
+      const st = matured ? db.prepare("DELETE FROM earn_pos WHERE id = ? AND last = ?").bind(p.id, p.last)
+        : db.prepare("UPDATE earn_pos SET amount = ?, qty = ?, last = ? WHERE id = ? AND last = ?").bind(amount, qty, last, p.id, p.last);
+      const mv = [];
+      if (got > 0 && !p.auto) mv.push({uid: p.uid, w: "funding", amt: r6(got), kind: "earn_interest", ref: p.id, note: `Earn interest · ${p.coin}${p.flex ? " Flexible" : " " + p.days + "D"}`});
+      if (matured) mv.push({uid: p.uid, w: "earn", amt: amount, kind: "earn_maturity", ref: p.id, note: "Earn maturity"});
+      if (!(await atomicMove(db, st, mv))) continue;
+      if (got > 0){ await addInt(db, p.uid, !!p.flex, got); if (!p.auto) sum.set(p.uid, (sum.get(p.uid) || 0) + got); }
+      if (matured) mat.push([p.uid, p.days, p.coin, amount]);
     }
     for (const [uid, v] of sum) await notify(db, uid, "Earn interest credited", `${r2(v)} USDT daily interest was credited to your Funding wallet`, "ok", "#/earn");
     for (const [uid, d, c, a] of mat) await ctx.alert(env, uid, "Earn position matured", `${d}D Locked ${c}: ${r2(a)} USDT principal returned to your Earn wallet`, "ok", "#/earn");
@@ -685,8 +692,8 @@ export function routes(R, ctx){
     const r = await db.prepare("SELECT v FROM cp_pos WHERE id = ? AND uid = ? AND st = 0").bind(id, uid).first(); if (!r) return null;
     const c = P(r.v, {}), t = now(), pct = cpPct(c, t), gross = c.amt * pct / 100, fee = gross > 0 ? r6(gross * CP_SHARE) : 0, pnl = r6(gross - fee), val = r2(Math.max(0, c.amt + pnl));
     const h = Object.assign({}, c, {end: t, pct, pnl, fee, val, reason: reason || "Manual"});
-    const up = await db.prepare("UPDATE cp_pos SET st = 1, v = ?, t = ? WHERE id = ? AND uid = ? AND st = 0").bind(JSON.stringify(h), t, id, uid).run(); if (!up.meta.changes) return null;
-    if (val > 0) await move(db, uid, c.mk === "binary" ? "binary" : "futures", val, "copy", id, `Copy closed · ${String(c.name).slice(0, 30)}`);
+    if (!(await atomicMove(db, db.prepare("UPDATE cp_pos SET st = 1, v = ?, t = ? WHERE id = ? AND uid = ? AND st = 0").bind(JSON.stringify(h), t, id, uid),
+      [{uid, w: c.mk === "binary" ? "binary" : "futures", amt: val, kind: "copy", ref: id, note: `Copy closed · ${String(c.name).slice(0, 30)}`}]))) return null;
     await notify(db, uid, "Copy trading closed", `${c.name}: ${pnl >= 0 ? "+" : ""}${r2(pnl)} USDT${reason && reason !== "Manual" ? " (" + reason + ")" : ""}`, pnl >= 0 ? "ok" : "bad", "#/copy/my");
     return h;
   }
@@ -750,8 +757,8 @@ export function routes(R, ctx){
     const id = "cp" + uid6(), t = now();
     const c = {id, lid, name: String(body.name || "AI trader").slice(0, 40), ini: String(body.ini || "").slice(0, 3), mk, amt, mode: mk === "binary" ? "binary" : sizing, sizing, modeVal: r2(modeVal), maxOrder: r2(maxOrder), sl, tp, since: t,
       seed: uid6() + uid6(), drift: Math.max(.003, Math.min(.021, +body.drift || .003)), vol: 1.1 + h01(lid) * 1.6, srv: true};
-    await move(db, me.id, mk, -amt, "copy", id, `Copy started · ${c.name}`);
-    await db.prepare("INSERT INTO cp_pos (id, uid, st, v, t) VALUES (?, ?, 0, ?, ?)").bind(id, me.id, JSON.stringify(c), t).run();
+    if (!(await atomicMove(db, db.prepare("INSERT INTO cp_pos (id, uid, st, v, t) VALUES (?, ?, 0, ?, ?)").bind(id, me.id, JSON.stringify(c), t),
+      [{uid: me.id, w: mk, amt: -amt, kind: "copy", ref: id, note: `Copy started · ${c.name}`}]))) throw new E("Busy, please try again.", 409);
     await notify(db, me.id, "Copy trading started", `Copying ${c.name} with ${amt} USDT`, "ok", "#/copy/my");
     return Object.assign(await cpState(db, me.id), {copy: c});
   };

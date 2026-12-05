@@ -84,10 +84,10 @@
 .sc-help code{font-size:12.5px;background:var(--input);padding:1px 5px;border-radius:4px}.sc-ok{width:100%;height:46px;margin-top:10px}
 
 /* ===== v7.1 Assets: 5-action row, dust row, product tabs, tab line fix ===== */
-.px-as .px-acts{grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;padding:12px 0 14px}
-.px-as .px-acts a,.px-as .px-acts button{gap:6px;font-size:11px;min-width:0;white-space:nowrap}
-html .px-as .px-acts a span,html .px-as .px-acts button span{width:48px;height:48px;border-radius:14px}
-.px-as .px-acts a span svg,.px-as .px-acts button span svg{width:20px;height:20px}
+.px-as .px-acts{grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;padding:14px 0 16px}
+.px-as .px-acts a,.px-as .px-acts button{gap:8px;font-size:12.5px;font-weight:600;min-width:0;white-space:nowrap}
+html .px-as .px-acts a span,html .px-as .px-acts button span{width:60px;height:60px;border-radius:18px}
+.px-as .px-acts a span svg,.px-as .px-acts button span svg{width:26px;height:26px}
 .px-as .px-tabs button,.px-as .px-tabs button:focus,.px-as .px-tabs button:focus-visible,.px-as .px-tabs button:active{outline:0;box-shadow:none;border:0;border-radius:0;background:transparent;-webkit-tap-highlight-color:transparent}
 .px-as .px-tabs button.on{background:transparent;border:0}
 .px-coin .pl2{margin-top:4px}

@@ -193,8 +193,11 @@ async function credit(env, ctx, cfg, d){
 async function finishCredit(env, ctx, d){
   const db = env.DB;
   const led = await db.prepare("SELECT 1 FROM ledger WHERE ref = ? AND kind = 'deposit'").bind(d.id).first();
-  if (!led) await ctx.move(db, d.uid, "spot", d.usd / MICRO, "deposit", d.id, `${d.coin} deposit (${NETS[d.net].name})`);
-  await db.prepare("UPDATE hd_dep SET status = 'credited' WHERE id = ?").bind(d.id).run();
+  /* v8.5.3 status change + Spot credit in one batch: a deposit is credited exactly once, even if the cron runs it twice */
+  const m = led ? null : ctx.moveStmts(db, d.uid, "spot", d.usd / MICRO, "deposit", d.id, `${d.coin} deposit (${NETS[d.net].name})`, true);
+  const up = db.prepare("UPDATE hd_dep SET status = 'credited' WHERE id = ? AND status != 'credited'").bind(d.id);
+  const r = m ? await db.batch([m.ins, up, m.upd, m.led]) : [null, await up.run()];
+  if (!r[1].meta.changes) return;   /* already credited by another run: no second message */
   const u = await db.prepare("SELECT name FROM users WHERE id = ?").bind(d.uid).first();
   const usd = (d.usd / MICRO).toFixed(2), coinTxt = `${+d.amt.toFixed(8)} ${d.coin}`;
   await ctx.alert(env, d.uid, "Deposit received", `+${coinTxt} (${NETS[d.net].name})${d.coin === "USDT" ? "" : " ≈ " + usd + " USDT"} credited to your Spot wallet`, "ok", "#/assets",
@@ -484,11 +487,12 @@ async function autoOk(db, cfg, env, addr, usd, id){
 }
 async function refund(env, ctx, w, reason){
   const db = env.DB;
-  const r = await db.prepare("UPDATE hd_wd SET status = 'cancelled', reason = ?, done = ?, upd = ? WHERE id = ? AND status IN ('review','queued','failed')").bind(reason, now(), now(), w.id).run();
-  if (!r.meta.changes) throw new Error("This withdrawal can not be cancelled now (it may be sending)");
   let src = {}; try { src = JSON.parse(w.src || "{}"); } catch {}
   const parts = Object.entries(src).filter(([, v]) => v > 0); if (!parts.length) parts.push(["spot", w.usd]);
-  for (const [wl, m] of parts) await ctx.move(db, w.uid, wl, m / MICRO, "withdraw_refund", w.id, "Cancelled: " + reason);
+  /* v8.5.3 cancel + every refund in one batch: each refund needs the step before it to have happened, so the money comes back exactly once */
+  const ms = parts.map(([wl, m]) => ctx.moveStmts(db, w.uid, wl, m / MICRO, "withdraw_refund", w.id, "Cancelled: " + reason, true));
+  const r = await db.batch([...ms.map(m => m.ins), db.prepare("UPDATE hd_wd SET status = 'cancelled', reason = ?, done = ?, upd = ? WHERE id = ? AND status IN ('review','queued','failed')").bind(reason, now(), now(), w.id), ...ms.flatMap(m => [m.upd, m.led])]);
+  if (!r[ms.length].meta.changes) throw new Error("This withdrawal can not be cancelled now (it may be sending)");
   await ctx.alert(env, w.uid, "Withdrawal cancelled", `${w.amt} ${w.coin} was returned to your wallet. Reason: ${reason}`, "bad", "#/withdraw");
 }
 
@@ -633,7 +637,7 @@ async function appCoins(cfg){
 }
 
 export function routes(R, ctx){
-  const {E, limit, move, balances} = ctx;
+  const {E, limit, move, moveStmts, balances} = ctx;
   const adm = me => { if (me.role !== "admin") throw new E("Not allowed", 403); };
   const userLists = async (db, uid) => {
     const deps = (await rows(db.prepare("SELECT id, net, coin, amt, usd, tx, status, t FROM hd_dep WHERE uid = ? ORDER BY t DESC LIMIT 50").bind(uid))).map(x => Object.assign(x, {usd: x.usd / MICRO, code: (NETS[x.net] || {}).code, nname: (NETS[x.net] || {}).name}));
@@ -680,12 +684,16 @@ export function routes(R, ctx){
     const bal = await balances(db, me.id), src = {}; let left = usd;
     for (const w of ["funding", "spot"]){ if (!from[w] || left <= 0) continue; const take = Math.min(left, Math.floor((bal[w] || 0) * MICRO)); if (take > 0){ src[w] = take; left -= take; } }
     if (left > 0) throw new E("Insufficient balance in the selected accounts");
-    const id = rid("w"), done = [];
-    try { for (const [w, m] of Object.entries(src)){ await move(db, me.id, w, -m / MICRO, "withdraw_hold", id, `${K.formatUnits(raw, co.dec)} ${co.c} to ${short(addr)} (${n.name})`); done.push([w, m]); } }
-    catch (e) { for (const [w, m] of done) await move(db, me.id, w, m / MICRO, "withdraw_refund", id, "Rollback"); throw new E(e.message || "Insufficient balance"); }
+    const id = rid("w");
     const auto = await autoOk(db, cfg, env, addr, usd, id);
-    await db.prepare("INSERT INTO hd_wd (id, uid, coin, net, addr, amt, fee, send, usd, price, src, status, auto, t, upd) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
-      .bind(id, me.id, co.c, co.net, addr, K.formatUnits(raw, co.dec), String(co.fee), K.formatUnits(raw - fee, co.dec), usd, px, JSON.stringify(src), auto ? "queued" : "review", auto ? 1 : 0, now(), now()).run();
+    /* v8.5.3 freeze the money + create the request in ONE batch: if any part fails (balance changed meanwhile), nothing is taken */
+    const G = db.prepare("SELECT CASE WHEN changes() > 0 THEN 1 ELSE json('nt:insufficient') END");
+    const holds = Object.entries(src).map(([w, m]) => moveStmts(db, me.id, w, -m / MICRO, "withdraw_hold", id, `${K.formatUnits(raw, co.dec)} ${co.c} to ${short(addr)} (${n.name})`));
+    try {
+      await db.batch([...holds.flatMap(h => [h.ins, h.upd, h.led, G]),
+        db.prepare("INSERT INTO hd_wd (id, uid, coin, net, addr, amt, fee, send, usd, price, src, status, auto, t, upd) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+          .bind(id, me.id, co.c, co.net, addr, K.formatUnits(raw, co.dec), String(co.fee), K.formatUnits(raw - fee, co.dec), usd, px, JSON.stringify(src), auto ? "queued" : "review", auto ? 1 : 0, now(), now())]);
+    } catch (e) { if (/malformed JSON/i.test(String((e && e.message) || e))) throw new E("Insufficient balance in the selected accounts"); throw e; }
     const txt = `${K.formatUnits(raw, co.dec)} ${co.c} (${n.name}) ≈ ${(usd / MICRO).toFixed(2)} USDT`;
     await ctx.feed(db, me.id, me.name, "wd", `Withdrawal request ${txt}${auto ? " · auto-pay" : ""}`, "#/admin/realfin");
     if (!auto) await ctx.alert(env, null, "Withdrawal to approve", `${me.name}: ${txt}`, "info", "#/admin/realfin", {admins: true, adminTitle: "Withdrawal to approve", adminLink: "#/admin/realfin"});

@@ -13,7 +13,7 @@
      admin/aiconfig {key?,model,system,rules,cap} -> {ok} (admin: AI key is stored on the server only)
      ai/chat       {prompt,system,history,json,temperature} -> {text}  (Gemini through the server) */
 
-import {walletRoutes, scanDeposits, balances, move, notify, feed, WALLETS, WErr} from "./wallet.js";
+import {walletRoutes, scanDeposits, balances, move, moveStmts, atomicMove, notify, feed, WALLETS, WErr} from "./wallet.js";
 import {MODULES} from "./modules.js";
 import {alert as pushAlert} from "./pushn.js";
 import ADMIN_CODE from "./admin.gen.js";   /* built by scripts/build.js (npm run build) */
@@ -348,7 +348,7 @@ async function alert(env, uid, title, body, tone = "info", link = "", o = {}){
   try { if (uid) await pushAlert(env, uid, {title, body, link}); } catch {}
   try { if (o.admins) await pushAlert(env, "admins", {title: o.adminTitle || title, body: o.adminBody || body, link: o.adminLink || link}); } catch {}
 }
-export const CTX = {E, limit, move, balances, notify, feed, alert, WALLETS, now, pubUser, auth, checkPass, hashPass};
+export const CTX = {E, limit, move, moveStmts, atomicMove, balances, notify, feed, alert, WALLETS, now, pubUser, auth, checkPass, hashPass};
 for (const m of MODULES) m.routes(R, CTX);
 export async function runCrons(env, minute){ for (const m of MODULES){ try { await m.cron(env, CTX, minute); } catch {} } }
 

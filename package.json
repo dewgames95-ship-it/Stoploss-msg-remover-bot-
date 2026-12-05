@@ -8,6 +8,7 @@
     "test:push": "node tests/pushn.js",
     "test:dist": "TEST_ROOT=dist node tests/smoke.js",
     "test:hdw": "node tests/hdw.test.mjs",
+    "test:money": "node tests/money.test.mjs",
     "deploy": "bash scripts/deploy.sh",
     "cf:deploy": "node scripts/cf.js deploy",
     "cf:setup": "node scripts/cf.js setup",

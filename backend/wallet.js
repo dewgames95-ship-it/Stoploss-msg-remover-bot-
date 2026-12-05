@@ -13,18 +13,56 @@ export async function balances(db, uid){
   const o = {}; WALLETS.forEach(w => o[w] = 0); for (const x of r.results) o[x.w] = fromM(x.bal);
   return o;
 }
+/* v8.5.3 one balance change as D1 statements: {ins, upd, led}. Run together in one db.batch (one round trip, all or nothing).
+   upd returns the new balance (RETURNING bal) and changes nothing when a debit is bigger than the balance; led writes the ledger row
+   only when upd changed the balance. cond = true: upd also needs the statement just before it to have changed a row (e.g. "close this
+   position" first, then pay), so a payout can never happen twice. */
+export function moveStmts(db, uid, w, amtUsdt, kind, ref = "", note = "", cond = false){
+  if (!WALLETS.includes(w)) throw new WErr("Unknown wallet");
+  const m = toM(amtUsdt);
+  if (!m || !Number.isSafeInteger(m) || Math.abs(m) > 1e15) throw new WErr("Invalid amount");   /* v7.9: no NaN / Infinity / huge values in the ledger */
+  return {m,
+    ins: db.prepare("INSERT OR IGNORE INTO wallets (uid, w, bal) VALUES (?, ?, 0)").bind(uid, w),
+    upd: db.prepare("UPDATE wallets SET bal = bal + ? WHERE uid = ? AND w = ? AND bal >= ?" + (cond ? " AND changes() > 0" : "") + " RETURNING bal").bind(m, uid, w, m < 0 ? -m : -9e15),
+    led: db.prepare("INSERT INTO ledger (uid, w, amt, bal, kind, ref, note, t) SELECT ?, ?, ?, bal, ?, ?, ?, ? FROM wallets WHERE uid = ? AND w = ? AND changes() > 0")
+      .bind(uid, w, m, kind, String(ref).slice(0, 120), String(note).slice(0, 200), now(), uid, w)};
+}
+const newBal = res => { const x = res && res.results && res.results[0]; return x ? fromM(x.bal) : null; };
 /* atomic: credit (amt > 0) or debit (amt < 0, only if enough balance). Returns new balance (USDT) or throws */
 export async function move(db, uid, w, amtUsdt, kind, ref = "", note = ""){
-  if (!WALLETS.includes(w)) throw new WErr("Unknown wallet");
-  const m = toM(amtUsdt); if (!m) return null;
-  if (!Number.isSafeInteger(m) || Math.abs(m) > 1e15) throw new WErr("Invalid amount");   /* v7.9: no NaN / Infinity / huge values in the ledger */
-  await db.prepare("INSERT OR IGNORE INTO wallets (uid, w, bal) VALUES (?, ?, 0)").bind(uid, w).run();
-  const r = m > 0 ? await db.prepare("UPDATE wallets SET bal = bal + ? WHERE uid = ? AND w = ?").bind(m, uid, w).run()
-                  : await db.prepare("UPDATE wallets SET bal = bal + ? WHERE uid = ? AND w = ? AND bal >= ?").bind(m, uid, w, -m).run();
-  if (!r.meta.changes) throw new WErr("Insufficient balance");
-  const b = await db.prepare("SELECT bal FROM wallets WHERE uid = ? AND w = ?").bind(uid, w).first();
-  await db.prepare("INSERT INTO ledger (uid, w, amt, bal, kind, ref, note, t) VALUES (?, ?, ?, ?, ?, ?, ?, ?)").bind(uid, w, m, b.bal, kind, String(ref).slice(0, 120), String(note).slice(0, 200), now()).run();
-  return fromM(b.bal);
+  if (!toM(amtUsdt)) { if (!WALLETS.includes(w)) throw new WErr("Unknown wallet"); return null; }
+  const s = moveStmts(db, uid, w, amtUsdt, kind, ref, note);
+  const r = await db.batch([s.ins, s.upd, s.led]);
+  const b = newBal(r[1]); if (b == null) throw new WErr("Insufficient balance");
+  return b;
+}
+/* atomic transfer between two wallets of one user: both sides happen or neither */
+export async function transfer(db, uid, from, to, amtUsdt, ref, noteOut, noteIn){
+  const a = moveStmts(db, uid, from, -amtUsdt, "transfer_out", ref, noteOut), b = moveStmts(db, uid, to, amtUsdt, "transfer_in", ref, noteIn, true);
+  const r = await db.batch([a.ins, b.ins, a.upd, a.led, b.upd, b.led]);
+  if (newBal(r[2]) == null) throw new WErr("Insufficient balance");
+  if (newBal(r[4]) == null) throw new WErr("Transfer failed, please try again", 500);   /* not reachable: the debit row always makes changes() > 0 */
+}
+export {newBal};
+/* v8.5.3 a record change (stmt) together with wallet moves, in ONE batch.
+   One debit (amt < 0): the money is taken first and the record change must happen too, else nothing happens (throws WErr on low balance,
+   returns false when the record changed meanwhile). Credits (amt > 0): the record change first, each payout only if the step before it
+   happened, so a payout can never happen twice. Returns true when the record changed. */
+export async function atomicMove(db, stmt, moves){
+  moves = moves.filter(m => toM(m.amt));
+  if (!moves.length) return !!(await stmt.run()).meta.changes;
+  const debit = moves.find(m => m.amt < 0);
+  if (debit){
+    if (moves.length > 1) throw new WErr("One debit per batch", 500);
+    const m = moveStmts(db, debit.uid, debit.w, debit.amt, debit.kind, debit.ref, debit.note);
+    try { await db.batch([m.ins, m.upd, m.led, db.prepare("SELECT CASE WHEN changes() > 0 THEN 1 ELSE json('nt:insufficient') END"), stmt,
+      db.prepare("SELECT CASE WHEN changes() > 0 THEN 1 ELSE abs(-9223372036854775808) END")]); }
+    catch (e) { const t = String((e && e.message) || e); if (/malformed JSON/i.test(t)) throw new WErr("Insufficient balance"); if (/overflow/i.test(t)) return false; throw e; }
+    return true;
+  }
+  const ms = moves.map(x => moveStmts(db, x.uid, x.w, x.amt, x.kind, x.ref, x.note, true));
+  const r = await db.batch([...ms.map(m => m.ins), stmt, ...ms.flatMap(m => [m.upd, m.led])]);
+  return !!r[ms.length].meta.changes;
 }
 
 /* user notification + admin feed rows (read by the app through sync like any record) */
@@ -50,8 +88,7 @@ export function walletRoutes(R, {E, limit}){
     if (!(a > 0)) throw new E("Enter a valid amount");
     await limit(db, "xfer:" + me.id, 60, 60e3);   /* v7.9: no request flooding */
     const ref = "tr" + now().toString(36);
-    await move(db, me.id, from, -a, "transfer_out", ref, "To " + to);
-    await move(db, me.id, to, a, "transfer_in", ref, "From " + from);
+    await transfer(db, me.id, from, to, a, ref, "To " + to, "From " + from);
     return {wallets: await balances(db, me.id)};
   };
   /* ---------- admin ---------- */
@@ -75,9 +112,10 @@ export function walletRoutes(R, {E, limit}){
       if (!r.meta.changes) throw new E("Already handled");
       await notify(db, w.uid, "Withdrawal sent", `${fromM(w.amt)} USDT was sent to ${w.addr.slice(0, 8)}…${tx ? " · Tx " + tx.slice(0, 10) + "…" : ""}`, "ok", "#/withdraw");
     } else {
-      const r = await db.prepare("UPDATE withdrawals SET status = 'rejected', done = ? WHERE id = ? AND status = 'pending'").bind(now(), w.id).run();
-      if (!r.meta.changes) throw new E("Already handled");
-      await move(db, w.uid, "spot", fromM(w.amt + w.fee), "withdraw_refund", w.id, String(body.reason || "Rejected"));
+      /* v8.5.3 mark rejected + refund in one batch: the refund happens exactly once, together with the status change */
+      const m = moveStmts(db, w.uid, "spot", fromM(w.amt + w.fee), "withdraw_refund", w.id, String(body.reason || "Rejected"), true);
+      const r = await db.batch([m.ins, db.prepare("UPDATE withdrawals SET status = 'rejected', done = ? WHERE id = ? AND status = 'pending'").bind(now(), w.id), m.upd, m.led]);
+      if (!r[1].meta.changes) throw new E("Already handled");
       await notify(db, w.uid, "Withdrawal rejected", `${fromM(w.amt)} USDT was returned to your Spot wallet${body.reason ? ": " + String(body.reason).slice(0, 120) : "."}`, "bad", "#/withdraw");
     }
     return {ok: true};

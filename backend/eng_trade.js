@@ -126,23 +126,38 @@ function engine(env, ctx, uid, P, adm){
     return (await q.all()).results.map(r => ({id: r.id, raw: r.v, v: JP(r.v)})).filter(r => r.v);
   };
   X.row = async id => { const r = await db.prepare("SELECT k, v FROM tpos WHERE uid = ? AND id = ? AND st = 0").bind(uid, String(id || "")).first(); return r ? {id, k: r.k, raw: r.v, v: JSON.parse(r.v)} : null; };
-  X.ins = async (k, id, sym, v, due = 0, st = 0) => {
-    const s = JSON.stringify(v), t = now();
-    const r = await db.prepare("INSERT OR IGNORE INTO tpos (uid, id, k, st, sym, v, t, due, tc) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)").bind(uid, id, k, st, sym || "", s, t, due, st ? t : 0).run();
-    return r.meta.changes ? s : null;
+  /* v8.5.3 position changes as statements, so a change and its money move run in ONE D1 batch (all or nothing, one round trip) */
+  X.sIns = (k, id, sym, v, due = 0, st = 0) => { const s = JSON.stringify(v), t = now();
+    return {s, stmt: db.prepare("INSERT OR IGNORE INTO tpos (uid, id, k, st, sym, v, t, due, tc) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)").bind(uid, id, k, st, sym || "", s, t, due, st ? t : 0)}; };
+  X.sCas = (row, v, due) => { const s = JSON.stringify(v);
+    return {s, ok: () => { row.raw = s; row.v = v; }, stmt: due == null ? db.prepare("UPDATE tpos SET v = ? WHERE uid = ? AND id = ? AND st = 0 AND v = ?").bind(s, uid, row.id, row.raw)
+      : db.prepare("UPDATE tpos SET v = ?, due = ? WHERE uid = ? AND id = ? AND st = 0 AND v = ?").bind(s, due, uid, row.id, row.raw)}; };
+  X.sClose = (row, hist) => ({stmt: db.prepare("UPDATE tpos SET st = 1, v = ?, tc = ? WHERE uid = ? AND id = ? AND st = 0 AND v = ?").bind(JSON.stringify(hist), now(), uid, row.id, row.raw)});
+  X.sDel = row => ({stmt: db.prepare("DELETE FROM tpos WHERE uid = ? AND id = ? AND st = 0 AND v = ?").bind(uid, row.id, row.raw)});
+  /* run a position change together with a wallet move. amt < 0: pay first, the change must happen too (else nothing happens).
+     amt > 0: the change first, the payout only if the change happened (so it can never be paid twice). Returns false when the
+     position changed in the meantime (caller says "busy"), throws when the balance is too low. */
+  const G_BAL = "SELECT CASE WHEN changes() > 0 THEN 1 ELSE json('nt:insufficient') END", G_ST = "SELECT CASE WHEN changes() > 0 THEN 1 ELSE abs(-9223372036854775808) END";
+  X.atomic = async (st, w, amt, kind, ref, note) => {
+    amt = r6(amt);
+    if (!amt){ const r = await st.stmt.run(); if (!r.meta.changes) return false; if (st.ok) st.ok(); return true; }
+    balC = null;
+    if (amt < 0){
+      const m = ctx.moveStmts(db, uid, w, amt, kind, ref, note);
+      try { await db.batch([m.ins, m.upd, m.led, db.prepare(G_BAL), st.stmt, db.prepare(G_ST)]); }
+      catch (e) { const t = String((e && e.message) || e); if (/malformed JSON/i.test(t)) throw new E(WMSG[w] || "Insufficient balance"); if (/overflow/i.test(t)) return false; throw e; }
+    } else {
+      const m = ctx.moveStmts(db, uid, w, amt, kind, ref, note, true);
+      const r = await db.batch([m.ins, st.stmt, m.upd, m.led]);
+      if (!r[1].meta.changes) return false;
+    }
+    if (st.ok) st.ok(); return true;
   };
+  X.ins = async (k, id, sym, v, due = 0, st = 0) => { const q = X.sIns(k, id, sym, v, due, st); return (await q.stmt.run()).meta.changes ? q.s : null; };
   X.newId = async cid => { if (cid && ID_RE.test(cid) && !(await db.prepare("SELECT 1 FROM tpos WHERE uid = ? AND id = ?").bind(uid, cid).first())) return cid; return gid(); };
-  X.cas = async (row, v, due) => {
-    const s = JSON.stringify(v);
-    const r = due == null ? await db.prepare("UPDATE tpos SET v = ? WHERE uid = ? AND id = ? AND st = 0 AND v = ?").bind(s, uid, row.id, row.raw).run()
-                          : await db.prepare("UPDATE tpos SET v = ?, due = ? WHERE uid = ? AND id = ? AND st = 0 AND v = ?").bind(s, due, uid, row.id, row.raw).run();
-    if (!r.meta.changes) return false; row.raw = s; row.v = v; return true;
-  };
-  X.close = async (row, hist) => {
-    const r = await db.prepare("UPDATE tpos SET st = 1, v = ?, tc = ? WHERE uid = ? AND id = ? AND st = 0 AND v = ?").bind(JSON.stringify(hist), now(), uid, row.id, row.raw).run();
-    return !!r.meta.changes;
-  };
-  X.del = async row => !!(await db.prepare("DELETE FROM tpos WHERE uid = ? AND id = ? AND st = 0 AND v = ?").bind(uid, row.id, row.raw).run()).meta.changes;
+  X.cas = (row, v, due) => X.atomic(X.sCas(row, v, due));
+  X.close = (row, hist) => X.atomic(X.sClose(row, hist));
+  X.del = row => X.atomic(X.sDel(row));
   X.hist = (k, v, sym) => X.ins(k, gid(), sym, v, 0, 1);
   const busy = () => new E("Busy, please try again.", 409);
 
@@ -163,8 +178,7 @@ function engine(env, ctx, uid, P, adm){
     if (n.n >= C.MAX_OPEN) throw new E(`Maximum ${C.MAX_OPEN} open positions reached.`);
     const id = await X.newId(b.cid), t = now();
     const pos = {id, sym, dir, amount, entry: p.price, open: t, exp: t + expiry * 1000, expiry, payout: payoutOf(m, (await P.rankInfo()).top, adm), source: String(b.source || "manual").slice(0, 16)};
-    await X.move("binary", -amount, "trade", id);
-    if (!(await X.ins("bin", id, sym, pos, pos.exp))){ await X.move("binary", amount, "refund", id); throw busy(); }
+    if (!(await X.atomic(X.sIns("bin", id, sym, pos, pos.exp), "binary", -amount, "trade", id))) throw busy();
     await X.act("bin", amount, amount * .02);
     return {pos};
   };
@@ -177,8 +191,7 @@ function engine(env, ctx, uid, P, adm){
       else if ((pos.dir === "up") === (diff > 0)){ result = "win"; credit = r2(pos.amount * (1 + (pos.payout ?? C.PAYOUT))); }
       else result = "loss"; }
     const rec = Object.assign({}, pos, {exit, result, profit: r2(credit - pos.amount), credit, closed: Math.max(pos.exp, Math.min(t, pos.exp + 2000))});
-    if (!(await X.close(row, rec))) return false;
-    if (credit > 0) await X.move("binary", credit, "settle", pos.id);
+    if (!(await X.atomic(X.sClose(row, rec), "binary", credit, "settle", pos.id))) return false;
     return rec;
   };
   X.binEarly = async b => {
@@ -192,8 +205,7 @@ function engine(env, ctx, uid, P, adm){
     else { const lf = win === false ? 0.4 + 0.4 * (1 - f) * 2 : 0.1; value = pos.amount * (1 - lf); }
     value = r2(value); const profit = r2(value - pos.amount);
     const rec = Object.assign({}, pos, {exit: p.price, result: profit > 0 ? "win" : profit < 0 ? "loss" : "draw", profit, credit: value, closed: t, early: true});
-    if (!(await X.close(row, rec))) throw busy();
-    if (value > 0) await X.move("binary", value, "settle", pos.id);
+    if (!(await X.atomic(X.sClose(row, rec), "binary", value, "settle", pos.id))) throw busy();
     return {rec};
   };
   /* admin: close an Up/Down trade now: mode "refund" (stake back) or "market" (result at the live price) */
@@ -203,8 +215,7 @@ function engine(env, ctx, uid, P, adm){
     if (b.mode === "market"){ const p = await P.px(pos.sym); if (!p) throw new E("No live price"); exit = p.price; const diff = exit - pos.entry;
       if (diff === 0){ result = "draw"; } else if ((pos.dir === "up") === (diff > 0)){ result = "win"; credit = r2(pos.amount * (1 + pos.payout)); } else { result = "loss"; credit = 0; } }
     const rec = Object.assign({}, pos, {exit, result, profit: r2(credit - pos.amount), credit, closed: t, admin: true});
-    if (!(await X.close(row, rec))) throw busy();
-    if (credit > 0) await X.move("binary", credit, "admin", pos.id, "Admin close");
+    if (!(await X.atomic(X.sClose(row, rec), "binary", credit, "admin", pos.id, "Admin close"))) throw busy();
     return {rec};
   };
 
@@ -212,7 +223,7 @@ function engine(env, ctx, uid, P, adm){
   const maxLev = m => C.LEVERAGE_MAX[m.type] || 125;
   const flog = (o) => X.hist("flog", Object.assign({t: now()}, o), o.sym);
   X.favail = () => X.bal("futures");
-  X.addToPos = async (sym, side, margin, lev, entry, fee, mode, tp, sl, cid) => {
+  X.addToPos = async (sym, side, margin, lev, entry, fee, mode, tp, sl, cid, pay = 0) => {   /* pay: amount taken from the Futures wallet in the same batch */
     const qty = margin * lev / entry, avail = await X.favail();
     const ex = (await X.rows("fut", sym)).find(r => r.v.side === side);
     if (ex){
@@ -222,13 +233,13 @@ function engine(env, ctx, uid, P, adm){
       pos.rz = pos.rz || {openFee: pos.fee - fee, closeFee: 0, closePnl: 0, funding: 0}; pos.rz.openFee += fee;
       if (tp) pos.tp = tp; if (sl) pos.sl = sl;
       pos.liq = liqPrice(side, pos.entry, pos.lev, pos.mode, pos.qty, pos.margin, avail);
-      if (!(await X.cas(ex, pos))) throw busy();
+      if (!(await X.atomic(X.sCas(ex, pos), "futures", -pay, "futures", pos.id))) throw busy();
       return pos;
     }
     const id = await X.newId(cid), t = now();
     const pos = {id, sym, side, margin, lev, entry, qty, maxQty: qty, tp: tp || null, sl: sl || null, fee, realized: -fee, mode, open: t, fEp: Math.floor(t / FUND_MS), rz: {openFee: fee, closeFee: 0, closePnl: 0, funding: 0}};
     pos.liq = liqPrice(side, entry, lev, mode, qty, margin, avail);
-    if (!(await X.ins("fut", id, sym, pos))) throw busy();
+    if (!(await X.atomic(X.sIns("fut", id, sym, pos), "futures", -pay, "futures", id))) throw busy();
     return pos;
   };
   X.futOpen = async b => {
@@ -253,17 +264,14 @@ function engine(env, ctx, uid, P, adm){
         if (tif === "IOC" || tif === "FOK") throw new E(`${tif} order cannot be filled immediately at this price.`);
         const e2 = tpslCheck(side, price, tp, sl, null); if (e2) throw new E(e2);
         const id = await X.newId(b.cid), o = {id, sym, side, margin, lev, price, tp, sl, fee, mode, tif, t: now()};
-        await X.move("futures", -margin - fee, "order", id);
-        if (!(await X.ins("ford", id, sym, o))){ await X.move("futures", margin + fee, "refund", id); throw busy(); }
+        if (!(await X.atomic(X.sIns("ford", id, sym, o), "futures", -margin - fee, "order", id))) throw busy();
         await flog({sym, side, type: "Limit", price, qty: margin * lev / price, fee, status: "New"});
         return {order: o};
       }
     }
     const avail = await X.bal("futures");
     const e2 = tpslCheck(side, p.price, tp, sl, liqPrice(side, p.price, lev, mode, margin * lev / p.price, margin, avail)); if (e2) throw new E(e2);
-    await X.move("futures", -margin - fee, "futures", b.cid || "");
-    let pos; try { pos = await X.addToPos(sym, side, margin, lev, p.price, fee, mode, tp, sl, b.cid); }
-    catch (e) { await X.move("futures", margin + fee, "refund", ""); throw e; }
+    const pos = await X.addToPos(sym, side, margin, lev, p.price, fee, mode, tp, sl, b.cid, margin + fee);
     await flog({sym, side, type: "Market", price: p.price, qty: margin * lev / p.price, fee, status: "Filled"});
     await X.act("fut", margin, fee);
     return {pos};
@@ -282,10 +290,9 @@ function engine(env, ctx, uid, P, adm){
     if (frac >= 0.9999 || liq){
       hist = {id: pos.id, sym: pos.sym, side: pos.side, lev: pos.lev, mode: pos.mode || "isolated", entry: pos.entry, exit: pos.closeNotional / pos.closedQty, closedVol: pos.closedQty, maxQty: pos.maxQty || pos.closedQty,
         margin: pos.margin, open: pos.open, closed: now(), profit: r2(pos.realized), roi: pos.realized / (pos.margin || 1) * 100, reason, fee: pos.fee, rz: pos.rz};
-      if (!(await X.close(row, hist))) throw busy();
+      if (!(await X.atomic(X.sClose(row, hist), "futures", back, "futures", pos.id))) throw busy();
       profit = r2(pos.realized);
-    } else { pos.qty -= q; pos.margin -= m; pos.liq = liqPrice(pos.side, pos.entry, pos.lev, pos.mode, pos.qty, pos.margin, await X.favail()); if (!(await X.cas(row, pos))) throw busy(); }
-    if (back > 0) await X.move("futures", back, "futures", pos.id);
+    } else { pos.qty -= q; pos.margin -= m; pos.liq = liqPrice(pos.side, pos.entry, pos.lev, pos.mode, pos.qty, pos.margin, await X.favail()); if (!(await X.atomic(X.sCas(row, pos), "futures", back, "futures", pos.id))) throw busy(); }
     await flog({sym: pos.sym, side: pos.side === "long" ? "short" : "long", type: reason === "manual" ? "Market" : reason.toUpperCase(), price: px, qty: q, fee, pnl, status: "Filled"});
     return {profit, reason, px, hist, frac};
   };
@@ -296,8 +303,7 @@ function engine(env, ctx, uid, P, adm){
   };
   X.futCancel = async b => {
     const row = await X.row(b.id); if (!row || row.k !== "ford") throw new E("Order not found.");
-    if (!(await X.del(row))) throw busy();
-    await X.move("futures", row.v.margin + row.v.fee, "order", row.id);
+    if (!(await X.atomic(X.sDel(row), "futures", row.v.margin + row.v.fee, "order", row.id))) throw busy();
     return {ok: true};
   };
   X.futTpSl = async b => {
@@ -313,10 +319,8 @@ function engine(env, ctx, uid, P, adm){
     const need = pos.qty * pos.entry / lev, diff = need - pos.margin;
     if (diff > (await X.bal("futures")) + 1e-9) throw new E("Insufficient Futures balance");
     if (lev > 5) await X.bonusRule("futures", need, pos.sym, lev);
-    if (diff > 0) await X.move("futures", -diff, "futures", pos.id);
     pos.margin = need; pos.lev = lev;
-    if (!(await X.cas(row, pos))){ if (diff > 0) await X.move("futures", diff, "refund", pos.id); throw busy(); }
-    if (diff < 0) await X.move("futures", -diff, "futures", pos.id);
+    if (!(await X.atomic(X.sCas(row, pos), "futures", -diff, "futures", pos.id))) throw busy();
     pos.liq = liqPrice(pos.side, pos.entry, lev, pos.mode, pos.qty, pos.margin, await X.favail()); await X.cas(row, pos);
     return {ok: true};
   };
@@ -332,10 +336,8 @@ function engine(env, ctx, uid, P, adm){
     rem = Math.floor(rem * 100 + 1e-9) / 100;
     if (delta > 0){ if (delta > (await X.bal("futures")) + 1e-9) throw new E("Insufficient Futures balance"); }
     else if (-delta > rem + 1e-9) throw new E("Amount exceeds the maximum removable margin.");
-    if (delta > 0) await X.move("futures", -delta, "margin", pos.id);
     pos.margin = r2(pos.margin + delta); pos.liq = liqPrice(pos.side, pos.entry, pos.lev, "isolated", pos.qty, pos.margin);
-    if (!(await X.cas(row, pos))){ if (delta > 0) await X.move("futures", delta, "refund", pos.id); throw busy(); }
-    if (delta < 0) await X.move("futures", -delta, "margin", pos.id);
+    if (!(await X.atomic(X.sCas(row, pos), "futures", -delta, "margin", pos.id))) throw busy();
     return {ok: true};
   };
   /* funding every 8 h: longs pay shorts FUND_RATE of the notional */
@@ -344,8 +346,8 @@ function engine(env, ctx, uid, P, adm){
     if (pos.fEp == null || pos.fEp >= ep) return;
     const pay = r2(pos.qty * px * FUND_RATE * (pos.side === "long" ? 1 : -1) * (ep - pos.fEp));
     pos.fEp = ep; pos.realized = (pos.realized || 0) - pay; pos.rz = Object.assign({openFee: pos.fee || 0, closeFee: 0, closePnl: 0, funding: 0}, pos.rz); pos.rz.funding -= pay;
-    if (!(await X.cas(row, pos))) return;
-    try { await X.move("futures", -pay, "funding", pos.id); } catch {}
+    /* funding and the position update together; if the wallet can not cover a payment, the position is still updated (as before) */
+    try { await X.atomic(X.sCas(row, pos), "futures", -pay, "funding", pos.id); } catch { await X.cas(row, pos); }
   };
   /* limit fills, liquidation, TP / SL for one symbol. hi / lo = extremes since the last check (exact = live price only) */
   X.futCheck = async (sym, last, hi, lo, exact, events) => {
@@ -383,15 +385,14 @@ function engine(env, ctx, uid, P, adm){
     const h = Object.assign({qty: 0, cost: 0}, row ? row.v : {});
     if (o.side === "buy"){
       h.sym = o.sym; h.qty += o.qty * (1 - fr); h.cost += o.qty * px; if (o.tp) h.tp = o.tp; if (o.sl) h.sl = o.sl;
-      if (!fromLimit) await X.move("spot", -o.qty * px, "spot", o.sym);
     } else { const ac = h.qty > 0 ? h.cost / h.qty : 0; h.cost = Math.max(0, h.cost - ac * o.qty); h.qty = Math.max(0, h.qty - o.qty); }
     const due = h.tp || h.sl ? 1 : 0;
+    /* holding change + Spot wallet in one batch: market buy pays, sell receives, limit buy was paid when the order was placed */
+    const amt = o.side === "buy" ? (fromLimit ? 0 : -o.qty * px) : o.qty * px * (1 - fr);
     let ok;
-    if (h.qty < 1e-9) ok = row ? await X.del(row) : true;
-    else if (row) ok = await X.cas(row, h, due);
-    else ok = !!(await X.ins("hold", "h:" + coin, o.sym, h, due));
-    if (!ok){ if (o.side === "buy" && !fromLimit) await X.move("spot", o.qty * px, "refund", o.sym); throw busy(); }
-    if (o.side === "sell") await X.move("spot", o.qty * px * (1 - fr), "spot", o.sym);
+    if (h.qty < 1e-9 && !row){ ok = true; if (amt) await X.move("spot", amt, "spot", o.sym); }
+    else ok = await X.atomic(h.qty < 1e-9 ? X.sDel(row) : row ? X.sCas(row, h, due) : X.sIns("hold", "h:" + coin, o.sym, h, due), "spot", amt, "spot", o.sym);
+    if (!ok) throw busy();
     const hid = await X.newId(fid);
     await X.ins("sfill", hid, o.sym, {id: hid, sym: o.sym, side: o.side, price: px, qty: o.qty, fee, ts: now(), type: fromLimit ? "limit" : "market"}, 0, 1);
     if (o.side === "buy" && fr > 0) await X.act("spot", o.qty * px, fee);
@@ -411,15 +412,13 @@ function engine(env, ctx, uid, P, adm){
     else { const h = await X.holdRow(coin), avail = Math.max(0, (h ? h.v.qty : 0) - await X.locked(coin)); if (qty > avail + 1e-9) throw new E(`Insufficient ${m.type === "crypto" || m.type === "stock" ? coin : sym} balance`); }
     if (type === "market"){ await X.applyFill({sym, side, qty, tp, sl}, px, false, coin, b.fid); return {ok: true, filled: true}; }
     const id = await X.newId(b.cid), o = {id, sym, side, price: px, qty, ts: now(), tp, sl, coin};
-    if (side === "buy") await X.move("spot", -qty * px, "spot", id);
-    if (!(await X.ins("sord", id, sym, o))){ if (side === "buy") await X.move("spot", qty * px, "refund", id); throw busy(); }
+    if (!(await X.atomic(X.sIns("sord", id, sym, o), "spot", side === "buy" ? -qty * px : 0, "spot", id))) throw busy();
     const ev = []; await X.spotCheck(sym, p.price, p.price, p.price, true, ev);
     return {ok: true, order: o, filled: ev.some(e => e.id === id)};
   };
   X.spotCancel = async b => {
     const row = await X.row(b.id); if (!row || row.k !== "sord") throw new E("Order not found.");
-    if (!(await X.del(row))) throw busy();
-    if (row.v.side === "buy") await X.move("spot", row.v.qty * row.v.price, "spot", row.id);
+    if (!(await X.atomic(X.sDel(row), "spot", row.v.side === "buy" ? row.v.qty * row.v.price : 0, "spot", row.id))) throw busy();
     return {ok: true};
   };
   X.spotCheck = async (sym, last, hi, lo, exact, events) => {
@@ -456,8 +455,7 @@ function engine(env, ctx, uid, P, adm){
     const g = bs(base, type, S, K, exp, t), prem = g.price * qty * OSPREAD, fee = Math.min(qty * S * OFEE, prem * .1), cost = r2(prem + fee);
     if (cost > (await X.bal("options")) + 1e-9) throw new E("Insufficient Options balance");
     const id = await X.newId(b.cid), pos = {id, base, type, strike: K, exp, qty, cost, entryMark: g.price, entrySpot: S, iv: g.iv, open: t};
-    await X.move("options", -cost, "option", id);
-    if (!(await X.ins("opt", id, base + "USDT", pos, exp))){ await X.move("options", cost, "refund", id); throw busy(); }
+    if (!(await X.atomic(X.sIns("opt", id, base + "USDT", pos, exp), "options", -cost, "option", id))) throw busy();
     await X.act("opt", cost, cost * .01);
     return {pos};
   };
@@ -466,16 +464,14 @@ function engine(env, ctx, uid, P, adm){
     const pos = row.v, t = now(); if (pos.exp <= t) throw new E("This option has expired and is being settled.");
     const p = await P.px(pos.base + "USDT"); if (!p) throw new E("Waiting for the live price");
     const mark = bs(pos.base, pos.type, p.price, pos.strike, pos.exp, t).price * pos.qty, payout = mark * CLOSE_HAIRCUT, pnl = payout - pos.cost;
-    if (!(await X.close(row, Object.assign({}, pos, {result: "Closed", payout, pnl, settle: p.price, closed: t})))) throw busy();
-    if (payout > 0) await X.move("options", payout, "option", pos.id);
+    if (!(await X.atomic(X.sClose(row, Object.assign({}, pos, {result: "Closed", payout, pnl, settle: p.price, closed: t})), "options", payout, "option", pos.id))) throw busy();
     return {payout, pnl};
   };
   /* admin: close an option and pay the amount the admin entered */
   X.optAdmin = async b => {
     const row = await X.row(b.id); if (!row || row.k !== "opt") throw new E("Position already closed");
     const pos = row.v, v = r2(Math.max(0, +b.payout || 0)), p = await P.px(pos.base + "USDT");
-    if (!(await X.close(row, Object.assign({}, pos, {result: "Closed", payout: v, pnl: v - pos.cost, settle: p ? p.price : pos.entrySpot, closed: now(), admin: true})))) throw busy();
-    if (v > 0) await X.move("options", v, "admin", pos.id, "Admin close");
+    if (!(await X.atomic(X.sClose(row, Object.assign({}, pos, {result: "Closed", payout: v, pnl: v - pos.cost, settle: p ? p.price : pos.entrySpot, closed: now(), admin: true})), "options", v, "admin", pos.id, "Admin close"))) throw busy();
     return {payout: v};
   };
   X.optSettle = async row => {
@@ -483,8 +479,7 @@ function engine(env, ctx, uid, P, adm){
     const S = await P.at(pos.base + "USDT", pos.exp); if (S == null) return false;
     const payout = intrinsic(pos.type, S, pos.strike) * pos.qty, pnl = payout - pos.cost;
     const rec = Object.assign({}, pos, {result: payout > 0 ? "Exercised" : "Expired worthless", payout, pnl, settle: S, closed: t});
-    if (!(await X.close(row, rec))) return false;
-    if (payout > 0) await X.move("options", payout, "option", pos.id);
+    if (!(await X.atomic(X.sClose(row, rec), "options", payout, "option", pos.id))) return false;
     return rec;
   };
 
@@ -517,8 +512,7 @@ function engine(env, ctx, uid, P, adm){
     const margin = r2(notionalOf(d, lots, entry) / lev), a = await X.cacct(rows);
     if (margin > a.bal + 1e-9 || margin > a.free + 1e-9) throw new E("Not enough margin: Add funds to your CFD wallet");
     const id = await X.newId(b.cid), pos = {id, sym, side, lots, lev, units: unitsOf(d, lots), entry, margin, tp, sl, t: now(), slip, req: side === "buy" ? q.ask : q.bid};
-    await X.move("cfd", -margin, "cfd", id);
-    if (!(await X.ins("cfd", id, sym, pos))){ await X.move("cfd", margin, "refund", id); throw busy(); }
+    if (!(await X.atomic(X.sIns("cfd", id, sym, pos), "cfd", -margin, "cfd", id))) throw busy();
     await X.act("cfd", margin, margin * .001);
     return {pos, slip};
   };
@@ -530,9 +524,9 @@ function engine(env, ctx, uid, P, adm){
     const cl = part ? {lots, units: unitsOf(d, lots), margin: r2(p.margin * lots / p.lots)} : {lots: p.lots, units: p.units, margin: p.margin};
     let pnl = cpnl(Object.assign({}, p, {units: cl.units}), at); if (cl.margin + pnl < 0) pnl = -cl.margin; pnl = r2(pnl);
     const h = {id: part ? (hid && ID_RE.test(hid) ? hid : gid()) : p.id, pid: p.id, sym: p.sym, side: p.side, lots: cl.lots, lev: p.lev, entry: p.entry, close: at, margin: cl.margin, pnl, roi: cl.margin > 0 ? pnl / cl.margin * 100 : 0, reason: reason || "manual", t: p.t, tc: now(), tp: p.tp, sl: p.sl, slip, part: part || undefined};
-    if (part){ const np = Object.assign({}, p, {lots: r2(p.lots - lots)}); np.units = unitsOf(d, np.lots); np.margin = r2(p.margin - cl.margin); if (!(await X.cas(row, np))) throw busy(); await X.ins("cfd", h.id, p.sym, h, 0, 1); }
-    else if (!(await X.close(row, h))) throw busy();
-    const back = Math.max(0, r2(cl.margin + pnl)); if (back > 0) await X.move("cfd", back, "cfd", p.id);
+    const back = Math.max(0, r2(cl.margin + pnl));
+    if (part){ const np = Object.assign({}, p, {lots: r2(p.lots - lots)}); np.units = unitsOf(d, np.lots); np.margin = r2(p.margin - cl.margin); if (!(await X.atomic(X.sCas(row, np), "cfd", back, "cfd", p.id))) throw busy(); await X.ins("cfd", h.id, p.sym, h, 0, 1); }
+    else if (!(await X.atomic(X.sClose(row, h), "cfd", back, "cfd", p.id))) throw busy();
     return {h};
   };
   X.cfdCloseReq = async b => { const row = await X.row(b.id); if (!row || row.k !== "cfd") throw new E("Position not found"); return X.cfdClose(row, "manual", +b.lots || 0, b.noSlip ? 0 : slipPts(), b.hid); };
