@@ -196,7 +196,7 @@ if (user0) V.user = id => {
 /* ===== v8.0 Admin Logs (server): admin changes (audit), app errors, logins. And: user page security + withdrawal controls. */
 (function(){
 const X = window.Admin2; if (!X || !(window.Cloud && Cloud.on)) return;
-const {V, I, esc, card, secH, empty, pill, TIPS} = X;
+const {V, I, P, esc, card, secH, empty, pill, TIPS} = X;
 const {toast} = U;
 const fdt = t => { try { return new Date(t).toLocaleString(undefined, {day: "numeric", month: "short", hour: "2-digit", minute: "2-digit"}); } catch { return ""; } };
 TIPS.logs = ["Logs", "<p><b>Admin changes</b>: every change made from the admin panel (who, what, when, from which IP). Passwords, keys and seeds are never written here, only ***.</p><p><b>App errors</b>: errors users' apps hit, with how many times and the page. Use them to find bugs before users report them.</p><p><b>Logins</b>: sign-ins, sign-ups, password and Fund Password changes of every account, with IP, country flag and city.</p><p>Errors are kept 30 days, logins 180 days, admin changes 1 year.</p>"];
