@@ -256,6 +256,9 @@ export function routes(R, ctx){
     if (p && !p.flex) await need2fa(a.db, a.env, a.me.id, a.body.otp, "cancel this Locked Earn early");
     return o(a);
   });
+  /* v8.5.4 admin money / key routes: the admin's own Google Authenticator code when 2FA is on (a stolen admin session alone can't move money) */
+  for (const k of ["admin/hdw/key", "admin/hdw/seed", "admin/hdw/cfg", "admin/hdw/wd", "admin/credit", "admin/setpass"])
+    wrap(k, async (o, a) => { if (a.me && a.me.role === "admin") await need2fa(a.db, a.env, a.me.id, a.body.otp, "confirm this admin action"); return o(a); });
   wrap("rewards/state", async (o, a) => { const st = await o(a); try { st.ci = Object.assign(await ciCfg(a.db), await ciState(a.db, a.me.id)); } catch {} return st; });
 
   /* admin audit: every admin route that changes something (reads with only an id are skipped). Secrets are never written to the log. */

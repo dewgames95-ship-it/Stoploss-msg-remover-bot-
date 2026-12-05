@@ -391,7 +391,7 @@ async function unseal(rec, pin){ const k = await pinKey(pin, unb64(rec.salt), re
 let ETH = null;
 function loadEthers(){
   if (window.ethers) return Promise.resolve(window.ethers);
-  return ETH || (ETH = new Promise((res, rej) => { const s = document.createElement("script"); s.src = "https://cdn.jsdelivr.net/npm/ethers@6.13.4/dist/ethers.umd.min.js"; s.crossOrigin = "anonymous";
+  return ETH || (ETH = new Promise((res, rej) => { const s = document.createElement("script"); s.src = "https://cdn.jsdelivr.net/npm/ethers@6.13.4/dist/ethers.umd.min.js"; s.crossOrigin = "anonymous"; s.integrity = "sha384-6Zl0Pc8zjSz8KvmNeXRvUQgY4ryFb+BwDvKCmLYcBME0joAaru491tQgi9B7zsMM";
     s.onload = () => window.ethers ? res(window.ethers) : rej(new Error("Wallet library failed to load")); s.onerror = () => { ETH = null; rej(new Error("Could not load the wallet library. Check your connection.")); }; document.head.appendChild(s); }));
 }
 let SEED = null, lockT = 0;

@@ -135,7 +135,7 @@ function loadQR(){
   if (window.jsQR) return Promise.resolve(window.jsQR);
   if (qrLib) return qrLib;
   const urls = ["https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js", "https://unpkg.com/jsqr@1.4.0/dist/jsQR.js"];
-  const tryUrl = i => new Promise((res, rej) => { if (i >= urls.length) return rej(new Error("qr lib")); const s = document.createElement("script"); s.src = urls[i]; s.async = true; s.onload = () => window.jsQR ? res(window.jsQR) : tryUrl(i + 1).then(res, rej); s.onerror = () => { s.remove(); tryUrl(i + 1).then(res, rej); }; document.head.appendChild(s); });
+  const tryUrl = i => new Promise((res, rej) => { if (i >= urls.length) return rej(new Error("qr lib")); const s = document.createElement("script"); s.src = urls[i]; s.async = true; s.crossOrigin = "anonymous"; s.integrity = "sha384-b5Ya4Bq3qCyz39m2ISh+4DxjAIljdeFwK/BsXLuj9gugaNwAcj/ia15fxNZL9Nlx";   /* v8.5.4 the file must match exactly */ s.onload = () => window.jsQR ? res(window.jsQR) : tryUrl(i + 1).then(res, rej); s.onerror = () => { s.remove(); tryUrl(i + 1).then(res, rej); }; document.head.appendChild(s); });
   qrLib = tryUrl(0).catch(e => { qrLib = null; throw e; });
   return qrLib;
 }

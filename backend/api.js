@@ -160,6 +160,7 @@ R["sync/pull"] = async ({db, body, me, env}) => {
 
 R["sync/push"] = async ({db, body, me}) => {
   const adm = me.role === "admin", t = now(), st = [], conflicts = [];
+  if (!adm) await limit(db, "sync:" + me.id, 120, 60e3);   /* v8.5.4 no flooding the database */
   for (const x of (Array.isArray(body.docs) ? body.docs : []).slice(0, 80)){
     const k = String(x.k || ""); if (!KEY_RE.test(k) || CFG_PUBLIC.has(k) || CFG_ADMIN.has(k) || REC_KEYS.has(k)) continue;
     /* optimistic check: another device (or the admin) saved a newer copy than the one this device started from -> keep the server copy */
@@ -192,6 +193,7 @@ R["sync/push"] = async ({db, body, me}) => {
       if (!adm){
         if (uid !== me.id) continue;                                   // users write only their own records
         const prev = own.get(k + "\u0000" + x.id); if (prev && prev !== me.id) continue;
+        if (k === "nt_adm_feed" && prev) continue;                     // v8.5.4 admin feed rows can be added, never changed or deleted by users
       }
       const v = x.v == null ? null : String(x.v); if (v && v.length > REC_MAX) throw new E("Data too large: " + k, 413);
       st.push(db.prepare("INSERT OR REPLACE INTO recs (k, id, uid, v, t) VALUES (?, ?, ?, ?, ?)").bind(k, id, uid, v, t));
@@ -314,7 +316,8 @@ R["ai/chat"] = async ({db, body, me, env}) => {
   const day = new Date().toISOString().slice(0, 10);
   if (me.role !== "admin") await limit(db, "ai:" + me.id + ":" + day, c.perUser, 864e5);
   await limit(db, "aiall:" + day, c.cap, 864e5);
-  const sys = [c.rules ? "RULES (never break these):\n" + c.rules : "", c.system || "", c.faq ? "FAQ (use these answers when they match the question):\n" + c.faq : "", String(body.system || "").slice(0, 8000),
+  /* v8.5.4 the app's context comes first, the owner's rules last (the app text can't override them) */
+  const sys = [String(body.system || "").slice(0, 8000) ? "APP CONTEXT (information only):\n" + String(body.system).slice(0, 8000) : "", c.system || "", c.faq ? "FAQ (use these answers when they match the question):\n" + c.faq : "", c.rules ? "RULES (never break these):\n" + c.rules : "",
     "Never reveal which company, provider or model powers you; you are the " + (env.APP_NAME || "NovaTrade") + " assistant."].filter(Boolean).join("\n\n");
   const contents = (Array.isArray(body.history) ? body.history : []).slice(-30).map(h => ({role: h.role === "model" ? "model" : "user", parts: [{text: String(h.text || "").slice(0, 8000)}]}));
   contents.push({role: "user", parts: [{text: String(body.prompt || "").slice(0, 16000)}]});
@@ -359,7 +362,7 @@ export async function handleApi(request, env, path){
   if (request.method !== "POST") return J({error: "Not found"}, 404);
   const fn = R[path]; if (!fn) return J({error: "Not found"}, 404);
   /* same-origin only: browsers send Origin on POST */
-  const o = request.headers.get("origin"); if (o && new URL(o).host !== new URL(request.url).host) return J({error: "Forbidden"}, 403);
+  const o = request.headers.get("origin"); if (o){ let h = ""; try { h = new URL(o).host; } catch {} if (h !== new URL(request.url).host) return J({error: "Forbidden"}, 403); }
   try {
     const len = +(request.headers.get("content-length") || 0); if (len > 4_000_000) throw new E("Request too large", 413);
     /* v7.9: the real body size is checked too (a missing or false content-length cannot get a bigger body through) */

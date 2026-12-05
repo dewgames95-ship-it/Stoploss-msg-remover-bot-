@@ -198,12 +198,15 @@ async function finishCredit(env, ctx, d){
   const up = db.prepare("UPDATE hd_dep SET status = 'credited' WHERE id = ? AND status != 'credited'").bind(d.id);
   const r = m ? await db.batch([m.ins, up, m.upd, m.led]) : [null, await up.run()];
   if (!r[1].meta.changes) return;   /* already credited by another run: no second message */
+  /* v8.5.4 the money is in: messages and the sweep can't fail the scan (a failure here used to let a native deposit be scanned again) */
+  try {
   const u = await db.prepare("SELECT name FROM users WHERE id = ?").bind(d.uid).first();
   const usd = (d.usd / MICRO).toFixed(2), coinTxt = `${+d.amt.toFixed(8)} ${d.coin}`;
   await ctx.alert(env, d.uid, "Deposit received", `+${coinTxt} (${NETS[d.net].name})${d.coin === "USDT" ? "" : " ≈ " + usd + " USDT"} credited to your Spot wallet`, "ok", "#/assets",
     {admins: true, adminTitle: "New deposit", adminBody: `${u ? u.name : "User"}: ${coinTxt} on ${NETS[d.net].name} (${usd} USDT)`, adminLink: "#/admin/realfin"});
   await ctx.feed(db, d.uid, u ? u.name : "User", "dep", `Deposit ${coinTxt} (${NETS[d.net].name}) = ${usd} USDT`, "#/admin/realfin");
   await queueSweep(db, d.net, d.coin, d.addr, d.uid);
+  } catch (e) { console.log("deposit after-credit", e && e.message); }
 }
 async function queueSweep(db, net, coin, addr, uid){
   const a = await db.prepare("SELECT id, status FROM hd_sweep WHERE net = ? AND coin = ? AND addr = ? AND status IN ('new','wait','gas_sent','sent','failed')").bind(net, coin, addr).first();
@@ -265,7 +268,8 @@ async function scanNative(env, ctx, cfg, net){
     const fold = ops.filter(o => o.block <= safe); fold.forEach(o => known += BigInt(o.delta));
     const bal = BigInt(b), diff = bal - known;
     if (diff > 0n){
-      await credit(env, ctx, cfg, {id: `${net}:nat:${a.addr}:${safe}`, uid: a.uid, net, coin: co.c, addr: a.addr, raw: diff, tx: "", block: safe});
+      /* v8.5.4 id from the balance change itself (not the block): the same change can never be credited twice */
+      await credit(env, ctx, cfg, {id: `${net}:nat:${a.addr}:${known}:${bal}`, uid: a.uid, net, coin: co.c, addr: a.addr, raw: diff, tx: "", block: safe});
     }
     /* diff < 0: something left the address that we did not send (e.g. the admin used the exported key): follow the chain */
     const stmts = fold.map(o => db.prepare("DELETE FROM hd_op WHERE id = ?").bind(o.id));
@@ -685,15 +689,19 @@ export function routes(R, ctx){
     for (const w of ["funding", "spot"]){ if (!from[w] || left <= 0) continue; const take = Math.min(left, Math.floor((bal[w] || 0) * MICRO)); if (take > 0){ src[w] = take; left -= take; } }
     if (left > 0) throw new E("Insufficient balance in the selected accounts");
     const id = rid("w");
-    const auto = await autoOk(db, cfg, env, addr, usd, id);
+    let auto = await autoOk(db, cfg, env, addr, usd, id);
     /* v8.5.3 freeze the money + create the request in ONE batch: if any part fails (balance changed meanwhile), nothing is taken */
     const G = db.prepare("SELECT CASE WHEN changes() > 0 THEN 1 ELSE json('nt:insufficient') END");
     const holds = Object.entries(src).map(([w, m]) => moveStmts(db, me.id, w, -m / MICRO, "withdraw_hold", id, `${K.formatUnits(raw, co.dec)} ${co.c} to ${short(addr)} (${n.name})`));
     try {
       await db.batch([...holds.flatMap(h => [h.ins, h.upd, h.led, G]),
         db.prepare("INSERT INTO hd_wd (id, uid, coin, net, addr, amt, fee, send, usd, price, src, status, auto, t, upd) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
-          .bind(id, me.id, co.c, co.net, addr, K.formatUnits(raw, co.dec), String(co.fee), K.formatUnits(raw - fee, co.dec), usd, px, JSON.stringify(src), auto ? "queued" : "review", auto ? 1 : 0, now(), now())]);
+          .bind(id, me.id, co.c, co.net, addr, K.formatUnits(raw, co.dec), String(co.fee), K.formatUnits(raw - fee, co.dec), usd, px, JSON.stringify(src), auto ? "queued" : "review", auto ? 1 : 0, now(), now()),
+        /* v8.5.4 auto-pay rules checked again INSIDE the batch (sees requests sent at the same moment): over the day limit or inside the address cooldown = manual review */
+        db.prepare("UPDATE hd_wd SET status = 'review', auto = 0 WHERE id = ? AND auto = 1 AND ((SELECT COALESCE(SUM(usd), 0) FROM hd_wd WHERE auto = 1 AND t > ? AND status != 'cancelled') > ? OR EXISTS (SELECT 1 FROM hd_wd WHERE lower(addr) = lower(?) AND id != ? AND t > ? AND status != 'cancelled'))")
+          .bind(id, now() - 864e5, (+cfg.auto.dayMax || 0) * MICRO, addr, id, now() - (+cfg.auto.cooldownMin || 0) * 60e3)]);
     } catch (e) { if (/malformed JSON/i.test(String((e && e.message) || e))) throw new E("Insufficient balance in the selected accounts"); throw e; }
+    if (auto) auto = !!((await db.prepare("SELECT auto FROM hd_wd WHERE id = ?").bind(id).first()) || {}).auto;
     const txt = `${K.formatUnits(raw, co.dec)} ${co.c} (${n.name}) ≈ ${(usd / MICRO).toFixed(2)} USDT`;
     await ctx.feed(db, me.id, me.name, "wd", `Withdrawal request ${txt}${auto ? " · auto-pay" : ""}`, "#/admin/realfin");
     if (!auto) await ctx.alert(env, null, "Withdrawal to approve", `${me.name}: ${txt}`, "info", "#/admin/realfin", {admins: true, adminTitle: "Withdrawal to approve", adminLink: "#/admin/realfin"});

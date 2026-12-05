@@ -81,7 +81,7 @@ async function jwtFor(K, env, aud){
 }
 
 /* push services we accept (the Worker fetches the endpoint, so it must not be an arbitrary URL) */
-const PUSH_HOSTS = /(^|\.)(googleapis\.com|mozilla\.com|mozaws\.net|apple\.com|windows\.com|microsoft\.com)$/i;
+const PUSH_HOSTS = /^(fcm\.googleapis\.com|android\.googleapis\.com|updates\.push\.services\.mozilla\.com|[\w-]+\.push\.services\.mozilla\.com|[\w.-]+\.push\.apple\.com|[\w.-]+\.notify\.windows\.com)$/i;   /* v8.5.4 only real push services */
 export function okEndpoint(ep){
   try { const u = new URL(ep); return u.protocol === "https:" && !u.port && PUSH_HOSTS.test(u.hostname) && ep.length < 1000; } catch { return false; }
 }
