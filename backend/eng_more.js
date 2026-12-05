@@ -528,17 +528,24 @@ export function routes(R, ctx){
     /* v8.5.3 payment + position in one batch */
     if (!(await atomicMove(db, db.prepare("INSERT INTO earn_pos (id, uid, coin, days, flex, apr, amount, qty, start, last, auto) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").bind(id, me.id, coin, d || 36500, d ? 0 : 1, eApr(coin, d), usd, qty, t, t, body.auto ? 1 : 0),
       [{uid: me.id, w: "earn", amt: -usd, kind: "earn_sub", ref: coin, note: `Earn ${coin} ${d ? d + "D Locked" : "Flexible"}`}]))) throw new E("Busy, please try again.", 409);
-    if (d) await recordActivity(db, me.id, "earn", usd, 0, 1, usd);
+    /* v8.5.4 Staking volume for Rewards is counted when a Locked position finishes (earnCron), not at subscribe: subscribe + redeem can't farm rewards */
     return Object.assign(await earnState(db, me.id), {id, qty});
   };
   R["earn/redeem"] = async ({db, body, me}) => {
     const p = await db.prepare("SELECT * FROM earn_pos WHERE id = ? AND uid = ?").bind(String(body.id || ""), me.id).first(); if (!p) throw new E("Position not found");
     const early = !p.flex; if (early && now() >= p.start + p.days * DAY) throw new E("This position has matured and is being paid out");
-    const acc = r2(accOf(p));
+    /* v8.5.4 Locked early redemption (like Binance): no interest. Interest already paid for it is taken back from the principal */
+    let acc = early ? 0 : r2(accOf(p)), back = p.amount, lost = 0;
+    if (early){
+      const days = Math.max(0, Math.floor((p.last - p.start) / DAY));
+      if (p.auto) back = p.amount / Math.pow(1 + p.apr * DAY / YR, days);
+      else { const g = await db.prepare("SELECT COALESCE(SUM(amt), 0) s FROM ledger WHERE uid = ? AND ref = ? AND kind = 'earn_interest'").bind(me.id, p.id).first(); back = p.amount - (g ? g.s : 0) / 1e6; }
+      back = Math.max(0, Math.floor(back * 1e6) / 1e6); lost = r2(p.amount - back);
+    }
     if (!(await atomicMove(db, db.prepare("DELETE FROM earn_pos WHERE id = ? AND last = ?").bind(p.id, p.last),
-      [{uid: me.id, w: "earn", amt: r6(p.amount + acc), kind: early ? "earn_early" : "earn_redeem", ref: p.id, note: early ? "Early redemption" : "Redemption"}]))) throw new E("Position not found");
+      [{uid: me.id, w: "earn", amt: r6(back + acc), kind: early ? "earn_early" : "earn_redeem", ref: p.id, note: early ? "Early redemption (interest returned)" : "Redemption"}]))) throw new E("Position not found");
     if (acc > 0) await addInt(db, me.id, true, acc);
-    return Object.assign(await earnState(db, me.id), {amount: r6(p.amount + acc), interest: acc});
+    return Object.assign(await earnState(db, me.id), {amount: r6(back + acc), interest: acc, lost});
   };
   async function earnCron(env){
     const db = env.DB, t = now();
@@ -558,7 +565,7 @@ export function routes(R, ctx){
       if (matured) mv.push({uid: p.uid, w: "earn", amt: amount, kind: "earn_maturity", ref: p.id, note: "Earn maturity"});
       if (!(await atomicMove(db, st, mv))) continue;
       if (got > 0){ await addInt(db, p.uid, !!p.flex, got); if (!p.auto) sum.set(p.uid, (sum.get(p.uid) || 0) + got); }
-      if (matured) mat.push([p.uid, p.days, p.coin, amount]);
+      if (matured){ mat.push([p.uid, p.days, p.coin, amount]); try { await recordActivity(db, p.uid, "earn", amount, 0, 1, amount); } catch {} }
     }
     for (const [uid, v] of sum) await notify(db, uid, "Earn interest credited", `${r2(v)} USDT daily interest was credited to your Funding wallet`, "ok", "#/earn");
     for (const [uid, d, c, a] of mat) await ctx.alert(env, uid, "Earn position matured", `${d}D Locked ${c}: ${r2(a)} USDT principal returned to your Earn wallet`, "ok", "#/earn");
@@ -624,7 +631,7 @@ export function routes(R, ctx){
     const uid = me.id, tot = await myTotals(db, uid), rc = await refCfg(db), code = codeOf(me);
     const valid = tk.m === "valid" && code ? (await friends(db, code, uid)).filter(f => isValid(f, rc)).length : 0;
     const cur = metric(tk.m, tot, valid), dkey = new Date().toISOString().slice(0, 10);
-    let amt = 0, units = 1, claim = null, day = null, busy = "Please try again";
+    let amt = 0, units = 1, claim = null, day = null, busy = "Please try again", capFees = null;
     if (tk.type === "once"){
       if (!(cur >= c.per - 1e-9)) throw new E("Not completed yet");
       claim = db.prepare("INSERT OR IGNORE INTO rw_claim (uid, id, units, t) VALUES (?, ?, 1, ?)").bind(uid, tk.id, now()); busy = "Already claimed";
@@ -636,7 +643,7 @@ export function routes(R, ctx){
       const room = c.cap > 0 ? Math.max(0, c.cap - today) : Infinity; let canU = Math.min(availU, Math.floor(room / c.amt + 1e-9)); if (canU < 1) throw new E("Daily limit reached, more tomorrow");
       /* v8.2: cash rewards for trading volume can't be more than the trading fees this account really paid */
       if (c.kind === "cash" && VOL_M.has(tk.m)){
-        const fees = Object.entries(tot).filter(([k]) => k !== "earn").reduce((a, [, x]) => a + (+x.f || 0), 0);
+        const fees = Object.entries(tot).filter(([k]) => k !== "earn").reduce((a, [, x]) => a + (+x.f || 0), 0); capFees = fees;
         const paid = ((await db.prepare(`SELECT COALESCE(SUM(amt), 0) s FROM rw_log WHERE uid = ? AND kind = 'cash' AND tid IN (${[...VOL_T].map(() => "?").join(",")})`).bind(uid, ...VOL_T).first()) || {s: 0}).s;
         canU = Math.min(canU, Math.floor((fees - paid) / c.amt + 1e-9));
         if (canU < 1) throw new E(`Trade more to unlock this reward: cash rewards can't be more than the trading fees you paid (${r2(fees)} USDT paid, ${r2(paid)} USDT already rewarded).`);
@@ -648,9 +655,12 @@ export function routes(R, ctx){
     }
     const wal = c.kind === "bonus" ? (BW.includes(tk.w) ? tk.w : "futures") : tk.w;
     /* v8.5.4 claim record + reward credit in one batch: a reward is paid exactly once */
-    if (!(await atomicMove(db, day ? [claim, day] : [claim], [{uid, w: wal, amt, kind: "reward", ref: tk.id, note: `Reward · ${tk.id}`}]))) throw new E(busy);
+    /* v8.5.4 the reward log row is written in the same batch; a cash reward for volume is written only while all such rewards stay within the fees paid */
+    const logS = capFees == null ? db.prepare("INSERT INTO rw_log (uid, t, tid, amt, kind, w) VALUES (?, ?, ?, ?, ?, ?)").bind(uid, now(), tk.id, amt, c.kind, wal)
+      : db.prepare(`INSERT INTO rw_log (uid, t, tid, amt, kind, w) SELECT ?, ?, ?, ?, ?, ? WHERE (SELECT COALESCE(SUM(amt), 0) FROM rw_log WHERE uid = ? AND kind = 'cash' AND tid IN (${VOL_T.map(() => "?").join(",")})) + ? <= ? + 1e-6`)
+        .bind(uid, now(), tk.id, amt, c.kind, wal, uid, ...VOL_T, amt, capFees);
+    if (!(await atomicMove(db, day ? [claim, day, logS] : [claim, logS], [{uid, w: wal, amt, kind: "reward", ref: tk.id, note: `Reward · ${tk.id}`}]))) throw new E(busy);
     if (c.kind === "bonus") await bonusAdd(db, uid, wal, amt);
-    await db.prepare("INSERT INTO rw_log (uid, t, tid, amt, kind, w) VALUES (?, ?, ?, ?, ?, ?)").bind(uid, now(), tk.id, amt, c.kind, wal).run();
     await notify(db, uid, "Reward claimed", `+${amt} USDT${c.kind === "bonus" ? " Trading bonus" : ""} · ${tk.id}`, "ok", "#/rewards");
     return Object.assign(await rwState(db, me), {amt, kind: c.kind, w: wal, name: WN[wal]});
   };
@@ -664,6 +674,7 @@ export function routes(R, ctx){
         const bal = (await balances(a.db, a.me.id))[from], lock = Math.min(b.b, bal), free = Math.max(0, Math.floor((bal - lock) * 100) / 100);
         if (b.b > bal) await a.db.prepare("UPDATE rw_bonus SET b = ? WHERE uid = ? AND w = ?").bind(bal, a.me.id, from).run();   /* losses used the bonus up */
         if ((+a.body.amount || 0) > free + 1e-9) throw new E(`Trading bonus can't be transferred. Available: ${free} USDT (${r2(lock)} USDT bonus stays for trading)`);
+        return tr0(Object.assign({}, a, {keepBonus: true}));
       }
     }
     return tr0(a);
@@ -675,11 +686,36 @@ export function routes(R, ctx){
   const fnv = s => { let h = 2166136261; for (const c of String(s)){ h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; };
   const h01 = s => fnv(s) / 4294967296;
   function cpPct(c, t = now()){
+    if (c.ks) return cpPct2(c, t);
     const ms = t - c.since; if (ms <= 0) return 0;
     const h = ms / 36e5, x = ms / 3e5, i = Math.floor(x), f = x - i, sm = f * f * (3 - 2 * f);
     const nz = k => h01(c.seed + ":" + k) - .5, nv = nz(i) * (1 - sm) + nz(i + 1) * sm, ph = h01(c.seed + "p") * 6.28;
     const v = c.drift * h + c.vol * 2 * (nv - nz(0)) + c.vol * 1.4 * (Math.sin(h * .9 + ph) - Math.sin(ph)) * Math.min(1, h / 2);
     return Math.max(-95, Math.min(1000, v));
+  }
+  /* v8.5.4 Real copies (c.ks set): a random walk from a SECRET seed that never leaves the server (Brownian bridge, O(log n) per value).
+     The future is unknown to the app, so stopping at a chosen moment gives no edge; the app only gets the values up to now (cpOut). */
+  const fm = h => { h ^= h >>> 16; h = Math.imul(h, 0x85ebca6b); h ^= h >>> 13; h = Math.imul(h, 0xc2b2ae35); h ^= h >>> 16; return h >>> 0; };
+  const hm = s => fm(fnv(s)) / 4294967296;   /* well-mixed hash (plain fnv is biased for close keys) */
+  const gauss = k => { const u = Math.max(1e-12, hm(k + "a")), v = hm(k + "b"); return Math.sqrt(-2 * Math.log(u)) * Math.cos(6.283185307 * v); };
+  const BN = 131072;   /* minutes per block (~91 days); blocks chain one after another */
+  function walk(ks, i){
+    const b = Math.floor(i / BN); let base = 0; for (let j = 0; j < b; j++) base += gauss(ks + ":B" + j) * Math.sqrt(BN);
+    let l = 0, r = BN, wl = 0, wr = gauss(ks + ":B" + b) * Math.sqrt(BN), x = i - b * BN;
+    while (r - l > 1){ const m = (l + r) >> 1, wm = (wl + wr) / 2 + gauss(ks + ":" + b + ":" + m) * Math.sqrt((r - l) / 4); if (x < m){ r = m; wr = wm; } else { l = m; wl = wm; } }
+    return base + (x === l ? wl : wr);
+  }
+  function cpPct2(c, t){
+    const ms = Math.min(t, now()) - c.since; if (ms <= 0) return 0;
+    const i = Math.floor(ms / 6e4), v = c.drift * (i / 60) + c.vol * 2 / Math.sqrt(1440) * walk(c.ks, i);
+    return Math.max(-95, Math.min(1000, v));
+  }
+  /* what the app sees of a Real copy: no seed, the value now and 30 points of the past curve for the charts */
+  function cpOut(c){
+    if (!c.ks) return c;
+    const o = Object.assign({}, c); delete o.ks; delete o.seed;
+    if (o.end == null){ const t = now(); o.pct = cpPct2(c, t); o.at = t; o.pts = [...Array(30)].map((_, k) => { const tt = c.since + (t - c.since) * k / 29; return [Math.round(tt), +cpPct2(c, tt).toFixed(4)]; }); }
+    return o;
   }
   const CP_SHARE = .1, CP_MAX = 20;
   let CPT = false;
@@ -688,7 +724,7 @@ export function routes(R, ctx){
     await cpTable(db);
     const a = (await db.prepare("SELECT v FROM cp_pos WHERE uid = ? AND st = 0 ORDER BY t DESC").bind(uid).all()).results.map(r => P(r.v, null)).filter(Boolean);
     const h = (await db.prepare("SELECT v FROM cp_pos WHERE uid = ? AND st = 1 ORDER BY t DESC LIMIT 60").bind(uid).all()).results.map(r => P(r.v, null)).filter(Boolean);
-    return {active: a, history: h, wallets: await balances(db, uid), now: now()};
+    return {active: a.map(cpOut), history: h.map(cpOut), wallets: await balances(db, uid), now: now()};
   }
   async function cpStop(db, uid, id, reason){
     const r = await db.prepare("SELECT v FROM cp_pos WHERE id = ? AND uid = ? AND st = 0").bind(id, uid).first(); if (!r) return null;
@@ -758,11 +794,11 @@ export function routes(R, ctx){
     const n = await db.prepare("SELECT COUNT(*) n FROM cp_pos WHERE uid = ? AND st = 0").bind(me.id).first(); if (n.n >= CP_MAX) throw new E(`You can copy up to ${CP_MAX} AI traders at a time.`);
     const id = "cp" + uid6(), t = now();
     const c = {id, lid, name: String(body.name || "AI trader").slice(0, 40), ini: String(body.ini || "").slice(0, 3), mk, amt, mode: mk === "binary" ? "binary" : sizing, sizing, modeVal: r2(modeVal), maxOrder: r2(maxOrder), sl, tp, since: t,
-      seed: uid6() + uid6(), drift: Math.max(.003, Math.min(.021, +body.drift || .003)), vol: 1.1 + h01(lid) * 1.6, srv: true};
+      ks: uid6() + uid6() + uid6(), drift: Math.max(.003, Math.min(.021, +body.drift || .003)), vol: 1.1 + h01(lid) * 1.6, srv: true};
     if (!(await atomicMove(db, db.prepare("INSERT INTO cp_pos (id, uid, st, v, t) VALUES (?, ?, 0, ?, ?)").bind(id, me.id, JSON.stringify(c), t),
       [{uid: me.id, w: mk, amt: -amt, kind: "copy", ref: id, note: `Copy started · ${c.name}`}]))) throw new E("Busy, please try again.", 409);
     await notify(db, me.id, "Copy trading started", `Copying ${c.name} with ${amt} USDT`, "ok", "#/copy/my");
-    return Object.assign(await cpState(db, me.id), {copy: c});
+    return Object.assign(await cpState(db, me.id), {copy: cpOut(c)});
   };
   R["copy/stop"] = async ({db, body, me}) => {
     await limit(db, "cp:" + me.id, 30, 60e3); await cpTable(db);
@@ -770,7 +806,7 @@ export function routes(R, ctx){
     const c = P(r.v, {}), p = cpPct(c); let reason = "Manual";
     if (body.reason === "Stop-loss" && c.sl && p <= -c.sl) reason = "Stop-loss"; else if (body.reason === "Take-profit" && c.tp && p >= c.tp) reason = "Take-profit";
     const h = await cpStop(db, me.id, id, reason); if (!h) throw new E("This copy is no longer active");
-    return Object.assign(await cpState(db, me.id), {closed: h});
+    return Object.assign(await cpState(db, me.id), {closed: cpOut(h)});
   };
   R["copy/edit"] = async ({db, body, me}) => {
     await cpTable(db);

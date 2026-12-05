@@ -20,7 +20,7 @@ export function routes(R, ctx){
   /* body: {mode, list: [{id, sym, price, last}]} = every active alert of this mode on the device. Returns the ids the server already fired. */
   R["alerts/sync"] = async ({db, body, me}) => {
     await ensure(db); await limit(db, "pa:" + me.id, 30, 60e3);
-    const mode = body.mode === "real" ? "real" : "demo", list = (Array.isArray(body.list) ? body.list : []).slice(0, MAX);
+    const mode = body.mode === "real" ? "real" : "demo", list = (Array.isArray(body.list) ? body.list : []).filter(a => a && typeof a === "object").slice(0, MAX);
     const clean = list.map(a => ({id: String(a.id || "").slice(0, 40), sym: String(a.sym || "").toUpperCase().slice(0, 24), price: +a.price, last: +a.last, done: !!a.done}))
       .filter(a => /^[\w-]{1,40}$/.test(a.id) && /^[A-Z0-9]{2,24}$/.test(a.sym) && a.price > 0 && isFinite(a.price));
     const fired = (await db.prepare("SELECT id, hit FROM pa_alert WHERE uid = ? AND mode = ? AND done = 1 AND hit > ?").bind(me.id, mode, now() - 7 * 864e5).all()).results;

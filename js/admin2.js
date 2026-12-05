@@ -185,6 +185,7 @@ function events(){
   (s.fut.history || []).slice(0, 30).forEach(h => fref.has(h.id) || out.push({k:"trade", id:h.id, t:h.closed, ic:"trade", a:`Futures ${esc(h.sym || "")} ${esc(h.side || "")} closed`, b:`${n2(h.margin)} USDT margin`, r:sgn(h.profit || 0), up:(h.profit || 0) >= 0}));
   (s.history || []).slice(0, 30).forEach(h => fref.has(h.id) || out.push({k:"trade", id:h.id, t:h.closed || h.open, ic:"clock", a:`Up / Down ${esc(h.sym || "")} ${esc(h.result || "")}`, b:`${n2(h.amount)} USDT`, r:sgn(h.profit || 0), up:(h.profit || 0) >= 0}));
   fd.forEach(e => out.push(e));
+  out.forEach(x => { if (x.link && !/^#\/[\w\/?=&.-]*$/.test(String(x.link))) x.link = "#/admin/notifs"; });   /* v8.5.4 only in-app links (feed rows can come from users) */
   return out.filter(x => x.t).sort((a, b) => b.t - a.t).slice(0, 200);
 }
 const KSEEN = "nt_adm_seen";

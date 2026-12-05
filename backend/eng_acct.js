@@ -100,7 +100,9 @@ export function routes(R, ctx){
     await limit(db, "otp:" + uid, 8, 900e3);
     const st = await totpOk(await open(env, a.tfa), otp, a.tfa_step);
     if (!st) throw new E("Wrong or expired code. Try the newest code in Google Authenticator.", 428);
-    await db.prepare("UPDATE acct SET tfa_step = ? WHERE uid = ?").bind(st, uid).run();
+    /* v8.5.4 a code works once: the step only moves forward, so the same code sent twice at once is accepted only once */
+    const up = await db.prepare("UPDATE acct SET tfa_step = ? WHERE uid = ? AND COALESCE(tfa_step, 0) < ?").bind(st, uid, st).run();
+    if (!up.meta.changes) throw new E("This code was already used. Wait for the next code in Google Authenticator.", 428);
     await db.prepare("DELETE FROM attempts WHERE key = ?").bind("otp:" + uid).run();
   }
   const passOk = async (me, pass) => { if (!(await ctx.checkPass(String(pass || ""), me.pass))) throw new E("Your current password is not correct.", 403); };

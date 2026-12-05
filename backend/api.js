@@ -78,11 +78,11 @@ async function ensureCode(db, u){
 }
 
 async function limit(db, key, max, winMs){
-  const r = await db.prepare("SELECT n, t FROM attempts WHERE key = ?").bind(key).first();
+  /* v8.5.4 one statement (count + window reset together), so parallel requests can't all slip past the limit */
   const t = now();
-  if (r && t - r.t < winMs && r.n >= max) throw new E("Too many attempts. Please wait a few minutes and try again.", 429);
-  if (!r || t - r.t >= winMs) await db.prepare("INSERT OR REPLACE INTO attempts (key, n, t) VALUES (?, 1, ?)").bind(key, t).run();
-  else await db.prepare("UPDATE attempts SET n = n + 1 WHERE key = ?").bind(key).run();
+  const r = await db.prepare("INSERT INTO attempts (key, n, t) VALUES (?, 1, ?) ON CONFLICT(key) DO UPDATE SET n = CASE WHEN ? - t >= ? THEN 1 ELSE n + 1 END, t = CASE WHEN ? - t >= ? THEN ? ELSE t END RETURNING n")
+    .bind(key, t, t, winMs, t, winMs, t).first();
+  if (r && r.n > max) throw new E("Too many attempts. Please wait a few minutes and try again.", 429);
 }
 
 async function newSession(db, uid, req){

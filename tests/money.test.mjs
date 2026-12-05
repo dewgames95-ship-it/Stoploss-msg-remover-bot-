@@ -121,6 +121,8 @@ try {
   const cs = await more("copy/start", {lid: "p_test1", amt: 50, name: "Test", sizing: "ratio", modeVal: 1});
   ok(Math.abs(c0 - await bal("futures") - 50) < 1e-9, "Copy start takes 50");
   await inStep("Copy start");
+  const cst = await more("copy/state", {}), cc = cst.active.find(x => x.id === cs.copy.id);
+  ok(cc && !cc.ks && !cc.seed && Array.isArray(cc.pts) && cc.pts.length === 30 && !cs.copy.ks, "Copy: the app gets no seed, only values up to now");
   await more("copy/stop", {id: cs.copy.id});
   ok(await bal("futures") > c0 - 50, "Copy stop pays back"); await inStep("Copy stop");
   await throws(() => more("copy/stop", {id: cs.copy.id}), /no longer active/i, "Copy stop twice");
@@ -193,6 +195,54 @@ try {
   console.log("  check-in paid", r2(got), ci.map(x => x.status === "rejected" ? x.reason.message : "ok").join(" | "));
   await inStep("Check-in");
 } catch (e) { console.log("check-in skipped:", e.message); }
+
+/* ---------- v8.5.4 exploit checks (each one was a real hole) ---------- */
+{
+  /* Up + Down at once, both closed early: must not make money */
+  await setPx("BTCUSDT", 100); const b0 = await bal("binary");
+  const u = await call("bin/open", {sym: "BTCUSDT", dir: "up", amount: 100, expiry: 300}), d = await call("bin/open", {sym: "BTCUSDT", dir: "down", amount: 100, expiry: 300});
+  await setPx("BTCUSDT", 100.01);
+  await call("bin/early", {id: u.pos.id}); await call("bin/early", {id: d.pos.id});
+  ok(await bal("binary") < b0, `Up + Down early close loses money: ${r2(await bal("binary") - b0)}`); await inStep("Up/Down hedge");
+
+  /* raise leverage on a losing position: refused */
+  await setPx("BTCUSDT", 100);
+  const lp = await call("fut/open", {sym: "BTCUSDT", side: "long", type: "market", margin: 100, lev: 1, mode: "isolated"});
+  await setPx("BTCUSDT", 60);
+  await throws(() => call("fut/lev", {id: lp.pos.id, lev: 100}), /in loss|liquidation/i, "leverage up on a losing position");
+  await setPx("BTCUSDT", 100); await call("fut/close", {id: lp.pos.id}); await inStep("leverage check");
+
+  /* cross position: a loss bigger than the margin is taken from the wallet */
+  const fb = await bal("futures");
+  const cp = await call("fut/open", {sym: "BTCUSDT", side: "long", type: "market", margin: 10, lev: 100, mode: "cross"});
+  await setPx("BTCUSDT", 95);
+  await call("fut/close", {id: cp.pos.id});
+  ok(fb - await bal("futures") > 40, `cross loss charged in full: ${r2(fb - await bal("futures"))} (true loss ~50)`); await inStep("cross loss");
+
+  /* spot stop-loss above the market: refused */
+  await setPx("BTCUSDT", 100);
+  await throws(() => call("spot/place", {sym: "BTCUSDT", side: "buy", type: "market", qty: 1, sl: 200}), /Stop-loss/i, "spot stop-loss above price");
+  await throws(() => call("spot/place", {sym: "BTCUSDT", side: "buy", type: "market", qty: 1, tp: 50}), /Take-profit/i, "spot take-profit below price");
+
+  /* option with a tiny premium: refused (it used to cost 0) */
+  const e8 = Math.ceil(Date.now() / 864e5) * 864e5 + (Math.ceil(Date.now() / 864e5) * 864e5 - Date.now() < 60000 ? 864e5 : 0);
+  await throws(() => call("opt/buy", {base: "BTC", type: "call", strike: 290, exp: e8, qty: 0.01}), /too small|range/i, "option with ~0 premium");
+}
+/* bonus can't leave the wallet through parallel transfers */
+{
+  await DB.prepare("CREATE TABLE IF NOT EXISTS rw_bonus (uid TEXT, w TEXT, b REAL, PRIMARY KEY (uid, w))").run().catch(() => {});
+  const W = {}; const {walletRoutes} = await import("../backend/wallet.js"); walletRoutes(W, CTX); moreRoutes(W, CTX);
+  const fut = await bal("futures"); await DB.prepare("INSERT OR REPLACE INTO rw_bonus (uid, w, b) VALUES ('u1', 'futures', ?)").bind(r2(fut / 2)).run();
+  const half = Math.floor(fut / 2 * 100) / 100 - 0.01;
+  const rs = await Promise.allSettled([1, 2].map(() => W["wallet/transfer"]({db: DB, env, me, body: {from: "futures", to: "spot", amount: half}})));
+  ok(await bal("futures") + 1e-6 >= r2(fut / 2), `bonus stays: futures ${await bal("futures")} >= ${r2(fut / 2)} (${rs.map(x => x.status).join(",")})`);
+  await DB.prepare("DELETE FROM rw_bonus").run(); await inStep("bonus transfer");
+}
+/* rate limit holds against parallel calls */
+{
+  const lim = CTX.limit; const rs = await Promise.allSettled([...Array(20)].map(() => lim(DB, "t:par", 3, 60e3)));
+  ok(rs.filter(x => x.status === "fulfilled").length === 3, "rate limit: 20 parallel calls, 3 allowed: " + rs.filter(x => x.status === "fulfilled").length);
+}
 
 console.log(`money: ${pass}/${pass + fail} passed`);
 await mf.dispose();

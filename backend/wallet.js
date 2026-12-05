@@ -37,8 +37,11 @@ export async function move(db, uid, w, amtUsdt, kind, ref = "", note = ""){
   return b;
 }
 /* atomic transfer between two wallets of one user: both sides happen or neither */
-export async function transfer(db, uid, from, to, amtUsdt, ref, noteOut, noteIn){
+export async function transfer(db, uid, from, to, amtUsdt, ref, noteOut, noteIn, keepBonus = false){
   const a = moveStmts(db, uid, from, -amtUsdt, "transfer_out", ref, noteOut), b = moveStmts(db, uid, to, amtUsdt, "transfer_in", ref, noteIn, true);
+  /* v8.5.4 keepBonus: the Trading bonus of the source wallet must stay in it, checked inside the same statement (no parallel bypass) */
+  if (keepBonus) a.upd = db.prepare("UPDATE wallets SET bal = bal + ? WHERE uid = ? AND w = ? AND bal + ? >= COALESCE((SELECT CAST(ROUND(MIN(b, ?) * 1000000) AS INTEGER) FROM rw_bonus WHERE uid = ? AND w = ?), 0) AND bal >= ? RETURNING bal")
+    .bind(a.m, uid, from, a.m, 1e9, uid, from, -a.m);
   const r = await db.batch([a.ins, b.ins, a.upd, a.led, b.upd, b.led]);
   if (newBal(r[2]) == null) throw new WErr("Insufficient balance");
   if (newBal(r[4]) == null) throw new WErr("Transfer failed, please try again", 500);   /* not reachable: the debit row always makes changes() > 0 */
@@ -96,13 +99,14 @@ const rows = async (q) => (await q.all()).results;
 export function walletRoutes(R, {E, limit}){
   R["wallet/state"] = async ({db, me}) => ({wallets: await balances(db, me.id),
     ledger: (await rows(db.prepare("SELECT w, amt, bal, kind, ref, note, t FROM ledger WHERE uid = ? ORDER BY id DESC LIMIT 60").bind(me.id))).map(x => Object.assign(x, {amt: fromM(x.amt), bal: fromM(x.bal)}))});
-  R["wallet/transfer"] = async ({db, body, me}) => {
+  R["wallet/transfer"] = async ({db, body, me, keepBonus}) => {
     const from = String(body.from || ""), to = String(body.to || ""), a = Math.floor((+body.amount || 0) * 100) / 100;
     if (!WALLETS.includes(from) || !WALLETS.includes(to) || from === to) throw new E("Choose two different wallets");
     if (!(a > 0)) throw new E("Enter a valid amount");
     await limit(db, "xfer:" + me.id, 60, 60e3);   /* v7.9: no request flooding */
     const ref = "tr" + now().toString(36);
-    await transfer(db, me.id, from, to, a, ref, "To " + to, "From " + from);
+    try { await transfer(db, me.id, from, to, a, ref, "To " + to, "From " + from, !!keepBonus); }
+    catch (e) { if (keepBonus && /Insufficient/.test(e.message || "")) throw new E("Trading bonus can't be transferred. Lower the amount: the bonus stays for trading."); throw e; }
     return {wallets: await balances(db, me.id)};
   };
   /* ---------- admin ---------- */

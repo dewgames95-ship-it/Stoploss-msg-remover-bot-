@@ -368,8 +368,9 @@ function earlyValue(pos, now=Date.now()){
   const open = f >= 0.5 && left > 0;                                   // first 50% of the duration only
   const {win} = livePnl(pos);
   let value;
-  if (win === true) value = pos.amount * (1 + pos.payout * f * 0.8);      // stake + reduced profit (shrinks as time runs out)
-  else { const lossFactor = win === false ? 0.4 + 0.4 * (1 - f) * 2 : 0.1; value = pos.amount * (1 - lossFactor); }   // lose 40-60%
+  const lossF = 0.4 + 0.4 * (1 - f) * 2;   // v8.5.4 the early-win gain stays below the early-loss cut (same as the server)
+  if (win === true) value = pos.amount * (1 + Math.min(pos.payout * f * 0.8, lossF - 0.05));      // stake + reduced profit
+  else { const lossFactor = win === false ? lossF : 0.1; value = pos.amount * (1 - lossFactor); }   // lose 40-60%
   value = Math.round(value * 100) / 100;
   return {open, left, f, win, value, profit: Math.round((value - pos.amount) * 100) / 100, lockIn: Math.max(0, left - total * 0.5) / 1000};
 }

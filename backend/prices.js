@@ -118,10 +118,12 @@ export function prices(env){
         if (a.length) return +a[a.length - 1].p;
         const k = await fapi(`/fapi/v1/klines?symbol=${sym}&interval=1m&endTime=${ms - 1}&limit=1`); if (k[0]) return +k[0][4];
       } else {
-        if (Date.now() - ms < 20000){ const p = await px(sym); return p && !p.closed ? p.price : null; }
+        /* v8.5.4 only a FINISHED 1-minute bar settles (its close), so the moment of settlement can't be picked to get a better live price */
+        const b0 = Math.floor((ms - 1) / 60000) * 60000; if (Date.now() < b0 + 65000) return null;
         const j = await jget(`${BQ}/api/${encodeURIComponent(sym)}/ohlc?interval=1m&limit=300`);
         const bars = (j.bars || []).map(b => ({t: Date.parse(b.openTime), c: +b.close})).filter(b => b.c > 0).sort((a, b) => a.t - b.t);
-        let best = null; for (const b of bars) if (b.t <= ms - 1) best = b; if (best) return best.c;
+        let best = null; for (const b of bars) if (b.t <= ms - 1) best = b; if (best && best.t === b0) return best.c;
+        if (best && bars.some(b => b.t > b0)) return best.c;
       }
     } catch {}
     return null;

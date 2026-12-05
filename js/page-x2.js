@@ -483,6 +483,12 @@ function cstate(){
 /* deterministic, time-based random walk in percent of invested capital */
 function copyPct(c, t = Date.now()){
   const mp = !c.srv && window.SIM && SIM.copyPct(c, t); if (mp != null && mp !== false) return mp;   /* v8.2: Real-wallet copies use this curve (the server uses the same one) */
+  if (c.srv && Array.isArray(c.pts)){   /* v8.5.4 Real copy: the server sends its value now + the past curve (the future stays on the server) */
+    if (t >= (c.at || 0) - 1) return +c.pct || 0;
+    const P = c.pts; if (t <= P[0][0]) return 0;
+    for (let k = 1; k < P.length; k++) if (t <= P[k][0]){ const [t0, v0] = P[k - 1], [t1, v1] = P[k]; return t1 > t0 ? v0 + (v1 - v0) * (t - t0) / (t1 - t0) : v1; }
+    return +c.pct || 0;
+  }
   const ms = t - c.since; if (ms <= 0) return 0;
   const h = ms / 36e5, x = ms / 3e5, i = Math.floor(x), f = x - i, sm = f * f * (3 - 2 * f);
   const nz = k => hash01(c.seed + ":" + k) - .5, nv = nz(i) * (1 - sm) + nz(i + 1) * sm, ph = hash01(c.seed + "p") * 6.28;
@@ -1298,7 +1304,7 @@ Pages.copy = (params) => {
     if (openId){ let mg = ""; try { mg = sessionStorage.getItem("nt_mock_go") || ""; sessionStorage.removeItem("nt_mock_go"); } catch {}
       setTimeout(() => { const l = leadById(openId); if (l){ if (mg === openId) mockStart(l); else detail(l, l.bin ? "binary" : "futures", false); } }, 60); }
     checkCopies();
-    const iv = setInterval(() => { if (!r.isConnected) return; tick++; if (tick % 2 === 0) checkCopies();
+    const iv = setInterval(() => { if (!r.isConnected) return; tick++; if (tick % 2 === 0) checkCopies(); if (tick % 15 === 0) cpLoad();   /* v8.5.4 Real copies: fresh value from the server */
       if (view === "my"){ if (document.querySelector("#sheet.show")) return; if (mySig() !== mySigV){ nav(); renderMy(); } else liveMy(); }
       else if (view === "say") liveSay(); else if (view === "plaza" && tick % 2 === 0) liveList();
       if (tick % 4 === 0) nav(); }, 1500);
