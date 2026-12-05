@@ -12,6 +12,7 @@ CREATE TABLE IF NOT EXISTS users (
   updated INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS users_upd ON users(updated);
+CREATE INDEX IF NOT EXISTS users_code ON users(json_extract(extra, '$.code'));
 CREATE TABLE IF NOT EXISTS sessions (
   th TEXT PRIMARY KEY,           -- sha256(token)
   uid TEXT NOT NULL,

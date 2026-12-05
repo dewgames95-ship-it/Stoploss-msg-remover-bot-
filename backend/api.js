@@ -323,7 +323,7 @@ R["ai/chat"] = async ({db, body, me, env}) => {
   if (body.temperature != null) req.generationConfig = Object.assign(req.generationConfig || {}, {temperature: Math.max(0, Math.min(2, +body.temperature || 0))});
   let r, j = {};
   for (const m of [c.model, ...AI_FALLBACK.filter(x => x !== c.model)]){
-    r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(m)}:generateContent`, {method: "POST", headers: {"content-type": "application/json", "x-goog-api-key": c.key}, body: JSON.stringify(req)});
+    r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(m)}:generateContent`, {method: "POST", headers: {"content-type": "application/json", "x-goog-api-key": c.key}, signal: AbortSignal.timeout(25000), body: JSON.stringify(req)});
     j = await r.json().catch(() => ({}));
     if (!r.ok) console.log("ai", m, r.status, String((j.error && (j.error.status + " " + j.error.message)) || "").slice(0, 160));
     if (r.ok || ![400, 404, 429, 500, 503].includes(r.status) || r.status === 400 && !/model|not found|not supported/i.test(JSON.stringify(j.error || ""))) break;

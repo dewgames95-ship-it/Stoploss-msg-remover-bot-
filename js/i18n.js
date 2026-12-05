@@ -17,7 +17,7 @@ const LANGS = [
   ["ar", "sa", "العربية", "Arabic", "rtl"], ["ur", "pk", "اردو", "Urdu", "rtl"], ["bn", "bd", "বাংলা", "Bengali"], ["fil", "ph", "Filipino", "Filipino"]];
 /* older choices from the v7.6 picker map onto the closest language that is translated */
 const OLD = {hi: "hi-en", "en-IN": "hi-en", pt: "pt-BR", "pt-AO": "pt-BR", "es-419": "es", "es-AR": "es", "ru-KZ": "ru", kk: "ru", ky: "ru", uz: "ru", "fr-AF": "fr", "de-CH": "de"};
-const KEY = "nt.lang", VER = "8.5.1";
+const KEY = "nt.lang", VER = "8.5.2";
 const byCode = c => LANGS.find(l => l[0] === c);
 function stored(){
   let c = "en"; try { c = localStorage.getItem(KEY) || "en"; } catch (e) {}
@@ -50,10 +50,41 @@ function tr(s){
   if (!dict) return null;
   let v = dict[k];
   if (v == null && nums.length){ const t = dict[p]; if (t != null) v = t.replace(/\{(\d+)\}/g, (m, i) => nums[i] != null ? nums[i] : m); }
+  if (v == null) v = plural(k);
   if (v == null || v === k) return null;
   const b = brand(); if (b !== "NovaTrade") v = v.split("NovaTrade").join(b);
   const lead = s.match(/^\s*/)[0], tail = s.match(/\s*$/)[0];
   return lead + v + tail;
+}
+
+/* keys whose English adds a word ending: "open position{1}" (s / ""), "Here {0} your" (is / are). They are matched with a pattern,
+   and an ending that only makes sense in English ("s") is dropped when the translation is not in Latin letters. */
+let PL = null, plFor = null;
+function plural(k){
+  if (plFor !== dict){ plFor = dict; PL = [];
+    for (const key in dict) if (/[A-Za-z]\{\d+\}|^Here \{0\}/.test(key)){
+      const glued = new Set(); let re = "";
+      key.split(/(\{\d+\})/).forEach((part, j, all) => {
+        const m = part.match(/^\{(\d+)\}$/);
+        if (!m){ re += part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"); return; }
+        const prev = all[j - 1] || "";
+        if (/[A-Za-z]$/.test(prev)){ glued.add(m[1]); re += "(?<p" + m[1] + ">[a-z]{0,3})"; }
+        else if (j === 1 && prev === "Here ") re += "(?<p" + m[1] + ">is|are)";
+        else re += "(?<p" + m[1] + ">.+?)";
+      });
+      try { PL.push([new RegExp("^" + re + "$"), key, glued]); } catch (e) {}
+    }
+  }
+  if (!PL.length || k.length > 400) return null;
+  for (const [re, key, glued] of PL){
+    const m = re.exec(k); if (!m) continue;
+    return dict[key].replace(/(.?)\{(\d+)\}/g, (all, before, i) => {
+      const val = m.groups["p" + i]; if (val == null) return all;
+      if ((glued.has(i) || /^(is|are)$/.test(val)) && !/[A-Za-z]/.test(before)) return before;   /* "好友{1}" -> "好友" */
+      return before + val;
+    });
+  }
+  return null;
 }
 
 const SKIP_TAG = /^(SCRIPT|STYLE|TEXTAREA|CODE|PRE|NOSCRIPT|CANVAS|TITLE)$/;

@@ -90,7 +90,7 @@ async function sendWeb(env, K, d, msg){
   const u = new URL(d.ep);
   const body = await encryptPayload(JSON.stringify({title: msg.title, body: msg.body, link: msg.link, t: Date.now()}), d.p256, d.auth);
   const jwt = await jwtFor(K, env, u.origin);
-  const r = await fetch(d.ep, {method: "POST", headers: {"Authorization": `vapid t=${jwt}, k=${K.pub}`, "Content-Encoding": "aes128gcm", "Content-Type": "application/octet-stream", "TTL": "86400", "Urgency": "high"}, body});
+  const r = await fetch(d.ep, {method: "POST", headers: {"Authorization": `vapid t=${jwt}, k=${K.pub}`, "Content-Encoding": "aes128gcm", "Content-Type": "application/octet-stream", "TTL": "86400", "Urgency": "high"}, body, signal: AbortSignal.timeout(10000)});
   return r.status;
 }
 

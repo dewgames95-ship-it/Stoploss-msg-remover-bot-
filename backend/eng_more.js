@@ -57,7 +57,8 @@ export function routes(R, ctx){
   }
   const isValid = (f, c) => f.dep >= c.minDep - 1e-9 && f.vol >= c.minVol - 1e-9;
   const codeOf = u => String(P(u.extra, {}).code || "").toUpperCase();
-  async function ownerOf(db, code){ if (!code) return null; return await db.prepare("SELECT * FROM users WHERE json_extract(extra, '$.code') = ? AND role != 'admin' LIMIT 1").bind(code).first(); }
+  let UCI = false;   /* v8.5.2: index on the invite code, so a referral lookup does not read every user */
+  async function ownerOf(db, code){ if (!code) return null; if (!UCI){ UCI = true; await db.prepare("CREATE INDEX IF NOT EXISTS users_code ON users(json_extract(extra, '$.code'))").run().catch(() => {}); } return await db.prepare("SELECT * FROM users WHERE json_extract(extra, '$.code') = ? AND role != 'admin' LIMIT 1").bind(code).first(); }
 
   async function recordActivity(db, uid, p, vol, fee = 0, n = 1, w = 0){
     vol = +vol || 0; fee = +fee || 0;
@@ -307,7 +308,7 @@ export function routes(R, ctx){
     /* resolved markets: 3 markets per minute, least recently checked first */
     const rows = (await db.prepare("SELECT x.mid FROM (SELECT mid FROM pm_pos UNION SELECT mid FROM pm_ord) x LEFT JOIN pm_mkt k ON k.mid = x.mid ORDER BY COALESCE(k.chk, 0) LIMIT 3").all()).results;
     if (rows.length){
-      for (const r of rows) await db.prepare("INSERT OR REPLACE INTO pm_mkt (mid, chk) VALUES (?, ?)").bind(r.mid, now()).run();
+      await db.batch(rows.map(r => db.prepare("INSERT OR REPLACE INTO pm_mkt (mid, chk) VALUES (?, ?)").bind(r.mid, now())));   /* one round trip */
       const ms = await getJ(`${GAMMA}/markets?closed=true&limit=10&` + rows.map(r => "id=" + r.mid).join("&")).catch(() => []);
       for (const raw of ms || []){
         if (!raw.closed) continue; const pr = J(raw.outcomePrices).map(Number); if (pr.length !== 2) continue;
