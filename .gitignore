@@ -12,3 +12,5 @@ tests/shots/
 # local Worker secrets (SEED_KEY etc.)
 .dev.vars
 backend/admin.gen.js
+i18n/_work/
+i18n/_missing/

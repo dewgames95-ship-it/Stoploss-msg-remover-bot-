@@ -304,32 +304,28 @@ function annSheet(x, cat){
   });
 }
 
-/* v7.6 Language picker (UI only: stores the choice, app text stays English). Also used from Profile / Settings via window.LangPicker. */
-const LANGS = [
-  ["en","🇺🇸","English","English"],["hi-en","🇮🇳","Hinglish","Hindi + English"],["zh-TW","🇹🇼","繁體中文","Traditional Chinese"],["zh-CN","🇨🇳","简体中文","Simplified Chinese"],
-  ["pt-BR","🇧🇷","Português (Brasil)","Portuguese (Brazil)"],["pt","🇵🇹","Português","Portuguese"],["pt-AO","🇦🇴","Português (Angola)","Portuguese (Angola)"],["ru","🇷🇺","Русский","Russian"],["ru-KZ","🇰🇿","Русский (Казахстан)","Russian (Kazakhstan)"],
-  ["si","🇱🇰","සිංහල","Sinhala"],["uk","🇺🇦","Українська","Ukrainian"],["uz","🇺🇿","O‘zbekcha","Uzbek"],["vi","🇻🇳","Tiếng Việt","Vietnamese"],["hy","🇦🇲","Հայերեն","Armenian"],["id","🇮🇩","Bahasa Indonesia","Indonesian"],
-  ["ja","🇯🇵","日本語","Japanese"],["kk","🇰🇿","Қазақша","Kazakh"],["km","🇰🇭","ភាសាខ្មែរ","Khmer"],["ky","🇰🇬","Кыргыз","Kyrgyz"],["lo","🇱🇦","ລາວ","Lao"],["my","🇲🇲","မြန်မာ","Burmese"],
-  ["en-KZ","🇰🇿","English (Kazakhstan)","English (Kazakhstan)"],["en-JP","🇯🇵","English (Japan)","English (Japan)"],["en-TR","🇹🇷","English (Türkiye)","English (Türkiye)"],["en-PH","🇵🇭","English (Philippines)","English (Philippines)"],
-  ["es-419","🌎","Español (Latinoamérica)","Spanish (Latin America)"],["es","🇪🇸","Español","Spanish"],["es-AR","🇦🇷","Español (Argentina)","Spanish (Argentina)"],["fr","🇫🇷","Français","French"],["fr-AF","🌍","Français (Afrique)","French (Africa)"],
-  ["hi","🇮🇳","हिंदी","Hindi"],["en-IN","🇮🇳","English (India)","English (India)"],["am","🇪🇹","አማርኛ","Amharic"],["ar","🇸🇦","العربية","Arabic"],["az","🇦🇿","Azərbaycan","Azerbaijani"],["bn","🇧🇩","বাংলা","Bengali"],
-  ["de-CH","🇨🇭","Deutsch (Schweiz)","German (Switzerland)"],["en-AF","🌍","English (Africa)","English (Africa)"]
-];
-const langCur = () => { try { return localStorage.getItem("nt.lang") || "en"; } catch (e) { return "en"; } };
+/* v8.5 Language picker: 20 languages (js/i18n.js does the translating). Also used from Profile / Settings / Log in via window.LangPicker.
+   LANGS rows: [code, flag code, native name, English name]. Language names stay in their own language (data-noi18n). */
+const LANGS = (window.I18N && I18N.LANGS) || [["en", "us", "English", "English"]];
+const langCur = () => (window.I18N ? I18N.lang : "en");
+const flagImg = (cc, n = 26) => `<img class="i18n-flag" src="assets/flags/l/${cc}.svg" alt="" width="${n}" height="${Math.round(n * .75)}" loading="lazy" decoding="async">`;
 window.LangPicker = {
-  LANGS, current: () => (LANGS.find(l => l[0] === langCur()) || LANGS[0]),
+  LANGS, flag: flagImg, current: () => (LANGS.find(l => l[0] === langCur()) || LANGS[0]),
   open(onPick){
     const cur = langCur(); document.getElementById("lgPop")?.remove();
     const o = document.createElement("div"); o.id = "lgPop"; o.className = "lg-ov"; o.setAttribute("role", "dialog"); o.setAttribute("aria-modal", "true"); o.setAttribute("aria-label", "Select language");
-    o.innerHTML = `<div class="lg-card"><header class="lg-h"><h3>Select language</h3><button type="button" class="lg-x" aria-label="Close">${ic("close", 20)}</button></header><div class="lg-l">${LANGS.map(l => `<button type="button" class="lg-r${l[0] === cur ? " on" : ""}" data-l="${l[0]}"><span class="lg-f">${l[1]}</span><span class="lg-n"><b>${esc(l[2])}</b><small>${esc(l[3])}</small></span><i class="lg-c">${l[0] === cur ? ic("check", 18, 2.2) : ""}</i></button>`).join("")}</div></div>`;
-    const close = () => { o.remove(); document.removeEventListener("keydown", key); };
+    o.innerHTML = `<div class="lg-card"><header class="lg-h"><h3>Select language</h3><button type="button" class="lg-x" aria-label="Close">${ic("close", 20)}</button></header><div class="lg-l" data-noi18n dir="ltr">${LANGS.map(l => `<button type="button" class="lg-r${l[0] === cur ? " on" : ""}" data-l="${l[0]}"><span class="lg-f">${flagImg(l[1])}</span><span class="lg-n"><b${l[4] ? ' dir="rtl"' : ""}>${esc(l[2])}</b><small>${esc(l[3])}</small></span><i class="lg-c">${l[0] === cur ? ic("check", 18, 2.2) : ""}</i></button>`).join("")}</div></div>`;
+    const close = () => { o.classList.add("out"); setTimeout(() => o.remove(), 160); document.removeEventListener("keydown", key); };
     const key = e => { if (e.key === "Escape") close(); };
     o.addEventListener("click", e => {
       if (e.target === o || e.target.closest(".lg-x")) return close();
       const b = e.target.closest("[data-l]"); if (!b) return;
-      const l = LANGS.find(x => x[0] === b.dataset.l);
-      try { localStorage.setItem("nt.lang", l[0]); } catch (er) {}
-      close(); U.toast("Language set to " + l[2], "ok"); if (onPick) onPick(l);
+      const l = LANGS.find(x => x[0] === b.dataset.l); if (!l) return;
+      try { U.buzz && U.buzz(10); } catch (er) {}
+      o.querySelectorAll(".lg-r").forEach(x => { x.classList.toggle("on", x === b); x.querySelector(".lg-c").innerHTML = x === b ? ic("check", 18, 2.2) : ""; });
+      setTimeout(close, 120);
+      if (l[0] !== cur && window.I18N) I18N.set(l[0]);
+      if (onPick) onPick(l);
     });
     document.addEventListener("keydown", key); document.body.appendChild(o);
     const on = o.querySelector(".on"); if (on) on.scrollIntoView({block: "center"});
