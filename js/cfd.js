@@ -412,16 +412,16 @@ function editTpSl(id, after){
   });
 }
 /* ---------- confirmation sheets (open / close) with a live price ---------- */
-function confirmSheet({kind, title, rows, note, ok, tone: tn, live}){
-  if (!confOn(kind)) return Promise.resolve(true);
+function confirmSheet({kind, title, rows, note, ok, tone: tn, live, force}){
+  if (!force && !confOn(kind)) return Promise.resolve(true);
   return new Promise(res => {
     let done = false, iv = 0; const fin = v => { if (done) return; done = true; clearInterval(iv); res(v); };
     U.sheet(title, `<div class="cf-rows cf-cfm">${rows.map(([k, v, a]) => `<div><span>${esc(k)}</span><b class="num"${a ? ` data-cl="${a}"` : ""}>${v}</b></div>`).join("")}</div>
       ${note ? `<p class="cf-fine" style="text-align:left">${note}</p>` : ""}
-      <label class="cf-skip"><input type="checkbox" id="cfSkipX"><span>Don't ask again<small>Turn it back on in Trade settings on this page</small></span></label>
+      ${force ? "" : `<label class="cf-skip"><input type="checkbox" id="cfSkipX"><span>Don't ask again<small>Turn it back on in Trade settings on this page</small></span></label>`}
       <div class="cf-btns"><button class="btn btn-ghost" data-no>Cancel</button><button class="btn ${tn === "up" ? "btn-up" : tn === "down" ? "btn-down" : "btn-primary"}" data-yes>${esc(ok)}</button></div>`, el => {
       el.querySelector("[data-no]").onclick = () => { buzz(6); fin(false); U.closeLayer(); };
-      el.querySelector("[data-yes]").onclick = () => { if (el.querySelector("#cfSkipX").checked) setConf(kind, false); fin(true); U.closeLayer(); };
+      el.querySelector("[data-yes]").onclick = () => { const sk = el.querySelector("#cfSkipX"); if (sk && sk.checked) setConf(kind, false); fin(true); U.closeLayer(); };
       if (live){ const tickF = () => { if (!el.isConnected || done){ clearInterval(iv); return; } const v = live(); for (const k in v){ const x = el.querySelector(`[data-cl="${k}"]`); if (x){ x.innerHTML = v[k]; } } }; tickF(); iv = setInterval(tickF, 400); }
     }, () => fin(false));
   });
@@ -441,6 +441,22 @@ function guideHTML(){
     ${st(3, "Tap Sell or Buy", "Buy if you think the price goes up, Sell if you think it goes down. Add TP / SL if you wish.", g3)}
     ${st(4, "Track and close", "Your trade shows on the chart with live PnL and in Positions, where you can modify or close it.", g4)}
   </ol></section>`;
+}
+
+/* x on the home "Open positions" card: always asks, shows the live PnL, closes the whole position */
+async function quickClose(id){
+  const p = D().positions.find(x => x.id === id); if (!p) return; const pd = SP[p.sym], buy = p.side === "buy";
+  const q0 = quote(p.sym); if (!q0 || !q0.live){ buzz("err"); toast(q0 && q0.closed ? "Market closed: You can close once it reopens" : "Price not live: Try again in a moment", "bad"); return; }
+  buzz(8);
+  const ok = await confirmSheet({kind: "cfdClose", force: true, title: `Close ${p.sym}`, ok: "Close position", tone: "primary",
+    rows: [["Position", `<span class="${buy ? "up" : "dn"}">${buy ? "Buy" : "Sell"}</span> ${lotTxt(p.lots)} lot · 1:${p.lev}`], ["Entry", px(p.entry, pd.dp)], ["Close price", "--", "px"], ["Est. PnL", "--", "pl"], ["ROI", "--", "roi"]],
+    note: `Closes the whole position at the ${buy ? "Sell (Bid)" : "Buy (Ask)"} price; the fill can differ by a point or two (slippage).`,
+    live: () => { const q = quote(p.sym); if (!q) return {}; const at = closePx(p, q), v = pnlAt(p, at); return {px: px(at, pd.dp), pl: `<span class="${cls(v)}">${sg(v)} USDT</span>`, roi: `<span class="${cls(v)}">${sg(p.margin > 0 ? v / p.margin * 100 : 0)}%</span>`}; }});
+  if (!ok) return;
+  const r = closePos(id, "manual", slipPts());
+  if (r && r.err){ buzz("err"); toast(r.err, "bad"); return; }
+  if (!r || !r.h) return; tone("close"); buzz("close");
+  toast(`Closed ${r.h.sym} at ${px(r.h.close, pd.dp)} (${slipTxt(r.h.slip)}): ${sg(r.h.pnl)} USDT`, r.h.pnl >= 0 ? "ok" : "bad");
 }
 
 /* ======================================================================= HOME (#/cfd) ======================================================================= */
@@ -476,7 +492,7 @@ function homePage(){
     const box = q$("#cfHPos"), P = D().positions; if (!box) return;
     const sig = P.map(p => p.id).join(",");
     if (sig !== hSig){ hSig = sig; box.hidden = !P.length;
-      box.innerHTML = P.length ? `<div class="cf-hp-h"><b>Open positions (${P.length})</b><span>Floating PnL <b class="num" data-hfl>--</b></span></div>` + P.slice().reverse().slice(0, 5).map(p => `<button type="button" class="cf-hp" data-sym="${p.sym}" data-hp="${p.id}"><span class="cf-ic">${icon(p.sym, 24)}</span><span class="cf-nm"><b>${p.sym}</b><small><i class="cf-sd ${p.side === "buy" ? "buy" : "sell"}">${p.side === "buy" ? "BUY" : "SELL"}</i> ${fmt(p.lots, 2)} lot</small></span><b class="num" data-hpl>--</b>${ic("chev", 14, 2)}</button>`).join("") : ""; }
+      box.innerHTML = P.length ? `<div class="cf-hp-h"><b>Open positions (${P.length})</b><span>Floating PnL <b class="num" data-hfl>--</b></span></div>` + P.slice().reverse().slice(0, 5).map(p => `<div class="cf-hp" data-hp="${p.id}"><button type="button" class="cf-hp-go" data-sym="${p.sym}"><span class="cf-ic">${icon(p.sym, 24)}</span><span class="cf-nm"><b>${p.sym}</b><small><i class="cf-sd ${p.side === "buy" ? "buy" : "sell"}">${p.side === "buy" ? "BUY" : "SELL"}</i> ${fmt(p.lots, 2)} lot</small></span><b class="num" data-hpl>--</b></button><button type="button" class="cf-hp-x" data-hpx="${p.id}" aria-label="Close ${p.sym} position">${ic("x", 14, 2.4)}</button></div>`).join("") : ""; }
     if (!P.length) return;
     let fl = 0; P.forEach(p => { const q = quote(p.sym), v = q ? pnlAt(p, closePx(p, q)) : 0; fl += v; const e = box.querySelector(`[data-hp="${p.id}"] [data-hpl]`); if (e){ e.textContent = sg(v) + " USDT"; e.className = "num " + cls(v); } });
     const f = box.querySelector("[data-hfl]"); if (f){ f.textContent = sg(fl) + " USDT"; f.className = "num " + cls(fl); }
@@ -493,6 +509,7 @@ function homePage(){
       if ((b = t.closest("[data-learn]"))) return learn(b.dataset.learn);
       if ((b = t.closest("[data-dot]"))){ buzz(6); banHold = Date.now(); return goSlide(+b.dataset.dot, true); }
       if ((b = t.closest("[data-cat]"))){ buzz(6); if (b.dataset.cat !== cat) setCat(b.dataset.cat); return; }
+      if ((b = t.closest("[data-hpx]"))){ buzz(6); return quickClose(b.dataset.hpx); }
       if ((b = t.closest("[data-sym]"))){ buzz(6); try { sessionStorage.setItem("cfd_sym", b.dataset.sym); } catch {} location.hash = "#/cfd/" + b.dataset.sym; return; }
       if ((b = t.closest(".cf-q"))){ const f = H[b.dataset.h]; if (f){ buzz(6); const r = f(SP.XAUUSD); tipFn(r[0], r[1]); } }
     });
@@ -753,9 +770,12 @@ function pairPage(sym){
           const lots = k / 100, f = n > 1 ? (k - 1) / (n - 1) * 100 : 100, q = quote(p.sym);
           $("[data-cl]").textContent = fmt(lots, 2) + " lot"; $("[data-crm]").textContent = fmt((n - k) / 100, 2) + " lot";
           $("[data-cfl]").style.width = f + "%"; $("[data-cth]").style.left = f + "%"; if (+r.value !== k) r.value = k;
-          el.querySelectorAll("[data-cq]").forEach(b => b.classList.toggle("on", Math.max(1, Math.round(n * +b.dataset.cq / 100)) === k));
+          { /* only the chip that matches the slider (nearest one if two round to the same lots) is lit */
+            const hit = [...el.querySelectorAll("[data-cq]")].filter(b => Math.max(1, Math.round(n * +b.dataset.cq / 100)) === k);
+            const best = hit.sort((x, y) => Math.abs(k / n * 100 - +x.dataset.cq) - Math.abs(k / n * 100 - +y.dataset.cq))[0];
+            el.querySelectorAll("[data-cq]").forEach(b => b.classList.toggle("on", b === best)); }
           $("[data-yes]").textContent = k >= n ? "Close position" : `Close ${fmt(lots, 2)} lot`;
-          if (q){ const at = closePx(p, q), v = Math.max(pnlAt(p, at) * k / n, -p.margin * k / n); $("[data-cpx]").textContent = px(at, pd.dp); const e = $("[data-cpl]"); e.textContent = sg(v) + " USDT"; e.className = "num " + cls(v); }
+          if (q){ const at = closePx(p, q), v = pnlAt(p, at) * k / n;       /* same live PnL as the position row (not capped at margin) */ $("[data-cpx]").textContent = px(at, pd.dp); const e = $("[data-cpl]"); e.textContent = sg(v) + " USDT"; e.className = "num " + cls(v); }
         };
         r.oninput = () => { const v = Math.max(1, Math.min(n, Math.round(+r.value))); if (v !== k){ k = v; buzz(5); paint(); } };
         el.querySelectorAll("[data-cq]").forEach(b => b.onclick = () => { buzz(6); k = Math.max(1, Math.round(n * +b.dataset.cq / 100)); paint(); });

@@ -60,11 +60,32 @@ export function routes(R, ctx){
   let UCI = false;   /* v8.5.2: index on the invite code, so a referral lookup does not read every user */
   async function ownerOf(db, code){ if (!code) return null; if (!UCI){ UCI = true; await db.prepare("CREATE INDEX IF NOT EXISTS users_code ON users(json_extract(extra, '$.code'))").run().catch(() => {}); } return await db.prepare("SELECT * FROM users WHERE json_extract(extra, '$.code') = ? AND role != 'admin' LIMIT 1").bind(code).first(); }
 
+  const REF_PRODUCTS = new Set(["fut", "spot", "cfd"]);
+  let RPT = false;
+  async function refPayTable(db){ if (RPT) return; await db.prepare("CREATE TABLE IF NOT EXISTS ref_pay (code TEXT NOT NULL, d TEXT NOT NULL, amt REAL NOT NULL, t INTEGER NOT NULL, PRIMARY KEY (code, d))").run(); RPT = true; }
+  /* v8.6: once a day (00:00 UTC) credit each referrer's accrued commission to the FUNDING wallet. One batch per referrer: every ref_comm row must move, the ref_pay row (code, day) must be new, else nothing is paid (safe to run twice). */
+  async function refPayCron(env, force){
+    const db = env.DB, nowD = new Date(); if (!force && !(nowD.getUTCHours() === 0 && nowD.getUTCMinutes() < 5)) return 0;
+    await refPayTable(db);
+    const day = new Date(nowD.getTime() - 36e5).toISOString().slice(0, 10), codes = (await db.prepare("SELECT DISTINCT code FROM ref_comm WHERE earned - paid > 0.000001 LIMIT 300").all()).results; let n = 0;
+    for (const {code} of codes){
+      try {
+        const o = await ownerOf(db, code); if (!o) continue;
+        const rows = (await db.prepare("SELECT aid, earned, paid FROM ref_comm WHERE code = ? AND earned - paid > 0.000001").bind(code).all()).results; if (!rows.length) continue;
+        const due = rows.map(r => ({r, d: r6(r.earned - r.paid)})), tot = r6(due.reduce((a, x) => a + x.d, 0)); if (!(tot >= .01)) continue;
+        const st = due.map(x => db.prepare("UPDATE ref_comm SET paid = paid + ? WHERE code = ? AND aid = ? AND paid = ?").bind(x.d, code, x.r.aid, x.r.paid));
+        st.push(db.prepare("INSERT OR IGNORE INTO ref_pay (code, d, amt, t) VALUES (?, ?, ?, ?)").bind(code, day, tot, now()));
+        if (await atomicMove(db, st, [{uid: o.id, w: "funding", amt: tot, kind: "referral", ref: code, note: "Referral commission · " + day}])){ n++; await notify(db, o.id, "Referral commission", `+${tot} USDT from your friends' trading fees (${day})`, "ok", "#/referral"); }
+      } catch {}
+    }
+    return n;
+  }
+  ctx.__refPayCron = refPayCron;
   async function recordActivity(db, uid, p, vol, fee = 0, n = 1, w = 0){
     vol = +vol || 0; fee = +fee || 0;
     await db.prepare("INSERT INTO act_tot (uid, p, v, f, n, w) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(uid, p) DO UPDATE SET v = v + excluded.v, f = f + excluded.f, n = n + excluded.n, w = CASE WHEN ? = 'earn' THEN MAX(w, excluded.w) ELSE w + excluded.w END")
       .bind(uid, p, vol, fee, n, w, p).run();
-    if (!(fee > 0)) return;
+    if (!(fee > 0) || !REF_PRODUCTS.has(p)) return;   /* v8.6: commission only on products that really charge a fee (Futures, Spot, CFD); volume above still counts for Rewards */
     try {
       const u = await db.prepare("SELECT ref FROM users WHERE id = ?").bind(uid).first(); const code = u && String(u.ref || "").toUpperCase(); if (!code) return;
       const o = await ownerOf(db, code); if (!o || o.id === uid) return;
@@ -72,13 +93,8 @@ export function routes(R, ctx){
       let rate = c.over[o.id] != null && c.over[o.id] !== "" && +c.over[o.id] >= 0 ? +c.over[o.id] : null;
       if (rate == null){ const fr = await friends(db, code, o.id); rate = fr.filter(f => isValid(f, c)).length >= c.need ? c.boost : c.base; }
       const v = r6(fee * rate / 100); if (!(v > 0)) return;
+      /* v8.6: the commission only accrues here; refPayCron credits it once a day (00:00 UTC) to the Funding wallet */
       await db.prepare("INSERT INTO ref_comm (code, aid, earned, paid) VALUES (?, ?, ?, 0) ON CONFLICT(code, aid) DO UPDATE SET earned = earned + excluded.earned").bind(code, uid, v).run();
-      const row = await db.prepare("SELECT earned, paid FROM ref_comm WHERE code = ? AND aid = ?").bind(code, uid).first();
-      const due = Math.floor((row.earned - row.paid) * 100 + 1e-6) / 100;
-      if (due >= .01){
-        /* v8.5.4 mark paid + credit in one batch */
-        if (await atomicMove(db, db.prepare("UPDATE ref_comm SET paid = paid + ? WHERE code = ? AND aid = ? AND paid = ?").bind(due, code, uid, row.paid), [{uid: o.id, w: "spot", amt: due, kind: "referral", ref: code, note: "Referral commission"}])){ await notify(db, o.id, "Referral commission", `+${due} USDT from your friends' trading fees`, "ok", "#/referral"); }
-      }
     } catch {}
   }
   ctx.recordActivity = recordActivity;
@@ -611,7 +627,7 @@ export function routes(R, ctx){
     if (code) cm[code] = {earned: r6(mine.reduce((a, x) => a + x.earned, 0)), paid: r6(mine.reduce((a, x) => a + x.paid, 0)), by: Object.fromEntries(mine.map(x => [x.aid, x.earned]))};
     fr.forEach(f => { by[f.id] = {vol: f.vol, fee: f.fee, dep: f.dep, p: f.p, t: f.createdAt}; });
     const sum = (await db.prepare("SELECT kind, SUM(amt) s FROM rw_log WHERE uid = ? GROUP BY kind").bind(uid).all()).results, sm = {cash: 0, bonus: 0}; sum.forEach(x => { sm[x.kind] = r2(x.s); });
-    return {tot, by, comm: cm, refs: fr.map(f => ({id: f.id, name: f.name, email: f.email, createdAt: f.createdAt})), valid,
+    return {tot, by, comm: cm, refs: fr.map(f => ({id: f.id, name: f.name, createdAt: f.createdAt})), valid,
       rx: {claimed: Object.fromEntries(claims.map(c => [c.id, TASKS.find(t => t.id === c.id && t.type === "once") ? c.t : c.units])), day: {d: dkey, amt: Object.fromEntries(days.map(x => [x.id, x.amt]))}, log, sum: sm}, bonus, balances: bal};
   }
   function metric(m, tot, valid){
@@ -624,6 +640,18 @@ export function routes(R, ctx){
     }
   }
   R["rewards/state"] = async ({db, me}) => rwState(db, me);
+  /* v8.6: referral dashboard for the signed-in referrer only: totals, daily payouts, own friends (nickname only, never the email) */
+  R["rewards/refstats"] = async ({db, me}) => {
+    const uid = me.id, code = codeOf(me) || String(P(me.extra, {}).code || "").toUpperCase(), rc = await refCfg(db);
+    if (!code) return {code: "", totals: {earned: 0, paid: 0, pending: 0}, pays: [], friends: []};
+    await refPayTable(db);
+    const fr = await friends(db, code, uid), mine = (await db.prepare("SELECT earned, paid FROM ref_comm WHERE code = ?").bind(code).all()).results;
+    const earned = r6(mine.reduce((a, x) => a + x.earned, 0)), paid = r6(mine.reduce((a, x) => a + x.paid, 0));
+    const pays = (await db.prepare("SELECT d, amt, t FROM ref_pay WHERE code = ? ORDER BY d DESC LIMIT 60").bind(code).all()).results;
+    const valid = fr.filter(f => isValid(f, rc)).length;
+    return {code, totals: {earned, paid, pending: Math.max(0, r6(earned - paid))}, pays, valid, need: rc.need, base: rc.base, boost: rc.boost, nextPayUtc: "00:00",
+      friends: fr.map(f => ({name: String(f.name || "Friend"), joined: f.createdAt, dep: f.dep, vol: f.vol, p: f.p, comm: f.comm, valid: isValid(f, rc)})).sort((a, b) => b.joined - a.joined)};
+  };
   R["rewards/claim"] = async ({db, body, me}) => {
     real(me); const tk = TASKS.find(x => x.id === String(body.id || "")); if (!tk) throw new E("Reward not found");
     await limit(db, "rw:" + me.id, 40, 60e3);
@@ -830,7 +858,7 @@ export function routes(R, ctx){
     const db = env.DB, rows = (await db.prepare("SELECT k FROM tkv WHERE k LIKE 'bx:%' AND t <= ? LIMIT 20").bind(now()).all()).results;
     for (const r of rows){ const [, uid, w] = r.k.split(":"); if (uid && w) try { await bonusExpire(db, uid, w); } catch {} }
   }
-  ctx.__more = {predictCron, earnCron, bonusCron, copyCron};
+  ctx.__more = {predictCron, earnCron, bonusCron, copyCron, refPayCron};
   /* admin: one overview for the user page */
   R["admin/moreuser"] = async ({db, body, me}) => {
     adm(me); const uid = String(body.uid || "");
@@ -845,4 +873,5 @@ export async function cron(env, ctx, minute){
   try { await ctx.__more.earnCron(env); } catch (e) { console.log("earnCron", e && e.message); }
   try { await ctx.__more.bonusCron(env); } catch (e) { console.log("bonusCron", e && e.message); }
   try { await ctx.__more.copyCron(env); } catch (e) { console.log("copyCron", e && e.message); }
+  try { await ctx.__more.refPayCron(env); } catch (e) { console.log("refPayCron", e && e.message); }
 }

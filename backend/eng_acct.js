@@ -1,10 +1,14 @@
 /* v8.0 Account security + admin logs (Real / cloud accounts). Tables: backend/schema_acct.sql (also created on first use).
-   User:  auth/sec, auth/password, auth/recovery (new recovery code), auth/recover (OPEN: forgot password with the recovery code),
-          auth/2fa/setup | enable | disable (Google Authenticator, TOTP 30 s / 6 digits), auth/sessions, auth/revoke, auth/activity,
-          rewards/checkin (Real daily check-in, amounts from Admin -> Rewards).
-   Guards (wrappers, registered last so every route exists): 2FA code on login and on withdrawals, 24 h withdrawal pause after a
-          password change / recovery / 2FA off, login + signup history, admin audit log on every admin change.
-   App errors: log/err (OPEN, rate limited) -> admin/logs. A route answers 428 when it needs the 2FA code: js/cloud.js asks for it and retries. */
+   User:  auth/sec, auth/password, auth/recovery (backup keys), auth/recover (OPEN: forgot password with the backup code),
+          auth/fundpass (set / change the 6-digit Fund Password), auth/sessions, auth/revoke, auth/activity (login history with IP + place),
+          auth/delete (delete account, only when everything is zero), rewards/checkin (Real daily check-in, amounts from Admin -> Rewards).
+   Admin: admin/wdctl (per-user "withdrawals stopped" + message + limits), admin/userlog (a user's login history), admin/logs.
+   v8.6: Google Authenticator was removed. The Fund Password (6 digits, PBKDF2 like the login password) is needed for Real withdrawals,
+          cancelling a Locked Earn early and the sensitive admin routes (needFundPass). A route answers 428 when it needs it: js/cloud.js asks and retries
+          with body.fundpass. 5 wrong tries lock it for 30 minutes.
+   Guards (wrappers, registered last so every route exists): per-user withdraw stop / limits, 24 h withdrawal pause after a password /
+          fund password change / recovery, login + signup history (with Cloudflare country / region / city), admin audit log on every admin change.
+   App errors: log/err (OPEN, rate limited) -> admin/logs. */
 const now = () => Date.now();
 const DAY = 864e5, LOCK = DAY;
 const hex = u => [...new Uint8Array(u)].map(x => x.toString(16).padStart(2, "0")).join("");
@@ -14,55 +18,43 @@ const sha = async s => hex(await crypto.subtle.digest("SHA-256", new TextEncoder
 const P = (s, d) => { try { const v = JSON.parse(s); return v == null ? d : v; } catch { return d; } };
 const r2 = v => Math.round((+v || 0) * 100) / 100;
 
-/* ---------- TOTP (RFC 6238) ---------- */
-const B32 = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
-function b32enc(u8){ let bits = 0, val = 0, out = ""; for (const b of u8){ val = ((val << 8) | b) & 0xffff; bits += 8; while (bits >= 5){ out += B32[(val >>> (bits - 5)) & 31]; bits -= 5; } } if (bits > 0) out += B32[(val << (5 - bits)) & 31]; return out; }
-function b32dec(s){ let bits = 0, val = 0; const out = []; for (const c of String(s).toUpperCase()){ const i = B32.indexOf(c); if (i < 0) continue; val = ((val << 5) | i) & 0xffff; bits += 5; if (bits >= 8){ out.push((val >>> (bits - 8)) & 255); bits -= 8; } } return new Uint8Array(out); }
-async function hotp(key, step){
-  const k = await crypto.subtle.importKey("raw", key, {name: "HMAC", hash: "SHA-1"}, false, ["sign"]);
-  const m = new Uint8Array(8); let x = step; for (let i = 7; i >= 0; i--){ m[i] = x & 255; x = Math.floor(x / 256); }
-  const h = new Uint8Array(await crypto.subtle.sign("HMAC", k, m)), o = h[19] & 15;
-  return String((((h[o] & 127) << 24) | (h[o + 1] << 16) | (h[o + 2] << 8) | h[o + 3]) % 1e6).padStart(6, "0");
-}
-/* returns the matching step (> last) or 0 */
-async function totpOk(secret, code, last){
-  code = String(code || "").replace(/\D/g, ""); if (code.length !== 6) return 0;
-  const key = b32dec(secret), st = Math.floor(now() / 30000);
-  for (const d of [0, -1, 1]){ const s = st + d; if (s > last && await hotp(key, s) === code) return s; }
-  return 0;
-}
 /* secrets at rest: AES-GCM with a key from the SEED_KEY Worker secret (plain only when no secret is set, e.g. local dev) */
 async function aes(env){ if (!env.SEED_KEY) return null; const raw = await crypto.subtle.digest("SHA-256", new TextEncoder().encode("nt-totp|" + env.SEED_KEY)); return crypto.subtle.importKey("raw", raw, "AES-GCM", false, ["encrypt", "decrypt"]); }
 async function seal(env, s){ const k = await aes(env); if (!k) return "p1:" + s; const iv = crypto.getRandomValues(new Uint8Array(12)); return "e1:" + b64(iv) + ":" + b64(await crypto.subtle.encrypt({name: "AES-GCM", iv}, k, new TextEncoder().encode(s))); }
 async function open(env, v){ v = String(v || ""); if (v.startsWith("p1:")) return v.slice(3); if (!v.startsWith("e1:")) return ""; const [, iv, ct] = v.split(":"); const k = await aes(env); if (!k) return ""; return new TextDecoder().decode(await crypto.subtle.decrypt({name: "AES-GCM", iv: ub64(iv)}, k, ub64(ct))); }
 
 /* ---------- tables ---------- */
-let READY = false;
-async function ensure(db){
-  if (READY) return; READY = true;
-  try { await db.batch([
-    db.prepare("CREATE TABLE IF NOT EXISTS acct (uid TEXT PRIMARY KEY, tfa TEXT DEFAULT '', tfa_on INTEGER NOT NULL DEFAULT 0, tfa_step INTEGER NOT NULL DEFAULT 0, rec TEXT DEFAULT '', wd_lock INTEGER NOT NULL DEFAULT 0, pw_at INTEGER NOT NULL DEFAULT 0, t INTEGER NOT NULL DEFAULT 0)"),
-    db.prepare("CREATE TABLE IF NOT EXISTS acct_log (id INTEGER PRIMARY KEY AUTOINCREMENT, uid TEXT NOT NULL, kind TEXT NOT NULL, ip TEXT DEFAULT '', cc TEXT DEFAULT '', dev TEXT DEFAULT '', t INTEGER NOT NULL)"),
-    db.prepare("CREATE INDEX IF NOT EXISTS acct_log_uid ON acct_log(uid, id)"),
-    db.prepare("CREATE TABLE IF NOT EXISTS audit (id INTEGER PRIMARY KEY AUTOINCREMENT, uid TEXT NOT NULL, path TEXT NOT NULL, info TEXT DEFAULT '', ip TEXT DEFAULT '', t INTEGER NOT NULL)"),
-    db.prepare("CREATE INDEX IF NOT EXISTS audit_t ON audit(t)"),
-    db.prepare("CREATE TABLE IF NOT EXISTS errlog (id INTEGER PRIMARY KEY AUTOINCREMENT, h TEXT NOT NULL UNIQUE, uid TEXT DEFAULT '', msg TEXT NOT NULL, src TEXT DEFAULT '', page TEXT DEFAULT '', ver TEXT DEFAULT '', ua TEXT DEFAULT '', n INTEGER NOT NULL DEFAULT 1, t0 INTEGER NOT NULL, t INTEGER NOT NULL)"),
-    db.prepare("CREATE INDEX IF NOT EXISTS errlog_t ON errlog(t)"),
-    db.prepare("CREATE TABLE IF NOT EXISTS rw_ci (uid TEXT NOT NULL, d TEXT NOT NULL, amt REAL NOT NULL, w TEXT NOT NULL, t INTEGER NOT NULL, PRIMARY KEY (uid, d))")]); }
-  catch { READY = false; }
-  try { await db.prepare("ALTER TABLE acct ADD COLUMN rec_enc TEXT DEFAULT ''").run(); } catch {}   /* v8.2: backup code kept encrypted so the owner can see it again */
+let READY = null;
+function ensure(db){
+  return READY || (READY = (async () => {
+    try { await db.batch([
+      db.prepare("CREATE TABLE IF NOT EXISTS acct (uid TEXT PRIMARY KEY, tfa TEXT DEFAULT '', tfa_on INTEGER NOT NULL DEFAULT 0, tfa_step INTEGER NOT NULL DEFAULT 0, rec TEXT DEFAULT '', wd_lock INTEGER NOT NULL DEFAULT 0, pw_at INTEGER NOT NULL DEFAULT 0, t INTEGER NOT NULL DEFAULT 0, rec_enc TEXT DEFAULT '', fp TEXT DEFAULT '', fp_at INTEGER NOT NULL DEFAULT 0)"),
+      db.prepare("CREATE TABLE IF NOT EXISTS acct_log (id INTEGER PRIMARY KEY AUTOINCREMENT, uid TEXT NOT NULL, kind TEXT NOT NULL, ip TEXT DEFAULT '', cc TEXT DEFAULT '', dev TEXT DEFAULT '', t INTEGER NOT NULL, region TEXT DEFAULT '', city TEXT DEFAULT '')"),
+      db.prepare("CREATE INDEX IF NOT EXISTS acct_log_uid ON acct_log(uid, id)"),
+      db.prepare("CREATE TABLE IF NOT EXISTS audit (id INTEGER PRIMARY KEY AUTOINCREMENT, uid TEXT NOT NULL, path TEXT NOT NULL, info TEXT DEFAULT '', ip TEXT DEFAULT '', t INTEGER NOT NULL)"),
+      db.prepare("CREATE INDEX IF NOT EXISTS audit_t ON audit(t)"),
+      db.prepare("CREATE TABLE IF NOT EXISTS errlog (id INTEGER PRIMARY KEY AUTOINCREMENT, h TEXT NOT NULL UNIQUE, uid TEXT DEFAULT '', msg TEXT NOT NULL, src TEXT DEFAULT '', page TEXT DEFAULT '', ver TEXT DEFAULT '', ua TEXT DEFAULT '', n INTEGER NOT NULL DEFAULT 1, t0 INTEGER NOT NULL, t INTEGER NOT NULL)"),
+      db.prepare("CREATE INDEX IF NOT EXISTS errlog_t ON errlog(t)"),
+      db.prepare("CREATE TABLE IF NOT EXISTS wd_ctl (uid TEXT PRIMARY KEY, stop INTEGER NOT NULL DEFAULT 0, msg TEXT DEFAULT '', max_req REAL NOT NULL DEFAULT 0, max_day REAL NOT NULL DEFAULT 0, t INTEGER NOT NULL DEFAULT 0)"),
+      db.prepare("CREATE TABLE IF NOT EXISTS rw_ci (uid TEXT NOT NULL, d TEXT NOT NULL, amt REAL NOT NULL, w TEXT NOT NULL, t INTEGER NOT NULL, PRIMARY KEY (uid, d))")]); }
+    catch { READY = null; return; }
+    /* older databases: add the newer columns (harmless when they exist) */
+    for (const q of ["ALTER TABLE acct ADD COLUMN rec_enc TEXT DEFAULT ''", "ALTER TABLE acct ADD COLUMN fp TEXT DEFAULT ''", "ALTER TABLE acct ADD COLUMN fp_at INTEGER NOT NULL DEFAULT 0",
+      "ALTER TABLE acct_log ADD COLUMN region TEXT DEFAULT ''", "ALTER TABLE acct_log ADD COLUMN city TEXT DEFAULT ''"]) try { await db.prepare(q).run(); } catch {}
+  })());
 }
-async function row(db, uid){ await ensure(db); return (await db.prepare("SELECT * FROM acct WHERE uid = ?").bind(uid).first()) || {uid, tfa: "", tfa_on: 0, tfa_step: 0, rec: "", wd_lock: 0, pw_at: 0}; }
+async function row(db, uid){ await ensure(db); return (await db.prepare("SELECT * FROM acct WHERE uid = ?").bind(uid).first()) || {uid, rec: "", wd_lock: 0, pw_at: 0, fp: "", fp_at: 0}; }
 async function put(db, uid, f){
   const cur = await row(db, uid), o = Object.assign({}, cur, f, {t: now()});
-  await db.prepare("INSERT OR REPLACE INTO acct (uid, tfa, tfa_on, tfa_step, rec, wd_lock, pw_at, t, rec_enc) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
-    .bind(uid, o.tfa || "", o.tfa_on ? 1 : 0, +o.tfa_step || 0, o.rec || "", +o.wd_lock || 0, +o.pw_at || 0, o.t, o.rec_enc || "").run();
+  await db.prepare("INSERT OR REPLACE INTO acct (uid, tfa, tfa_on, tfa_step, rec, wd_lock, pw_at, t, rec_enc, fp, fp_at) VALUES (?, '', 0, 0, ?, ?, ?, ?, ?, ?, ?)")
+    .bind(uid, o.rec || "", +o.wd_lock || 0, +o.pw_at || 0, o.t, o.rec_enc || "", o.fp || "", +o.fp_at || 0).run();
 }
 const ipOf = req => (req && req.headers.get("cf-connecting-ip")) || "";
-const ccOf = req => (req && req.headers.get("cf-ipcountry")) || "";
+const ccOf = req => ((req && ((req.cf && req.cf.country) || req.headers.get("cf-ipcountry"))) || "").toString().slice(0, 2).toUpperCase();
 const devOf = req => ((req && req.headers.get("user-agent")) || "").slice(0, 160);
-async function log(db, uid, kind, req){ try { await ensure(db); await db.prepare("INSERT INTO acct_log (uid, kind, ip, cc, dev, t) VALUES (?, ?, ?, ?, ?, ?)").bind(uid, kind, ipOf(req), ccOf(req), devOf(req), now()).run(); } catch {} }
-const maskIp = ip => !ip ? "" : ip.includes(":") ? ip.split(":").slice(0, 3).join(":") + ":…" : ip.split(".").slice(0, 2).join(".") + ".x.x";
+/* v8.6 place of the login from Cloudflare (request.cf): country code, region / state, city */
+const geoOf = req => { const c = (req && req.cf) || {}; return {cc: ccOf(req), region: String(c.region || "").slice(0, 60), city: String(c.city || "").slice(0, 60)}; };
+async function log(db, uid, kind, req){ try { await ensure(db); const g = geoOf(req); await db.prepare("INSERT INTO acct_log (uid, kind, ip, cc, dev, t, region, city) VALUES (?, ?, ?, ?, ?, ?, ?, ?)").bind(uid, kind, ipOf(req), g.cc, devOf(req), now(), g.region, g.city).run(); } catch {} }
 
 /* recovery code: 4 groups of 4 (no 0/O/1/I), 80 bits */
 const RC_AB = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
