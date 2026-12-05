@@ -3,6 +3,7 @@
 html body.lp-mode .app{max-width:none!important;padding:0!important}
 body.lp-mode .bnav,body.lp-mode .g-banner,body.lp-mode .guest-bar{display:none!important}
 body.lp-mode .view{animation:none}
+html[dir="rtl"] .lp{direction:ltr}
 .lp{--lp-max:1200px;--lp-g:max(16px,4vw);--lp-r:16px;--lp-rim:color-mix(in srgb,var(--text) 9%,transparent);--lp-sh:0 1px 2px rgba(0,0,0,.06),0 8px 24px -12px rgba(0,0,0,.18);
   position:relative;overflow-x:clip;color:var(--text);font-family:var(--font);font-size:16px;line-height:1.55;padding-bottom:env(safe-area-inset-bottom)}
 /* a slightly lighter dark for the landing page only */
@@ -59,16 +60,34 @@ html[data-theme="dark"] .lp-btn.glass{background:color-mix(in srgb,#fff 6%,trans
 .lp-tr{margin-left:auto;display:flex;align-items:center;gap:4px}
 .lp-dk{display:none!important}
 .lp-lw{position:relative}
-.lp-lng{display:inline-flex;align-items:center;width:auto;padding:0 10px;gap:6px;font-size:13px}
+.lp-lng{display:inline-flex;align-items:center;width:auto;padding:0 8px 0 9px;gap:6px;font-size:13px}
+.lp-lng svg{color:var(--muted);transform:rotate(90deg);transition:transform .2s}
+.lp-lng[aria-expanded="true"] svg{transform:rotate(-90deg)}
+.lp-lng [data-lflag]{display:grid}
 .lp-coin{border-radius:50%;flex:none;display:block}
 .lp-lng b{font-weight:800}
-.lp-pop{position:absolute;right:0;top:calc(100% + 8px);width:230px;max-height:min(70vh,460px);overflow:auto;padding:6px;border-radius:14px;background:var(--card);border:1px solid var(--line);box-shadow:var(--lp-sh);z-index:5}
-.lp-pop p{font-size:12.5px;font-weight:700;color:var(--muted);padding:8px 10px 6px}
-.lp-pop button{width:100%;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px 10px;border-radius:9px;font-size:14px;text-align:start}
-.lp-pop button:not(:disabled):hover{background:color-mix(in srgb,var(--text) 6%,transparent)}
-.lp-pop button.on{color:var(--brand);font-weight:700}
-.lp-pop button:disabled{cursor:default;color:var(--text-2)}
-.lp-pop small{font-size:12px;color:var(--muted)}
+.lp-flag{width:22px;height:auto;aspect-ratio:4/3;border-radius:3px;object-fit:cover;flex:none;display:block;box-shadow:0 0 0 1px color-mix(in srgb,var(--text) 12%,transparent)}
+.lp-lng .lp-flag{width:20px}
+.lp-pop{position:absolute;right:0;top:calc(100% + 8px);width:264px;padding:6px;border-radius:16px;z-index:5;transform-origin:top right;
+  background:var(--card);border:1px solid var(--line);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.4),0 18px 40px -16px rgba(0,0,0,.35);animation:lpPop .18s cubic-bezier(.2,.8,.2,1)}
+html[data-theme="dark"] .lp-pop{box-shadow:inset 0 1px 0 rgba(255,255,255,.06),0 18px 40px -16px rgba(0,0,0,.7)}
+.lp-pop.out{opacity:0;transform:scale(.96) translateY(-4px);transition:opacity .15s,transform .15s}
+.lp-poph{padding:8px 10px 8px}
+.lp-poph b{display:block;font-size:14px}
+.lp-poph small{display:block;font-size:12px;color:var(--muted);margin-top:1px}
+.lp-pl{max-height:min(60vh,420px);overflow-y:auto;overscroll-behavior:contain;display:grid;gap:2px;scrollbar-width:thin}
+.lp-pop button{width:100%;display:flex;align-items:center;gap:11px;padding:8px 10px;border-radius:10px;font-size:14px;text-align:start;transition:background-color .15s,transform .1s}
+.lp-pop button:hover{background:color-mix(in srgb,var(--text) 6%,transparent)}
+.lp-pop button:active{transform:scale(.98)}
+.lp-pop button>span{flex:1;min-width:0}
+.lp-pop button b{display:block;font-weight:600;font-size:14px}
+.lp-pop button small{display:block;font-size:11.5px;color:var(--muted)}
+.lp-pop button>svg{color:var(--brand);opacity:0;transform:scale(.6);transition:opacity .15s,transform .2s}
+.lp-pop button.on{background:var(--brand-soft)}
+.lp-pop button.on b{color:var(--brand);font-weight:700}
+.lp-pop button.on>svg{opacity:1;transform:none}
+@keyframes lpPop{from{opacity:0;transform:scale(.95) translateY(-6px)}}
 
 /* ---- drawer (mobile menu) ---- */
 .lp-drawer{position:fixed;inset:0;z-index:80}
@@ -432,7 +451,6 @@ html[data-theme="dark"] .lp-phone img.d{display:block}
 @media (max-width:374px){
   .lp-brand b{font-size:16px}
   .lp-lng b{display:none}
-  .lp-lng{padding:0;width:40px}
   .lp-row{gap:6px;padding:10px 6px}
   .lp-mk small{display:none}
   .lp-tick{width:190px}

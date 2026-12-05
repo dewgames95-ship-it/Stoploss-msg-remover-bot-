@@ -17,8 +17,12 @@ const REVIEWS = [
   ["Lucas B.", "Germany", 4, "Clean app, fast charts and Google Authenticator 2FA. It feels professional."],
   ["Ana G.", "Mexico", 5, "Up / Down with 30 second trades is perfect for quick practice sessions."]
 ];
-const LANGS = [["en", "English"], ["hi-en", "Hinglish"], ["hi", "हिंदी"], ["bn", "বাংলা"], ["zh-CN", "简体中文"], ["zh-TW", "繁體中文"], ["es", "Español"], ["pt", "Português"],
-  ["fr", "Français"], ["ru", "Русский"], ["uk", "Українська"], ["ar", "العربية"], ["vi", "Tiếng Việt"], ["id", "Bahasa Indonesia"], ["ja", "日本語"]];
+/* language list comes from js/i18n.js (20 languages). Picking one sets the APP language; this page itself stays English for now. */
+const LANGS = (window.I18N && I18N.LANGS) || window.LP_LANGS || [["en", "us", "English", "English"]];
+const langNow = () => { try { return (window.I18N && I18N.lang) || localStorage.getItem("nt.lang") || "en"; } catch (e) { return "en"; } };
+const lcode = c => c === "zh-TW" ? "TW" : c.split("-")[0].toUpperCase();
+const flag = (cc, n) => `<img class="lp-flag" src="assets/flags/l/${cc}.svg" alt="" width="${n}" height="${Math.round(n * .75)}" loading="lazy" decoding="async">`;
+const langRow = (l, cur) => `<button type="button" role="menuitemradio" aria-checked="${l[0] === cur}" class="${l[0] === cur ? "on" : ""}" data-pick="${l[0]}">${flag(l[1], 22)}<span><b${l[4] ? ' dir="rtl"' : ""}>${esc(l[2])}</b><small>${esc(l[3])}</small></span>${ic("check", 15)}</button>`;
 
 const app = () => (window.CONFIG && CONFIG.APP_NAME) || "NovaTrade";
 const nf = (v, o) => { try { return new Intl.NumberFormat("en-US", o).format(v); } catch { return String(v); } };
@@ -95,8 +99,8 @@ function html(){
     <button type="button" class="lp-brand" data-top aria-label="${esc(app())}, back to top">${logo(30)}<b>${esc(app())}</b></button>
     <nav class="lp-nav" aria-label="Sections">${NAV.map(([id, n]) => `<button type="button" data-to="${id}">${esc(n)}</button>`).join("")}</nav>
     <div class="lp-tr">${btn("ghost sm lp-dk", 'href="#/login"', "Log in")}${btn("pri sm lp-dk", 'href="#/register"', "Sign up")}
-      <div class="lp-lw"><button type="button" class="lp-ib lp-lng" data-lang aria-haspopup="true" aria-expanded="false" aria-label="Language">${ic("globe", 18)}<b>EN</b></button>
-        <div class="lp-pop" data-langpop hidden><p>Language</p>${LANGS.map(([c, n]) => `<button type="button" class="${c === "en" ? "on" : ""}" ${c === "en" ? "" : "disabled"}><span>${esc(n)}</span>${c === "en" ? ic("check", 15) : "<small>Soon</small>"}</button>`).join("")}</div></div>
+      <div class="lp-lw"><button type="button" class="lp-ib lp-lng" data-lang aria-haspopup="true" aria-expanded="false" aria-label="App language"><span data-lflag>${flag((LANGS.find(l => l[0] === langNow()) || LANGS[0])[1], 20)}</span><b data-lcode>${esc(lcode(langNow()))}</b>${ic("chev", 14)}</button>
+        <div class="lp-pop" data-langpop role="menu" aria-label="App language" hidden><div class="lp-poph"><b>App language</b><small>The app opens in the language you pick</small></div><div class="lp-pl">${LANGS.map(l => langRow(l, langNow())).join("")}</div></div></div>
       <button type="button" class="lp-ib" data-lpt aria-label="Switch theme">${ic(isDark() ? "sun" : "moon", 18)}</button>
       <button type="button" class="lp-ib lp-mb" data-menu aria-label="Open menu" aria-expanded="false">${ic("menu", 20)}</button></div></div></header>
 
@@ -188,7 +192,7 @@ function html(){
 }
 
 Pages.welcome = () => ({title: "Trade crypto, forex and gold", html: html(), mount(r){
-  document.body.classList.add("lp-mode", "no-nav");
+  document.body.classList.add("lp-mode", "no-nav"); document.documentElement.dir = "ltr";
   const md = document.querySelector('meta[name="description"]'); if (md) md.content = "Trade crypto, forex, gold and indices in one app. Live prices, pro charts, AI Copy Trading and a free 10,000 USDT Demo account.";
   const q = s => r.querySelector(s), all = s => r.querySelectorAll(s), off = [];
   const lp = q(".lp"); requestAnimationFrame(() => lp && lp.classList.add("go"));
@@ -226,7 +230,16 @@ Pages.welcome = () => ({title: "Trade crypto, forex and gold", html: html(), mou
   const go = route => { U.buzz && U.buzz(10); const h = "#/" + (route || "home"); if (window.Auth && Auth.startGuest) Auth.startGuest(h); else if (window.LP_GO) LP_GO(h); else location.hash = h; };
   const drawer = q("[data-drawer]"), pop = q("[data-langpop]"), lng = q("[data-lang]"), mb = q("[data-menu]");
   const setDrawer = on => { if (drawer.hidden === !on) return; drawer.hidden = !on; mb.setAttribute("aria-expanded", on); document.body.style.overflow = on ? "hidden" : ""; if (on){ const f = drawer.querySelector(".lp-dl"); f && f.focus(); } else mb.focus({preventScroll: true}); };
-  const setPop = on => { pop.hidden = !on; lng.setAttribute("aria-expanded", on); };
+  const setPop = on => { if (on === !pop.hidden) return; lng.setAttribute("aria-expanded", on);
+    if (on){ pop.hidden = false; pop.classList.remove("out"); const c = pop.querySelector(".on"); if (c) c.scrollIntoView({block: "nearest"}); }
+    else { pop.classList.add("out"); setTimeout(() => { if (pop.classList.contains("out")) pop.hidden = true; }, 150); } };
+  /* pick an app language: haptic, tick moves, small confirmation; the landing text stays English */
+  const pick = code => { const l = LANGS.find(x => x[0] === code); if (!l) return; buzz();
+    pop.querySelectorAll("[data-pick]").forEach(b => { const y = b.dataset.pick === code; b.classList.toggle("on", y); b.setAttribute("aria-checked", y); });
+    if (window.I18N) I18N.set(code); else { try { localStorage.setItem("nt.lang", code); } catch (e) {} }
+    q("[data-lflag]").innerHTML = flag(l[1], 20); q("[data-lcode]").textContent = lcode(code);
+    setTimeout(() => setPop(false), 160);
+    try { if (window.U && U.toast) U.toast("App language: " + l[2], "ok"); else if (window.LP_TOAST) LP_TOAST("App language: " + l[2] + ". The app opens in this language."); } catch (e) {} };
   const scrollTo = id => { const s = r.querySelector("#" + id); if (s) s.scrollIntoView({behavior: reduce ? "auto" : "smooth", block: "start"}); };
   const setTheme = d => { if (window.App && App.setTheme){ App.setTheme(d ? "dark" : "light"); try { (U.store.s.settings || {}).theme = d ? "dark" : "light"; U.store.save(); } catch {} } else document.documentElement.dataset.theme = d ? "dark" : "light"; };
   r.addEventListener("click", e => {
@@ -237,7 +250,8 @@ Pages.welcome = () => ({title: "Trade crypto, forex and gold", html: html(), mou
     if (t.closest("[data-top]")){ setDrawer(false); return window.scrollTo({top: 0, behavior: reduce ? "auto" : "smooth"}); }
     if (t.closest("[data-dclose]")) return setDrawer(false);
     if (t.closest("[data-menu]")) return setDrawer(drawer.hidden);
-    if (t.closest("[data-lang]")) return setPop(pop.hidden);
+    const pk = t.closest("[data-pick]"); if (pk) return pick(pk.dataset.pick);
+    if (t.closest("[data-lang]")){ buzz(); return setPop(pop.hidden); }
     const th = t.closest("[data-lpt]"); if (th){ const d = !isDark(); setTheme(d); th.innerHTML = ic(d ? "sun" : "moon", 18); return; }
     const rv = t.closest("[data-rv]"); if (rv){ const box = q("[data-revs]"), c = box.firstElementChild; box.scrollBy({left: +rv.dataset.rv * (c ? c.getBoundingClientRect().width + 14 : box.clientWidth), behavior: reduce ? "auto" : "smooth"}); return; }
     if (t.closest(".lp-drawer a")) setDrawer(false);
@@ -277,6 +291,6 @@ Pages.welcome = () => ({title: "Trade crypto, forex and gold", html: html(), mou
     box.addEventListener("keydown", e => { if (e.key === "ArrowRight" || e.key === "ArrowLeft"){ e.preventDefault(); q(`[data-rv="${e.key === "ArrowRight" ? 1 : -1}"]`).click(); } });
   }
   this._off = off; this._io = io;
-}, unmount(){ document.body.classList.remove("lp-mode"); document.body.style.overflow = ""; (this._off || []).forEach(f => f()); try { this._io && this._io.disconnect(); } catch {} }});
+}, unmount(){ document.body.classList.remove("lp-mode"); try { document.documentElement.dir = window.I18N ? I18N.dir() : "ltr"; } catch (e) {} document.body.style.overflow = ""; (this._off || []).forEach(f => f()); try { this._io && this._io.disconnect(); } catch {} }});
 Pages.landing = Pages.welcome;
 })();

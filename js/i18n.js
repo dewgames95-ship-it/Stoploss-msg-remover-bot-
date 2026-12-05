@@ -144,7 +144,7 @@ function load(c){
 function dirOf(c){ const l = byCode(c); return l && l[4] === "rtl" ? "rtl" : "ltr"; }
 function applyHtml(c){
   const h = document.documentElement; h.lang = c === "hi-en" ? "en-IN" : c;
-  h.dir = isAdmin() ? "ltr" : dirOf(c);
+  h.dir = isAdmin() || (document.body && document.body.classList.contains("lp-mode")) ? "ltr" : dirOf(c);   /* admin and landing stay LTR */
   h.classList.toggle("rtl", h.dir === "rtl");
 }
 function translateAll(){ if (document.body){ walk(document.body); fixTitle(); } }
@@ -164,6 +164,7 @@ function set(c){
     if (!v || matchMedia("(prefers-reduced-motion: reduce)").matches) return use(c, d);
     v.classList.add("i18n-fade"); setTimeout(() => { use(c, d); requestAnimationFrame(() => v.classList.remove("i18n-fade")); }, 140);
   };
+  if (document.body && document.body.classList.contains("lp-mode")){ lang = c; applyHtml(c); dict = c === "en" ? null : cached(c); on = !!dict; if (c !== "en" && !dict) load(c).then(j => { if (lang === c && j){ dict = j; on = true; } }); return Promise.resolve(); }   /* landing: just remember it */
   if (c === "en") return Promise.resolve(swap(null));
   const d = cached(c); if (d){ swap(d); return Promise.resolve(); }
   document.documentElement.classList.add("i18n-wait");
@@ -183,7 +184,7 @@ function boot(){
 }
 if (document.body) boot(); else document.addEventListener("DOMContentLoaded", boot, {once: true});
 /* admin panel stays English and left-to-right */
-addEventListener("hashchange", () => { applyHtml(lang); if (!isAdmin() && on) translateAll(); });
+addEventListener("hashchange", () => setTimeout(() => { applyHtml(lang); if (!isAdmin() && on) translateAll(); }, 0));
 
 window.I18N = {
   LANGS, get lang(){ return lang; }, set, t: s => tr(String(s)) || String(s),
