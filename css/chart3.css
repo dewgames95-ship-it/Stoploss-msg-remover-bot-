@@ -363,3 +363,6 @@ html body .lqbox.sm{width:auto;padding:3px 5px 4px}
 /* v7.6: last-price dotted line only between the live candle and the price axis (Binance style) */
 .ovl2 .plive{position:absolute;height:0;border-top:1px dashed #B7BDC6;pointer-events:none;z-index:1}
 html[data-theme="light"] .ovl2 .plive{border-top-color:#474D57}
+/* v8.6 LIQ indicator: smaller box and detail window */
+html:root[data-theme] .lqbox:not(.sm){min-width:108px;max-width:min(160px,44vw)}
+html body .lqpop{width:min(250px,calc(100% - 78px));max-height:min(62%,320px);font-size:11.5px}

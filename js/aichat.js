@@ -105,7 +105,7 @@ const ROUTES = {
   profile:["Profile", "Your stats, account and security.", "users"], support:["Support", "Contact us or browse quick help.", "headset"], copy:["Copy Trading", "Follow verified traders with a single tap.", "users"],
   predict:["Prediction", "Event markets with live odds.", "predict"], racer:["Money Game", "A fast arcade game with real rewards.", "car"], history:["History", "All your past trades and orders.", "history"],
   referral:["Referral", "Invite friends and earn commission.", "share"], about:["About", "About the app and data sources.", "info"], community:["Community", "Chat with other traders.", "chat"],
-  pnl:["PnL Analysis", "Profit and loss breakdown by period.", "chart"], security:["Security", "Password, Google Authenticator 2FA, backup code and signed-in devices.", "lock"],
+  pnl:["PnL Analysis", "Profit and loss breakdown by period.", "chart"], security:["Security", "Fund Password, password, backup keys, devices and login history.", "lock"],
   vip:["VIP", "Your VIP level, fee discounts and benefits.", "star"], apitrade:["API Trading", "Trade with your own API keys and strategies.", "zap"],
   terms:["Terms of Use", "The rules for using the app.", "info"], privacy:["Privacy Policy", "What data we keep and why.", "info"], risk:["Risk Disclosure", "Risks of trading leveraged and short-term products.", "info"],
   profileedit:["Edit profile", "Change your name, photo and details.", "users"], chart:["Chart", "Pro chart with indicators and drawing tools.", "chart"], ai:[NAME, "Ask anything or let me prepare an action.", "star"]
@@ -130,7 +130,7 @@ function routeMeta(route){
   }
   return {hash, title: base[0], desc: base[1], icon: base[2]};
 }
-const PAGE_WORDS = [["security", /security|2fa|authenticator|password|recovery code|devices?/], ["vip", /\bvip\b/], ["terms", /\bterms?\b/], ["privacy", /privacy/], ["risk", /\brisk\b/],
+const PAGE_WORDS = [["security", /security|2fa|authenticator|fund password|password|recovery code|backup keys?|devices?/], ["vip", /\bvip\b/], ["terms", /\bterms?\b/], ["privacy", /privacy/], ["risk", /\brisk\b/],
   ["apitrade", /\bapi\b/], ["profileedit", /edit profile|profile edit/], ["assets/fund", /funding|fund wallet/], ["copy/my", /my cop(y|ies)|meri cop/],
   ["predict/portfolio", /predict\w* portfolio|portfolio/], ["predict/leaderboard", /leaderboard/], ["chart", /\bchart\b/], ["home", /\bhome\b|dashboard/], ["pnl", /\bpnl\b/], ["ai", /\bai\b|assistant/],
   ["futures", /futures?|perp/], ["spot", /\bspot\b/], ["markets", /markets?/], ["assets", /assets?|wallets?/], ["deposit", /deposit/], ["withdraw", /withdraw/], ["earn", /\bearn\b|savings?|vault|staking/],
@@ -253,7 +253,7 @@ const GUIDE = `APP GUIDE (use it for how-to, where-is and why questions; current
 Navigation: bottom bar Home, Markets, Up / Down, Futures, Assets. Top-left avatar opens the account menu. Search (magnifier on Home) finds pairs and pages. Pull down on a page to refresh it.
 Accounts: switch Demo / Real from the account switcher on Home or Assets. Demo refill: Assets > Demo balance > Refill (1,000 / 10,000 / 1,00,000 USDT). Real funds come only from deposits.
 Deposit (#/deposit): pick USDT and the network (BEP20 is the open one), copy the address or scan the QR, send from your wallet, wait for confirmations; Check deposit status refreshes it. Wrong network or coin can lose funds.
-Withdraw (#/withdraw): pick network, paste your address, amount, check the fee and minimum, confirm; with Google Authenticator on, a 6-digit code is asked. Withdrawals can be paused after a password change, recovery or turning 2FA off.
+Withdraw (#/withdraw): pick network, paste your address, amount, check the fee and minimum, confirm with your 6-digit Fund Password (if you have none yet, set it right there on the confirm screen). Withdrawals pause for 24 hours after a password or Fund Password change or a recovery. If Support stopped withdrawals on an account, their message shows when you tap Withdraw.
 Transfer (#/assets): move USDT between Funding, Spot, Futures, Up / Down, Options, CFD, Earn, Prediction and Money Game wallets; each product trades only from its own wallet.
 Futures (#/futures/SYM): choose Long or Short, margin, leverage (up to the pair maximum), Market or Limit, optional TP / SL; positions tab shows PnL, liquidation price, close, TP / SL edit; drag the + on the chart for TP / SL. Liquidation loses the margin.
 Spot (#/spot/SYM): Buy / Sell with Market or Limit; holdings tab shows average price and value.
@@ -269,7 +269,7 @@ Rewards (#/rewards): daily check-in (7-day cycle, missing a day restarts), tradi
 Referral (#/referral): share code or link; commission from friends' trading fees; tiers rise with valid referrals.
 Alerts (#/alerts): price alerts per pair; notifications must be allowed.
 History (#/history): all products, filter chips; Export (top right) picks time range (7D / 30D / 90D / All), product and CSV or PDF; the Android app saves it to Downloads.
-Security (#/security): Password change, Google Authenticator (scan QR, enter code), Recovery code (create it once and save it; Log in > Forgot password? uses it), Signed-in devices (sign out others), Account activities (login history), Lock account (signs out everywhere).
+Security (#/security): Fund Password (6 digits, needed to withdraw and to cancel a Locked Earn early; can also be set on the Withdraw screen), Change password, Your backup keys (create once and save; Log in > Forgot password? uses it), Signed-in devices (sign out others), Login history (IP, country and city), Delete account (only with 0 balance).
 Forgot password: Log in > Forgot password? > email + backup code + new password. The backup code (Profile > Security > Backup code) works every time. Without one: contact Support.
 Settings (#/settings): language, theme (light / dark), currency display, notifications, chart preferences. Profile (#/profile) edits nickname and avatar. KYC from Profile.
 Support (#/support) and Academy (#/academy) for help and lessons. Legal: #/terms, #/privacy, #/risk.
@@ -1091,8 +1091,8 @@ const SUP = [
     "Forex aur metals weekend pe band rehte hain, crypto 24/7 chalta hai, tab tak crypto pair pe trade kar sakte ho."],
   [/(can'?t|cannot|unable|disabled|not able|nahi ho|nhi ho).*(trade|order|buy|sell|place)|(trade|order).*(fail|error|disabled|not work|nahi ho|nhi ho)/, "#/assets", "If a trade won't go through:\n1. Make sure the wallet for that product has enough balance, and transfer from Assets if not.\n2. The minimum order value for futures is 5 USDT.\n3. The market may be closed or briefly offline.\n4. Lower the leverage if it's above the pair's limit.",
     "Trade nahi ho raha to:\n1. Us product ke wallet me balance check karo, kam ho to Assets se transfer karo.\n2. Futures ka minimum order 5 USDT hai.\n3. Market band ya thodi der offline ho sakta hai.\n4. Leverage pair ki limit se zyada ho to kam karo."],
-  [/password|login|log in|2fa|authenticator|verify|kyc/, "#/profile", "For account and security:\n1. Open Profile, then Security, to manage your password and 2FA.\n2. Use Forgot password on the login screen to reset it.\n3. Locked out? Contact support with your registered email.",
-    "Account aur security ke liye:\n1. Profile me Security kholo, wahan password aur 2FA manage hota hai.\n2. Login screen pe Forgot password se reset karo.\n3. Account lock ho gaya? Registered email ke saath support se contact karo."],
+  [/password|login|log in|2fa|authenticator|verify|kyc/, "#/profile", "For account and security:\n1. Open Profile, then Security, to manage your password and Fund Password.\n2. Use Forgot password on the login screen to reset it.\n3. Locked out? Contact support with your registered email.",
+    "Account aur security ke liye:\n1. Profile me Security kholo, wahan password aur Fund Password manage hota hai.\n2. Login screen pe Forgot password se reset karo.\n3. Account lock ho gaya? Registered email ke saath support se contact karo."],
   [/balance|missing|where.*(money|funds)|disappear|paisa kaha|paise kaha/, "#/assets", "Your funds are split across wallets (Spot, Futures, Up / Down and more). Assets shows each one and lets you transfer between them.",
     "Aapka paisa alag alag wallets me hota hai (Spot, Futures, Up / Down...). Assets me har wallet dikhta hai aur wahan se transfer kar sakte ho."]
 ];

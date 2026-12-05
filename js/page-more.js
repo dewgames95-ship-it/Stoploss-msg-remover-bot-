@@ -347,7 +347,7 @@ Pages.earn = () => {
       if (rl){
         const p = earnS().locked.find(x => x.id === rl.dataset.rl); if (!p) return;
         const srvE = !!(window.EARN_SRV && EARN_SRV.on());
-        if (!await U.confirmBox(srvE ? "Cancel Locked Earn early?" : "Redeem early?", srvE ? `Cancelling a Locked position early earns no interest. Interest already paid for this position is taken back from the principal, the rest returns to your Earn wallet now. If Google Authenticator is on, you will be asked for the 6-digit code.` : `Early redemption forfeits the interest accrued since the last daily payout (${fmt(lockedAcc(p), 2)} USDT). ${money(p.amount)} USDT principal returns to your Earn wallet now.`, srvE ? "Cancel early" : "Redeem early", true)) return;
+        if (!await U.confirmBox(srvE ? "Cancel Locked Earn early?" : "Redeem early?", srvE ? `Cancelling a Locked position early earns no interest. Interest already paid for this position is taken back from the principal, the rest returns to your Earn wallet now. You will be asked for your 6-digit Fund Password.` : `Early redemption forfeits the interest accrued since the last daily payout (${fmt(lockedAcc(p), 2)} USDT). ${money(p.amount)} USDT principal returns to your Earn wallet now.`, srvE ? "Cancel early" : "Redeem early", true)) return;
         if (window.EARN_SRV && EARN_SRV.on()){ try { const st = await EARN_SRV.redeem(p.id); U.fx("claim"); toast(`Redeemed ${money(st && st.amount != null ? st.amount : p.amount)} USDT`, "ok"); } catch (er) { toast(er.message || "Redeem failed", "bad"); } return renderPos(); }
         const e2 = earnS(); e2.locked = e2.locked.filter(x => x.id !== p.id); store.addWallet("earn", p.amount, "earn"); store.save();
         S().tx.unshift({id:U.uid(), kind:"deposit", amount:p.amount, method:"Earn early redemption", t:Date.now()}); store.save();
@@ -376,7 +376,7 @@ window.UserAvatar = (size = 34) => {
   if (p.avatar) return `<img src="${p.avatar}" alt="" width="${size}" height="${size}" style="width:${size}px;height:${size}px;border-radius:50%;object-fit:cover;display:block">`;
   return window.HM && HM.avatar ? HM.avatar(p.name || "Trader", size) : initialsAv(p.name, size);
 };
-const sec = () => { const s = S(); s.security = Object.assign({passkey:false, ga:false, email:true, phone:true, fund:false, password:true, trusted:true, phish:"", face:false, applock:false}, s.security || {}); return s.security; };
+const sec = () => { const s = S(); s.security = Object.assign({email:true, phone:true, fund:false, password:true, recovery:false, trusted:true}, s.security || {}); return s.security; };
 const maskEmail = e => { const [u, d] = String(e || "").split("@"); return d ? (u.slice(0, 2) + "***@" + d) : ""; };
 const COUNTRIES = ["India","United States","United Kingdom","Canada","Australia","Singapore","United Arab Emirates","Saudi Arabia","Pakistan","Bangladesh","Sri Lanka","Nepal","Indonesia","Malaysia","Philippines","Vietnam","Thailand","Japan","South Korea","China","Hong Kong","Germany","France","Spain","Italy","Netherlands","Turkey","Brazil","Nigeria","South Africa","Kenya","Russia","Ukraine"];
 const chevR = ic("chev", 16);
@@ -418,36 +418,37 @@ Pages.profileedit = () => {
   }};
 };
 
-/* ---------- Security Center (BingX style) ---------- */
+/* ---------- Security Center ----------
+   v8.6: Google Authenticator, Passkeys, Anti-Phishing, Facial recognition, App Lock, Account activities and Lock account were removed.
+   Fund Password (6 digits) protects withdrawals. Server accounts: js/srv-acct.js replaces the handlers with real ones. */
+window.FLAG_OF = cc => { cc = String(cc || "").toUpperCase(); return /^[A-Z]{2}$/.test(cc) ? String.fromCodePoint(...[...cc].map(c => 127397 + c.charCodeAt(0))) : ""; };
+window.PLACE_OF = x => { let n = ""; try { n = x.cc ? new Intl.DisplayNames(["en"], {type: "region"}).of(String(x.cc).toUpperCase()) : ""; } catch {} return [x.city, x.region, n || x.cc].filter(Boolean).filter((v, i, a) => a.indexOf(v) === i).join(", "); };
 Pages.security = () => {
-  const ITEMS = [["passkey", "Passkeys", "key", "Sign in with your fingerprint, face or screen lock instead of a password."], ["ga", "Google Authenticator", "shield", "Generate one-time codes for login and withdrawals."], ["email", "Email", "mail", "Receive login alerts and verification codes by email."], ["phone", "Phone Number", "phone", "Receive SMS verification codes."], ["fund", "Fund Password", "lock", "A separate password to authorise withdrawals and transfers."], ["password", "Password", "lock", "The password you use to log in."]];
+  const ITEMS = [["fund", "Fund Password", "6 digits. Needed to withdraw and to cancel a Locked Earn early."], ["password", "Change password", "The password you use to log in."], ["recovery", "Your backup keys", "Reset your password if you forget it."], ["email", "Email", "Receive login alerts by email."], ["phone", "Phone Number", "Receive SMS alerts."]];
   const level = () => { const s = sec(); return Math.min(5, ITEMS.filter(i => s[i[0]]).length); };
   const lvName = n => n >= 4 ? "High" : n >= 3 ? "Medium" : "Low";
   const ring = n => { const R = 34, C2 = 2 * Math.PI * R, off = C2 * (1 - n / 5); return `<svg width="84" height="84" viewBox="0 0 84 84" aria-hidden="true"><circle cx="42" cy="42" r="${R}" fill="none" stroke="var(--line)" stroke-width="7"/><circle cx="42" cy="42" r="${R}" fill="none" stroke="${n >= 4 ? "var(--up)" : n >= 3 ? "#F7931A" : "var(--down)"}" stroke-width="7" stroke-linecap="round" stroke-dasharray="${C2.toFixed(1)}" stroke-dashoffset="${off.toFixed(1)}" transform="rotate(-90 42 42)"/><text x="42" y="47" text-anchor="middle" font-size="18" font-weight="800" fill="var(--text)" font-family="inherit">${n}/5</text></svg>`; };
   const st = (on, a = "Enabled", b = "Not set") => `<span class="sc-st ${on ? "on" : ""}">${on ? a : b}</span>`;
   const trow = (label, f, right, sub) => `<button class="pm-row tap" data-f="${f}"><div class="pm-main"><div class="pm-t">${label}</div>${sub ? `<div class="pm-s">${sub}</div>` : ""}</div>${right}<span class="pe-ch">${chevR}</span></button>`;
-  const srow = (label, f, on, sub) => `<div class="pm-row"><div class="pm-main"><div class="pm-t">${label}</div><div class="pm-s">${sub}</div></div>${swb("sec." + f, on)}</div>`;
   const draw = () => { const s = sec(), n = level();
-    return `<section class="sc-hero"><div class="sc-ring" data-ring>${ring(n)}</div><div><div class="sc-lv">Security level: <b>${lvName(n)}</b></div><p>Enable more protections to keep your account safe.</p></div></section>
-    ${psec("Security", ITEMS.map(i => trow(i[1], i[0], st(s[i[0]], i[0] === "password" ? "Set" : "Enabled")) ).join(""))}
-    ${psec("Advanced", trow("Trusted Device", "trusted", st(s.trusted, "1 device"), "Devices that skip extra verification") + trow("Anti-Phishing Code", "phish", st(!!s.phish, "Set"), "Shown in every email from us") + srow("Facial recognition", "face", s.face, "Unlock sensitive actions with Face ID") + srow("App Lock", "applock", s.applock, "Require unlock when opening the app"))}
-    ${psec("Account Management", trow("Account activities", "acts", "", "Last login " + U.dateStr(Date.now())) + trow("Lock account", "lock", "") + trow('<span class="pm-danger">Delete account</span>', "del", ""))}`; };
+    return `<section class="sc-hero"><div class="sc-ring" data-ring>${ring(n)}</div><div><div class="sc-lv">Security level: <b>${lvName(n)}</b></div><p>Set a Fund Password and save your backup keys to keep your account safe.</p></div></section>
+    ${psec("Security", ITEMS.map(i => trow(i[1], i[0], st(s[i[0]], i[0] === "password" ? "Set" : i[0] === "recovery" ? "Created" : "Enabled"), i[2])).join(""))}
+    ${psec("Devices", trow("Signed-in devices", "trusted", st(true, "1 device"), "Devices signed in to your account"))}
+    ${psec("Account", trow("Login history", "acts", "", "IP address, place and device of each login") + trow('<span class="pm-danger">Delete account</span>', "del", "", "Only when your balance is 0"))}`; };
   return {html: pwrap("Security Center", `<div id="scBody">${draw()}</div><p class="pm-note">No credentials leave this device.</p>`, {right:`<span class="icon-btn" aria-hidden="true"></span>`}), title:"Security Center", mount(r){
     const body = r.querySelector("#scBody"), redraw = () => { body.innerHTML = draw(); };
-    const setupSheet = k => { const it = ITEMS.find(i => i[0] === k), s = sec(), on = s[k], pw = k === "fund" || k === "password";
-      U.sheet(it[1], `<p class="pm-s" style="font-size:13px;line-height:1.6;margin:0 0 12px">${it[3]}</p>${pw ? `<input class="pm-in" id="scP" type="password" placeholder="${on ? "New " : ""}${k === "fund" ? "fund password" : "password"} (min 6 characters)" autocomplete="off" aria-label="${it[1]}"><div class="pm-err" id="scE"></div>` : ""}
+    const setupSheet = k => { const it = ITEMS.find(i => i[0] === k), s = sec(), on = s[k], fund = k === "fund", pw = fund || k === "password";
+      U.sheet(it[1], `<p class="pm-s" style="font-size:13px;line-height:1.6;margin:0 0 12px">${it[2]}</p>${pw ? `<input class="pm-in" id="scP" type="password" ${fund ? 'inputmode="numeric" maxlength="6"' : ""} placeholder="${on ? "New " : ""}${fund ? "6-digit Fund Password" : "password (min 8 characters)"}" autocomplete="off" aria-label="${it[1]}"><div class="pm-err" id="scE"></div>` : ""}
         <button class="btn btn-primary pm-cta" data-ok style="margin-top:12px">${pw ? (on ? "Change" : "Set") : (on ? "Disable" : "Enable")}</button>`, el => {
-        el.querySelector("[data-ok]").onclick = () => { if (pw){ if (el.querySelector("#scP").value.length < 6){ el.querySelector("#scE").textContent = "Use at least 6 characters."; return; } s[k] = true; } else s[k] = !on;
-          store.save(); U.closeLayer(); redraw(); toast(it[1] + (pw ? " updated" : s[k] ? " enabled" : " disabled"), "ok"); }; }); };
+        el.querySelector("[data-ok]").onclick = () => { if (pw){ const v = el.querySelector("#scP").value; if (fund ? !/^\d{6}$/.test(v) : v.length < 8){ el.querySelector("#scE").textContent = fund ? "Enter exactly 6 digits." : "Use at least 8 characters."; return; } s[k] = true; } else s[k] = !on;
+          store.save(); U.closeLayer(); redraw(); toast(it[1] + (pw ? " saved" : s[k] ? " enabled" : " disabled"), "ok"); }; }); };
     r.addEventListener("click", async e => {
-      const sw = e.target.closest("[data-sw]"); if (sw){ const k = sw.dataset.sw.split(".")[1], s = sec(); s[k] = !s[k]; store.save(); sw.classList.toggle("on", s[k]); sw.setAttribute("aria-checked", s[k]); return; }
-      const b = e.target.closest("[data-f]"); if (!b) return; const f = b.dataset.f, s = sec();
+      const b = e.target.closest("[data-f]"); if (!b) return; const f = b.dataset.f;
+      if (f === "recovery") return U.confirmBox("Your backup keys", "Backup keys are for signed-up accounts. Sign up to create them.", "OK");
       if (ITEMS.some(i => i[0] === f)) return setupSheet(f);
-      if (f === "trusted") return U.sheet("Trusted Device", `<div class="pm-row"><div class="pm-main"><div class="pm-t">This device</div><div class="pm-s">Browser · active now</div></div><b class="pm-s">Current</b></div><div class="pm-row"><div class="pm-main"><div class="pm-t">Trust this device</div><div class="pm-s">Skip extra verification here</div></div>${swb("trusted", s.trusted)}</div>`, el => { const w = el.querySelector("[data-sw]"); w.onclick = () => { s.trusted = !s.trusted; store.save(); w.classList.toggle("on", s.trusted); w.setAttribute("aria-checked", s.trusted); redraw(); }; });
-      if (f === "phish") return U.sheet("Anti-Phishing Code", `<p class="pm-s" style="font-size:13px;line-height:1.6;margin:0 0 12px">This code appears in every email we send, so you can spot fakes.</p><input class="pm-in" id="scA" maxlength="20" value="${esc(s.phish)}" placeholder="4-20 letters or numbers" aria-label="Anti-phishing code"><div class="pm-err" id="scE"></div><button class="btn btn-primary pm-cta" data-ok style="margin-top:12px">Save</button>`, el => { el.querySelector("[data-ok]").onclick = () => { const v = el.querySelector("#scA").value.trim(); if (!/^[A-Za-z0-9]{4,20}$/.test(v)){ el.querySelector("#scE").textContent = "Use 4-20 letters or numbers."; return; } s.phish = v; store.save(); U.closeLayer(); redraw(); toast("Anti-phishing code saved", "ok"); }; });
-      if (f === "acts") { const now = Date.now(); return U.sheet("Account activities", [["Login", "This device", now], ["Trade placed", "This device", now - 36e5 * 3], ["Login", "This device", now - 864e5]].map(([a, d, t]) => `<div class="pm-row"><div class="pm-main"><div class="pm-t">${a}</div><div class="pm-s">${d}</div></div><span class="pm-s">${U.dateStr(t)}</span></div>`).join("")); }
-      if (f === "lock" && await U.confirmBox("Lock account?", "You will be signed out and trading is disabled until you unlock.", "Lock account", true)) toast("Demo account", "info");
-      if (f === "del" && await U.confirmBox("Delete account?", "All data and funds are permanently removed.", "Delete account", true)) toast("Demo account", "info");
+      if (f === "trusted") return U.sheet("Signed-in devices", `<div class="pm-row"><div class="pm-main"><div class="pm-t">This device</div><div class="pm-s">Browser · active now</div></div><b class="pm-s">Current</b></div>`);
+      if (f === "acts") return U.sheet("Login history", `<div class="pm-row"><div class="pm-main"><div class="pm-t">Login</div><div class="pm-s">This device</div></div><span class="pm-s">${U.dateStr(Date.now())}</span></div><p class="pm-s" style="margin-top:10px">Sign up to see the IP address and place of every login.</p>`);
+      if (f === "del") return U.confirmBox("Delete account", "Only signed-up accounts can be deleted. This is a guest account on this device.", "OK");
     });
   }};
 };

@@ -14,7 +14,7 @@ const REVIEWS = [
   ["Mei L.", "Singapore", 5, "AI Copy is simple: pick an AI trader, set the amount, done. I like the live profit and loss."],
   ["Ahmed S.", "UAE", 5, "The AI assistant answered my questions in Arabic. Very helpful for a beginner."],
   ["Rahul P.", "India", 5, "Prediction markets are a fresh idea. Yes and No prices make it easy to understand."],
-  ["Lucas B.", "Germany", 4, "Clean app, fast charts and Google Authenticator 2FA. It feels professional."],
+  ["Lucas B.", "Germany", 4, "Clean app, fast charts and a Fund Password on every withdrawal. It feels professional."],
   ["Ana G.", "Mexico", 5, "Up / Down with 30 second trades is perfect for quick practice sessions."]
 ];
 /* language list comes from js/i18n.js (20 languages). Picking one sets the APP language; this page itself stays English for now. */
@@ -69,7 +69,7 @@ const FAQ = [["Is it free to start?", "Yes. Every account comes with a Demo acco
   ["How do withdrawals work?", "Request a withdrawal in Assets and our team processes it. A 24 hour pause applies after any security change."],
   ["How does Money Game work?", "Pick a car and place a bet. If your car wins, you receive the payout. In Manual Drive you race other players."],
   ["What is AI Copy Trading?", "Choose an AI trader and an amount. Your copy follows that trader's results until you stop it."],
-  ["Is my account secure?", "Turn on Google Authenticator in Security. Real trades and balances are checked on our server."],
+  ["Is my account secure?", "Set a 6-digit Fund Password and save your backup keys in Security. Real trades and balances are checked on our server."],
   ["Is there an Android app?", "Yes. Download the app from this page. It updates itself."]];
 const NAV = [["lp-markets", "Markets", "nmkt", "Live prices"], ["lp-products", "Products", "grid", "12 ways to trade"], ["lp-security", "Security", "shield", "How we protect you"], ["lp-faq", "FAQ", "chat", "Quick answers"], ["lp-about", "About", "info", "Company and contact"]];
 
@@ -148,7 +148,7 @@ function html(){
     <div class="lp-bento">
       <article class="lp-bc w2 lp-in" style="--d:0"><div class="lp-bt"><span class="lp-bi">${ic("shield", 17)}</span><h3>Every Real trade is checked on our server</h3><p>Balances, results and payouts are decided by the server, never by your device.</p></div>
         <div class="lp-log" aria-hidden="true">${[["BTC/USDT", "Up", "25.00"], ["XAU/USD", "Buy", "0.10 lot"], ["ETH/USDT", "Long 20x", "150.00"]].map(([m, d, a], k) => `<div style="--k:${k}"><b>${m}</b><span>${d}</span><span class="num">${a}</span><em>${ic("check", 13)}Verified</em></div>`).join("")}</div></article>
-      <article class="lp-bc lp-in" style="--d:1"><div class="lp-bt"><span class="lp-bi">${ic("lock", 17)}</span><h3>Two-factor security</h3><p>Google Authenticator on login, password and withdrawals.</p></div>
+      <article class="lp-bc lp-in" style="--d:1"><div class="lp-bt"><span class="lp-bi">${ic("lock", 17)}</span><h3>Fund Password</h3><p>A separate 6-digit password protects every withdrawal.</p></div>
         <div class="lp-otp" aria-hidden="true">${"482913".split("").map((d, k) => `<span${k === 3 ? ' class="gap"' : ""}>${d}</span>`).join("")}</div></article>
       <article class="lp-bc lp-in" style="--d:2"><div class="lp-bt"><span class="lp-bi">${ic("clock", 17)}</span><h3>24 hour withdrawal pause</h3><p>After any security change, withdrawals wait a day.</p></div>
         <div class="lp-ringw" aria-hidden="true"><svg viewBox="0 0 80 80"><circle cx="40" cy="40" r="34"/><circle class="v" cx="40" cy="40" r="34" pathLength="100"/></svg><b class="num">24h</b></div></article>

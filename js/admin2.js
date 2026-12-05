@@ -696,7 +696,7 @@ V.settings = () => {
     const q = x => r.querySelector(x); finToggles(r);
     q("#a2mt").onchange = e => { const b = q("#a2ban"); if (e.target.checked && !b.value.trim()) b.value = "Scheduled maintenance in progress. Some features may be unavailable."; if (!e.target.checked) b.value = ""; };
     q("#a2sv").onclick = () => { A.saveAdmin({...A.adminSettings(), banner:q("#a2ban").value.trim()}); toast("Content saved", "ok"); };
-    q("#a2sd").onclick = () => { const t = q("#a2an").value.trim(); if (!t) return toast("Write an announcement first", "bad"); store.notify("Announcement", t, "info"); A.saveAdmin({...A.adminSettings(), announce:t}); q("#a2an").value = ""; toast("Announcement sent", "ok"); };
+    q("#a2sd").onclick = () => { const t = q("#a2an").value.trim(); if (!t) return toast("Write an announcement first", "bad"); if (window.NLINK && NLINK.queue) NLINK.queue({uid: "*", title: "Announcement", body: t, tone: "info"}); else store.notify("Announcement", t, "info"); A.saveAdmin({...A.adminSettings(), announce:t}); q("#a2an").value = ""; toast("Announcement sent", "ok"); };
   }};
 };
 

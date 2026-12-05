@@ -71,8 +71,8 @@ const token = () => (sess() || {}).token || "";
 async function api(path, body = {}, tok = token()){
   const r = await fetch("/api/" + path, {method: "POST", headers: {"content-type": "application/json", ...(tok ? {authorization: "Bearer " + tok} : {})}, body: JSON.stringify(body), keepalive: JSON.stringify(body).length < 60000});
   const j = await r.json().catch(() => ({}));
-  /* v8.0: 428 = the server needs the Google Authenticator code (login, withdraw, password ...): ask, then send again with it */
-  if (r.status === 428 && window.ASK_OTP){ const otp = await window.ASK_OTP(j.error); if (otp) return api(path, Object.assign({}, body, {otp}), tok); const e = new Error("Cancelled"); e.status = 428; e.cancel = true; throw e; }
+  /* v8.6: 428 = the server needs the 6-digit Fund Password (withdraw, Locked Earn early, admin money). "FP_SET:" = none set yet: js/srv-acct.js shows the set-up form. Ask, then send again with it */
+  if (r.status === 428 && window.ASK_FP){ const fp = await window.ASK_FP(j.error); if (fp) return api(path, Object.assign({}, body, {fundpass: fp}), tok); const e = new Error("Cancelled"); e.status = 428; e.cancel = true; throw e; }
   if (!r.ok || j.error){ const e = new Error(j.error || "Network error. Please try again."); e.status = r.status; throw e; }
   return j;
 }

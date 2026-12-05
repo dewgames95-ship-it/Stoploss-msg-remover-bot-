@@ -674,7 +674,7 @@ export function routes(R, ctx){
     await db.prepare("INSERT OR REPLACE INTO hd_seen (uid, t) VALUES (?, ?)").bind(me.id, now()).run();
     return {addr: fam === "evm" ? K.checksum(a.addr) : a.addr};
   };
-  R["wallet/hdw/withdraw"] = async ({db, body, me, env}) => {
+  R["wallet/hdw/withdraw"] = async ({db, body, me, env, wdMax}) => {
     const cfg = await loadCfg(db), co = coinOf(cfg, String(body.coin || ""), String(body.net || ""));
     if (!co || !co.wd || !netOn(cfg, co.net, "wd")) throw new E("Withdrawals of this coin on this network are closed right now");
     if (me.blocked) throw new E("Account suspended", 403);
@@ -690,6 +690,10 @@ export function routes(R, ctx){
     await limit(db, "wd:" + me.id, 10, 864e5);
     const px = await price(co); if (!px) throw new E("Price unavailable. Try again in a minute.", 503);
     const usd = co.stable ? usdOf(co, raw, 1) : Math.ceil(Number(K.formatUnits(raw, co.dec)) * px * MICRO);
+    /* v8.6 per-user limits from Admin (eng_acct.js wrapper): per request and per 24 h, in USDT */
+    if (wdMax && wdMax.req > 0 && usd > wdMax.req * MICRO) throw new E(`The most you can withdraw at once is ${wdMax.req} USDT.`);
+    if (wdMax && wdMax.day > 0){ const r = await db.prepare("SELECT COALESCE(SUM(usd), 0) s FROM hd_wd WHERE uid = ? AND t > ? AND status NOT IN ('rejected', 'cancelled', 'failed')").bind(me.id, now() - 864e5).first();
+      const left = wdMax.day * MICRO - (+(r && r.s) || 0); if (usd > left) throw new E(`Your 24-hour withdrawal limit is ${wdMax.day} USDT. You can withdraw up to ${Math.max(0, left / MICRO).toFixed(2)} USDT now.`); }
     /* take the money: Funding first, then Spot (same order as the screen) */
     const from = body.from && typeof body.from === "object" ? body.from : {spot: true};
     const bal = await balances(db, me.id), src = {}; let left = usd;

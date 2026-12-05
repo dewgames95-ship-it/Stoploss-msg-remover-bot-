@@ -139,3 +139,6 @@ html[data-theme="light"] .scrim.show{background:rgba(20,25,35,.35)}
 .fee0:active{opacity:.7}
 .fee0-p{display:flex;align-items:center;gap:10px;margin:0;font-size:14px;line-height:1.45;color:var(--text-2)}
 .fee0-p svg{flex:none;color:var(--up)}
+/* v8.6 "0% fee" badge: smaller everywhere, text centred with room inside the border */
+.fee0{height:17px;min-width:0;padding:0 7px;gap:0;justify-content:center;text-align:center;font-size:9.5px;letter-spacing:.1px;box-sizing:border-box}
+.uc-fee .uc-f0{display:inline-flex;align-items:center;justify-content:center;height:17px;padding:0 7px;border-radius:999px;font-size:9.5px;border:1px solid color-mix(in srgb,var(--brand) 50%,transparent);background:color-mix(in srgb,var(--brand) 12%,transparent)}

@@ -148,7 +148,7 @@ R["sync/pull"] = async ({db, body, me, env}) => {
   const c = await db.prepare("SELECT k, v, t FROM gcfg WHERE t > ?").bind(since).all();
   for (const r of c.results) if (CFG_PUBLIC.has(r.k) || (adm && CFG_ADMIN.has(r.k))) cfg[r.k] = {v: r.v, t: r.t};
   const q = adm ? db.prepare("SELECT k, id, uid, v, t FROM recs WHERE t > ?").bind(since)
-                : db.prepare("SELECT k, id, uid, v, t FROM recs WHERE uid = ? AND t > ?").bind(me.id, since);
+                : db.prepare("SELECT k, id, uid, v, t FROM recs WHERE (uid = ? OR (uid = '*' AND k = 'nt_adm_msgq' AND t > ?)) AND t > ?").bind(me.id, now() - 30 * 864e5, since);   /* v8.6 uid '*' = admin announcement to every user (last 30 days) */
   for (const r of (await q.all()).results) (recs[r.k] ||= []).push({id: r.id, uid: r.uid, v: r.v, t: r.t});
   const a = adm ? await db.prepare("SELECT * FROM users WHERE updated > ?").bind(since).all()
                 : await db.prepare("SELECT * FROM users WHERE id = ? AND updated > ?").bind(me.id, since).all();

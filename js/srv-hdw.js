@@ -138,6 +138,12 @@ async function wdHistory(){
   U.sheet("Withdrawal history", l.length ? l.map(x => `<div class="wd-h"><div class="grow"><b>${esc(x.coin)} · ${esc(x.nname || x.net)}</b><span>${tstr(x.t)} · ${esc(String(x.addr || "").slice(0, 8))}…${esc(String(x.addr || "").slice(-6))}${x.tx ? " · Tx " + esc(String(x.tx).slice(0, 10)) + "…" : ""}</span></div><div class="r"><b class="num">-${trimN(x.amt)}</b><em class="${x.label === "Completed" ? "ok" : x.status === "cancelled" || x.status === "rejected" ? "" : "pr"}">${esc(x.label)}</em></div></div>`).join("") : `<div class="wd-emp">${ic("file", 28, 1.5)}<p>No withdrawals yet</p></div>`);
 }
 const usdt = w => (+store.wb(w) || 0);
+/* v8.6 Admin per-user controls + Fund Password state (auth/wdstate): stop message shown when the user taps Withdraw, limits */
+let WS = null;
+const wdState = () => Cloud.call("auth/wdstate", {}).then(j => (WS = j)).catch(() => WS);
+const stopBox = () => U.confirmBox("Withdrawals unavailable", (WS && WS.msg) || "Withdrawals are not available on your account right now. Please contact support.", "OK");
+const easyFp = v => /^(\d)\1{5}$/.test(v) || "01234567890".includes(v) || "09876543210".includes(v);
+const fpField = (id, ph) => `<input class="pm-in wd-fp" id="${id}" type="password" inputmode="numeric" maxlength="6" pattern="[0-9]*" autocomplete="off" placeholder="${esc(ph)}" aria-label="${esc(ph)}">`;
 function rWithdraw(params){
   const c = String((params && params[0]) || "").toUpperCase();
   if (c && c !== "USDT") return {html: whead(c + " On-chain") + `<div class="wd-pg">${errHtml(c + " withdrawals are unavailable. Only USDT on BEP20 is open.")}</div>`, title: "Withdraw"};
@@ -161,6 +167,7 @@ function rPickPage(){
     r.querySelector("#wz").onchange = e => { hide0 = e.target.checked; draw(); };
     r.addEventListener("click", e => { const b = e.target.closest("[data-c]"); if (b) location.hash = "#/withdraw/" + b.dataset.c; });
     try { j = await info(); draw(); } catch (e) { r.querySelector("#wl").innerHTML = errHtml(e.message); }
+    wdState().then(w => { if (w && w.stop) stopBox(); });
     this.unmount = bus.on("balance", draw);
   }};
 }
@@ -178,6 +185,7 @@ function rChainPage(coin){
     <div class="wd-f"><input id="wam" type="number" inputmode="decimal" placeholder="Min. --" autocomplete="off"><span class="u">${coin}</span><i class="v"></i><button type="button" class="all" data-all>All</button></div>
     <div class="wd-er" id="e3"></div>
     <div class="wd-av"><span>Available</span><b class="num" id="wav">0.00 ${coin}</b></div>
+    <div class="wd-av" id="wlim" hidden><span>Limit</span><b class="num" id="wlv"></b></div>
     <label class="wd-ac"><input type="checkbox" data-a="funding" checked><i></i><span>Funding Account</span><b class="num" id="wfb">--</b></label>
     <label class="wd-ac"><input type="checkbox" data-a="spot" checked><i></i><span>Spot Account</span><b class="num" id="wsb">--</b></label>
     <button class="wd-rm" type="button" data-rm>Remarks ${ic("chevd", 16, 2)}</button><textarea id="wrm" class="wd-rt" hidden rows="2" maxlength="60" placeholder="Optional note"></textarea>
@@ -214,7 +222,10 @@ function rChainPage(coin){
     $("[data-scan]").onclick = () => window.WDSCAN ? WDSCAN.open(applyScan) : toast("Scanner unavailable", "info");
     r.querySelectorAll("[data-a]").forEach(c => c.onchange = () => { st.from[c.dataset.a] = c.checked; upd(); });
     A.oninput = () => { setErr("#e3"); upd(); }; AD.oninput = () => setErr("#e1");
+    const limTxt = () => { if (!WS || !(WS.maxReq || WS.maxDay)) return ""; const a = []; if (WS.maxReq) a.push(fnum(WS.maxReq) + " USDT per withdrawal"); if (WS.maxDay) a.push(fnum(Math.max(0, WS.maxDay - (WS.usedDay || 0))) + " USDT left today"); return a.join(" · "); };
+    const showLim = () => { const t = limTxt(); $("#wlim").hidden = !t; $("#wlv").textContent = t; };
     $("#wgo").onclick = () => {
+      if (WS && WS.stop) return stopBox();
       const n = st.net, v = Math.round((+A.value) * K) / K, ad = AD.value.trim(); let bad = false;
       if (!ad){ setErr("#e1", "Enter a withdrawal address"); bad = true; }
       if (!n){ setErr("#e2", "Select a network"); bad = true; }
@@ -223,19 +234,37 @@ function rChainPage(coin){
       else if (n && v < n.minWd - 1e-9){ setErr("#e3", `Minimum withdrawal is ${fnum(n.minWd)} ${coin}`); bad = true; }
       else if (n && v <= n.fee){ setErr("#e3", "Amount must be greater than the fee"); bad = true; }
       else if (v > avail() + 1e-9){ setErr("#e3", "Insufficient balance in the selected accounts"); bad = true; }
+      else if (WS && WS.maxReq && v * (px || 1) > WS.maxReq + 1e-9){ setErr("#e3", `The most you can withdraw at once is ${fnum(WS.maxReq)} USDT`); bad = true; }
+      else if (WS && WS.maxDay && v * (px || 1) > WS.maxDay - (WS.usedDay || 0) + 1e-9){ setErr("#e3", `Your 24-hour limit leaves ${fnum(Math.max(0, WS.maxDay - (WS.usedDay || 0)))} USDT today`); bad = true; }
       if (bad) return U.fx && U.fx("err");
       const rcv = Math.round((v - (+WD_FEE_TXT)) * K) / K;
       U.sheet("Confirm withdrawal", `<div class="wd-cf"><div><span>Network</span><b>${esc(n.name)}</b></div><div><span>Address</span><b class="mono">${esc(ad)}</b></div><div><span>Amount</span><b class="num">${fmt(v, DP)} ${coin}</b></div><div><span>Fee</span><b class="num">${WD_FEE_TXT} ${coin}</b></div><div><span>Receive amount</span><b class="num">${fmt(rcv, DP)} ${coin}</b></div><div><span>Est. arrival</span><b>≈ ${n.eta} min</b></div></div>
+        ${WS && WS.fp ? `<div class="wd-fpb"><div class="wd-l">Fund Password</div>${fpField("wfp", "6-digit Fund Password")}</div>` : `<div class="wd-fpb"><div class="wd-l">Set your Fund Password</div><p class="wd-note" style="margin:0 0 8px">You need a 6-digit Fund Password to withdraw. Set it here once, then the withdrawal continues.</p><input class="pm-in" id="wfl" type="password" autocomplete="current-password" placeholder="Login password" aria-label="Login password">${fpField("wfn", "New 6-digit Fund Password")}${fpField("wfc", "Confirm Fund Password")}</div>`}
+        <div class="pm-err" id="wfe2"></div>
         <button class="btn btn-primary wd-cfm" data-ok>Confirm withdrawal</button>`, el => {
         const b = el.querySelector("[data-ok]");
+        const fv = id => (el.querySelector(id) ? el.querySelector(id).value : "").trim(), er = el.querySelector("#wfe2");
         b.onclick = async () => {
-          b.disabled = true;
+          let fp = "";
+          if (WS && WS.fp){ fp = fv("#wfp").replace(/\D/g, ""); if (fp.length !== 6) return er.textContent = "Enter your 6-digit Fund Password."; }
+          else {
+            fp = fv("#wfn").replace(/\D/g, "");
+            if (!fv("#wfl")) return er.textContent = "Enter your login password.";
+            if (fp.length !== 6) return er.textContent = "Fund Password must be exactly 6 digits.";
+            if (easyFp(fp)) return er.textContent = "Too easy to guess. Choose another 6 digits.";
+            if (fp !== fv("#wfc")) return er.textContent = "The two Fund Passwords do not match.";
+          }
+          er.textContent = ""; b.disabled = true;
+          if (!(WS && WS.fp)){
+            try { await Cloud.call("auth/fundpass", {pass: fv("#wfl"), fp}); WS = Object.assign(WS || {}, {fp: true}); toast("Fund Password set", "ok"); }
+            catch (e){ b.disabled = false; er.textContent = e.message || "Could not set the Fund Password"; return; }
+          }
           try {
-            const res = await Cloud.call("wallet/hdw/withdraw", {coin, net: n.net, addr: ad, amount: v.toFixed(DP), from: st.from, note: $("#wrm").value.trim()});
+            const res = await Cloud.call("wallet/hdw/withdraw", {coin, net: n.net, addr: ad, amount: v.toFixed(DP), from: st.from, note: $("#wrm").value.trim(), fundpass: fp});
             applyReal(res.wallets); INFO_T = 0; U.fx && U.fx("claim"); U.closeLayer();
             toast(`Withdrawal submitted: ${fmt(v, DP)} ${coin}`, "ok");
             location.hash = "#/assets/fund";
-          } catch (e) { b.disabled = false; U.closeLayer(); toast(e.message || "Withdrawal failed", "bad"); }
+          } catch (e) { b.disabled = false; if (e.cancel) return; if (e.status === 403 && /contact support|not available/i.test(e.message || "")) { U.closeLayer(); wdState(); return stopBox(); } U.closeLayer(); toast(e.message || "Withdrawal failed", "bad"); }
         };
       });
     };
@@ -245,6 +274,7 @@ function rChainPage(coin){
       try { const pd = JSON.parse(sessionStorage.getItem("wd_scan") || "null"); sessionStorage.removeItem("wd_scan"); if (pd && pd.coin === coin && Date.now() - pd.t < 15000) setTimeout(() => applyScan({addr: pd.addr, fam: pd.fam}), 60); } catch {}
     } catch (e) { toast(e.message || "Could not load", "bad"); }
     upd();
+    wdState().then(w => { showLim(); if (w && w.stop) stopBox(); });
     const off = bus.on("balance", upd);
     this.unmount = () => { off(); document.body.classList.remove("no-nav"); };
   }};

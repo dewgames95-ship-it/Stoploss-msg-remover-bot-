@@ -133,7 +133,7 @@ function openNotifs(){
   const s = store.s; s.unread = 0; store.save(); U.bus.emit("notifs");
   const icn = n => n.cat === "game" ? "car" : n.cat === "predict" ? "predict" : n.kind === "ok" ? "check" : n.kind === "bad" ? "x" : /alert/i.test(n.title) ? "bell" : "info";
   const rel = ts => { const d = Date.now() - ts; if (d < 60e3) return "Just now"; if (d < 3600e3) return Math.floor(d / 60e3) + "m ago"; if (d < 86400e3) return Math.floor(d / 3600e3) + "h ago"; return U.dateStr(ts); };
-  const TABS = [["all", "All"], ["trade", "Trades"], ["game", "Money Game"], ["predict", "Prediction"], ["system", "System"]];
+  const TABS = [["all", "All"], ["system", "System"], ["trade", "Trades"], ["game", "Money Game"], ["predict", "Prediction"]];
   let tab = "all";
   const row = n => `<div class="nt-row ${n.read ? "" : "unread"}" data-nid="${esc(n.id || "")}" role="button" tabindex="0"><span class="nt-ic ${n.kind || "info"}">${ic(icn(n), 15, 2.2)}</span>
     <div class="nt-bd"><div class="nt-t">${esc(n.title)}</div><div class="nt-s">${esc(n.body || "")}</div></div><div class="nt-tm">${rel(n.t)}${n.read ? "" : `<i class="nt-dot"></i>`}</div></div>`;
@@ -144,12 +144,22 @@ function openNotifs(){
   // rows from before this opening count as unread only if newer than the last visit
   const seen = s.notifSeen || 0; s.notifs.forEach(n => { n.read = n.t <= seen; }); s.notifSeen = Date.now(); store.save();
   const html = `<div class="nt-tabs">${TABS.map(([k, l]) => `<button class="${k === tab ? "on" : ""}" data-nt="${k}">${l}</button>`).join("")}</div><div class="nt-list" id="ntl">${body()}</div>${s.notifs.length ? `<button class="nt-clear" data-clear>Clear all</button>` : ""}`;
+  const tabName = () => (TABS.find(x => x[0] === tab) || TABS[0])[1];
+  const clearBtn = el => { const b = el.querySelector("[data-clear]"); if (b){ b.textContent = tab === "all" ? "Clear all" : "Clear " + tabName(); b.hidden = !s.notifs.some(n => tab === "all" || notifCat(n) === tab); } };
   U.sheet(t("Notifications"), html, el => {
     const list = el.querySelector("#ntl");
     if (s.notifs.length) el.querySelector(".sheet-h")?.insertAdjacentHTML("beforeend", `<button class="nt-ra" data-allread aria-label="Mark all as read">${ic("check", 13, 2.4)}<span>Read all</span></button>`);
-    el.querySelectorAll("[data-nt]").forEach(b => b.onclick = () => { tab = b.dataset.nt; el.querySelectorAll("[data-nt]").forEach(x => x.classList.toggle("on", x === b)); list.innerHTML = body(); });
+    el.querySelectorAll("[data-nt]").forEach(b => b.onclick = () => { tab = b.dataset.nt; el.querySelectorAll("[data-nt]").forEach(x => x.classList.toggle("on", x === b)); list.innerHTML = body(); clearBtn(el); });
     el.querySelector("[data-allread]")?.addEventListener("click", () => { s.notifs.forEach(n => n.read = true); list.innerHTML = body(); });
-    el.querySelector("[data-clear]")?.addEventListener("click", () => { s.notifs = []; store.save(); U.closeLayer(); U.toast("Notifications cleared", "ok"); });
+    /* v8.6 clear only the open tab; two confirmations (the confirm box replaces this sheet, so it is opened again after) */
+    el.querySelector("[data-clear]")?.addEventListener("click", async () => {
+      const k = tab, nm = k === "all" ? "all notifications" : "all " + tabName() + " notifications", n = s.notifs.filter(x => k === "all" || notifCat(x) === k).length;
+      if (!n) return;
+      if (!(await U.confirmBox("Clear notifications?", `Delete ${nm} (${n})?`, "Clear", true))) return openNotifs();
+      if (!(await U.confirmBox("Are you sure?", "Cleared notifications can't be brought back.", "Yes, clear", true))) return openNotifs();
+      s.notifs = k === "all" ? [] : s.notifs.filter(x => notifCat(x) !== k); store.save(); U.bus.emit("notifs"); U.toast("Notifications cleared", "ok");
+      if (s.notifs.length) openNotifs(); else U.closeLayer();
+    });
   });
 }
 function openLang(){ U.toast("English is the only language", "info"); }

@@ -88,10 +88,11 @@ function accrue(aid, fee){
   const C = act().comm[code] ||= {earned:0, paid:0, by:{}}, v = fee * rateForCode(code) / 100;
   C.earned = r6(C.earned + v); C.by[aid] = r6((C.by[aid] || 0) + v);
 }
+const REF_P = new Set(["fut", "spot", "cfd"]);   /* v8.6 referral commission only from products that charge a fee (same as the server) */
 function add(p, vol, fee, aid, n = 1){
   const t = T(p); t.v = r2(t.v + vol); t.f = r6(t.f + fee); t.n += n;
   const b = BY(aid); if (p !== "earn"){ b.vol = r2(b.vol + vol); b.p[p] = r2((b.p[p] || 0) + vol); } b.fee = r6(b.fee + fee);
-  accrue(aid, fee);
+  if (REF_P.has(p)) accrue(aid, fee);
 }
 const arr = v => Array.isArray(v) ? v : [];
 function scan(){
@@ -104,8 +105,8 @@ function scan(){
     arr(s.spot && s.spot.history).forEach(x => { if (!x || !x.id || !fresh("s", x.id)) return; ch++; add("spot", r2((+x.qty || 0) * (+x.price || 0)), +x.fee || 0, aid); });
     arr(s.positions).concat(arr(s.history)).forEach(x => { if (!x || !x.id || !fresh("b", x.id)) return; ch++; const v = +x.amount || 0; add("bin", v, v * FEE_RATE.bin, aid); });
     arr(s.opt && s.opt.positions).concat(arr(s.opt && s.opt.history)).forEach(x => { if (!x || !x.id || !fresh("o", x.id)) return; ch++; const v = +x.cost || 0; add("opt", v, v * FEE_RATE.opt, aid); });
-    arr(s.cfd && s.cfd.positions).forEach(x => { if (!x || !x.id || !fresh("c", x.id)) return; ch++; const v = r2((+x.margin || 0) * (+x.lev || 1)); add("cfd", v, v * FEE_RATE.cfd, aid); });
-    arr(s.cfd && s.cfd.history).forEach(x => { const k = x && (x.pid || x.id); if (!k || !fresh("c", k)) return; ch++; const v = r2((+x.margin || 0) * (+x.lev || 1)); add("cfd", v, v * FEE_RATE.cfd, aid); });
+    arr(s.cfd && s.cfd.positions).forEach(x => { if (!x || !x.id || !fresh("c", x.id)) return; ch++; const v = r2((+x.margin || 0) * (+x.lev || 1)); add("cfd", v, (+x.margin || 0) * .001, aid); });
+    arr(s.cfd && s.cfd.history).forEach(x => { const k = x && (x.pid || x.id); if (!k || !fresh("c", k)) return; ch++; const v = r2((+x.margin || 0) * (+x.lev || 1)); add("cfd", v, (+x.margin || 0) * .001, aid); });
     try { const d = window.PRED && PRED._data ? PRED._data() : null; if (d){ const a = act(), v = +d.vol || 0; if (a.pv == null) a.pv = 0; else if (v < a.pv) a.pv = v;   /* first run counts the volume so far */
       const dv = r2(v - a.pv); if (dv > 0){ let fp = FEE_RATE.pred; try { fp = Math.max(fp, (+PRED.cfg().feePct || 0) / 100); } catch {} add("pred", dv, dv * fp, aid); a.pv = v; ch++; } } } catch {}
     try { const d = window.RACER ? RACER.data() : null; arr(d && d.bets).forEach(x => { if (!x || !x.id || x.refunded || !fresh("g", x.id + ":" + (x.t || ""))) return; ch++; const v = +x.amount || 0; add("game", v, v * FEE_RATE.game, aid); if (x.win) T("game").w++; }); } catch {}
@@ -143,15 +144,17 @@ function refSummary(code){
   code = String(code || myCode()).toUpperCase(); const c = refCfg(), list = refsOf(code).map(refInfo).sort((x, y) => (y.a.createdAt || 0) - (x.a.createdAt || 0));
   const valid = list.filter(x => x.valid).length, R = accounts().find(a => String(a.code || "").toUpperCase() === code), C = act().comm[code] || {earned:0, paid:0};
   const over = R && c.over[R.id] != null && c.over[R.id] !== "" ? +c.over[R.id] : null;
-  return {code, list, valid, need: c.need, rate: over != null ? over : valid >= c.need ? c.boost : c.base, over, base: c.base, boost: c.boost, earned: +C.earned || 0, paid: +C.paid || 0, cfg: c, owner: R || null};
+  return {code, list, valid, need: c.need, rate: over != null ? over : valid >= c.need ? c.boost : c.base, over, base: c.base, boost: c.boost, earned: +C.earned || 0, paid: +C.paid || 0, pays: C.pays || [], cfg: c, owner: R || null};
 }
 function payComm(){
   const code = myCode(); if (!code) return; const C = act().comm[code]; if (!C) return;
   const owner = (ACCS || accounts()).find(a => String(a.code || "").toUpperCase() === code), m = meAcc();
   if (owner ? !(m && m.id === owner.id) : !!m) return;   /* only the account that owns the code is paid */
-  const due = fl2((+C.earned || 0) - (+C.paid || 0)); if (!(due >= .01)) return;
-  C.paid = r6((+C.paid || 0) + due); saveA();
-  store.addWallet("spot", due, "referral");
+  /* v8.6 paid once a day (first check after 00:00 UTC) to the Funding wallet, like the server */
+  const day = new Date().toISOString().slice(0, 10); if (!C.lastDay){ C.lastDay = day; saveA(); return; } if (C.lastDay === day) return;
+  const due = fl2((+C.earned || 0) - (+C.paid || 0)); C.lastDay = day; if (!(due >= .01)){ saveA(); return; }
+  C.paid = r6((+C.paid || 0) + due); (C.pays ||= []).unshift({d: new Date(Date.now() - 864e5).toISOString().slice(0, 10), amt: due, t: Date.now()}); C.pays.length = Math.min(C.pays.length, 60); saveA();
+  store.addWallet("funding", due, "referral");
   try { U.pushNotif ? U.pushNotif("system", "Referral commission", `+${money(due)} USDT from your friends' trading fees`, "ok") : store.notify("Referral commission", `+${money(due)} USDT`, "ok"); } catch {}
 }
 
@@ -371,16 +374,18 @@ Pages.rewards = () => {
 const PREV_REF = Pages.referral;
 let ART = "";
 try { if (PREV_REF){ const h = PREV_REF().html; ART = (h.match(/<svg class="rf-art"[\s\S]*?<\/svg>/) || [""])[0]; } } catch {}
-const maskName = a => { const e = String(a.email || ""), n = String(a.name || "Friend"); const m = e.includes("@") ? e[0] + "***@" + e.split("@")[1] : ""; return {n, m}; };
-const SERVICES = [["layers", "Futures"], ["swap", "Spot"], ["clock", "Up / Down"], ["target", "Options"], ["candle", "CFD"], ["predict", "Prediction"], ["car", "Money Game"], ["users", "AI Copy"]];
+const maskName = a => ({n: String(a.name || "Friend"), m: ""});   /* v8.6 nickname only, never the email */
+const SERVICES = [["layers", "Futures"], ["swap", "Spot"], ["candle", "CFD"]];   /* v8.6 only products that charge a fee pay commission */
 function feeGraphic(base, boost, need){
-  const L = SERVICES.map(([i, n], k) => { const y = 14 + k * 30; return `<g transform="translate(6 ${y})"><rect width="104" height="24" rx="8" class="rfx-sv"/><g transform="translate(7 4)" class="rfx-si">${ic(i, 16, 1.8).replace("<svg ", "<svg x=\"0\" y=\"0\" ")}</g><text x="30" y="16" class="rfx-st">${n}</text></g><path d="M110 ${y + 12} C150 ${y + 12} 150 132 178 132" class="rfx-ln"/>`; }).join("");
-  return `<svg class="rfx-g" viewBox="0 0 340 264" role="img" aria-label="Every service generates trading fees. ${base}% goes to you, ${boost}% after ${need} valid referrals.">
+  const L = SERVICES.map(([i, n], k) => { const y = 74 + k * 40; return `<g transform="translate(6 ${y})"><rect width="104" height="24" rx="8" class="rfx-sv"/><g transform="translate(7 4)" class="rfx-si">${ic(i, 16, 1.8).replace("<svg ", "<svg x=\"0\" y=\"0\" ")}</g><text x="30" y="16" class="rfx-st">${n}</text></g><path d="M110 ${y + 12} C150 ${y + 12} 150 132 178 132" class="rfx-ln"/>`; }).join("");
+  return `<svg class="rfx-g" viewBox="0 0 340 264" role="img" aria-label="Futures, Spot and CFD trading fees. ${base}% goes to you, ${boost}% after ${need} valid referrals.">
     <defs><linearGradient id="rfxg" x1="0" x2="1" y1="0" y2="1"><stop offset="0" stop-color="#4F8BFF"/><stop offset="1" stop-color="#1B3FA8"/></linearGradient></defs>${L}
     <circle cx="214" cy="132" r="38" fill="url(#rfxg)"/><text x="214" y="127" text-anchor="middle" class="rfx-ct">Trading</text><text x="214" y="143" text-anchor="middle" class="rfx-ct">fees</text>
     <path d="M252 132h22" class="rfx-ln2"/><g transform="translate(276 92)"><rect width="58" height="80" rx="12" class="rfx-you"/><text x="29" y="34" text-anchor="middle" class="rfx-yp">${base}%</text><text x="29" y="54" text-anchor="middle" class="rfx-ys">to you</text></g>
     <g transform="translate(184 194)"><rect width="150" height="56" rx="12" class="rfx-boost"/><text x="12" y="23" class="rfx-bt">${need} valid friends</text><text x="12" y="44" class="rfx-bp">${boost}% to you</text><path d="M120 34l10-12 10 12" class="rfx-up"/></g></svg>`;
 }
+const payRows = l => (l && l.length) ? l.slice(0, 30).map(x => `<div class="rfx-py"><span>${esc(new Date((x.d || "") + "T00:00:00Z").toLocaleDateString("en-US", {month: "short", day: "numeric", year: "numeric"}))}</span><small>To Funding</small><b class="num up">+${fmt(+x.amt || 0, 2)} USDT</b></div>`).join("")
+  : `<p class="rfx-none">No payouts yet. Your commission is added to Funding once a day at 00:00 UTC.</p>`;
 Pages.referral = () => {
   claimCode(); scan();
   const p = S().profile, link = location.origin + location.pathname + "#/referral?ref=" + p.ref;
@@ -397,7 +402,8 @@ Pages.referral = () => {
     return `<div class="rfx-r"><span class="rfx-av">${esc((nm.n || "?")[0].toUpperCase())}</span><div class="rfx-rm"><div class="rfx-rn"><b>${esc(nm.n)}</b>${x.valid ? `<span class="rfx-pill ok">Valid</span>` : `<span class="rfx-pill pd">Pending</span>`}</div>
       <small>${esc(nm.m || "")}${nm.m ? " · " : ""}Joined ${new Date(x.a.createdAt || Date.now()).toLocaleDateString("en-US", {month:"short", day:"numeric", year:"numeric"})}</small>
       <div class="rfx-ck"><span class="${x.depOk ? "ok" : ""}">${ic(x.depOk ? "check" : "deposit", 13, 2.2)}Deposit <b class="num">${money(Math.min(x.dep, c.minDep))}/${money(c.minDep)}</b></span><span class="${x.volOk ? "ok" : ""}">${ic(x.volOk ? "check" : "trend", 13, 2.2)}Volume <b class="num">${money(Math.min(x.vol, c.minVol))}/${money(c.minVol)}</b></span></div>
-      <div class="rfx-mb"><i style="width:${((dPct + vPct) / 2 * 100).toFixed(0)}%"></i></div>${miss.length ? `<small class="rfx-miss">${esc(miss.join(" · "))}</small>` : ""}</div>
+      <div class="rfx-mb"><i style="width:${((dPct + vPct) / 2 * 100).toFixed(0)}%"></i></div>${miss.length ? `<small class="rfx-miss">${esc(miss.join(" · "))}</small>` : ""}
+      <div class="rfx-pv"><span>Deposited <b class="num">${money(x.dep)}</b></span>${Object.entries(x.p || {}).filter(([, v]) => +v > 0).map(([k, v]) => `<span>${esc(PN[k] || k)} <b class="num">${money(v)}</b></span>`).join("")}</div></div>
       <div class="rfx-rc"><small>Commission</small><b class="num up">+${fmt(x.comm, 2)}</b></div></div>`; };
   const html = `${UI.pageHead ? UI.pageHead("Refer and Earn", {right:`<span class="icon-btn" aria-hidden="true"></span>`}) : hd("Refer and Earn")}<div class="pm-page rfx-page">
     <section class="rf-dark"><div class="rf-top"><div class="rf-tx"><h2>Earn <i>${sum.base}%</i> of Your Friends' Trading Fees</h2>
@@ -411,20 +417,21 @@ Pages.referral = () => {
     <section class="rfx-prog"><div class="rfx-ph"><div><small>Valid referrals</small><b class="num"><span>${Math.min(sum.valid, sum.need)}</span> / ${sum.need}</b></div><div class="rfx-rate"><small>Your rate</small><b>${sum.rate}%</b></div></div>
       <div class="rfx-seg">${segs}</div>
       <p>${sum.over != null ? `Your account has a special rate of <b>${sum.rate}%</b>.` : sum.valid >= sum.need ? `Unlocked: you now earn <b>${sum.boost}%</b> of every fee your friends pay.` : `${sum.need - sum.valid} more valid friend${sum.need - sum.valid === 1 ? "" : "s"} to earn <b>${sum.boost}%</b> instead of ${sum.base}%.`}</p></section>
-    <div class="pm-stats rfx-stats"><div class="pm-stat"><span>Friends invited</span><b class="num">${sum.list.length}</b></div><div class="pm-stat"><span>Valid friends</span><b class="num">${sum.valid}</b></div><div class="pm-stat"><span>Commission earned</span><b class="num">${fmt(sum.earned, 2)} USDT</b></div><div class="pm-stat"><span>Paid to Spot</span><b class="num">${fmt(sum.paid, 2)} USDT</b></div></div>
+    <div class="pm-stats rfx-stats"><div class="pm-stat"><span>Friends invited</span><b class="num">${sum.list.length}</b></div><div class="pm-stat"><span>Valid friends</span><b class="num">${sum.valid}</b></div><div class="pm-stat"><span>Total earned</span><b class="num">${fmt(sum.earned, 2)} USDT</b></div><div class="pm-stat"><span>Available (paid 00:00 UTC)</span><b class="num" data-pend>${fmt(Math.max(0, sum.earned - sum.paid), 2)} USDT</b></div><div class="pm-stat"><span>Paid to Funding</span><b class="num">${fmt(sum.paid, 2)} USDT</b></div></div>
     <section class="pm-sec rfx-sec"><div class="rfx-sh"><h3>My referrals</h3><button type="button" class="rfx-lnk" data-rules>What makes a friend valid?</button></div>
       ${sum.list.length ? `<div class="rfx-list">${sum.list.slice(0, 50).map(row).join("")}</div>` : `<div class="rfx-empty">${ic("users", 26, 1.5)}<b>No referrals yet</b><p>Friends who sign up with your code show up here with what they still need to become valid.</p><button class="px-btn br sm" data-share>Share invite link</button></div>`}</section>
+    <section class="pm-sec rfx-sec"><div class="rfx-sh"><h3>Payout history</h3><small class="rfx-nx">Next payout 00:00 UTC</small></div><div class="rfx-pays" data-pays>${payRows(sum.pays)}</div></section>
     <section class="pm-sec rfx-sec"><div class="rfx-sh"><h3>A valid friend</h3></div>
       <div class="rfx-steps">${[["user", "New account", "Signs up with your code"], ["deposit", `Deposits ${fmt(c.minDep, 0)} USDT`, "Any network, at least once"], ["trend", `Trades ${fmt(c.minVol, 0)} USDT`, "Any product, leverage counted"]].map(([i, a, b], k) => `<div class="rfx-step"><span>${ic(i, 20, 1.8)}<em>${k + 1}</em></span><b>${a}</b><small>${b}</small></div>`).join("")}</div></section>
     <section class="pm-sec rfx-sec rfx-how"><div class="rfx-sh"><h3>How you earn</h3></div>
-      <p class="rfx-lead">Every service on the exchange charges a trading fee. <b>${sum.base}%</b> of the fees your friends pay goes to you, on every product. With <b>${sum.need} valid friends</b> it becomes <b>${sum.boost}%</b>.</p>
+      <p class="rfx-lead"><b>${sum.base}%</b> of the trading fees your friends pay on <b>Futures, Spot and CFD</b> goes to you, paid once a day to your Funding wallet. With <b>${sum.need} valid friends</b> it becomes <b>${sum.boost}%</b>.</p>
       ${feeGraphic(sum.base, sum.boost, sum.need)}
       <div class="rfx-exw"><div class="rfx-exh">Example: your friends pay ${exFee} USDT in fees this month</div>
         <div class="rfx-bars"><div class="rfx-bar"><span>Default ${sum.base}%</span><div><i style="width:${sum.base}%"></i></div><b class="num">${money(exA)} USDT</b></div>
         <div class="rfx-bar hi"><span>${sum.need} valid ${sum.boost}%</span><div><i style="width:${sum.boost}%"></i></div><b class="num">${money(exB)} USDT</b></div></div>
         <p>That is <b class="num">+${money(exB - exA)} USDT</b> more for the same trading, just by having ${sum.need} valid friends.</p></div>
-      <div class="rfx-fees"><div class="rfx-fh">Fees that count</div>${[["Futures", "0.01% of position size"], ["Spot", "0.02% of the trade"], ["Up / Down", "1% of the stake"], ["Options", "1% of the premium"], ["CFD", "0.03% of position size"], ["Prediction", "1% of the amount"], ["AI Copy Trading", "Profit share"]].map(([a, b]) => `<div><span>${a}</span><b>${b}</b></div>`).join("")}</div></section>
-    <section class="pm-sec rfx-sec"><div class="rfx-sh"><h3>FAQ</h3></div><div class="faq">${[["When is commission paid?", "As soon as a friend's trade is recorded, your share is added to your Spot wallet."], ["Does the higher rate apply to everything?", `Yes. Once you have ${sum.need} valid friends, ${sum.boost}% applies to the fees of all your friends on every product.`], ["Who counts as valid?", `A new account that signed up with your code, deposited at least ${fmt(c.minDep, 0)} USDT and traded at least ${fmt(c.minVol, 0)} USDT on any product (leverage counted).`], ["Is there a limit?", "No limit on friends or on commission."]].map(([q, a]) => `<details><summary>${esc(q)} ${ic("chevd", 16)}</summary><p>${esc(a)}</p></details>`).join("")}</div></section>
+      <div class="rfx-fees"><div class="rfx-fh">Fees that count</div>${[["Futures", "0.01% of position size"], ["Spot", "0.02% of the trade"], ["CFD", "0.1% of the margin (spread share)"]].map(([a, b]) => `<div><span>${a}</span><b>${b}</b></div>`).join("")}</div></section>
+    <section class="pm-sec rfx-sec"><div class="rfx-sh"><h3>FAQ</h3></div><div class="faq">${[["When is commission paid?", "Once a day at 00:00 UTC. Everything your friends' fees earned that day is added to your Funding wallet, and the payout shows in Payout history here and in your Funding history."], ["Which products pay commission?", "Futures, Spot and CFD, the products that charge a trading fee. Other products have no fee, so they pay no commission (their volume still counts towards a valid friend)."], ["Does the higher rate apply to everything?", `Yes. Once you have ${sum.need} valid friends, ${sum.boost}% applies to the Futures, Spot and CFD fees of all your friends.`], ["Who counts as valid?", `A new account that signed up with your code, deposited at least ${fmt(c.minDep, 0)} USDT and traded at least ${fmt(c.minVol, 0)} USDT on any product (leverage counted).`], ["Is there a limit?", "No limit on friends or on commission."]].map(([q, a]) => `<details><summary>${esc(q)} ${ic("chevd", 16)}</summary><p>${esc(a)}</p></details>`).join("")}</div></section>
   </div>`;
   return {html, title:"Referral", mount(r){
     const $ = q => r.querySelector(q);
@@ -434,6 +441,8 @@ Pages.referral = () => {
       return `<svg viewBox="0 0 ${n + 4} ${n + 4}" width="220" height="220" shape-rendering="crispEdges" role="img" aria-label="Referral QR code"><rect width="100%" height="100%" fill="#fff"/><path d="${d}" fill="#111"/></svg>`; } catch { return ""; } };
     $("[data-cc]").onclick = () => U.copyText(p.ref, "Referral code copied");
     $("[data-cl]").onclick = () => U.copyText(link, "Referral link copied");
+    /* v8.6 Real: daily payouts + pending from the server */
+    if (window.RWD_SRV && RWD_SRV.on() && window.Cloud) Cloud.call("rewards/refstats", {}).then(j => { if (!r.isConnected) return; const pl = $("[data-pays]"), pe = $("[data-pend]"); if (pl) pl.innerHTML = payRows(j.pays); if (pe) pe.textContent = fmt(j.totals.pending, 2) + " USDT"; }).catch(() => {});
     const rules = () => U.sheet("Commission rate", `<div class="rfx-shx"><div class="rfx-tiers"><div class="${sum.rate === sum.base && sum.over == null ? "on" : ""}"><small>Default</small><b>${sum.base}%</b><span>of your friends' fees</span></div><div class="${sum.valid >= sum.need && sum.over == null ? "on" : ""}"><small>${sum.need} valid friends</small><b>${sum.boost}%</b><span>on all fees</span></div></div>
       <p>A friend is <b>valid</b> when the account is new (signed up with your code), has deposited at least <b>${fmt(c.minDep, 0)} USDT</b> and has traded at least <b>${fmt(c.minVol, 0)} USDT</b> on any product. Leverage counts: a 10 USDT futures trade at 10x is 100 USDT.</p>
       <p>You have <b>${sum.valid}</b> valid friend${sum.valid === 1 ? "" : "s"}.</p><button class="btn btn-primary pm-cta" data-c>Share invite link</button></div>`, el => el.querySelector("[data-c]").onclick = () => { U.closeLayer(); nativeShare(); });

@@ -85,30 +85,38 @@ async function ciState(db, uid){
 export function routes(R, ctx){
   const {E, limit, move, atomicMove, notify, alert} = ctx;
   const adm = me => { if (me.role !== "admin") throw new E("Not allowed", 403); };
-  /* 2FA check for a sensitive action: 428 = ask the user for the code (js/cloud.js) */
-  async function need2fa(db, env, uid, otp, what){
-    const a = await row(db, uid); if (!a.tfa_on) return;
-    if (!otp) throw new E("Enter the 6-digit code from Google Authenticator" + (what ? " to " + what : ""), 428);
-    await limit(db, "otp:" + uid, 8, 900e3);
-    const st = await totpOk(await open(env, a.tfa), otp, a.tfa_step);
-    if (!st) throw new E("Wrong or expired code. Try the newest code in Google Authenticator.", 428);
-    /* v8.5.4 a code works once: the step only moves forward, so the same code sent twice at once is accepted only once */
-    const up = await db.prepare("UPDATE acct SET tfa_step = ? WHERE uid = ? AND COALESCE(tfa_step, 0) < ?").bind(st, uid, st).run();
-    if (!up.meta.changes) throw new E("This code was already used. Wait for the next code in Google Authenticator.", 428);
-    await db.prepare("DELETE FROM attempts WHERE key = ?").bind("otp:" + uid).run();
+  /* v8.6 Fund Password for a sensitive action: 428 = ask (js/cloud.js). "FP_SET:" at the start = none set yet, the app shows the set-up form. */
+  async function needFundPass(db, uid, fp, what){
+    const a = await row(db, uid);
+    if (!a.fp) throw new E("FP_SET:Set a 6-digit Fund Password to " + what, 428);
+    fp = String(fp || "");
+    if (!fp) throw new E("Enter your 6-digit Fund Password to " + what, 428);
+    await limit(db, "fp:" + uid, 5, 1800e3);
+    if (!/^\d{6}$/.test(fp) || !(await ctx.checkPass(fp, a.fp))) throw new E("Wrong Fund Password. After 5 wrong tries it is locked for 30 minutes.", 428);
+    await db.prepare("DELETE FROM attempts WHERE key = ?").bind("fp:" + uid).run();
   }
-  const passOk = async (me, pass) => { if (!(await ctx.checkPass(String(pass || ""), me.pass))) throw new E("Your current password is not correct.", 403); };
+  ctx.needFundPass = needFundPass;
+  const passOk = async (me, pass) => { if (!(await ctx.checkPass(String(pass || ""), me.pass))) throw new E("Your login password is not correct.", 403); };
+  const easyFp = fp => /^(\d)\1{5}$/.test(fp) || "01234567890".includes(fp) || "09876543210".includes(fp);
+  /* per-user withdrawal controls set by the admin */
+  async function wdCtl(db, uid){ await ensure(db); const c = await db.prepare("SELECT * FROM wd_ctl WHERE uid = ?").bind(uid).first(); return {stop: !!(c && c.stop), msg: (c && c.msg) || "", maxReq: c ? +c.max_req || 0 : 0, maxDay: c ? +c.max_day || 0 : 0}; }
+  async function usedDay(db, uid){ try { const r = await db.prepare("SELECT COALESCE(SUM(usd), 0) s FROM hd_wd WHERE uid = ? AND t > ? AND status NOT IN ('rejected', 'cancelled', 'failed')").bind(uid, now() - DAY).first(); return r ? (+r.s || 0) / 1e6 : 0; } catch { return 0; } }
+  const STOP_MSG = "Withdrawals are not available on your account right now. Please contact support.";
 
   R["auth/sec"] = async ({db, me}) => {
     const a = await row(db, me.id), n = await db.prepare("SELECT COUNT(*) n FROM sessions WHERE uid = ? AND exp > ?").bind(me.id, now()).first();
-    return {tfa: !!a.tfa_on, rec: !!a.rec, wdLock: a.wd_lock > now() ? a.wd_lock : 0, pwAt: a.pw_at || 0, sessions: n ? n.n : 1};
+    return {fp: !!a.fp, fpAt: a.fp_at || 0, rec: !!a.rec, wdLock: a.wd_lock > now() ? a.wd_lock : 0, pwAt: a.pw_at || 0, sessions: n ? n.n : 1};
+  };
+  /* what the Withdraw screen needs before the form: admin stop + message, limits, Fund Password set or not */
+  R["auth/wdstate"] = async ({db, me}) => {
+    const a = await row(db, me.id), c = await wdCtl(db, me.id);
+    return {stop: c.stop, msg: c.stop ? (c.msg || STOP_MSG) : "", maxReq: c.maxReq, maxDay: c.maxDay, usedDay: c.maxDay ? await usedDay(db, me.id) : 0, fp: !!a.fp, wdLock: a.wd_lock > now() ? a.wd_lock : 0};
   };
   R["auth/password"] = async ({db, body, me, env, req}) => {
     await limit(db, "pw:" + me.id, 6, 900e3);
     await passOk(me, body.old);
     const pass = String(body.pass || ""); if (pass.length < 8 || pass.length > 128) throw new E("New password must be at least 8 characters");
     if (pass === String(body.old || "")) throw new E("Choose a password you have not used here");
-    await need2fa(db, env, me.id, body.otp, "change your password");
     const t = now();
     await db.batch([db.prepare("UPDATE users SET pass = ?, updated = ? WHERE id = ?").bind(await ctx.hashPass(pass), t, me.id),
       db.prepare("DELETE FROM sessions WHERE uid = ? AND th != ?").bind(me.id, me.th)]);
@@ -116,10 +124,23 @@ export function routes(R, ctx){
     await alert(env, me.id, "Password changed", "Your password was changed. Other devices were signed out and withdrawals are paused for 24 hours.", "info", "#/security");
     return {ok: true, wdLock: t + LOCK};
   };
+  /* v8.6 set (first time, login password) or change (login password + current Fund Password = 24 h withdrawal pause) */
+  R["auth/fundpass"] = async ({db, body, me, env, req}) => {
+    await limit(db, "pw:" + me.id, 6, 900e3);
+    await passOk(me, body.pass);
+    const fp = String(body.fp || "");
+    if (!/^\d{6}$/.test(fp)) throw new E("Fund Password must be exactly 6 digits");
+    if (easyFp(fp)) throw new E("This Fund Password is too easy to guess. Choose another one.");
+    const a = await row(db, me.id), t = now(), change = !!a.fp;
+    if (change) await needFundPass(db, me.id, body.fundpass, "change it");
+    await put(db, me.id, {fp: await ctx.hashPass(fp), fp_at: t, wd_lock: change ? t + LOCK : a.wd_lock});
+    await log(db, me.id, change ? "fundpass_change" : "fundpass_set", req);
+    if (change) await alert(env, me.id, "Fund Password changed", "Your Fund Password was changed. Withdrawals are paused for 24 hours.", "info", "#/security");
+    return {ok: true, wdLock: change ? t + LOCK : 0};
+  };
   R["auth/recovery"] = async ({db, body, me, env, req}) => {
     await limit(db, "pw:" + me.id, 6, 900e3);
     await passOk(me, body.pass);
-    await need2fa(db, env, me.id, body.otp, body.view ? "see your backup code" : "create a backup code");
     /* v8.2 backup code: works every time (not only once). view = show the saved code, otherwise a new code replaces the old one */
     if (body.view){ const a = await row(db, me.id); if (a.rec && a.rec_enc){ const c = await open(env, a.rec_enc).catch(() => ""); if (c) return {code: c, old: true}; } }
     const code = newCode(); await put(db, me.id, {rec: await sha("rc|" + me.id + "|" + codeNorm(code)), rec_enc: await seal(env, code)}); await log(db, me.id, "recovery_code", req);
@@ -136,34 +157,10 @@ export function routes(R, ctx){
     if (u.blocked) throw new E("This account has been suspended. Please contact support.", 403);
     const t = now();
     await db.batch([db.prepare("UPDATE users SET pass = ?, updated = ? WHERE id = ?").bind(await ctx.hashPass(pass), t, u.id), db.prepare("DELETE FROM sessions WHERE uid = ?").bind(u.id)]);
-    await put(db, u.id, {tfa: "", tfa_on: 0, tfa_step: 0, pw_at: t, wd_lock: t + LOCK}); await log(db, u.id, "recovered", req);   /* v8.2: the backup code stays valid */
+    await put(db, u.id, {fp: "", fp_at: 0, pw_at: t, wd_lock: t + LOCK}); await log(db, u.id, "recovered", req);   /* the backup code stays valid; the Fund Password is cleared (set a new one) */
     await db.prepare("DELETE FROM attempts WHERE key = ?").bind("em:" + email).run();
-    await alert(env, u.id, "Account recovered", "Your password was reset with your backup code. Google Authenticator was turned off and withdrawals are paused for 24 hours. Your backup code still works; you can change it in Security.", "info", "#/security");
+    await alert(env, u.id, "Account recovered", "Your password was reset with your backup code. Your Fund Password was cleared (set a new one in Security) and withdrawals are paused for 24 hours.", "info", "#/security");
     return {ok: true};
-  };
-  R["auth/2fa/setup"] = async ({db, me, env}) => {
-    const a = await row(db, me.id); if (a.tfa_on) throw new E("Google Authenticator is already on");
-    await limit(db, "tfas:" + me.id, 10, 3600e3);
-    const secret = b32enc(crypto.getRandomValues(new Uint8Array(20)));
-    await put(db, me.id, {tfa: await seal(env, secret), tfa_on: 0, tfa_step: 0});
-    const brand = env.APP_NAME || "NovaTrade";
-    return {secret, uri: `otpauth://totp/${encodeURIComponent(brand + ":" + me.email)}?secret=${secret}&issuer=${encodeURIComponent(brand)}&algorithm=SHA1&digits=6&period=30`};
-  };
-  R["auth/2fa/enable"] = async ({db, body, me, env, req}) => {
-    const a = await row(db, me.id); if (a.tfa_on) throw new E("Google Authenticator is already on"); if (!a.tfa) throw new E("Start the setup again");
-    await limit(db, "otp:" + me.id, 8, 900e3);
-    const st = await totpOk(await open(env, a.tfa), body.otp, 0); if (!st) throw new E("Wrong code. Check the time on your phone and enter the newest code.");
-    await put(db, me.id, {tfa_on: 1, tfa_step: st}); await log(db, me.id, "2fa_on", req);
-    await alert(env, me.id, "Google Authenticator on", "Login, password changes and withdrawals now need a 6-digit code.", "ok", "#/security");
-    return {ok: true};
-  };
-  R["auth/2fa/disable"] = async ({db, body, me, env, req}) => {
-    await limit(db, "pw:" + me.id, 6, 900e3);
-    await passOk(me, body.pass);
-    await need2fa(db, env, me.id, body.otp, "turn it off");
-    const t = now(); await put(db, me.id, {tfa: "", tfa_on: 0, tfa_step: 0, wd_lock: t + LOCK}); await log(db, me.id, "2fa_off", req);
-    await alert(env, me.id, "Google Authenticator off", "Two-step login was turned off. Withdrawals are paused for 24 hours.", "info", "#/security");
-    return {ok: true, wdLock: t + LOCK};
   };
   R["auth/sessions"] = async ({db, me}) => {
     const r = await db.prepare("SELECT th, created, exp, dev FROM sessions WHERE uid = ? AND exp > ? ORDER BY created DESC LIMIT 30").bind(me.id, now()).all();
@@ -175,10 +172,28 @@ export function routes(R, ctx){
     else { if (!/^[0-9a-f]{16}$/.test(id) || me.th.startsWith(id)) throw new E("Choose another device"); await db.prepare("DELETE FROM sessions WHERE uid = ? AND substr(th, 1, 16) = ?").bind(me.id, id).run(); }
     await log(db, me.id, "signout_device", req); return {ok: true};
   };
+  const logRow = x => ({kind: x.kind, ip: x.ip || "", cc: x.cc || "", region: x.region || "", city: x.city || "", dev: x.dev || "", t: x.t});
   R["auth/activity"] = async ({db, me}) => {
     await ensure(db);
-    const r = await db.prepare("SELECT kind, ip, cc, dev, t FROM acct_log WHERE uid = ? ORDER BY id DESC LIMIT 40").bind(me.id).all();
-    return {list: r.results.map(x => ({kind: x.kind, ip: maskIp(x.ip), cc: x.cc, dev: x.dev, t: x.t}))};
+    const r = await db.prepare("SELECT kind, ip, cc, region, city, dev, t FROM acct_log WHERE uid = ? ORDER BY id DESC LIMIT 50").bind(me.id).all();
+    return {list: r.results.map(logRow)};
+  };
+  /* v8.6 delete account: password + typed DELETE, only when every balance is 0 and nothing is open. The row is anonymised (records that point to it stay valid, the email is free again). */
+  R["auth/delete"] = async ({db, body, me, req}) => {
+    if (me.role === "admin") throw new E("The admin account can't be deleted");
+    await limit(db, "pw:" + me.id, 6, 900e3);
+    await passOk(me, body.pass);
+    if (String(body.confirm || "").trim().toUpperCase() !== "DELETE") throw new E("Type DELETE to confirm");
+    const cnt = async (sql) => { try { const r = await db.prepare(sql).bind(me.id).first(); return r ? +r.n || 0 : 0; } catch { return 0; } };
+    if (await cnt("SELECT COUNT(*) n FROM wallets WHERE uid = ? AND bal >= 10000")) throw new E("Your balance must be 0 in every account. Withdraw or move it first.");
+    const open = [["tpos", "SELECT COUNT(*) n FROM tpos WHERE uid = ? AND st = 0"], ["earn", "SELECT COUNT(*) n FROM earn_pos WHERE uid = ?"], ["copy", "SELECT COUNT(*) n FROM cp_pos WHERE uid = ? AND st = 0"],
+      ["predict", "SELECT COUNT(*) n FROM pm_pos WHERE uid = ? AND shares > 0.000001"], ["wd", "SELECT COUNT(*) n FROM hd_wd WHERE uid = ? AND status IN ('review', 'queued', 'sending', 'new', 'pending')"]];
+    for (const [, q] of open) if (await cnt(q)) throw new E("Close your open trades, Earn and withdrawals first, then try again.");
+    const t = now(), ex = {deleted: t};
+    await db.batch([db.prepare("UPDATE users SET email = ?, name = 'Deleted user', pass = ?, blocked = 1, extra = ?, updated = ? WHERE id = ? AND role != 'admin'").bind("deleted-" + me.id + "@deleted.invalid", "x$" + hex(crypto.getRandomValues(new Uint8Array(16))), JSON.stringify(ex), t, me.id),
+      db.prepare("DELETE FROM sessions WHERE uid = ?").bind(me.id), db.prepare("DELETE FROM docs WHERE uid = ?").bind(me.id)]);
+    await log(db, me.id, "deleted", req);
+    return {ok: true};
   };
 
   /* ---------- Real daily check-in ---------- */
@@ -214,49 +229,56 @@ export function routes(R, ctx){
     adm(me); await ensure(db);
     const k = String(body.kind || "audit"), lim = 200;
     if (k === "err") return {list: (await db.prepare("SELECT id, uid, msg, src, page, ver, ua, n, t0, t FROM errlog ORDER BY t DESC LIMIT ?").bind(lim).all()).results};
-    if (k === "logins") return {list: (await db.prepare("SELECT l.uid, u.email, l.kind, l.ip, l.cc, l.dev, l.t FROM acct_log l LEFT JOIN users u ON u.id = l.uid ORDER BY l.id DESC LIMIT ?").bind(lim).all()).results};
+    if (k === "logins") return {list: (await db.prepare("SELECT l.uid, u.email, l.kind, l.ip, l.cc, l.region, l.city, l.dev, l.t FROM acct_log l LEFT JOIN users u ON u.id = l.uid ORDER BY l.id DESC LIMIT ?").bind(lim).all()).results};
     return {list: (await db.prepare("SELECT a.uid, u.email, a.path, a.info, a.ip, a.t FROM audit a LEFT JOIN users u ON u.id = a.uid ORDER BY a.id DESC LIMIT ?").bind(lim).all()).results};
   };
   R["admin/errclear"] = async ({db, me}) => { adm(me); await ensure(db); await db.prepare("DELETE FROM errlog").run(); return {ok: true}; };
-  R["admin/user2fa"] = async ({db, body, me, req}) => {   /* support: turn off a user's Google Authenticator (lost phone) */
-    adm(me); const uid = String(body.uid || ""); if (!(await db.prepare("SELECT 1 FROM users WHERE id = ?").bind(uid).first())) throw new E("User not found", 404);
-    if (body.off){ await put(db, uid, {tfa: "", tfa_on: 0, tfa_step: 0, wd_lock: now() + LOCK}); await log(db, uid, "2fa_off_admin", req); }
-    const a = await row(db, uid); return {tfa: !!a.tfa_on, rec: !!a.rec, wdLock: a.wd_lock > now() ? a.wd_lock : 0};
+  /* v8.6 one user's login history (IP + place), for the admin user page and the support chat */
+  R["admin/userlog"] = async ({db, body, me}) => {
+    adm(me); await ensure(db);
+    const r = await db.prepare("SELECT kind, ip, cc, region, city, dev, t FROM acct_log WHERE uid = ? ORDER BY id DESC LIMIT 50").bind(String(body.uid || "")).all();
+    return {list: r.results.map(logRow)};
+  };
+  /* v8.6 per-user withdrawal controls: stop + message shown when the user taps Withdraw, max per request / per 24 h (USDT), reset Fund Password */
+  R["admin/wdctl"] = async ({db, body, me, req}) => {
+    adm(me); await ensure(db); const uid = String(body.uid || "");
+    if (!(await db.prepare("SELECT 1 FROM users WHERE id = ?").bind(uid).first())) throw new E("User not found", 404);
+    if (body.set && typeof body.set === "object"){ const s = body.set;
+      await db.prepare("INSERT OR REPLACE INTO wd_ctl (uid, stop, msg, max_req, max_day, t) VALUES (?, ?, ?, ?, ?, ?)").bind(uid, s.stop ? 1 : 0, String(s.msg || "").slice(0, 300), Math.max(0, Math.min(1e9, +s.maxReq || 0)), Math.max(0, Math.min(1e9, +s.maxDay || 0)), now()).run(); }
+    if (body.resetFp){ await put(db, uid, {fp: "", fp_at: 0, wd_lock: now() + LOCK}); await log(db, uid, "fundpass_reset_admin", req); }
+    const a = await row(db, uid), c = await wdCtl(db, uid);
+    return Object.assign(c, {fp: !!a.fp, rec: !!a.rec, wdLock: a.wd_lock > now() ? a.wd_lock : 0, usedDay: await usedDay(db, uid)});
   };
 
   /* ================= wrappers (this module is registered last) ================= */
   const wrap = (p, fn) => { const o = R[p]; if (o) R[p] = a => fn(o, a); };
-  wrap("auth/login", async (o, a) => {
-    const res = await o(a); const uid = res.user.id, x = await row(a.db, uid);
-    if (x.tfa_on){
-      try { await need2fa(a.db, a.env, uid, a.body.otp, "log in"); }
-      catch (e){ await a.db.prepare("DELETE FROM sessions WHERE th = ?").bind(await sha(res.token)).run(); throw e; }
-    }
-    await log(a.db, uid, "login", a.req); return res;
-  });
+  wrap("auth/login", async (o, a) => { const res = await o(a); await log(a.db, res.user.id, "login", a.req); return res; });
   wrap("auth/register", async (o, a) => { const res = await o(a); await log(a.db, res.user.id, "signup", a.req); return res; });
   wrap("wallet/hdw/withdraw", async (o, a) => {
+    const c = await wdCtl(a.db, a.me.id);
+    if (c.stop) throw new E(c.msg || STOP_MSG, 403);
     const x = await row(a.db, a.me.id);
     if (x.wd_lock > now()) throw new E(`Withdrawals are paused until ${new Date(x.wd_lock).toISOString().slice(0, 16).replace("T", " ")} UTC after a security change on your account.`, 403);
     if (ctx.bonusWdCheck) await ctx.bonusWdCheck(a.db, a.me.id);
-    await need2fa(a.db, a.env, a.me.id, a.body.otp, "withdraw");
-    return o(a);
+    await needFundPass(a.db, a.me.id, a.body.fundpass, "withdraw");
+    /* limits are checked by the withdraw route itself (it knows the USDT value) */
+    return o(Object.assign({}, a, {wdMax: {req: c.maxReq, day: c.maxDay}}));
   });
-  /* v8.2: cancelling a Locked Earn position early asks for the 2FA code */
+  /* cancelling a Locked Earn position early asks for the Fund Password */
   wrap("earn/redeem", async (o, a) => {
     const p = await a.db.prepare("SELECT flex FROM earn_pos WHERE id = ? AND uid = ?").bind(String(a.body.id || ""), a.me.id).first();
-    if (p && !p.flex) await need2fa(a.db, a.env, a.me.id, a.body.otp, "cancel this Locked Earn early");
+    if (p && !p.flex) await needFundPass(a.db, a.me.id, a.body.fundpass, "cancel this Locked Earn early");
     return o(a);
   });
-  /* v8.5.4 admin money / key routes: the admin's own Google Authenticator code when 2FA is on (a stolen admin session alone can't move money) */
-  for (const k of ["admin/hdw/key", "admin/hdw/seed", "admin/hdw/cfg", "admin/hdw/wd", "admin/credit", "admin/setpass"])
-    wrap(k, async (o, a) => { if (a.me && a.me.role === "admin") await need2fa(a.db, a.env, a.me.id, a.body.otp, "confirm this admin action"); return o(a); });
+  /* admin money / key routes: the admin's own Fund Password (a stolen admin session alone can't move money) */
+  for (const k of ["admin/hdw/key", "admin/hdw/seed", "admin/hdw/cfg", "admin/hdw/wd", "admin/credit", "admin/setpass", "admin/wdctl"])
+    wrap(k, async (o, a) => { if (a.me && a.me.role === "admin" && (k !== "admin/wdctl" || a.body.set || a.body.resetFp)) await needFundPass(a.db, a.me.id, a.body.fundpass, "confirm this admin action"); return o(a); });
   wrap("rewards/state", async (o, a) => { const st = await o(a); try { st.ci = Object.assign(await ciCfg(a.db), await ciState(a.db, a.me.id)); } catch {} return st; });
 
   /* admin audit: every admin route that changes something (reads with only an id are skipped). Secrets are never written to the log. */
   const READS = new Set(["admin/code", "admin/userdocs", "admin/logs", "admin/moreuser", "admin/realfin", "admin/hdw/lists", "admin/hdw/status", "admin/hdw/user", "admin/userwallet", "admin/aiconfig/get"]);
   const ALWAYS = new Set(["admin/hdw/key", "admin/hdw/seed", "admin/setpass"]);
-  const SECRET = /pass|key|seed|mnem|priv|secret|phrase|token|xpub|code/i;
+  const SECRET = /pass|key|seed|mnem|priv|secret|phrase|token|xpub|code|fp/i;
   const clean = (v, d = 0) => { if (v == null || typeof v !== "object") return typeof v === "string" ? v.slice(0, 80) : v; if (d > 2) return "…";
     const o = Array.isArray(v) ? [] : {}; for (const [k, x] of Object.entries(v).slice(0, 25)) o[k] = SECRET.test(k) && !/^(uid|addr)$/.test(k) ? (x ? "***" : x) : clean(x, d + 1); return o; };
   async function audit(db, me, path, info, ip){ try { await ensure(db); await db.prepare("INSERT INTO audit (uid, path, info, ip, t) VALUES (?, ?, ?, ?, ?)").bind(me.id, path, JSON.stringify(info).slice(0, 600), ip || "", now()).run(); } catch {} }

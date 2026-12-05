@@ -1,7 +1,7 @@
 /* v7.4 Liquidations (agent J) — real exchange liquidation data only, never estimates.
    Totals 1H/4H/12H/24H: OKX public REST (filled liquidation orders, ~24h history, no key), back-filled once, cached per coin
    in localStorage and topped up every 20s. Live feed: OKX (polling) + Binance USDⓈ-M forceOrder WebSocket + Bybit allLiquidation
-   WebSocket, each row tagged with its exchange. Binance/Bybit have no public liquidation history, so they only feed the live list
+   WebSocket + Gate.io futures.public_liquidates WebSocket (v8.6), each row tagged with its exchange. Binance/Bybit have no public liquidation history, so they only feed the live list
    (from the moment the app is open) and are named in the source label only while their stream is connected.
    API: LIQ.watch(coins) -> stop(), LIQ.on(fn) -> off(), LIQ.market(), LIQ.coin(c), LIQ.openMarket(), LIQ.pair(p, box) -> cleanup,
    LIQ.srcLabel(), LIQ.fmt(v). */
@@ -94,12 +94,12 @@ function emit(){ if (emT) return; emT = setTimeout(() => { emT = 0; subs.forEach
 const on = f => { subs.add(f); return () => subs.delete(f); };
 
 /* ---------- live WebSocket feeds (Binance USDⓈ-M + Bybit linear) ---------- */
-const live = [], ws = {bn: null, by: null}, wsOk = {bn: false, by: false}; let wsN = 0, wsT = {bn: 0, by: 0}, byPing = 0, bnDog = 0;
+const live = [], ws = {bn: null, by: null, gt: null}, wsOk = {bn: false, by: false, gt: false}; let wsN = 0, wsT = {bn: 0, by: 0, gt: 0}, byPing = 0, bnDog = 0, gtPing = 0;
 const pushLive = o => { if (!(o.usd > 0) || !o.ts) return; live.unshift(o); if (live.length > 300) live.length = 300; emit(); };
 function openBn(){
   if (ws.bn || !wsN) return; let s;
   // all-market liquidation stream + a light 3s mark-price heartbeat: the stream only counts as connected once data really flows
-  try { s = ws.bn = new WebSocket(((window.CONFIG && CONFIG.BINANCE_FWS) || ["wss://fstream.binance.com"])[0] + "/stream?streams=!forceOrder@arr/btcusdt@markPrice"); } catch { ws.bn = null; return reconn("bn"); }
+  try { s = ws.bn = new WebSocket(((window.CONFIG && CONFIG.BINANCE_FWS) || ["wss://fstream.binance.com/market"])[0] + "/stream?streams=!forceOrder@arr/btcusdt@markPrice"); } catch { ws.bn = null; return reconn("bn"); }
   let last = 0; clearInterval(bnDog); bnDog = setInterval(() => { if (ws.bn === s && Date.now() - (last || openAt) > 30000){ if (wsOk.bn){ wsOk.bn = false; emit(); } try { s.close(); } catch {} } }, 10000); const openAt = Date.now();
   s.onmessage = m => { last = Date.now(); if (!wsOk.bn){ wsOk.bn = true; emit(); } try { const j = JSON.parse(m.data); (Array.isArray(j) ? j : [j]).forEach(x => { const o = x && (x.o || (x.data && x.data.o)); if (!o) return;
     const px = +o.ap || +o.p, qty = +o.z || +o.q; pushLive({x: "Binance", sym: o.s, s: o.S === "SELL" ? 1 : 0, usd: qty * px, px, ts: +o.T || Date.now()}); }); } catch {} };
@@ -117,11 +117,29 @@ function openBy(){
   s.onerror = () => { try { s.close(); } catch {} };
   s.onclose = () => { if (ws.by === s){ ws.by = null; wsOk.by = false; clearInterval(byPing); emit(); reconn("by"); } };
 }
-function reconn(k){ clearTimeout(wsT[k]); if (wsN > 0) wsT[k] = setTimeout(() => k === "bn" ? openBn() : openBy(), 15000); }
+/* v8.6 Gate.io USDT perpetuals: every public liquidation ("!all"). size = contracts (negative = a sell order = a long was liquidated); value = |size| x multiplier x price */
+const GTM = {}; let gtMt = 0;
+function gtMult(){ if (Date.now() - gtMt < 6 * H) return Promise.resolve(); gtMt = Date.now();
+  return fetch("https://api.gateio.ws/api/v4/futures/usdt/contracts", {cache: "no-store"}).then(r => r.ok ? r.json() : []).then(l => { (l || []).forEach(c => { if (c && c.name) GTM[c.name] = +c.quanto_multiplier || 0; }); }).catch(() => { gtMt = 0; }); }
+function openGt(){
+  if (ws.gt || !wsN) return; let s;
+  try { s = ws.gt = new WebSocket("wss://fx-ws.gateio.ws/v4/ws/usdt"); } catch { ws.gt = null; return reconn("gt"); }
+  gtMult();
+  s.onopen = () => { const t = () => Math.floor(Date.now() / 1000); s.send(JSON.stringify({time: t(), channel: "futures.public_liquidates", event: "subscribe", payload: ["!all"]}));
+    clearInterval(gtPing); gtPing = setInterval(() => { try { s.send(JSON.stringify({time: t(), channel: "futures.ping"})); } catch {} }, 20000); };
+  s.onmessage = m => { try { const j = JSON.parse(m.data); if (j.channel !== "futures.public_liquidates") return;
+    if (j.event === "subscribe"){ if (j.result && j.result.status === "success"){ wsOk.gt = true; emit(); } return; }
+    if (j.event !== "update") return; wsOk.gt = true;
+    (Array.isArray(j.result) ? j.result : [j.result]).forEach(o => { if (!o || !o.contract) return; const mu = GTM[o.contract]; if (!mu) return; const px = +o.price, sz = +o.size;
+      pushLive({x: "Gate", sym: o.contract.replace("_", ""), s: sz < 0 ? 1 : 0, usd: Math.abs(sz) * mu * px, px, ts: +o.time_ms || +o.time || Date.now()}); }); } catch {} };
+  s.onerror = () => { try { s.close(); } catch {} };
+  s.onclose = () => { if (ws.gt === s){ ws.gt = null; wsOk.gt = false; clearInterval(gtPing); emit(); reconn("gt"); } };
+}
+function reconn(k){ clearTimeout(wsT[k]); if (wsN > 0) wsT[k] = setTimeout(() => k === "bn" ? openBn() : k === "gt" ? openGt() : openBy(), 15000); }
 function wsUse(d){
   wsN = Math.max(0, wsN + d);
-  if (wsN && typeof WebSocket === "function"){ openBn(); openBy(); return; }
-  if (!wsN){ ["bn", "by"].forEach(k => { clearTimeout(wsT[k]); const s = ws[k]; ws[k] = null; wsOk[k] = false; if (s) try { s.close(); } catch {} }); clearInterval(byPing); clearInterval(bnDog); }
+  if (wsN && typeof WebSocket === "function"){ openBn(); openBy(); openGt(); return; }
+  if (!wsN){ clearInterval(gtPing); ["bn", "by", "gt"].forEach(k => { clearTimeout(wsT[k]); const s = ws[k]; ws[k] = null; wsOk[k] = false; if (s) try { s.close(); } catch {} }); clearInterval(byPing); clearInterval(bnDog); }
 }
 
 /* ---------- numbers ---------- */
@@ -141,17 +159,17 @@ function liveList(coins, n){
   live.forEach(o => { if (!set || [...set].some(c => o.sym === c + "USDT")) out.push(o); });
   return out.sort((a, b) => b.ts - a.ts).slice(0, n);
 }
-const liveSrc = coins => ["OKX", wsOk.bn && "Binance", wsOk.by && (!coins || coins.every(c => TOP.includes(c))) && "Bybit"].filter(Boolean);
+const liveSrc = coins => ["OKX", wsOk.bn && "Binance", wsOk.by && (!coins || coins.every(c => TOP.includes(c))) && "Bybit", wsOk.gt && "Gate"].filter(Boolean);
 function srcLabel(coins){
   const t = totals(coins || TOP), lv = liveSrc(coins);
-  if (t.fail) return wsOk.bn || wsOk.by ? "Live: " + lv.slice(1).join(" + ") : "";
+  if (t.fail) return wsOk.bn || wsOk.by || wsOk.gt ? "Live: " + lv.slice(1).join(" + ") : "";
   return "Totals: OKX · Live: " + lv.join(" + ");
 }
 
 /* ---------- UI blocks ---------- */
 const INFO = `<p class="info-p"><b>Longs</b> = long positions force-closed by the exchange (price fell). <b>Shorts</b> = short positions force-closed (price rose).</p>
   <p class="info-p"><b>Totals</b> add up every filled liquidation order that OKX publishes for its USDT perpetual contracts (value = contracts × contract size × bankruptcy price). OKX keeps the last 24 hours.</p>
-  <p class="info-p"><b>Live</b> shows new liquidation orders as they are reported by OKX and, while their streams are connected, Binance and Bybit. Binance and Bybit do not publish a liquidation history, so they are not part of the totals.</p>`;
+  <p class="info-p"><b>Live</b> shows new liquidation orders as they are reported by OKX and, while their streams are connected, Binance, Bybit and Gate.io. These do not publish a liquidation history, so they are not part of the totals.</p>`;
 function tableHtml(t, scope){
   const box = h => { const w = t.win[h], tot = w.l + w.s, pl = tot ? w.l / tot * 100 : 50;
     return `<div class="lq-c"><span class="lq-k">${h}H Rekt</span><b class="num lq-v">${fmt(tot)}</b><div class="lq-bar" aria-hidden="true"><i style="width:${pl.toFixed(1)}%"></i></div>

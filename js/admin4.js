@@ -193,19 +193,19 @@ if (user0) V.user = id => {
 };
 })();
 
-/* ===== v8.0 Admin Logs (server): admin changes (audit), app errors, logins. And: turn off a user's Google Authenticator (support). ===== */
+/* ===== v8.0 Admin Logs (server): admin changes (audit), app errors, logins. And: user page security + withdrawal controls. */
 (function(){
 const X = window.Admin2; if (!X || !(window.Cloud && Cloud.on)) return;
 const {V, I, esc, card, secH, empty, pill, TIPS} = X;
 const {toast} = U;
 const fdt = t => { try { return new Date(t).toLocaleString(undefined, {day: "numeric", month: "short", hour: "2-digit", minute: "2-digit"}); } catch { return ""; } };
-TIPS.logs = ["Logs", "<p><b>Admin changes</b>: every change made from the admin panel (who, what, when, from which IP). Passwords, keys and seeds are never written here, only ***.</p><p><b>App errors</b>: errors users' apps hit, with how many times and the page. Use them to find bugs before users report them.</p><p><b>Logins</b>: sign-ins, sign-ups, password and 2FA changes of every account.</p><p>Errors are kept 30 days, logins 180 days, admin changes 1 year.</p>"];
+TIPS.logs = ["Logs", "<p><b>Admin changes</b>: every change made from the admin panel (who, what, when, from which IP). Passwords, keys and seeds are never written here, only ***.</p><p><b>App errors</b>: errors users' apps hit, with how many times and the page. Use them to find bugs before users report them.</p><p><b>Logins</b>: sign-ins, sign-ups, password and Fund Password changes of every account, with IP, country flag and city.</p><p>Errors are kept 30 days, logins 180 days, admin changes 1 year.</p>"];
 const TABS = [["audit", "Admin changes"], ["err", "App errors"], ["logins", "Logins"]];
 const short = s => { s = String(s || ""); return s.length > 160 ? s.slice(0, 160) + "…" : s; };
 const rowOf = (k, x) => k === "err"
   ? `<div class="a4-ref"><div class="a4-m"><b>${esc(short(x.msg))}</b><small>${esc(x.src || "")} · ${esc(x.page || "")} · v${esc(x.ver || "?")} · ${x.n}× · last ${esc(fdt(x.t))}</small></div></div>`
   : k === "logins"
-  ? `<div class="a4-ref"><div class="a4-m"><b>${esc(x.email || x.uid)}</b><small>${esc(x.kind)} · ${esc(x.cc || "")} ${esc(x.ip || "")} · ${esc(fdt(x.t))}</small></div></div>`
+  ? `<div class="a4-ref"><div class="a4-m"><b>${esc(x.email || x.uid)}</b><small>${esc((window.SEC_KIND || {})[x.kind] || x.kind)} · ${window.FLAG_OF ? FLAG_OF(x.cc) : ""} ${esc(window.PLACE_OF ? PLACE_OF(x) : x.cc || "")} · <span style="user-select:all">${esc(x.ip || "")}</span> · ${esc(fdt(x.t))}</small></div></div>`
   : `<div class="a4-ref"><div class="a4-m"><b>${esc(x.path)}</b> ${pill(x.email || x.uid)}<small style="word-break:break-all">${esc(short(x.info))} · ${esc(x.ip || "")} · ${esc(fdt(x.t))}</small></div></div>`;
 V.logs = () => ({title: "Logs", noMode: true, layout: "c2",
   html: card(secH(I("inbox", 18), "Logs", "logs"), `<div class="chips" id="lgT" role="tablist">${TABS.map(([k, n], i) => `<button type="button" role="tab" data-k="${k}" class="${i ? "" : "on"}">${n}</button>`).join("")}</div><div id="lgL" style="margin-top:10px"><p class="a2-hint">Loading…</p></div><div class="a2-btns" id="lgB" hidden><button class="a2-b" id="lgC">Clear app errors</button></div>`, "s2"),
@@ -218,17 +218,31 @@ V.logs = () => ({title: "Logs", noMode: true, layout: "c2",
     r.querySelector("#lgC").onclick = async () => { try { await Cloud.call("admin/errclear", {}); toast("App errors cleared", "ok"); load(); } catch (e){ toast(e.message, "bad"); } };
     load();
   }});
-/* user page: Google Authenticator / recovery code status + turn off (lost phone) */
+/* user page (v8.6): Fund Password / backup keys status, withdrawal controls (stop + message the user sees, limits), reset Fund Password, login history */
 const vu = V.user;
+const {field: fld, tog: tg} = X;
 if (vu) V.user = (...a) => {
   const p = vu(...a); if (!p || !p.html) return p;
   const id = String(a[0] || "");
-  p.html += `<section class="a2-card s2"><div id="u2fa"><p class="a2-hint">Loading security…</p></div></section>`;
+  p.html += `<section class="a2-card s2"><div id="u2fa"><p class="a2-hint">Loading security…</p></div></section><section class="a2-card s2"><div id="ulog"><p class="a2-hint">Loading login history…</p></div></section>`;
   const m = p.mount;
-  p.mount = function(r){ const out = m && m.apply(this, arguments); const box = r.querySelector("#u2fa"); if (!box) return out;
-    const draw = j => { box.innerHTML = `${secH(I("key", 18), "Account security")}<div class="a4-ref"><div class="a4-m"><b>Google Authenticator</b><small>${j.tfa ? "On" : "Off"}</small></div></div><div class="a4-ref"><div class="a4-m"><b>Recovery code</b><small>${j.rec ? "Created" : "Not created"}</small></div></div>${j.wdLock ? `<p class="a2-hint">Withdrawals paused until ${esc(fdt(j.wdLock))}</p>` : ""}${j.tfa ? `<div class="a2-btns"><button class="a2-b" id="u2off">Turn off Google Authenticator</button></div><p class="a2-hint">Only when the user lost their phone and you checked it is really them. Withdrawals pause 24 hours.</p>` : ""}`;
-      const b = box.querySelector("#u2off"); if (b) b.onclick = () => X.confirmSheet("Turn off Google Authenticator?", "", "The user can log in with the password only. Withdrawals are paused for 24 hours.", "Turn off", "dng", async () => { try { draw(await Cloud.call("admin/user2fa", {uid: id, off: true})); toast("Google Authenticator turned off", "ok"); } catch (e){ toast(e.message, "bad"); } }); };
-    Cloud.call("admin/user2fa", {uid: id}).then(draw).catch(e => { box.innerHTML = `<p class="a2-hint">${esc(e.message || "Could not load")}</p>`; });
+  p.mount = function(r){ const out = m && m.apply(this, arguments); const box = r.querySelector("#u2fa"), lg = r.querySelector("#ulog"); if (!box) return out;
+    const draw = j => {
+      box.innerHTML = `${secH(I("key", 18), "Security and withdrawals")}
+        <div class="a4-ref"><div class="a4-m"><b>Fund Password</b><small>${j.fp ? "Set" : "Not set"}</small></div></div>
+        <div class="a4-ref"><div class="a4-m"><b>Backup keys</b><small>${j.rec ? "Created" : "Not created"}</small></div></div>
+        ${j.wdLock ? `<p class="a2-hint">Withdrawals paused until ${esc(fdt(j.wdLock))} (security change)</p>` : ""}
+        ${tg("uwS", j.stop, "Stop withdrawals", "The user sees your message when they tap Withdraw")}
+        <label class="a2-f"><span>Message shown to the user</span><input id="uwM" type="text" maxlength="300" autocomplete="off" placeholder="Withdrawals are not available on your account right now. Please contact support." value="${esc(j.msg || "")}"></label>
+        ${fld("Max per withdrawal (USDT, 0 = no limit)", "uwR", j.maxReq || 0, {min: 0, step: "0.01"})}
+        ${fld("Max per 24 hours (USDT, 0 = no limit)", "uwD", j.maxDay || 0, {min: 0, step: "0.01"})}
+        <p class="a2-hint">Withdrawn in the last 24 hours: ${(+j.usedDay || 0).toFixed(2)} USDT</p>
+        <div class="a2-btns"><button class="a2-b" id="uwSave">Save withdrawal settings</button>${j.fp ? `<button class="a2-b" id="uwFp">Reset Fund Password</button>` : ""}</div>`;
+      box.querySelector("#uwSave").onclick = async () => { try { draw(await Cloud.call("admin/wdctl", {uid: id, set: {stop: box.querySelector("#uwS").checked, msg: box.querySelector("#uwM").value.trim(), maxReq: +box.querySelector("#uwR").value || 0, maxDay: +box.querySelector("#uwD").value || 0}})); toast("Withdrawal settings saved", "ok"); } catch (e){ if (!e.cancel) toast(e.message, "bad"); } };
+      const f = box.querySelector("#uwFp"); if (f) f.onclick = () => X.confirmSheet("Reset Fund Password?", "", "Only when you checked it is really the user. They set a new one on their next withdrawal. Withdrawals are paused for 24 hours.", "Reset", "dng", async () => { try { draw(await Cloud.call("admin/wdctl", {uid: id, resetFp: true})); toast("Fund Password reset", "ok"); } catch (e){ if (!e.cancel) toast(e.message, "bad"); } });
+    };
+    Cloud.call("admin/wdctl", {uid: id}).then(draw).catch(e => { box.innerHTML = `<p class="a2-hint">${esc(e.message || "Could not load")}</p>`; });
+    Cloud.call("admin/userlog", {uid: id}).then(j => { lg.innerHTML = secH(I("history", 18), "Login history") + (j.list.length ? j.list.map(x => window.LOGIN_ROW ? LOGIN_ROW(x) : "").join("") : empty("No logins yet.")); }).catch(e => { lg.innerHTML = `<p class="a2-hint">${esc(e.message || "Could not load")}</p>`; });
     return out; };
   return p;
 };

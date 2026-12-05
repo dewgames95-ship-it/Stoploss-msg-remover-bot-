@@ -34,7 +34,7 @@ window.CONFIG = {
   BINANCE_WS: ["wss://data-stream.binance.vision","wss://stream.binance.com:9443"],
   // v6.9: Binance USD-M futures (TradFi perpetuals: stocks, ETFs, gold/oil/copper, FX) - tried in order, first reachable host is remembered
   BINANCE_FAPI: ["https://fapi.binance.com","https://www.binance.com","https://fapi1.binance.com","https://fapi2.binance.com"],
-  BINANCE_FWS: ["wss://fstream.binance.com"],
+  BINANCE_FWS: ["wss://fstream.binance.com/market"],   /* v8.6: Binance moved USDⓈ-M market streams to /market (the old /stream and /ws paths stay silent) */
   // v6.9: fixed top indices (biquote.io feed): s=symbol, n=name, f=flag, k=search keywords
   INDICES: [
     {s:"US500", n:"S&P 500 (SPX)", f:"us"},

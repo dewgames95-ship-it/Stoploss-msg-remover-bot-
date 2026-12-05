@@ -341,12 +341,11 @@ function posHTML(p){
     <div><span>Take profit</span><b class="num">${p.tp ? px(p.tp, d.dp) : "--"}</b></div><div><span>Stop loss</span><b class="num">${p.sl ? px(p.sl, d.dp) : "--"}</b></div>${szCell(d, p.lots, p.entry)}</div>
     <footer><button type="button" class="cf-b2" data-edit>Modify TP/SL</button><button type="button" class="cf-b2 cl" data-close>Close</button></footer></article>`;
 }
+/* v8.6 history row, short: side, lots, why it closed, PnL; one line with entry -> close and the close time */
 function hisHTML(h){
   const d = SP[h.sym] || {dp: 2}, buy = h.side === "buy";
-  return `<article class="cf-pos cf-h"><header><span class="cf-ic">${SP[h.sym] ? icon(h.sym, 26) : ""}</span><div class="cf-pn"><b>${h.sym}</b><small><i class="cf-sd ${buy ? "buy" : "sell"}">${buy ? "BUY" : "SELL"}</i> ${fmt(h.lots, 2)} lot · 1:${h.lev} · ${REASON[h.reason] || "Closed"}${h.part ? " (part)" : ""}</small></div><div class="cf-pl"><b class="num ${cls(h.pnl)}">${sg(h.pnl)} USDT</b><small class="num ${cls(h.pnl)}">${sg(h.roi)}% ROI</small></div></header>
-    <div class="cf-g"><div><span>Entry</span><b class="num">${px(h.entry, d.dp)}</b></div><div><span>Close</span><b class="num">${px(h.close, d.dp)}</b></div><div><span>Margin</span><b class="num">${fmt(h.margin, 2)}</b></div>
-    <div><span>Take profit</span><b class="num">${h.tp ? px(h.tp, d.dp) : "--"}</b></div><div><span>Stop loss</span><b class="num">${h.sl ? px(h.sl, d.dp) : "--"}</b></div>${SP[h.sym] ? szCell(d, h.lots, h.entry) : ""}
-    <div><span>Opened</span><b class="num">${h.t ? U.dateStr(h.t) : "--"}</b></div><div><span>Closed</span><b class="num">${U.dateStr(h.tc)}</b></div><div><span>Leverage</span><b class="num">1:${h.lev}</b></div></div></article>`;
+  return `<article class="cf-pos cf-h cf-hs"><header><span class="cf-ic">${SP[h.sym] ? icon(h.sym, 24) : ""}</span><div class="cf-pn"><b>${h.sym}</b><small><i class="cf-sd ${buy ? "buy" : "sell"}">${buy ? "BUY" : "SELL"}</i> ${fmt(h.lots, 2)} lot · ${REASON[h.reason] || "Closed"}${h.part ? " (part)" : ""}</small></div><div class="cf-pl"><b class="num ${cls(h.pnl)}">${sg(h.pnl)} USDT</b><small class="num ${cls(h.pnl)}">${sg(h.roi)}%</small></div></header>
+    <div class="cf-hl num"><span>${px(h.entry, d.dp)} → ${px(h.close, d.dp)}</span><span>${U.dateStr(h.tc)}</span></div></article>`;
 }
 function updPos(root){
   root.querySelectorAll("[data-pid]").forEach(art => { const p = D().positions.find(x => x.id === art.dataset.pid); if (!p) return; const q = quote(p.sym), d = SP[p.sym]; if (!q) return;
@@ -375,37 +374,57 @@ function modifyPos(id, tp, sl){
   if (sl && (buy ? sl >= q.bid : sl <= q.ask)) return {err: "Stop loss must be " + (buy ? "below" : "above") + " the current price."};
   p.tp = tp; p.sl = sl; store.save(); emit(); return {ok: true};
 }
-/* Modify TP / SL: price inputs + ROI sliders (like the futures TP/SL sheet) */
+/* Modify TP / SL. v8.6: Price or Pips input (1-500 pips from the entry, $ per pip for these lots), ROI sliders (TP to +200%, SL to -75%).
+   A slider never gives an invalid price: it stops at the nearest valid price (TP beyond the current price, SL before it). */
 function editTpSl(id, after){
-  const p = D().positions.find(x => x.id === id); if (!p) return; const d = SP[p.sym], buy = p.side === "buy";
-  const MX = {tp: 150, sl: 75};
+  const p = D().positions.find(x => x.id === id); if (!p) return; const d = SP[p.sym], buy = p.side === "buy", dir = buy ? 1 : -1, pt = Math.pow(10, -d.dp);
+  const MX = {tp: 200, sl: 75}, PIPN = d.cat === "forex" ? "pips" : "points";
+  let mode = "px";
+  const pv = () => pipVal(d, p.lots, p.entry);
   const roiOf = v => v ? Math.max(pnlAt(p, v), -p.margin) / p.margin * 100 : null;
-  const pxOf = roi => { let dv = roi / 100 * p.margin / p.units; if (d.kind === "b") dv *= p.entry; return rnd(p.entry + (buy ? dv : -dv), d.dp); };
-  const blk = (k, n) => `<div class="cf-ts" data-k="${k}"><label class="cf-in lg"><span>${n}</span><input id="m${k}" type="text" inputmode="decimal" autocomplete="off" placeholder="Not set"></label>
+  const pxOf = roi => { let dv = roi / 100 * p.margin / p.units; if (d.kind === "b") dv *= p.entry; return rnd(p.entry + dir * dv, d.dp); };
+  const pipsOf = v => v ? Math.round(Math.abs(v - p.entry) / d.pt) : 0;
+  const pipPx = (k, n) => rnd(p.entry + (k === "tp" ? dir : -dir) * n * d.pt, d.dp);
+  /* nearest valid price for k at the current quote */
+  const valid = (k, v) => { const q = quote(p.sym); if (!q || !v) return v; const cur = buy ? q.bid : q.ask;
+    if (k === "tp") return dir * (v - cur) > 0 ? v : rnd(cur + dir * pt, d.dp);
+    return dir * (cur - v) > 0 ? v : rnd(cur - dir * pt, d.dp); };
+  const blk = (k, n) => `<div class="cf-ts" data-k="${k}"><label class="cf-in lg"><span>${n}</span><input id="m${k}" type="text" inputmode="decimal" autocomplete="off" placeholder="Not set"><i class="cf-tpu" data-u="${k}"></i></label>
     <div class="dslider cf-ts-sl"><div class="tr"></div><div class="fl" data-fl="${k}"></div>${[0, 25, 50, 75, 100].map(v => `<i class="nd" style="left:${v}%" data-nd="${v}"></i>`).join("")}<div class="th" data-th="${k}"></div><input type="range" min="0" max="${MX[k]}" step="1" value="0" data-r="${k}" aria-label="${n} ROI"></div>
-    <div class="cf-ts-tk"><span>0%</span><span>${k === "sl" ? "-" : ""}${MX[k]}%</span></div><p class="cf-ts-n" data-note="${k}"></p></div>`;
+    <div class="cf-ts-tk"><span>0%</span><span>${k === "sl" ? "-" : "+"}${MX[k]}%</span></div><p class="cf-ts-n" data-note="${k}"></p></div>`;
   U.sheet("Modify TP / SL", `<div class="cf-sh"><div class="cf-sh-h"><span class="cf-ic">${icon(p.sym, 28)}</span><div><b>${p.sym} · ${buy ? "Buy" : "Sell"} ${fmt(p.lots, 2)} lot</b><small>Entry ${px(p.entry, d.dp)} · now <span data-n>--</span></small></div></div>
+    <div class="cf-tpm cf-tpm2" role="radiogroup" aria-label="TP / SL input"><button type="button" data-mm="px" role="radio" class="on" aria-checked="true">Price</button><button type="button" data-mm="pp" role="radio" aria-checked="false">${PIPN[0].toUpperCase() + PIPN.slice(1)}</button></div>
+    <p class="cf-pipv" data-pipv>1 ${PIPN.slice(0, -1)} = <b class="num">${fmt(pv(), 2)} USDT</b> for ${fmt(p.lots, 2)} lot</p>
     ${blk("tp", "Take profit")}${blk("sl", "Stop loss")}
     <p class="cf-fine">Leave a field empty to remove it. ${buy ? "Take profit must be above and stop loss below the current Sell price." : "Take profit must be below and stop loss above the current Buy price."}</p>
     <div class="cf-err" id="merr" role="alert"></div><button type="button" class="cf-save" id="msave">Save</button></div>`, el => {
-    const tp = ni(el.querySelector("#mtp"), d.dp), sl = ni(el.querySelector("#msl"), d.dp), err = el.querySelector("#merr"), I = {tp, sl};
-    if (p.tp) tp.value = String(p.tp); if (p.sl) sl.value = String(p.sl);
+    const tp = el.querySelector("#mtp"), sl = el.querySelector("#msl"), err = el.querySelector("#merr"), I = {tp, sl}, P = {tp: p.tp || 0, sl: p.sl || 0};   /* P = the price that will be saved */
     const n = el.querySelector("[data-n]"), q0 = quote(p.sym); if (q0) n.textContent = px(buy ? q0.bid : q0.ask, d.dp);
-    const paint = (k, from) => {
-      const v = +I[k].value || 0, roi = roiOf(v), mag = roi == null ? 0 : Math.max(0, Math.min(MX[k], Math.abs(roi))), f = mag / MX[k] * 100;
+    const show = k => { I[k].value = !P[k] ? "" : mode === "pp" ? String(pipsOf(P[k])) : String(P[k]); };
+    const paint = (k, from, adj) => {
+      const v = P[k], roi = roiOf(v), mag = roi == null ? 0 : Math.max(0, Math.min(MX[k], k === "tp" ? roi : -roi)), f = mag / MX[k] * 100;
       if (from !== "r") el.querySelector(`[data-r="${k}"]`).value = mag;
       el.querySelector(`[data-fl="${k}"]`).style.width = f + "%"; el.querySelector(`[data-th="${k}"]`).style.left = f + "%";
       el.querySelectorAll(`[data-k="${k}"] [data-nd]`).forEach(x => x.classList.toggle("on", +x.dataset.nd <= f && v > 0));
+      const u = el.querySelector(`[data-u="${k}"]`); u.textContent = v ? (mode === "pp" ? px(v, d.dp) : pipsOf(v) + " " + PIPN) : "";
       const est = v ? Math.max(pnlAt(p, v), -p.margin) : null;
-      el.querySelector(`[data-note="${k}"]`).innerHTML = v ? `Est. PnL <b class="num ${cls(est)}">${sg(est)} USDT (${roi >= 0 ? "+" : ""}${fmt(roi, 2)}%)</b>` : `Type a price or drag to set ${k === "tp" ? "take profit" : "stop loss"} by ROI.`;
+      el.querySelector(`[data-note="${k}"]`).innerHTML = v ? `Est. PnL <b class="num ${cls(est)}">${sg(est)} USDT (${roi >= 0 ? "+" : ""}${fmt(roi, 2)}%)</b>${adj ? ` · <span class="dn">moved to the nearest valid price</span>` : ""}` : `Type a ${mode === "pp" ? "number of " + PIPN + " (1-500)" : "price"} or drag to set ${k === "tp" ? "take profit" : "stop loss"} by ROI.`;
     };
     ["tp", "sl"].forEach(k => {
-      I[k].addEventListener("input", () => paint(k, "px"));
-      el.querySelector(`[data-r="${k}"]`).oninput = e => { const r = +e.target.value; I[k].value = r ? String(pxOf(k === "sl" ? -r : r)) : ""; paint(k, "r"); };
-      paint(k);
+      I[k].addEventListener("input", () => {
+        const raw = +I[k].value || 0;
+        if (mode === "pp"){ const nn = raw ? Math.max(1, Math.min(500, Math.round(raw))) : 0; P[k] = nn ? pipPx(k, nn) : 0; }
+        else P[k] = raw;
+        err.textContent = ""; paint(k, "px");
+      });
+      I[k].addEventListener("blur", () => { if (mode === "pp" && I[k].value) show(k); });
+      el.querySelector(`[data-r="${k}"]`).oninput = e => { const r = +e.target.value; let v = r ? pxOf(k === "sl" ? -r : r) : 0, adj = false; if (v){ const w = valid(k, v); adj = w !== v; v = w; } P[k] = v; show(k); paint(k, "r", adj); };
+      show(k); paint(k);
     });
+    el.querySelectorAll("[data-mm]").forEach(b => b.onclick = () => { mode = b.dataset.mm; buzz(5); el.querySelectorAll("[data-mm]").forEach(x => { const on = x === b; x.classList.toggle("on", on); x.setAttribute("aria-checked", on); });
+      ["tp", "sl"].forEach(k => { I[k].inputMode = mode === "pp" ? "numeric" : "decimal"; I[k].placeholder = mode === "pp" ? "1-500 " + PIPN : "Not set"; show(k); paint(k); }); });
     el.querySelector("#msave").onclick = () => {
-      const r = modifyPos(id, tp.value, sl.value);
+      const r = modifyPos(id, P.tp || "", P.sl || "");
       if (r.err){ err.textContent = r.err; return; }
       buzz(10); U.closeLayer(); toast("TP/SL updated: " + p.sym, "ok"); after && after(); check();
     };
@@ -552,8 +571,8 @@ function pairPage(sym){
         <div class="cf-trade"><button type="button" class="cf-go sell" data-side="sell"><small>Sell</small><b class="num" data-px="bid">--</b></button><button type="button" class="cf-sprd" data-h="spread" aria-label="Spread"><b class="num">${esc(spTxt(d, d.sp).replace(/ pips?| pts|\$/g, "").replace(/\.0+$/, ""))}</b></button><button type="button" class="cf-go buy" data-side="buy"><small>Buy</small><b class="num" data-px="ask">--</b></button></div>
         <div class="cf-ft"><span class="cf-mg">Margin <b class="num" data-mg>--</b> <button type="button" class="cf-levb" data-golev aria-label="Change leverage">1:${st.lev}</button></span><button type="button" class="cf-fm" data-xf aria-label="Transfer to CFD wallet">Free margin <b class="num" data-fm>--</b> ${ic("plus", 12, 2.6)}</button></div>
         <button type="button" class="cf-tpt" data-tpt aria-expanded="false"><span>TP / SL</span><em data-tpst>Optional</em>${ic("chevd", 12, 2.2)}</button>
-        <div class="cf-tpw" id="cfTpBox" hidden><div class="cf-tpm" role="radiogroup" aria-label="TP / SL input"><button type="button" data-tpm="px" role="radio">Price</button><button type="button" data-tpm="pc" role="radio">%</button></div>
-          <div class="cf-tpsl"><div class="cf-tpc"><em class="num" data-tpe="tp"></em><label class="cf-in"><span>TP</span><input id="cfTp" type="text" inputmode="decimal" autocomplete="off" placeholder="Price" aria-label="Take profit"><i class="cf-tpu" data-tpu="tp"></i></label></div><div class="cf-tpc"><em class="num" data-tpe="sl"></em><label class="cf-in"><span>SL</span><input id="cfSl" type="text" inputmode="decimal" autocomplete="off" placeholder="Price" aria-label="Stop loss"><i class="cf-tpu" data-tpu="sl"></i></label></div></div></div>
+        <div class="cf-tpw" id="cfTpBox" hidden><div class="cf-tpm" role="radiogroup" aria-label="TP / SL input"><button type="button" data-tpm="px" role="radio">Price</button><button type="button" data-tpm="pc" role="radio">%</button><button type="button" data-tpm="pp" role="radio">${d.cat === "forex" ? "Pips" : "Points"}</button></div>
+          <div class="cf-tpsl"><div class="cf-tpc"><em class="num" data-tpe="tp"></em><label class="cf-in"><span>TP</span><input id="cfTp" type="text" inputmode="decimal" autocomplete="off" placeholder="Price" aria-label="Take profit"><i class="cf-tpu" data-tpu="tp"></i></label></div><div class="cf-tpc"><em class="num" data-tpe="sl"></em><label class="cf-in"><span>SL</span><input id="cfSl" type="text" inputmode="decimal" autocomplete="off" placeholder="Price" aria-label="Stop loss"><i class="cf-tpu" data-tpu="sl"></i></label></div></div><p class="cf-pipv" data-pipv hidden></p></div>
       </section>
       <section class="cf-card cf-acc">
         <div class="cf-eq" id="cfEq"></div>
@@ -598,13 +617,17 @@ function pairPage(sym){
     const fm = q$("[data-fm]"); if (fm){ fm.textContent = fmt(a.free, 2) + " USDT"; fm.className = "num" + (a.free < 0 ? " dn" : ""); }
     const lb = q$("[data-golev]"); if (lb) lb.textContent = "1:" + st.lev;
     const di = q$("[data-dlinfo]"), dv = defVal(); if (di) di.textContent = dv ? "= " + unitsTxt(d, dv) : "0.01 to 100 lots";
-    const ts = q$("[data-tpst]"); if (ts){ const {tp, sl} = tpIn(), f = v => st.tpm === "pc" ? fmt(v, 2).replace(/\.00$/, "") + "%" : px(v, d.dp); ts.textContent = tp || sl ? [tp ? "TP " + f(tp) : "", sl ? "SL " + f(sl) : ""].filter(Boolean).join(" · ") : "Optional"; ts.classList.toggle("on", !!(tp || sl)); }
+    const ts = q$("[data-tpst]"); if (ts){ const {tp, sl} = tpIn(), f = v => st.tpm === "pc" ? fmt(v, 2).replace(/\.00$/, "") + "%" : st.tpm === "pp" ? fmt(v, 0) + " " + PIPN : px(v, d.dp); ts.textContent = tp || sl ? [tp ? "TP " + f(tp) : "", sl ? "SL " + f(sl) : ""].filter(Boolean).join(" · ") : "Optional"; ts.classList.toggle("on", !!(tp || sl)); }
     updTp(q, lots);
   }
   /* TP / SL of the one-tap panel: Price mode = trigger prices; % mode = ROI on margin (10 = +10% TP / -10% SL), converted per side */
-  const tpIn = () => ({tp: +q$("#cfTp").value || 0, sl: +q$("#cfSl").value || 0});
+  /* v8.6 Pips mode: 1 to 500 pips (points for non-forex) from the fill price */
+  const PIPN = d.cat === "forex" ? "pips" : "points", pipClamp = v => v ? Math.max(1, Math.min(500, Math.round(v))) : 0;
+  const tpIn = () => { const t = +q$("#cfTp").value || 0, s2 = +q$("#cfSl").value || 0; return st.tpm === "pp" ? {tp: pipClamp(t), sl: pipClamp(s2)} : {tp: t, sl: s2}; };
   function tpslFor(side, q){
-    const v = tpIn(); if (st.tpm !== "pc" || !q) return v;
+    const v = tpIn(); if (!q) return st.tpm === "px" || !st.tpm ? v : {tp: 0, sl: 0};
+    if (st.tpm === "pp"){ const buy = side === "buy", base = buy ? q.ask : q.bid, g = x => x * d.pt * (buy ? 1 : -1); return {tp: v.tp ? rnd(base + g(v.tp), d.dp) : 0, sl: v.sl ? rnd(base - g(v.sl), d.dp) : 0}; }
+    if (st.tpm !== "pc") return v;
     const buy = side === "buy", base = buy ? q.ask : q.bid, r = x => x / 100 / st.lev;
     const sl = Math.min(v.sl, 99);
     return {tp: v.tp ? rnd(base * (1 + (buy ? 1 : -1) * r(v.tp)), d.dp) : 0, sl: sl ? rnd(base * (1 - (buy ? 1 : -1) * r(sl)), d.dp) : 0};
@@ -614,6 +637,7 @@ function pairPage(sym){
     const pnlOf = (k, val) => {
       if (!val || !q || !lots) return null;
       if (pc) return (k === "tp" ? 1 : -1) * mg * Math.min(val, k === "sl" ? 99 : val) / 100;
+      if (st.tpm === "pp") return Math.max((k === "tp" ? 1 : -1) * val * pipVal(d, lots, q.ask), -mg);
       const side = k === "tp" ? (val > q.ask ? "buy" : val < q.bid ? "sell" : null) : (val < q.bid ? "buy" : val > q.ask ? "sell" : null);
       if (!side) return null;
       const v2 = pnlAt({sym, side, entry: side === "buy" ? q.ask : q.bid, units: unitsOf(d, lots)}, val);
@@ -623,15 +647,16 @@ function pairPage(sym){
       const e = q$(`[data-tpe="${k}"]`), u = q$(`[data-tpu="${k}"]`); if (!e || !u) return;
       const pl = pnlOf(k, v[k]); e.textContent = pl == null ? "" : sg(pl) + " USDT"; e.className = "num " + (pl == null ? "" : cls(pl));
       let t = "";
-      if (pc && v[k] && q){ const b = tpslFor("buy", q)[k], sv = tpslFor("sell", q)[k]; t = `B ${px(b, d.dp)}<br>S ${px(sv, d.dp)}`; }
+      if ((pc || st.tpm === "pp") && v[k] && q){ const b = tpslFor("buy", q)[k], sv = tpslFor("sell", q)[k]; t = `B ${px(b, d.dp)}<br>S ${px(sv, d.dp)}`; }
       if (u._t !== t){ u._t = t; u.innerHTML = t; }
     });
+    const pv = q$("[data-pipv]"); if (pv){ pv.hidden = st.tpm !== "pp"; if (st.tpm === "pp") pv.textContent = q && lots ? `1 ${PIPN.slice(0, -1)} = ${fmt(pipVal(d, lots, q.ask), 2)} USDT for ${fmt(lots, 2)} lot · 1 to 500 ${PIPN}` : `Enter 1 to 500 ${PIPN}`; }
   }
   function setTpm(m){
     if (st.tpm === m) return; st.tpm = m; q$("#cfTp").value = ""; q$("#cfSl").value = "";
     root.querySelectorAll("[data-tpm]").forEach(b => { const on = b.dataset.tpm === m; b.classList.toggle("on", on); b.setAttribute("aria-checked", on); });
-    q$("#cfTpBox").classList.toggle("cf-pct", m === "pc");
-    ["#cfTp", "#cfSl"].forEach(x => q$(x).placeholder = m === "pc" ? "ROI %" : "Price");
+    q$("#cfTpBox").classList.toggle("cf-pct", m === "pc" || m === "pp");
+    ["#cfTp", "#cfSl"].forEach(x => q$(x).placeholder = m === "pc" ? "ROI %" : m === "pp" ? "1-500 " + PIPN : "Price");
     updOne();
   }
   function tabsTxt(){
@@ -745,7 +770,7 @@ function pairPage(sym){
       note: "Market order. It fills at the live price; the fill can differ by a point or two (slippage).",
       live: () => { const q = quote(sym); if (!q) return {}; const p = buy ? q.ask : q.bid; return {px: px(p, d.dp), mg: fmt(notionalOf(d, lots, p) / lev, 2) + " USDT"}; }});
     if (!ok || dead) return; syncTg();
-    if (st.tpm === "pc"){ const t2 = tpslFor(side, quote(sym)); tp = t2.tp; sl = t2.sl; }
+    if (st.tpm === "pc" || st.tpm === "pp"){ const t2 = tpslFor(side, quote(sym)); tp = t2.tp; sl = t2.sl; }
     const r = openPos(sym, side, lots, lev, tp, sl, slipPts());
     if (r.err){ buzz("err"); toast(r.err, "bad"); if (r.short) setTimeout(() => { try { UI.transferSheet({to: W, amount: r.short}); } catch {} }, 400); return; }
     tone("open"); buzz("open");

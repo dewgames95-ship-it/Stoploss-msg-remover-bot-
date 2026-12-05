@@ -295,7 +295,18 @@ function deliver(){
   if (dBusy || inAdmin() || /^#\/(login|register)/.test(location.hash)) return;
   const me = myUid(); if (!me) return;
   const l = qList(); let ch = false, pop = null;
+  /* v8.6 uid "*" = admin announcement to everyone: delivered once per account (ids kept in the synced user state), only to accounts older than it */
+  const bc = Array.isArray(store.s.bcSeen) ? store.s.bcSeen : (store.s.bcSeen = []);
+  const born = +(((window.Auth && Auth.me && Auth.me()) || {}).createdAt || 0);
   l.slice().reverse().forEach(m => {
+    if (m.uid === "*"){
+      if (bc.includes(m.id)) return;
+      bc.push(m.id); if (bc.length > 100) bc.splice(0, bc.length - 100); store.save();
+      if (born && m.t < born - 864e5) return;
+      NOMIRROR.v++; try { U.pushNotif("system", m.title, m.body, m.tone, m.link || (m.popup ? "msg:" + m.id : "")); } catch {} NOMIRROR.v--;
+      if (m.popup && !pop) pop = Object.assign({}, m);
+      return;
+    }
     if (m.uid !== me) return;
     if (!m.pushed){ m.pushed = true; ch = true; NOMIRROR.v++; try { U.pushNotif("system", m.title, m.body, m.tone, m.link || (m.popup ? "msg:" + m.id : "")); } catch {} NOMIRROR.v--; }
     if (m.popup && !m.seen && !pop) pop = m;
