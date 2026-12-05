@@ -281,20 +281,27 @@ async function scanTron(env, ctx, cfg){
   const db = env.DB, toks = coinList(cfg).filter(x => x.net === "tron"), nat = toks.find(x => !x.contract);
   const list = await pickAddrs(db, "hd_tron", "tron", env.TRONGRID_KEY ? 8 : 4); if (!list.length) return;
   const hotHex = cfg.hot && cfg.hot.tron ? K.tronToHex(cfg.hot.tron) : "", since = now() - 7 * 864e5;
+  /* v8.5.4 dust can't hide a deposit: tokens are asked for by their own contract (fake-token spam never shows up), every list is paged
+     (up to 4 pages of 50), and pure dust (< 1% of the minimum deposit) is skipped without a "below minimum" message */
+  const pages = async url => { const out = []; let fp = "";
+    for (let i = 0; i < 4; i++){ const j = await tg(env, url + (fp ? "&fingerprint=" + encodeURIComponent(fp) : "")); out.push(...(j.data || [])); fp = j.meta && j.meta.fingerprint; if (!fp || !(j.data || []).length) break; }
+    return out; };
+  const dust = (co, raw) => { try { return raw * 100n < K.parseUnits(String(co.minDep || 0), co.dec); } catch { return false; } };
   for (const a of list){
-    const j = await tg(env, `/v1/accounts/${a.addr}/transactions/trc20?only_to=true&only_confirmed=true&limit=50&min_timestamp=${since}`);
-    for (const x of j.data || []){
-      const co = toks.find(t => t.contract && x.token_info && t.contract === x.token_info.address);
-      if (!co || x.type !== "Transfer" || x.to !== a.addr || x.from === (cfg.hot || {}).tron) continue;
-      await credit(env, ctx, cfg, {id: `tron:${x.transaction_id}:${co.c}:${x.value}`, uid: a.uid, net: "tron", coin: co.c, addr: a.addr, raw: BigInt(x.value), tx: x.transaction_id, block: 0});
+    for (const co of toks.filter(t => t.contract)){
+      for (const x of await pages(`/v1/accounts/${a.addr}/transactions/trc20?only_to=true&only_confirmed=true&limit=50&min_timestamp=${since}&contract_address=${co.contract}`)){
+        if (!x.token_info || x.token_info.address !== co.contract || x.type !== "Transfer" || x.to !== a.addr || x.from === (cfg.hot || {}).tron) continue;
+        const raw = BigInt(x.value); if (dust(co, raw)) continue;
+        await credit(env, ctx, cfg, {id: `tron:${x.transaction_id}:${co.c}:${x.value}`, uid: a.uid, net: "tron", coin: co.c, addr: a.addr, raw, tx: x.transaction_id, block: 0});
+      }
     }
     if (!nat) continue;
-    const k = await tg(env, `/v1/accounts/${a.addr}/transactions?only_to=true&only_confirmed=true&limit=50&min_timestamp=${since}`);
     const me = K.tronToHex(a.addr);
-    for (const x of k.data || []){
+    for (const x of await pages(`/v1/accounts/${a.addr}/transactions?only_to=true&only_confirmed=true&limit=50&min_timestamp=${since}`)){
       const c = x.raw_data && x.raw_data.contract && x.raw_data.contract[0], v = c && c.parameter && c.parameter.value;
       if (!c || c.type !== "TransferContract" || !v || String(v.to_address).toLowerCase() !== me || (x.ret && x.ret[0] && x.ret[0].contractRet !== "SUCCESS")) continue;
       if (hotHex && String(v.owner_address).toLowerCase() === hotHex) continue;          /* our own gas top-up */
+      if (dust(nat, BigInt(v.amount))) continue;
       await credit(env, ctx, cfg, {id: `tron:${x.txID}`, uid: a.uid, net: "tron", coin: "TRX", addr: a.addr, raw: BigInt(v.amount), tx: x.txID, block: x.blockNumber || 0});
     }
   }
