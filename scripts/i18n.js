@@ -133,7 +133,9 @@ function check(){
     const f = path.join(DIR, l + ".json"); if (!fs.existsSync(f)) continue; const d = read(f);
     for (const [k, v] of Object.entries(d)){
       const ph = s => (s.match(/\{\d+\}/g) || []).sort().join();
-      if (ph(k) !== ph(v)){ bad++; if (bad < 40) console.log(l, "placeholders:", JSON.stringify(k), "->", JSON.stringify(v)); }
+      /* "position{1}" / "Here {0} your": the code fills these with s / is / are, never a number, so the runtime never looks them up */
+      const wordPh = /[A-Za-z]\{\d+\}|^Here \{0\}/.test(k);
+      if (!wordPh && ph(k) !== ph(v)){ bad++; if (bad < 40) console.log(l, "placeholders:", JSON.stringify(k), "->", JSON.stringify(v)); }
       if (/[<>]/.test(v) && !/[<>]/.test(k)){ bad++; if (bad < 40) console.log(l, "html:", JSON.stringify(v)); }
     }
   }

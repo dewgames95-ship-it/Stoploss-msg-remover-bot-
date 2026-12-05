@@ -146,6 +146,8 @@ function applyHtml(c){
   const h = document.documentElement; h.lang = c === "hi-en" ? "en-IN" : c;
   h.dir = isAdmin() || (document.body && document.body.classList.contains("lp-mode")) ? "ltr" : dirOf(c);   /* admin and landing stay LTR */
   h.classList.toggle("rtl", h.dir === "rtl");
+  /* Arabic / Urdu layout CSS is loaded only for those two languages */
+  if (dirOf(c) === "rtl" && !document.getElementById("i18n-rtl")){ const l = document.createElement("link"); l.id = "i18n-rtl"; l.rel = "stylesheet"; l.href = "css/rtl.css?v=" + VER; document.head.appendChild(l); }
 }
 function translateAll(){ if (document.body){ walk(document.body); fixTitle(); } }
 

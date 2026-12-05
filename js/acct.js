@@ -109,7 +109,9 @@ API.register("wallet.transfer", ({from, to, amount}) => { const e = store.transf
 U.pushNotif = (cat, title, body, tone = "info", link = "", opt = {}) => {
   const S = store.s, n = {id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), t: Date.now(), title, body, kind: tone, cat}; if (link) n.link = String(link);
   S.notifs.unshift(n); S.notifs = S.notifs.slice(0, 80); S.unread = (S.unread || 0) + 1; store.save(); U.bus.emit("notifs");
-  const fg = !document.hidden && !window.__appBg;   /* opt.bgOnly: no system notification while the app is open (the in-app popup is enough) */
+  const fg = !document.hidden && !window.__appBg;
+  /* v8.5 system notification in the app language (the in-app list is translated on screen by js/i18n.js) */
+  if (window.I18N && !document.body.classList.contains("adm-mode")){ title = I18N.t(title); body = body ? I18N.t(body) : body; }   /* opt.bgOnly: no system notification while the app is open (the in-app popup is enough) */
   if (!(opt && opt.bgOnly && fg)) try { if (window.NativeApp){ if (link && NativeApp.showNotificationLink) NativeApp.showNotificationLink(String(title), String(body || ""), cat, String(link)); else if (NativeApp.showNotification) NativeApp.showNotification(String(title), String(body || ""), cat); } } catch {}
   return n;
 };
