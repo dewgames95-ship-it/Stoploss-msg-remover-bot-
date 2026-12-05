@@ -3,7 +3,7 @@
 (function(){
 if (window.TUT) return;
 const U = window.U, esc = U.esc, ic = U.ic;
-if (!document.querySelector('link[href*="css/tutorial.css"]')){ const l = document.createElement("link"); l.rel = "stylesheet"; l.href = "css/tutorial.css?v=7.4"; document.head.appendChild(l); }
+if (!document.querySelector('link[href*="css/tutorial.css"]')){ const l = document.createElement("link"); l.rel = "stylesheet"; l.href = "css/tutorial.css?v=8.6"; document.head.appendChild(l); }
 
 /* ---------- mini mock-screen builder: elements stacked top to bottom inside a phone frame ---------- */
 const W = 232, PAD = 10, IW = W - PAD * 2, GAP = 7;
@@ -36,10 +36,10 @@ function mock(els){
 const S = (t, d, els) => ({t, d, els});
 const FEATURES = [
   {k:"futures", n:"Futures / Perp", s:"Long or short with leverage", i:"layers", h:215, go:"#/futures", steps:[
-    S("Pick a contract", "Tap the symbol to choose a market.", [["bar", ["BTCUSDT", 1]], ["chart", ["up"]], ["tabs", [["Cross", "Isolated"]]]]),
-    S("Choose leverage", "Higher leverage means bigger gains and bigger losses.", [["tabs", [["Cross", "Isolated"], 0]], ["chips", [["5x", "10x", "20x", "50x"], 1]], ["note", ["Liquidation moves closer"]]]),
+    S("Pick a contract", "Tap the symbol at the top to search and switch markets.", [["bar", ["BTCUSDT", 1]], ["chart", ["up"]], ["tabs", [["Cross", "Isolated"]]]]),
+    S("Choose leverage", "Leverage multiplies your position. Higher leverage means bigger gains, bigger losses and a closer liquidation price.", [["tabs", [["Cross", "Isolated"], 0]], ["chips", [["5x", "10x", "20x", "50x"], 1]], ["note", ["Liquidation moves closer"]]]),
     S("Enter the amount", "Type a size or drag the slider.", [["field", ["Amount", "100 USDT"]], ["slider", [0.5, 1]], ["field", ["Available", "1,000 USDT"]]]),
-    S("Add TP and SL", "Close automatically at a profit or loss level.", [["toggle", ["Take profit / Stop loss", 1, 1]], ["field", ["Take profit", "62,000"]], ["field", ["Stop loss", "58,000"]]]),
+    S("Add TP and SL", "Take profit closes the trade at your target; stop loss limits the loss if the market turns.", [["toggle", ["Take profit / Stop loss", 1, 1]], ["field", ["Take profit", "62,000"]], ["field", ["Stop loss", "58,000"]]]),
     S("Open Long or Short", "Long if you expect a rise, Short if a fall.", [["chart", ["up"]], ["btns", [[["Long", "up"], ["Short", "dn"]], 0]]]),
     S("Close the position", "Tap Close, enter the size and confirm. TP or SL can also close it for you.", [["tabs", [["Open", "Close"], 1]], ["btns", [[["Close Long", "dn"]], 0]]])]},
   {k:"spot", n:"Spot", s:"Buy and hold real coins", i:"chart", h:160, go:"#/spot", steps:[
@@ -52,15 +52,15 @@ const FEATURES = [
   {k:"binary", n:"Up / Down", s:"Up or Down in 30s to 5m", i:"clock", h:200, go:"#/trade", steps:[
     S("Pick a pair", "Choose crypto, forex or gold.", [["bar", ["BTCUSDT", 1]], ["chart", ["up"]]]),
     S("Set your stake", "Choose how much USDT to risk.", [["field", ["Amount", "10 USDT", 1]], ["chips", [["10", "50", "100", "Max"], 0]]]),
-    S("Choose the time", "The trade settles when the timer ends.", [["chips", [["30s", "1m", "5m"], 0]], ["note", ["Payout up to 1.92x"]]]),
+    S("Choose the time", "Pick how long the trade runs. It settles automatically when the timer ends.", [["chips", [["30s", "1m", "5m"], 0]], ["note", ["Payout up to 1.92x"]]]),
     S("Tap Up or Down", "Up if price will be higher, Down if lower.", [["chart", ["up"]], ["btns", [[["Up", "up"], ["Down", "dn"]], 0]]]),
     S("Get the result", "A correct call pays the stake times 1.92.", [["win", ["You won", "+9.20 USDT"]], ["note", ["Equal price refunds the stake"]]])]},
   {k:"cfd", n:"CFD Trade", s:"Forex, gold and stocks", i:"candle", h:35, go:"#/cfd", steps:[
     S("Pick an instrument", "Forex, metals, stocks and indices.", [["bar", ["XAUUSD", 1]], ["chart", ["up"]]]),
-    S("Set the lot size", "Position size and margin update live.", [["field", ["Size", "0.10 lot", 1]], ["field", ["Margin", "24.00 USDT"]]]),
-    S("Add SL and TP", "Protect the trade before you enter.", [["field", ["Take profit", "2,680", 1]], ["field", ["Stop loss", "2,630", 1]]]),
+    S("Set the lot size", "1 lot of gold = 100 oz. The margin you need and your free margin update as you type.", [["field", ["Size", "0.10 lot", 1]], ["field", ["Margin", "24.00 USDT"]]]),
+    S("Add SL and TP", "Open TP / SL and set them by price, by % or by pips (1 to 500). The panel shows the USDT value of one pip for your lot size.", [["field", ["Take profit", "2,680", 1]], ["field", ["Stop loss", "2,630", 1]]]),
     S("Buy or Sell", "Buy if you expect a rise, Sell if a fall.", [["btns", [[["Buy", "up"], ["Sell", "dn"]], 1]]]),
-    S("Manage the trade", "Close it or edit TP/SL from your positions.", [["rows", [1, 0, [["XAUUSD", "+12.40", "tm-up"]]]], ["btns", [[["Modify TP/SL", "bl"], ["Close", "dn"]], 1]]])]},
+    S("Manage the trade", "Your live PnL shows in Positions. Modify TP/SL, close part of the lots, or close it all with one tap.", [["rows", [1, 0, [["XAUUSD", "+12.40", "tm-up"]]]], ["btns", [[["Modify TP/SL", "bl"], ["Close", "dn"]], 1]]])]},
   {k:"options", n:"Options", s:"Calls and puts, limited loss", i:"target", h:265, go:"#/options", steps:[
     S("Pick an asset", "Choose the coin and an expiry date.", [["bar", ["BTC options", 1]], ["chips", [["Today", "Tomorrow", "Weekly"], 0]]]),
     S("Call or Put", "Call gains if price rises, Put if it falls.", [["tabs", [["Call", "Put"], 0]], ["chart", ["up"]]]),
@@ -101,7 +101,7 @@ const FEATURES = [
     S("Tap Deposit", "It is the button next to your balance.", [["cards", [[["Total (USDT)", "1,000.00", ""]], 0]], ["btns", [[["Deposit", "bl"]], 0]]]),
     S("Pick coin and network", "Send only on the network shown.", [["chips", [["USDT", "BTC", "ETH"], 0]], ["chips", [["TRC20", "BEP20"], 1]]]),
     S("Move between wallets", "Transfer is instant between your wallets.", [["field", ["From", "Trading", 1]], ["field", ["To", "Futures"]], ["btns", [[["Transfer", "bl"]], 0]]]),
-    S("Withdraw", "Enter the address and amount, then confirm.", [["field", ["Address", "T9x...4Qe", 1]], ["btns", [[["Withdraw", "bl"]], 0]]])]}
+    S("Withdraw", "Enter the address and amount, then confirm with your 6-digit Fund Password. No Fund Password yet? Set it right on the confirm screen.", [["field", ["Address", "T9x...4Qe", 1]], ["btns", [[["Withdraw", "bl"]], 0]]])]}
 ];
 /* live screen for a step: [page, selector to highlight, levels up to the ring, [[selector, value] prefill]] ; missing = small mock inside the phone */
 const LIVE = {
@@ -111,7 +111,8 @@ const LIVE = {
   options: [["options", "[data-pick]"], ["options", "#opSide"], null, null],
   predict: [["predict", "#pdCats"]],
   earn: [["earn", "#ePt"], null, ["earn", "[data-sub]"]],
-  referral: [["referral", "[data-cc]", 1], ["referral", "[data-share]"], ["referral", ".rf-mng"], ["referral", ".rf-up", 1]]
+  referral: [["referral", "[data-cc]", 1], ["referral", "[data-share]"], ["referral", ".rf-mng"], ["referral", ".rf-up", 1]],
+  cfd: [["cfd", "[data-pick]", 0, null, ["XAUUSD"]], ["cfd", "#cfLot", 2, null, ["XAUUSD"]], ["cfd", "[data-tpt]", 0, null, ["XAUUSD"]], ["cfd", "[data-side=buy]", 1, null, ["XAUUSD"]], ["cfd", "[data-tab=pos]", 1, null, ["XAUUSD"]]]
 };
 FEATURES.forEach(f => (LIVE[f.k] || []).forEach((l, i) => { if (l && f.steps[i]) f.steps[i].live = l; }));
 FEATURES.forEach(f => f.i = ({wallet:"wallet"})[f.k] || f.i);
@@ -127,9 +128,9 @@ function bind(root){ root.querySelectorAll("[data-tt]").forEach(b => { b.onclick
 /* ---------- live phone screen: the REAL page markup (built by Pages[name], never mounted) in a scaled, inert phone ---------- */
 const SW = 390, SH = 800;                       /* design size of the screen inside the phone */
 function liveScreen(host, live){
-  const [pg, sel, up, fill] = live;
+  const [pg, sel, up, fill, params] = live;
   const fac = window.Pages && Pages[pg]; if (!fac) return false;
-  let html = ""; try { html = (fac([]) || {}).html || ""; } catch (e) { return false; }
+  let html = ""; try { html = (fac(params || []) || {}).html || ""; } catch (e) { return false; }
   if (!html) return false;
   const box = document.createElement("div"); box.innerHTML = `<div class="view">${html}</div>`;       /* detached: ids never clash with the page below */
   (fill || []).forEach(([q, v]) => { const n = box.querySelector(q); if (n) n.value = v; });
@@ -142,12 +143,15 @@ function liveScreen(host, live){
   host.innerHTML = `<div class="tt-scr" style="width:${SW}px;height:${SH}px"><div class="tt-pg"></div></div>`;
   const pgEl = host.querySelector(".tt-pg"); while (box.firstChild) pgEl.appendChild(box.firstChild);
   host.setAttribute("inert", "");
+  /* v8.6 scale the 390 px design screen to the phone frame */
+  const scr0 = host.querySelector(".tt-scr"), fit = () => { const k = (host.clientWidth || 200) / SW; scr0.style.transform = `scale(${k})`; scr0.style.height = (host.clientHeight / k || SH) + "px"; };
+  fit();
   const place = () => {
     const hl = pgEl.querySelector("[data-tt-hl]"); const scr = host.querySelector(".tt-scr"); if (!hl || !scr) return;
     const k = scr.getBoundingClientRect().width / SW || 1, a = pgEl.getBoundingClientRect(), r = hl.getBoundingClientRect();
     if (!r.width || !r.height) return;
     const x = (r.left - a.left) / k, y = (r.top - a.top) / k, w = r.width / k, h = r.height / k;
-    const dy = Math.max(0, Math.min(y - 150, pgEl.scrollHeight - SH));
+    const vh = (host.clientHeight / k) || SH, dy = Math.max(0, Math.min(y - vh * .35, pgEl.scrollHeight - vh));
     pgEl.style.transform = `translateY(${-dy}px)`;
     const ring = document.createElement("i"); ring.className = "tt-hl"; ring.style.cssText = `left:${x - 4}px;top:${y - 4}px;width:${w + 8}px;height:${h + 8}px`;
     const dot = document.createElement("b"); dot.className = "tt-dot"; dot.style.cssText = `left:${x + w - 14}px;top:${y + h - 10}px`;

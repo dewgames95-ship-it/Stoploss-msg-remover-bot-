@@ -104,7 +104,7 @@ function endcap(){
       <div><span>${ic("zap",20)}</span>Instant execution</div>
       <div><span>${ic("chart",20)}</span>Live market data</div>
       <div><span>${ic("shield",20)}</span>Risk controls</div>
-      <div><span>${ic("headset",20)}</span>24/7 support</div>
+      <div><span>${ic("headset",20)}</span>Human support</div>
     </div>
     <div class="stats-row"><div><b>120+</b><span>Markets</span></div><div><b>125x</b><span>Max leverage</span></div><div><b>+92%</b><span>Up / Down payout</span></div></div>
     <div class="row" style="justify-content:center;gap:6px;margin-bottom:4px">${logo(18)}<b style="font-size:13px">${esc(C.APP_NAME)}</b></div>

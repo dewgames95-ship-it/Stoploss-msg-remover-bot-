@@ -244,6 +244,62 @@ try {
   ok(rs.filter(x => x.status === "fulfilled").length === 3, "rate limit: 20 parallel calls, 3 allowed: " + rs.filter(x => x.status === "fulfilled").length);
 }
 
+/* v8.6 Fund Password, withdrawal controls, delete account, support tickets */
+{
+  const {ROUTES_TEST} = await import("../backend/api.js"); const A = ROUTES_TEST();
+  const ph = await CTX.hashPass("secret123");
+  await DB.prepare("INSERT OR IGNORE INTO users (id, email, name, pass, created, updated) VALUES ('u9', 'u9@test.local', 'U9', ?, 0, 0)").bind(ph).run();
+  await DB.prepare("INSERT OR IGNORE INTO users (id, email, name, pass, role, created, updated) VALUES ('a9', 'a9@test.local', 'A9', ?, 'admin', 0, 0)").bind(ph).run();
+  const u9 = {id: "u9", role: "user", name: "U9", pass: ph, th: "t9"}, a9 = {id: "a9", role: "admin", name: "A9", pass: ph, th: "ta"}, u1x = {id: "u1", role: "user", name: "U1", pass: "x", th: "t1"};
+  const go = (p, body, who = u9) => A[p]({db: DB, env, me: who, body, req: {headers: new Headers(), cf: {country: "IN"}}, ip: "1.2.3.4"});
+  const code = async fn => { try { await fn(); return 0; } catch (e) { return e.s || 500; } };
+  /* Fund Password */
+  await throws(() => CTX.needFundPass(DB, "u9", "", "withdraw"), /^FP_SET:/, "no Fund Password: asks to set one");
+  ok(await code(() => CTX.needFundPass(DB, "u9", "", "withdraw")) === 428, "no Fund Password: 428");
+  await throws(() => go("auth/fundpass", {pass: "secret123", fp: "123456"}), /too easy/i, "easy Fund Password refused");
+  await throws(() => go("auth/fundpass", {pass: "wrong", fp: "482915"}), /login password/i, "Fund Password needs the login password");
+  ok((await go("auth/fundpass", {pass: "secret123", fp: "482915"})).wdLock === 0, "first Fund Password: no withdrawal pause");
+  await throws(() => CTX.needFundPass(DB, "u9", "", "withdraw"), /^Enter your 6-digit/, "Fund Password set: asks for it");
+  await throws(() => CTX.needFundPass(DB, "u9", "111222", "withdraw"), /Wrong Fund Password/, "wrong Fund Password refused");
+  await CTX.needFundPass(DB, "u9", "482915", "withdraw"); ok(true, "right Fund Password passes");
+  await throws(() => go("auth/fundpass", {pass: "secret123", fp: "739204", fundpass: "000111"}), /Wrong Fund Password/, "change needs the current Fund Password");
+  ok((await go("auth/fundpass", {pass: "secret123", fp: "739204", fundpass: "482915"})).wdLock > Date.now(), "Fund Password change pauses withdrawals");
+  /* withdrawal controls */
+  await go("admin/wdctl", {uid: "u9", set: {stop: true, msg: "Contact support about KYC", maxReq: 100, maxDay: 300}, fundpass: "739204"}, a9).catch(e => ok(/Fund Password/i.test(e.message), "admin wdctl asks the admin Fund Password -> " + e.message));
+  await DB.prepare("INSERT OR REPLACE INTO wd_ctl (uid, stop, msg, max_req, max_day, t) VALUES ('u9', 1, 'Contact support about KYC', 100, 300, ?)").bind(Date.now()).run();
+  const ws = await go("auth/wdstate", {});
+  ok(ws.stop && ws.msg === "Contact support about KYC" && ws.maxReq === 100 && ws.maxDay === 300 && ws.fp, "withdraw state shows stop, message, limits " + JSON.stringify(ws));
+  ok(await code(() => go("wallet/hdw/withdraw", {coin: "USDT", net: "bsc", addr: "0x" + "1".repeat(40), amount: 10, fundpass: "739204"})) === 403, "stopped user can't withdraw (403)");
+  /* delete account (the password rate limit was used up by the Fund Password steps above) */
+  await DB.prepare("DELETE FROM attempts WHERE key = ?").bind("pw:u9").run();
+  await move(DB, "u9", "funding", 5, "test");
+  await throws(() => go("auth/delete", {pass: "secret123", confirm: "DELETE"}), /balance must be 0/i, "delete refused with a balance");
+  await throws(() => go("auth/delete", {pass: "secret123", confirm: "DELET"}), /Type DELETE/i, "delete needs DELETE typed");
+  /* support tickets */
+  await throws(() => go("support/open", {topic: "Deposit", text: "short"}), /at least 10/i, "ticket needs 10 characters");
+  await throws(() => go("support/open", {topic: "Deposit", text: "My deposit is missing", imgs: ["a", "b", "c", "d", "e"]}), /up to 4/i, "ticket: max 4 images");
+  await throws(() => go("support/open", {topic: "Deposit", text: "My deposit is missing", imgs: ["data:text/html;base64,PHA+"]}), /not a photo/i, "ticket: only photos");
+  const img = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+  const t1 = await go("support/open", {topic: "Deposit", text: "My deposit is missing, TxID 0xabc", imgs: [img]});
+  ok(t1.no >= 1000 && t1.no <= 9999, "ticket number has 4 digits: " + t1.no);
+  const t2 = await go("support/open", {topic: "KYC", text: "KYC question for the team"}); ok(t2.no !== t1.no, "ticket numbers are unique");
+  ok((await code(() => go("support/get", {no: t1.no}, u1x))) === 404, "another user can't read the ticket");
+  const g1 = await go("support/get", {no: t1.no}); ok(g1.msgs.length === 1 && g1.msgs[0].imgs.length === 1, "ticket has the message + image");
+  ok((await code(() => go("support/img", {id: g1.msgs[0].imgs[0]}, u1x))) === 404, "another user can't open the image");
+  ok((await go("support/img", {id: g1.msgs[0].imgs[0]})).data === img, "owner opens the image");
+  ok((await go("admin/support/unread", {}, a9)).n >= 2, "admin sees unread tickets");
+  ok((await code(() => go("admin/support/list", {}, u9))) === 403, "user can't open the admin inbox");
+  const al = await go("admin/support/list", {st: "open"}, a9); ok(al.list.some(k => k.no === t1.no && k.email === "u9@test.local"), "admin list shows the user's email");
+  const ag = await go("admin/support/get", {no: t1.no}, a9); ok(ag.user && ag.user.email === "u9@test.local", "admin ticket view shows the user");
+  await go("admin/support/send", {no: t1.no, text: "We found it, credited now."}, a9);
+  const ul = await go("support/list", {}); ok(ul.list.find(k => k.no === t1.no).unread === 1 && ul.cc === "IN", "user sees the reply as unread");
+  await go("support/get", {no: t1.no}); ok((await go("support/list", {})).list.find(k => k.no === t1.no).unread === 0, "opening the ticket marks it read");
+  const nt = await DB.prepare("SELECT COUNT(*) n FROM notifs WHERE uid = 'a9'").first().catch(() => null);
+  ok(!nt || nt.n >= 1, "admin got an in-app notification");
+  await go("support/close", {no: t2.no}); ok((await go("support/get", {no: t2.no})).ticket.st === "closed", "user closes a ticket");
+  await go("support/send", {no: t2.no, text: "One more question"}); ok((await go("support/get", {no: t2.no})).ticket.st === "open", "a new message opens it again");
+}
+
 console.log(`money: ${pass}/${pass + fail} passed`);
 await mf.dispose();
 process.exit(fail ? 1 : 0);

@@ -53,7 +53,7 @@ const CMP = [
   ["Price display", "Often widened", "0% slippage display", `<path d="M3 12h4l3-7 4 14 3-7h4"/>`],
   ["Fees", "Hidden in the spread", "Clear fees shown before you trade", `<circle cx="12" cy="12" r="9"/><path d="M12 7v10M9 9.5c0-1 1.3-1.7 3-1.7s3 .7 3 1.7-1.3 1.5-3 2-3 .9-3 2 1.3 1.7 3 1.7 3-.7 3-1.7"/>`],
   ["Instant auto withdrawals", "Can take hours", "Instant auto withdraw in 10 sec to 1 min", `<path d="M13 2L4 14h7l-1 8 9-12h-7z"/>`],
-  ["Support", "Ticket queues", "24/7 support chat", `<path d="M4 13v-1a8 8 0 0116 0v1"/><rect x="3" y="13" width="4" height="6" rx="1.5"/><rect x="17" y="13" width="4" height="6" rx="1.5"/><path d="M19 19c0 1.5-2 2.5-5 2.5"/>`]
+  ["Support", "Ticket queues", "Support tickets and chat", `<path d="M4 13v-1a8 8 0 0116 0v1"/><rect x="3" y="13" width="4" height="6" rx="1.5"/><rect x="17" y="13" width="4" height="6" rx="1.5"/><path d="M19 19c0 1.5-2 2.5-5 2.5"/>`]
 ];
 const SAFE = [
   ["Your funds stay in your account wallet", "Balances sit in your own Trading, Spot and Earn wallets. You decide when to move them.", `<rect x="3" y="7" width="18" height="13" rx="3"/><path d="M3 11h18M16 15.5h2"/><path d="M7 7V6a3 3 0 013-3h4"/>`],

@@ -4,5 +4,6 @@ import * as more from "./eng_more.js";
 import * as hdw from "./hdw.js";
 import * as pushn from "./pushn.js";
 import * as palert from "./eng_alert.js";   /* v8.2 server price alerts */
+import * as support from "./eng_support.js";   /* v8.6 support tickets */
 import * as acct from "./eng_acct.js";   /* v8.0: keep last, it wraps routes of the others (2FA, audit log) */
-export const MODULES = [trade, more, hdw, pushn, palert, acct];
+export const MODULES = [trade, more, hdw, pushn, palert, support, acct];

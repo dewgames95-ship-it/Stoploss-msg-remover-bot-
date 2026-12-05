@@ -645,38 +645,7 @@ Pages.about = () => {
   return {html, title:"About Us"};
 };
 
-/* ---------- Support ---------- */
-Pages.support = () => {
-  const tel = C.SUPPORT_PHONE.replace(/\s/g, "");
-  const html = pwrap("Contact Support", `
-    ${window.AICHAT ? AICHAT.supportHtml() : ""}
-    <section class="pm-sec"><h3 class="pm-st">Get in touch</h3>
-      <a class="pm-row tap" href="tel:${tel}"><span class="pm-ico">${ic("phone", 18)}</span><span class="pm-main"><span class="pm-t">Call us</span><span class="pm-s" style="display:block">${esc(C.SUPPORT_PHONE)}</span></span><span class="chev">${ic("chev", 16)}</span></a>
-      <a class="pm-row tap" href="mailto:${C.SUPPORT_EMAIL}?subject=${encodeURIComponent(C.APP_NAME + " support")}"><span class="pm-ico">${ic("mail", 18)}</span><span class="pm-main"><span class="pm-t">Email us</span><span class="pm-s" style="display:block">${esc(C.SUPPORT_EMAIL)}</span></span><span class="chev">${ic("chev", 16)}</span></a>
-      <div class="pm-row"><span class="pm-ico">${ic("clock", 18)}</span><span class="pm-main"><span class="pm-t">Support hours</span><span class="pm-s" style="display:block">24/7, average reply under 2 hours</span></span></div></section>
-    <section class="pm-sec"><h3 class="pm-st">Submit a ticket</h3><form id="tf" novalidate style="padding:4px 0 14px">
-      <span class="pm-lbl" style="margin-top:4px">Topic</span><select id="ts" class="pm-sel"><option value="">Choose a topic</option><option>Trading</option><option>Deposit / Withdraw</option><option>Earn</option><option>AI Copy Trading</option><option>Account</option><option>Other</option></select>
-      <span class="pm-lbl">Your email</span><input id="te" class="pm-in" type="email" autocomplete="email" placeholder="name@example.com">
-      <span class="pm-lbl">Message</span><textarea id="tm" class="pm-ta" rows="4" placeholder="Describe your issue (min. 10 characters)"></textarea>
-      <div class="pm-err" id="tee"></div><button class="btn btn-primary pm-cta" type="submit">Submit ticket</button></form></section>
-    <section class="pm-sec"><h3 class="pm-st">Your tickets</h3><div id="tl"></div></section>
-    ${psec("Quick help", faq([["My trade shows Market closed", "Forex and metals close on weekends. Trade top crypto pairs 24/7."], ["Up/Down buttons are disabled", "That pair is chart only or the market is closed. Pick a tradable pair."], ["I ran out of balance", "Use Deposit for an instant top-up, or reset the demo account in Settings."], ["Prices stopped updating", "The app reconnects automatically. Check your internet connection."]]))}`);
-  return {html, title:"Contact Support", mount(r){
-    const $ = q => r.querySelector(q);
-    try { window.AICHAT && AICHAT.supportMount(r); } catch (e) { console.error(e); }
-    const render = () => { $("#tl").innerHTML = S().tickets.length ? S().tickets.map(x => `<div class="pm-row" style="padding:10px 0"><span class="pm-ico">${ic("file", 18)}</span><div class="pm-main"><div class="pm-t">#${x.id.slice(0, 6).toUpperCase()} · ${esc(x.topic)}</div><div class="pm-s ellipsis">${esc(x.msg)}</div><div class="pm-s">${U.dateStr(x.t)}</div></div><span class="pm-pill g">Received</span></div>`).join("") : pemp("No tickets yet"); };
-    render();
-    $("#tf").onsubmit = async e => {
-      e.preventDefault();
-      const topic = $("#ts").value, em = $("#te").value.trim(), msg = $("#tm").value.trim();
-      const err = !topic ? "Please choose a topic." : !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(em) ? "Please enter a valid email address." : msg.length < 10 ? "Message must be at least 10 characters." : "";
-      $("#tee").textContent = err; if (err) return;
-      await processing(e.submitter || $("[type=submit]"), 800);
-      S().tickets.unshift({id:U.uid(), topic, em, msg, t:Date.now()}); store.save();
-      $("#tf").reset(); render(); toast("Ticket submitted. We'll reply by email.", "ok");
-    };
-  }};
-};
+/* ---------- Support: js/support.js (v8.6 server tickets) ---------- */
 
 /* ---------- Community ---------- */
 Pages.community = () => {

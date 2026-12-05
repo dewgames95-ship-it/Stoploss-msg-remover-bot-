@@ -276,7 +276,7 @@ export function routes(R, ctx){
   wrap("rewards/state", async (o, a) => { const st = await o(a); try { st.ci = Object.assign(await ciCfg(a.db), await ciState(a.db, a.me.id)); } catch {} return st; });
 
   /* admin audit: every admin route that changes something (reads with only an id are skipped). Secrets are never written to the log. */
-  const READS = new Set(["admin/code", "admin/userdocs", "admin/logs", "admin/moreuser", "admin/realfin", "admin/hdw/lists", "admin/hdw/status", "admin/hdw/user", "admin/userwallet", "admin/aiconfig/get"]);
+  const READS = new Set(["admin/code", "admin/userdocs", "admin/logs", "admin/moreuser", "admin/realfin", "admin/hdw/lists", "admin/hdw/status", "admin/hdw/user", "admin/userwallet", "admin/aiconfig/get", "admin/support/list", "admin/support/get", "admin/support/unread"]);
   const ALWAYS = new Set(["admin/hdw/key", "admin/hdw/seed", "admin/setpass"]);
   const SECRET = /pass|key|seed|mnem|priv|secret|phrase|token|xpub|code|fp/i;
   const clean = (v, d = 0) => { if (v == null || typeof v !== "object") return typeof v === "string" ? v.slice(0, 80) : v; if (d > 2) return "…";

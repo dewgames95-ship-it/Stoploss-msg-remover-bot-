@@ -18,6 +18,7 @@ import {MODULES} from "./modules.js";
 import {alert as pushAlert} from "./pushn.js";
 import ADMIN_CODE from "./admin.gen.js";   /* built by scripts/build.js (npm run build) */
 export {scanDeposits};
+export const ROUTES_TEST = () => R;   /* tests only (tests/money.test.mjs) */
 
 const CFG_PUBLIC = new Set(["nt_admin", "nt_brand", "nt_banners", "nt_adm_fin", "nt_adm_rw", "nt_adm_ref"]);
 const CFG_ADMIN = new Set(["nt_adm_notes", "nt_adm_feedL", "nt_adm_seen"]);

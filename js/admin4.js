@@ -246,4 +246,92 @@ if (vu) V.user = (...a) => {
     return out; };
   return p;
 };
+
+/* ======================= v8.6 Support inbox (backend/eng_support.js, user side js/support.js) =======================
+   #/admin/support          tickets (Open / Closed / All) with the user's name + email, unread first; Support settings (Telegram link, agent names / photos)
+   #/admin/support/<no>     chat with the user: user card (name, email, open user, last login place + IP), replies with images, close / reopen
+   Floating headset button for admins on every page with the unread count (reach support from anywhere). */
+P.headset = P.headset || '<path d="M3 14v-2a9 9 0 0 1 18 0v2"/><rect x="2" y="14" width="5" height="7" rx="2"/><rect x="17" y="14" width="5" height="7" rx="2"/>';
+P.ext = P.ext || '<path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>';
+P.send = P.send || '<path d="m22 2-7 20-4-9-9-4z"/><path d="M22 2 11 13"/>';
+TIPS.support = ["Support", "<p>Users open tickets from Contact Support (text + up to 4 images). Each ticket has a unique 4-digit number. You get a notification for every new ticket and message; tap it to open the chat.</p><p>Users see your replies as the support agent of their region (name and photo from Support settings), not your own name.</p><p>Telegram link: shown to users as <b>Contact support on Telegram</b>. Leave empty to hide it.</p>"];
+const SPS = () => window.SUPPORT;
+const SREG = [["in", "India"], ["sa", "South Asia"], ["me", "Middle East"], ["af", "Africa"], ["eu", "Europe"], ["am", "Americas"], ["as", "Asia Pacific"], ["gl", "Other countries"]];
+const SDEF = {in: "Ananya", sa: "Ayesha", me: "Omar", af: "Amara", eu: "Sophie", am: "Emily", as: "Mei", gl: "Alex"};
+const spCfg = () => { try { return Object.assign({tg: "", agents: {}}, Brand.get().support || {}); } catch { return {tg: "", agents: {}}; } };
+const fdt2 = t => { try { return new Date(t).toLocaleString(undefined, {day: "numeric", month: "short", hour: "2-digit", minute: "2-digit"}); } catch { return ""; } };
+const shrinkAv = f => new Promise(res => { if (!f) return res(""); const u = URL.createObjectURL(f), im = new Image(); im.onload = () => { try { const c = document.createElement("canvas"), m = Math.min(im.width, im.height); c.width = c.height = 160; c.getContext("2d").drawImage(im, (im.width - m) / 2, (im.height - m) / 2, m, m, 0, 0, 160, 160); URL.revokeObjectURL(u); res(c.toDataURL("image/jpeg", .82)); } catch { res(""); } }; im.onerror = () => res(""); im.src = u; });
+function supList(){
+  const c = spCfg();
+  const set = card(secH(I("cog", 18), "Support settings", "support"), `
+    <label class="a2-f"><span>Telegram link (https://t.me/…)</span><input id="spTg" type="url" maxlength="120" autocomplete="off" placeholder="https://t.me/yoursupport" value="${esc(c.tg || "")}"></label>
+    <p class="a2-hint" style="margin:6px 0">Support agent shown to users by country. Name and an optional photo per region.</p>
+    ${SREG.map(([k, n]) => { const a = (c.agents || {})[k] || {}; return `<div class="a4-ref sp-agr"><span data-avp="${k}">${a.p ? `<img class="sp-av" src="${a.p}" width="36" height="36" alt="">` : `<span class="sp-av sp-avi" style="width:36px;height:36px;font-size:15px;--h:220">${esc((a.n || SDEF[k])[0])}</span>`}</span><div class="a4-m"><b>${n}</b><input class="a2-in" data-agn="${k}" type="text" maxlength="24" placeholder="${SDEF[k]}" value="${esc(a.n || "")}" aria-label="${n} agent name"></div><label class="a2-b sm" for="spP_${k}">Photo</label><input id="spP_${k}" data-agp="${k}" type="file" accept="image/*" hidden>${a.p ? `<button type="button" class="a2-b sm" data-agx="${k}">Remove</button>` : ""}</div>`; }).join("")}
+    <div class="a2-btns"><button class="a2-b pri" id="spSv">${I("check", 16)} Save support settings</button></div>`, "s2");
+  return {title: "Support", noMode: true, layout: "c2",
+    html: card(secH(I("headset", 18), "Tickets", "support"), `<div class="chips" id="spT" role="tablist">${[["open", "Open"], ["closed", "Closed"], ["all", "All"]].map(([k, n], i) => `<button type="button" role="tab" data-k="${k}" class="${i ? "" : "on"}">${n}</button>`).join("")}</div><div id="spL" style="margin-top:10px"><p class="a2-hint">Loading…</p></div>`, "s2") + set,
+    mount(r){
+      const L = r.querySelector("#spL"); let cur = "open"; const photos = {};
+      const load = async () => {
+        try { const j = await Cloud.call("admin/support/list", {st: cur}); const l = j.list.sort((a, b) => b.unread - a.unread || b.t - a.t);
+          L.innerHTML = l.length ? l.map(k => `<a class="a4-ref" href="#/admin/support/${k.no}" style="text-decoration:none;color:inherit"><div class="a4-m"><b>#${k.no} · ${esc(k.name || "User")} ${k.unread ? pill("New", "down") : ""} ${k.st === "closed" ? pill("Closed") : ""}</b><small>${esc(k.email)} · ${esc(k.topic)} · ${window.FLAG_OF ? FLAG_OF(k.cc) : ""} ${esc(fdt2(k.t))}</small><small>${k.lastA ? "You: " : ""}${esc(k.last)}</small></div><span>${I("chev", 16)}</span></a>`).join("") : empty("No tickets here.");
+        } catch (e){ L.innerHTML = empty(esc(e.message || "Could not load")); }
+      };
+      r.querySelector("#spT").onclick = e => { const b = e.target.closest("[data-k]"); if (!b) return; cur = b.dataset.k; r.querySelectorAll("#spT button").forEach(x => x.classList.toggle("on", x === b)); load(); };
+      r.querySelectorAll("[data-agp]").forEach(i => i.onchange = async () => { const k = i.dataset.agp, u = await shrinkAv(i.files[0]); i.value = ""; if (!u) return toast("Could not read that image", "bad"); photos[k] = u; r.querySelector(`[data-avp="${k}"]`).innerHTML = `<img class="sp-av" src="${u}" width="36" height="36" alt="">`; });
+      r.querySelectorAll("[data-agx]").forEach(b => b.onclick = () => { photos[b.dataset.agx] = ""; r.querySelector(`[data-avp="${b.dataset.agx}"]`).innerHTML = ""; b.remove(); });
+      r.querySelector("#spSv").onclick = () => {
+        const tg = r.querySelector("#spTg").value.trim();
+        if (tg && !/^https:\/\/(t\.me|telegram\.me)\/[\w+\-/]{2,80}$/i.test(tg)) return toast("Use a Telegram link like https://t.me/yoursupport", "bad");
+        const old = spCfg().agents || {}, agents = {};
+        SREG.forEach(([k]) => { const n = r.querySelector(`[data-agn="${k}"]`).value.trim().slice(0, 24), p = k in photos ? photos[k] : (old[k] || {}).p || ""; if (n || p) agents[k] = {n, p}; });
+        Brand.set({support: {tg, agents, updated: Date.now()}}); toast("Support settings saved", "ok");
+      };
+      load();
+    }};
+}
+function supChat(no){
+  return {title: "Ticket #" + no, back: "#/admin/support", noMode: true, layout: "c2",
+    html: `<section class="a2-card s2 sp-ad"><div id="spU"><p class="a2-hint">Loading…</p></div><div class="sp-chat"><div class="sp-ch" data-hd></div><div class="sp-ms" id="spMs"></div>
+      <form class="sp-cmp" id="spC" novalidate><div class="sp-attw sp-sm" id="spA2">${SPS() ? SPS().attachHtml("spAF") : ""}</div><div class="sp-row"><textarea id="spX" rows="1" maxlength="3000" placeholder="Reply to the user"></textarea><button class="sp-send" type="submit" aria-label="Send reply">${I("send", 18)}</button></div></form></div></section>`,
+    mount(r){
+      const S = SPS(); if (!S) return;
+      const ms = r.querySelector("#spMs"), U2 = r.querySelector("#spU"), ta = r.querySelector("#spX"); let n = -1, T = 0;
+      S.bindImgs(ms); const pk = S.picker(r.querySelector("#spA2"));
+      const load = async force => {
+        if (!r.isConnected){ clearInterval(T); return; }
+        try { const j = await Cloud.call("admin/support/get", {no: +no}), u = j.user, g = j.geo, ag = S.agentOf(j.ticket.cc || (g && g.cc));
+          U2.innerHTML = `<div class="sp-ur"><b>${esc(u.name || "User")} ${u.blocked ? pill("Blocked", "down") : ""}<a class="sp-uo" href="#/admin/user/${esc(u.id)}" aria-label="Open user details" title="Open user details">${I("ext", 16)}</a></b>
+            <span class="sp-ue">${esc(u.email || "")}</span>
+            <span>${g ? `${window.FLAG_OF ? FLAG_OF(g.cc) : ""} ${esc(window.PLACE_OF ? PLACE_OF(g) : g.cc || "")} · IP <span class="sp-ue">${esc(g.ip || "")}</span> · last login ${esc(fdt2(g.t))}` : "No login history"}</span>
+            <span>Joined ${esc(u.created ? new Date(u.created).toLocaleDateString() : "?")} · ${u.tickets || 1} ticket${u.tickets === 1 ? "" : "s"} · Replying as ${esc(ag.name)}</span></div>`;
+          r.querySelector("[data-hd]").innerHTML = `<div class="sp-ag sm"><div><b>#${j.ticket.no} · ${esc(j.ticket.topic)}</b><small>Opened ${esc(fdt2(j.ticket.t0))}</small></div></div><div class="sp-hb">${j.ticket.st === "open" ? pill("Open", "up") : pill("Closed")}<button type="button" class="sp-cl" data-st="${j.ticket.st === "open" ? 0 : 1}">${j.ticket.st === "open" ? "Close" : "Reopen"}</button></div>`;
+          if (j.msgs.length !== n || force){ const end = ms.scrollHeight - ms.scrollTop - ms.clientHeight < 60 || n < 0 || force; n = j.msgs.length; ms.innerHTML = S.bubbles(j.msgs, "a", ag, u.name); S.loadImgs(ms); if (end) ms.scrollTop = ms.scrollHeight; }
+        } catch (e){ if (n < 0) U2.innerHTML = empty(esc(e.message || "Could not load")); }
+      };
+      r.addEventListener("click", async e => { const b = e.target.closest("[data-st]"); if (!b) return; try { await Cloud.call("admin/support/close", {no: +no, open: b.dataset.st === "1"}); load(true); } catch (x){ toast(x.message, "bad"); } });
+      ta.oninput = () => { ta.style.height = "auto"; ta.style.height = Math.min(120, ta.scrollHeight) + "px"; };
+      r.querySelector("#spC").onsubmit = async e => {
+        e.preventDefault(); const text = ta.value.trim(), imgs = pk.get(); if (!text && !imgs.length) return;
+        const b = r.querySelector(".sp-send"); b.disabled = true;
+        try { await Cloud.call("admin/support/send", {no: +no, text, imgs}); ta.value = ""; ta.style.height = ""; pk.clear(); await load(true); }
+        catch (x){ toast(x.message || "Could not send", "bad"); } finally { b.disabled = false; }
+      };
+      load(); T = setInterval(() => { if (!document.hidden) load(); }, 7000);
+    }};
+}
+V.support = p => /^\d{4}$/.test(String(p || "")) ? supChat(String(p)) : supList();
+/* floating support button for admins on every page (app and admin), with the unread count */
+(function fab(){
+  if (!window.Cloud || !Cloud.on) return;
+  let el = null, n = 0;
+  const show = () => {
+    const adm = (() => { try { return Auth.isAdmin(); } catch { return false; } })();
+    if (!el){ el = document.createElement("a"); el.className = "sp-fab"; el.href = "#/admin/support"; el.setAttribute("aria-label", "Support inbox"); document.body.appendChild(el); }
+    el.innerHTML = I("headset", 22) + (n ? `<i>${n > 99 ? "99+" : n}</i>` : "");
+    el.hidden = !adm || /^#\/admin\/support/.test(location.hash) || /^#\/(login|register|landing)/.test(location.hash);
+  };
+  const poll = async () => { try { if (Auth.isAdmin() && !document.hidden){ n = (await Cloud.call("admin/support/unread", {})).n || 0; } } catch {} show(); };
+  window.addEventListener("hashchange", show); setInterval(poll, 60000); setTimeout(poll, 1500);
+})();
 })();

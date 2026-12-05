@@ -7,7 +7,7 @@
 (function(){
 const KB = "nt_brand", KF = "nt_adm_fin", ORIG = "NovaTrade";
 const rd = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch { return d; } };
-const get = () => { const b = rd(KB, {}) || {}; return {name: String(b.name || "").trim().slice(0, 24), logo: String(b.logo || ""), legal: b.legal && typeof b.legal === "object" ? b.legal : {}}; };   /* v8.0: legal = business details for Terms / Privacy / Risk (js/legal.js) */
+const get = () => { const b = rd(KB, {}) || {}; return {name: String(b.name || "").trim().slice(0, 24), logo: String(b.logo || ""), legal: b.legal && typeof b.legal === "object" ? b.legal : {}, support: b.support && typeof b.support === "object" ? b.support : {}}; };   /* v8.0: legal = business details for Terms / Privacy / Risk (js/legal.js) */
 const safeLogo = s => /^data:image\/(png|jpe?g|webp|gif|svg\+xml);base64,/i.test(s) || /^https:\/\/[^\s"'<>]+$/i.test(s);
 let B = get(), obs = null, queued = false;
 const nameOn = () => !!B.name && B.name !== ORIG, logoOn = () => !!B.logo && safeLogo(B.logo);
@@ -43,7 +43,7 @@ function apply(){
   if (document.body) go(); else addEventListener("DOMContentLoaded", go, {once: true});
 }
 function set(o){ const n = Object.assign(get(), o || {}); try { localStorage.setItem(KB, JSON.stringify(n)); } catch {} B = n; }
-function reset(){ const lg = get().legal; try { if (lg && Object.keys(lg).length) localStorage.setItem(KB, JSON.stringify({legal: lg})); else localStorage.removeItem(KB); } catch {} B = get(); }   /* v8.0: resetting name / logo keeps the legal details */
+function reset(){ const g = get(), lg = g.legal, sp = g.support; try { if (Object.keys(lg).length || Object.keys(sp).length) localStorage.setItem(KB, JSON.stringify({legal: lg, support: sp})); else localStorage.removeItem(KB); } catch {} B = get(); }   /* v8.0: resetting name / logo keeps the legal details */
 window.Brand = {get, set, reset, apply, safeLogo, orig: ORIG};
 apply();
 
