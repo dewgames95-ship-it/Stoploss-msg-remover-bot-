@@ -76,8 +76,8 @@ export function routes(R, ctx){
       const row = await db.prepare("SELECT earned, paid FROM ref_comm WHERE code = ? AND aid = ?").bind(code, uid).first();
       const due = Math.floor((row.earned - row.paid) * 100 + 1e-6) / 100;
       if (due >= .01){
-        const ok = await db.prepare("UPDATE ref_comm SET paid = paid + ? WHERE code = ? AND aid = ? AND paid = ?").bind(due, code, uid, row.paid).run();
-        if (ok.meta.changes){ await move(db, o.id, "spot", due, "referral", code, "Referral commission"); await notify(db, o.id, "Referral commission", `+${due} USDT from your friends' trading fees`, "ok", "#/referral"); }
+        /* v8.5.4 mark paid + credit in one batch */
+        if (await atomicMove(db, db.prepare("UPDATE ref_comm SET paid = paid + ? WHERE code = ? AND aid = ? AND paid = ?").bind(due, code, uid, row.paid), [{uid: o.id, w: "spot", amt: due, kind: "referral", ref: code, note: "Referral commission"}])){ await notify(db, o.id, "Referral commission", `+${due} USDT from your friends' trading fees`, "ok", "#/referral"); }
       }
     } catch {}
   }
@@ -177,28 +177,25 @@ export function routes(R, ctx){
     return {positions: ps.results.map(posOut), orders: os.results.map(ordOut), history: hs.results.map(h => Object.assign(P(h.v, {}), {id: h.id, t: h.t})),
       realized: us ? us.realized : 0, vol: us ? us.vol : 0, pnl: us ? P(us.pnl, []) : [], balance: bal.predict};
   }
-  async function addPos(db, uid, m, oi, shares, cost, cp){
-    const meta = metaOf(m, oi, cp ? {cp: cp.name, cpw: cp.w} : null);
-    await db.prepare("INSERT INTO pm_pos (uid, token, mid, shares, locked, cost, t, v) VALUES (?, ?, ?, ?, 0, ?, ?, ?) ON CONFLICT(uid, token) DO UPDATE SET shares = shares + excluded.shares, cost = cost + excluded.cost")
-      .bind(uid, m.tokens[oi], m.mid, r4(shares), r4(cost), now(), JSON.stringify(meta)).run();
-  }
-  /* take shares out of a position atomically (guards double sells); returns the cost basis removed or null */
-  async function takePos(db, uid, token, sh, fromLocked){
+  /* v8.5.4 position changes are statements, run in one batch with the money move (atomicMove) */
+  const addPosS = (db, uid, m, oi, shares, cost, cp) => db.prepare("INSERT INTO pm_pos (uid, token, mid, shares, locked, cost, t, v) VALUES (?, ?, ?, ?, 0, ?, ?, ?) ON CONFLICT(uid, token) DO UPDATE SET shares = shares + excluded.shares, cost = cost + excluded.cost")
+    .bind(uid, m.tokens[oi], m.mid, r4(shares), r4(cost), now(), JSON.stringify(metaOf(m, oi, cp ? {cp: cp.name, cpw: cp.w} : null)));
+  /* take shares out of a position (changes nothing when there are not enough shares, so a double sell fails); basis from the current row */
+  async function takePosS(db, uid, token, sh, fromLocked){
     const p = await db.prepare("SELECT * FROM pm_pos WHERE uid = ? AND token = ?").bind(uid, token).first(); if (!p) return null;
     const basis = r4(p.shares > 0 ? p.cost / p.shares * sh : 0);
-    const r = fromLocked ? await db.prepare("UPDATE pm_pos SET shares = shares - ?, locked = MAX(0, locked - ?), cost = MAX(0, cost - ?) WHERE uid = ? AND token = ? AND shares >= ? - 1e-9").bind(sh, sh, basis, uid, token, sh).run()
-      : await db.prepare("UPDATE pm_pos SET shares = shares - ?, cost = MAX(0, cost - ?) WHERE uid = ? AND token = ? AND shares - locked >= ? - 1e-9").bind(sh, basis, uid, token, sh).run();
-    if (!r.meta.changes) return null;
-    await db.prepare("DELETE FROM pm_pos WHERE uid = ? AND token = ? AND shares < 0.005 AND locked < 0.005").bind(uid, token).run();
-    return basis;
+    const s = fromLocked ? db.prepare("UPDATE pm_pos SET shares = shares - ?, locked = MAX(0, locked - ?), cost = MAX(0, cost - ?) WHERE uid = ? AND token = ? AND shares >= ? - 1e-9 AND shares = ?").bind(sh, sh, basis, uid, token, sh, p.shares)
+      : db.prepare("UPDATE pm_pos SET shares = shares - ?, cost = MAX(0, cost - ?) WHERE uid = ? AND token = ? AND shares - locked >= ? - 1e-9 AND shares = ?").bind(sh, basis, uid, token, sh, p.shares);
+    return {s, basis};
   }
+  const dustPos = (db, uid, token) => db.prepare("DELETE FROM pm_pos WHERE uid = ? AND token = ? AND shares < 0.005 AND locked < 0.005").bind(uid, token).run();
   async function sellMarket(db, me, m, oi, sh, o){
     const c = await pmCfg(db), fee = c.feePct / 100, B = await book(m, oi);
     const w = walkSell(B.bids, sh, fbSell(m, oi)), gross = r2(w.proceeds), f = r2(gross * fee), net = r2(gross - f);
     const old = P((await db.prepare("SELECT v FROM pm_pos WHERE uid = ? AND token = ?").bind(me.id, m.tokens[oi]).first() || {}).v, {});
-    const basis = await takePos(db, me.id, m.tokens[oi], sh, false); if (basis == null) throw new E("Shares are locked in open sell orders or already sold");
-    const pnl = r2(net - basis);
-    await move(db, me.id, "predict", net, "predict_sell", m.mid, m.q.slice(0, 80));
+    const tp = await takePosS(db, me.id, m.tokens[oi], sh, false);
+    if (!tp || !(await atomicMove(db, [tp.s], [{uid: me.id, w: "predict", amt: net, kind: "predict_sell", ref: m.mid, note: m.q.slice(0, 80)}]))) throw new E("Shares are locked in open sell orders or already sold");
+    const basis = tp.basis, pnl = r2(net - basis); await dustPos(db, me.id, m.tokens[oi]);
     await pmStat(db, me.id, pnl, gross); await recordActivity(db, me.id, "pred", gross, gross * (c.feePct / 100));
     await pmHist(db, me.id, "sell", metaOf(m, oi, o && o.cp ? {cp: o.cp.name, cpw: o.cp.w} : (old.cp ? {cp: old.cp, cpw: old.cpw} : null)), {shares: sh, price: w.avg, amount: net, fee: f, pnl});
     return {shares: sh, avg: w.avg, amount: net, fee: f, pnl};
@@ -217,8 +214,8 @@ export function routes(R, ctx){
         const amt = r2(+body.amount), min = body.copy ? .01 : 1; if (!(amt >= min)) throw new E(min === 1 ? "Minimum order is $1" : "Minimum copied order is $0.01");
         if (amt > c.maxBet) throw new E(`Max per order is $${c.maxBet}`);
         const B = await book(m, oi), f = r2(amt * fee), w = walkBuy(B.asks, amt - f, fbBuy(m, oi));
-        await move(db, me.id, "predict", -amt, "predict_buy", m.mid, m.q.slice(0, 80));
-        await addPos(db, me.id, m, oi, w.shares, amt, cp);
+        if (!(w.shares > 0)) throw new E("No price available for this market right now");
+        await atomicMove(db, [addPosS(db, me.id, m, oi, w.shares, amt, cp)], [{uid: me.id, w: "predict", amt: -amt, kind: "predict_buy", ref: m.mid, note: m.q.slice(0, 80)}]);
         await pmHist(db, me.id, "buy", metaOf(m, oi, cp ? {cp: cp.name, cpw: cp.w} : null), {shares: w.shares, price: w.avg, amount: amt, fee: f});
         await pmStat(db, me.id, 0, amt); await recordActivity(db, me.id, "pred", amt, amt * (c.feePct / 100));
         return Object.assign(await pmState(db, me.id), {fill: {shares: w.shares, avg: w.avg, amount: amt, fee: f}});
@@ -227,16 +224,18 @@ export function routes(R, ctx){
       if (!(p >= .001 && p <= .999)) throw new E("Limit price must be between 0.1¢ and 99.9¢"); if (!(sh >= 1)) throw new E("Order too small: increase the amount");
       const total = r2(p * sh * (1 + fee)); if (total < 1) throw new E("Minimum order is $1"); if (total > c.maxBet) throw new E(`Max per order is $${c.maxBet}`);
       const B = await book(m, oi), ask = B.asks[0] ? B.asks[0][0] : null;
-      await move(db, me.id, "predict", -total, "predict_limit", m.mid, m.q.slice(0, 80));
       if (ask != null && ask <= p + 1e-9){
-        const cost = r2(ask * sh * (1 + fee)), refund = r2(total - cost); if (refund > 0) await move(db, me.id, "predict", refund, "predict_refund", m.mid, "Better price");
-        await addPos(db, me.id, m, oi, sh, cost, cp);
-        await pmHist(db, me.id, "buy", metaOf(m, oi), {shares: sh, price: ask, amount: cost, fee: r2(ask * sh * fee)}); await pmStat(db, me.id, 0, cost);
-        await recordActivity(db, me.id, "pred", cost, cost * (c.feePct / 100));
-        return Object.assign(await pmState(db, me.id), {fill: {shares: sh, avg: ask, amount: cost, fee: r2(ask * sh * fee)}});
+        /* v8.5.4 fills through the asks at or below the limit (real depth); any rest at the limit price, never above it */
+        let left = sh, usd = 0; for (const [ap, as] of B.asks){ if (ap > p + 1e-9 || left <= 1e-9) break; const t = Math.min(as, left); usd += t * ap; left -= t; }
+        usd += left * p; const avg = usd / sh, cost = r2(usd * (1 + fee)), f = r2(usd * fee);
+        await atomicMove(db, [addPosS(db, me.id, m, oi, sh, cost, cp)], [{uid: me.id, w: "predict", amt: -cost, kind: "predict_buy", ref: m.mid, note: m.q.slice(0, 80)}]);
+        await pmHist(db, me.id, "buy", metaOf(m, oi), {shares: sh, price: avg, amount: cost, fee: f}); await pmStat(db, me.id, 0, cost);
+        await recordActivity(db, me.id, "pred", cost, f);
+        return Object.assign(await pmState(db, me.id), {fill: {shares: sh, avg, amount: cost, fee: f}});
       }
       const id = uid6();
-      await db.prepare("INSERT INTO pm_ord (id, uid, token, mid, side, price, shares, reserved, t, v) VALUES (?, ?, ?, ?, 'buy', ?, ?, ?, ?, ?)").bind(id, me.id, token, m.mid, p, sh, total, now(), JSON.stringify(metaOf(m, oi))).run();
+      await atomicMove(db, [db.prepare("INSERT INTO pm_ord (id, uid, token, mid, side, price, shares, reserved, t, v) VALUES (?, ?, ?, ?, 'buy', ?, ?, ?, ?, ?)").bind(id, me.id, token, m.mid, p, sh, total, now(), JSON.stringify(metaOf(m, oi)))],
+        [{uid: me.id, w: "predict", amt: -total, kind: "predict_limit", ref: m.mid, note: m.q.slice(0, 80)}]);
       await pmHist(db, me.id, "limit", metaOf(m, oi), {side: "buy", shares: sh, price: p, amount: total});
       return Object.assign(await pmState(db, me.id), {order: {id}});
     }
@@ -248,9 +247,9 @@ export function routes(R, ctx){
     if (type === "market"){ const fill = await sellMarket(db, me, m, oi, sh, {cp}); return Object.assign(await pmState(db, me.id), {fill}); }
     const p = r4(+body.price); if (!(p >= .001 && p <= .999)) throw new E("Limit price must be between 0.1¢ and 99.9¢");
     const B = await book(m, oi); if (B.bids[0] && B.bids[0][0] >= p - 1e-9){ const fill = await sellMarket(db, me, m, oi, sh, {cp}); return Object.assign(await pmState(db, me.id), {fill}); }
-    const lk = await db.prepare("UPDATE pm_pos SET locked = locked + ? WHERE uid = ? AND token = ? AND shares - locked >= ? - 1e-9").bind(sh, me.id, token, sh).run(); if (!lk.meta.changes) throw new E("Shares are locked in open sell orders");
     const id = uid6();
-    await db.prepare("INSERT INTO pm_ord (id, uid, token, mid, side, price, shares, reserved, t, v) VALUES (?, ?, ?, ?, 'sell', ?, ?, 0, ?, ?)").bind(id, me.id, token, m.mid, p, sh, now(), JSON.stringify(metaOf(m, oi))).run();
+    if (!(await atomicMove(db, [db.prepare("UPDATE pm_pos SET locked = locked + ? WHERE uid = ? AND token = ? AND shares - locked >= ? - 1e-9").bind(sh, me.id, token, sh),
+      db.prepare("INSERT INTO pm_ord (id, uid, token, mid, side, price, shares, reserved, t, v) VALUES (?, ?, ?, ?, 'sell', ?, ?, 0, ?, ?)").bind(id, me.id, token, m.mid, p, sh, now(), JSON.stringify(metaOf(m, oi)))], []))) throw new E("Shares are locked in open sell orders");
     await pmHist(db, me.id, "limit", metaOf(m, oi), {side: "sell", shares: sh, price: p, amount: r2(p * sh)});
     return Object.assign(await pmState(db, me.id), {order: {id}});
   };
@@ -258,9 +257,10 @@ export function routes(R, ctx){
     const o = await db.prepare("SELECT * FROM pm_ord WHERE id = ? AND uid = ?").bind(String(body.id || ""), me.id).first(); if (!o) throw new E("Order not found");
     const meta = P(o.v, {}); let refund = 0;
     if (o.side === "buy") refund = o.reserved;
-    /* v8.5.3 delete the order + refund in one batch */
-    if (!(await atomicMove(db, db.prepare("DELETE FROM pm_ord WHERE id = ?").bind(o.id), [{uid: me.id, w: "predict", amt: refund, kind: "predict_refund", ref: o.mid, note: "Order cancelled"}]))) throw new E("Order not found");
-    if (o.side !== "buy") await db.prepare("UPDATE pm_pos SET locked = MAX(0, locked - ?) WHERE uid = ? AND token = ?").bind(o.shares, me.id, o.token).run();
+    /* v8.5.3 delete the order + refund in one batch; v8.5.4 a sell order unlocks its shares in the same batch */
+    if (o.side === "buy"){ if (!(await atomicMove(db, db.prepare("DELETE FROM pm_ord WHERE id = ?").bind(o.id), [{uid: me.id, w: "predict", amt: refund, kind: "predict_refund", ref: o.mid, note: "Order cancelled"}]))) throw new E("Order not found"); }
+    else { const r = await db.batch([db.prepare("DELETE FROM pm_ord WHERE id = ?").bind(o.id), db.prepare("UPDATE pm_pos SET locked = MAX(0, locked - ?) WHERE uid = ? AND token = ? AND changes() > 0").bind(o.shares, me.id, o.token)]);
+      if (!r[0].meta.changes) throw new E("Order not found"); }
     await pmHist(db, me.id, "cancel", meta, {side: o.side, shares: o.shares, price: o.price, amount: refund});
     return Object.assign(await pmState(db, me.id), {ok: true, refund});
   };
@@ -268,15 +268,16 @@ export function routes(R, ctx){
   async function fillOrder(db, o, bk){
     const meta = P(o.v, {}), c = await pmCfg(db), fee = c.feePct / 100, oi = meta.oi || 0;
     const hit = o.side === "buy" ? bk.asks[0] && bk.asks[0][0] <= o.price + 1e-9 : bk.bids[0] && bk.bids[0][0] >= o.price - 1e-9; if (!hit) return false;
-    const del = await db.prepare("DELETE FROM pm_ord WHERE id = ?").bind(o.id).run(); if (!del.meta.changes) return false;
-    const mm = {mid: o.mid, tokens: meta.tokens, outs: meta.outs};
+    const del = db.prepare("DELETE FROM pm_ord WHERE id = ?").bind(o.id);
     if (o.side === "buy"){
-      await db.prepare("INSERT INTO pm_pos (uid, token, mid, shares, locked, cost, t, v) VALUES (?, ?, ?, ?, 0, ?, ?, ?) ON CONFLICT(uid, token) DO UPDATE SET shares = shares + excluded.shares, cost = cost + excluded.cost").bind(o.uid, o.token, o.mid, r4(o.shares), r4(o.reserved), now(), o.v).run();
+      /* v8.5.4 order removed + position added in one batch */
+      if (!(await atomicMove(db, [del, db.prepare("INSERT INTO pm_pos (uid, token, mid, shares, locked, cost, t, v) VALUES (?, ?, ?, ?, 0, ?, ?, ?) ON CONFLICT(uid, token) DO UPDATE SET shares = shares + excluded.shares, cost = cost + excluded.cost").bind(o.uid, o.token, o.mid, r4(o.shares), r4(o.reserved), now(), o.v)], []))) return false;
       await pmHist(db, o.uid, "fill", meta, {side: "buy", shares: o.shares, price: o.price, amount: o.reserved}); await pmStat(db, o.uid, 0, o.reserved);
       await recordActivity(db, o.uid, "pred", o.reserved, o.reserved * (c.feePct / 100));
     } else {
-      const gross = r2(o.price * o.shares), net = r2(gross * (1 - fee)), basis = await takePos(db, o.uid, o.token, o.shares, true);
-      await move(db, o.uid, "predict", net, "predict_sell", o.mid, "Limit sell filled"); const pnl = r2(net - (basis || 0));
+      const gross = r2(o.price * o.shares), net = r2(gross * (1 - fee)), tp = await takePosS(db, o.uid, o.token, o.shares, true); if (!tp) return false;
+      if (!(await atomicMove(db, [del, tp.s], [{uid: o.uid, w: "predict", amt: net, kind: "predict_sell", ref: o.mid, note: "Limit sell filled"}]))) return false;
+      await dustPos(db, o.uid, o.token); const pnl = r2(net - tp.basis);
       await pmHist(db, o.uid, "fill", meta, {side: "sell", shares: o.shares, price: o.price, amount: net, pnl}); await pmStat(db, o.uid, pnl, gross);
       await recordActivity(db, o.uid, "pred", gross, gross * (c.feePct / 100));
     }
@@ -291,12 +292,11 @@ export function routes(R, ctx){
   async function settleMarket(db, ctxx, env, mid, prices){
     let n = 0;
     const ords = (await db.prepare("SELECT * FROM pm_ord WHERE mid = ?").bind(mid).all()).results;
-    for (const o of ords){ const d = await db.prepare("DELETE FROM pm_ord WHERE id = ?").bind(o.id).run(); if (d.meta.changes && o.side === "buy") await move(db, o.uid, "predict", o.reserved, "predict_refund", mid, "Market resolved"); }
+    for (const o of ords) await atomicMove(db, db.prepare("DELETE FROM pm_ord WHERE id = ?").bind(o.id), o.side === "buy" ? [{uid: o.uid, w: "predict", amt: o.reserved, kind: "predict_refund", ref: mid, note: "Market resolved"}] : []);
     const ps = (await db.prepare("SELECT * FROM pm_pos WHERE mid = ?").bind(mid).all()).results;
     for (const p of ps){
-      const d = await db.prepare("DELETE FROM pm_pos WHERE uid = ? AND token = ? AND shares = ?").bind(p.uid, p.token, p.shares).run(); if (!d.meta.changes) continue;
       const meta = P(p.v, {}), won = +prices[meta.oi || 0] || 0, pay = r2(p.shares * won), pnl = r2(pay - p.cost);
-      if (pay > 0) await move(db, p.uid, "predict", pay, "predict_win", mid, String(meta.q || "").slice(0, 80));
+      if (!(await atomicMove(db, db.prepare("DELETE FROM pm_pos WHERE uid = ? AND token = ? AND shares = ?").bind(p.uid, p.token, p.shares), [{uid: p.uid, w: "predict", amt: pay, kind: "predict_win", ref: mid, note: String(meta.q || "").slice(0, 80)}]))) continue;
       await pmStat(db, p.uid, pnl, 0); await pmHist(db, p.uid, pay > 0 ? "won" : "lost", meta, {shares: p.shares, price: won, amount: pay, pnl});
       n++; if (meta.cp) continue;
       if (pay > 0) await ctx.alert(env, p.uid, "Prediction won", `${String(meta.q || "").slice(0, 70)} · You won ${pay} USDT`, "ok", "#/predict/portfolio");
@@ -446,7 +446,7 @@ export function routes(R, ctx){
     if (!(amount >= c.minBet && amount <= c.maxBet)) throw new E(`Bet must be ${c.minBet}–${c.maxBet} USDT`);
     await rcOrphan(db, env, me.id);
     if (await db.prepare("SELECT 1 FROM rc_bet WHERE uid = ? AND status = 'open'").bind(me.id).first()) throw new E("Finish your current race first");
-    await move(db, me.id, "games", -amount, "game_bet", "", "Money Game bet");
+    if ((await balances(db, me.id)).games + 1e-9 < amount) throw new E("Insufficient balance");
     /* v8.3: Play (Manual Drive) joins a room with players who bet the same amount in the same mode; Car Bet never matches */
     const id = "rb" + uid6(), len = Math.max(10, Math.min(300, +body.len || 60)); let room = null;
     if (body.drive === "manual"){ try { room = await rmJoin(db, me, {mode: "real", cars, amount, car, len, pid: pidOf(body, me), bet: id}); } catch (e) { console.log("rmJoin", e && e.message); } }
@@ -459,8 +459,10 @@ export function routes(R, ctx){
     const target = pct != null ? (rnd() * 100 < pct ? car : others[Math.floor(rnd() * others.length)]) : field[Math.floor(rnd() * field.length)];
     await db.prepare("INSERT INTO rc_user (uid, seq) VALUES (?, 1) ON CONFLICT(uid) DO UPDATE SET seq = seq + 1").bind(me.id).run();
     const no = (await db.prepare("SELECT seq FROM rc_user WHERE uid = ?").bind(me.id).first()).seq, mult = c.odds[cars];
-    await db.prepare("INSERT INTO rc_bet (id, uid, no, car, cars, field, amount, mult, drive, target, len, status, t, room) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, ?)")
-      .bind(id, me.id, no, car, cars, JSON.stringify(field), amount, mult, body.drive === "manual" ? "manual" : "auto", target, room ? room.len : len, now(), room ? room.id : null).run();
+    /* v8.5.4 stake + bet record in one batch (no stake taken without a bet, no bet without a stake); one open bet per user */
+    await atomicMove(db, [db.prepare("INSERT INTO rc_bet (id, uid, no, car, cars, field, amount, mult, drive, target, len, status, t, room) SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, ? WHERE NOT EXISTS (SELECT 1 FROM rc_bet WHERE uid = ? AND status = 'open')")
+      .bind(id, me.id, no, car, cars, JSON.stringify(field), amount, mult, body.drive === "manual" ? "manual" : "auto", target, room ? room.len : len, now(), room ? room.id : null, me.id)],
+      [{uid: me.id, w: "games", amt: -amount, kind: "game_bet", ref: id, note: "Money Game bet"}]) || (() => { throw new E("Finish your current race first"); })();
     await recordActivity(db, me.id, "game", amount, 0, 1, 0);   /* v8.3: Money Game pays no referral commission */
     return {betId: pad3(no), raceId: pad3(no), no, raceNo: no, car, cars, amount, mult, target: room ? null : target, balance: (await balances(db, me.id)).games, room: room ? rmView(room, me.id) : null};
   };
@@ -622,10 +624,10 @@ export function routes(R, ctx){
     const uid = me.id, tot = await myTotals(db, uid), rc = await refCfg(db), code = codeOf(me);
     const valid = tk.m === "valid" && code ? (await friends(db, code, uid)).filter(f => isValid(f, rc)).length : 0;
     const cur = metric(tk.m, tot, valid), dkey = new Date().toISOString().slice(0, 10);
-    let amt = 0, units = 1;
+    let amt = 0, units = 1, claim = null, day = null, busy = "Please try again";
     if (tk.type === "once"){
       if (!(cur >= c.per - 1e-9)) throw new E("Not completed yet");
-      const ins = await db.prepare("INSERT OR IGNORE INTO rw_claim (uid, id, units, t) VALUES (?, ?, 1, ?)").bind(uid, tk.id, now()).run(); if (!ins.meta.changes) throw new E("Already claimed");
+      claim = db.prepare("INSERT OR IGNORE INTO rw_claim (uid, id, units, t) VALUES (?, ?, 1, ?)").bind(uid, tk.id, now()); busy = "Already claimed";
       amt = c.amt;
     } else {
       const cl = await db.prepare("SELECT units FROM rw_claim WHERE uid = ? AND id = ?").bind(uid, tk.id).first(), got = cl ? cl.units : 0;
@@ -640,13 +642,13 @@ export function routes(R, ctx){
         if (canU < 1) throw new E(`Trade more to unlock this reward: cash rewards can't be more than the trading fees you paid (${r2(fees)} USDT paid, ${r2(paid)} USDT already rewarded).`);
       }
       units = canU; amt = r2(canU * c.amt);
-      const up = cl ? await db.prepare("UPDATE rw_claim SET units = units + ?, t = ? WHERE uid = ? AND id = ? AND units = ?").bind(canU, now(), uid, tk.id, got).run()
-        : await db.prepare("INSERT OR IGNORE INTO rw_claim (uid, id, units, t) VALUES (?, ?, ?, ?)").bind(uid, tk.id, canU, now()).run();
-      if (!up.meta.changes) throw new E("Please try again");
-      await db.prepare("INSERT INTO rw_day (uid, d, id, amt) VALUES (?, ?, ?, ?) ON CONFLICT(uid, d, id) DO UPDATE SET amt = amt + excluded.amt").bind(uid, dkey, tk.id, amt).run();
+      claim = cl ? db.prepare("UPDATE rw_claim SET units = units + ?, t = ? WHERE uid = ? AND id = ? AND units = ?").bind(canU, now(), uid, tk.id, got)
+        : db.prepare("INSERT OR IGNORE INTO rw_claim (uid, id, units, t) VALUES (?, ?, ?, ?)").bind(uid, tk.id, canU, now());
+      day = db.prepare("INSERT INTO rw_day (uid, d, id, amt) VALUES (?, ?, ?, ?) ON CONFLICT(uid, d, id) DO UPDATE SET amt = amt + excluded.amt").bind(uid, dkey, tk.id, amt);
     }
     const wal = c.kind === "bonus" ? (BW.includes(tk.w) ? tk.w : "futures") : tk.w;
-    await move(db, uid, wal, amt, "reward", tk.id, `Reward · ${tk.id}`);
+    /* v8.5.4 claim record + reward credit in one batch: a reward is paid exactly once */
+    if (!(await atomicMove(db, day ? [claim, day] : [claim], [{uid, w: wal, amt, kind: "reward", ref: tk.id, note: `Reward · ${tk.id}`}]))) throw new E(busy);
     if (c.kind === "bonus") await bonusAdd(db, uid, wal, amt);
     await db.prepare("INSERT INTO rw_log (uid, t, tid, amt, kind, w) VALUES (?, ?, ?, ?, ?, ?)").bind(uid, now(), tk.id, amt, c.kind, wal).run();
     await notify(db, uid, "Reward claimed", `+${amt} USDT${c.kind === "bonus" ? " Trading bonus" : ""} · ${tk.id}`, "ok", "#/rewards");

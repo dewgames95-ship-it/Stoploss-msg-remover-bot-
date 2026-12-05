@@ -48,8 +48,22 @@ export {newBal};
    One debit (amt < 0): the money is taken first and the record change must happen too, else nothing happens (throws WErr on low balance,
    returns false when the record changed meanwhile). Credits (amt > 0): the record change first, each payout only if the step before it
    happened, so a payout can never happen twice. Returns true when the record changed. */
+const G_BAL = db => db.prepare("SELECT CASE WHEN changes() > 0 THEN 1 ELSE json('nt:insufficient') END");
+const G_ST = db => db.prepare("SELECT CASE WHEN changes() > 0 THEN 1 ELSE abs(-9223372036854775808) END");
+const guarded = async (db, list) => {
+  try { await db.batch(list); return true; }
+  catch (e) { const t = String((e && e.message) || e); if (/malformed JSON/i.test(t)) throw new WErr("Insufficient balance"); if (/overflow/i.test(t)) return false; throw e; }
+};
 export async function atomicMove(db, stmt, moves){
   moves = moves.filter(m => toM(m.amt));
+  /* v8.5.4 several record changes: each one must change a row, else the whole batch (money included) is rolled back */
+  if (Array.isArray(stmt)){
+    const st = stmt.flatMap(s => [s, G_ST(db)]);
+    if (moves.filter(m => m.amt < 0).length > 1) throw new WErr("One debit per batch", 500);
+    const ms = moves.map(x => moveStmts(db, x.uid, x.w, x.amt, x.kind, x.ref, x.note));
+    const deb = ms.filter(m => m.m < 0), cr = ms.filter(m => m.m > 0);
+    return guarded(db, [...ms.map(m => m.ins), ...deb.flatMap(m => [m.upd, m.led, G_BAL(db)]), ...st, ...cr.flatMap(m => [m.upd, m.led])]);
+  }
   if (!moves.length) return !!(await stmt.run()).meta.changes;
   const debit = moves.find(m => m.amt < 0);
   if (debit){

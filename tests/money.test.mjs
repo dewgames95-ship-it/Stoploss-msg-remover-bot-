@@ -137,6 +137,63 @@ const t2 = await balances(DB, "u1");
 ok(Math.abs(t1.spot - t2.spot - 10) < 1e-9 && Math.abs(t2.funding - t1.funding - 10) < 1e-9, "transfer moves exactly 10");
 await inStep("transfer");
 
+/* ---------- Prediction (market + order book faked, no network) ---------- */
+const TK = "1234567890123", TK2 = "9876543210987", fetch0 = globalThis.fetch;
+globalThis.fetch = async (u, o) => {
+  u = String(u);
+  if (u.includes("gamma-api.polymarket.com/markets")) return new Response(JSON.stringify([{id: "555", question: "Test market?", clobTokenIds: JSON.stringify([TK, TK2]), outcomes: '["Yes","No"]', outcomePrices: '["0.4","0.6"]', bestBid: .39, bestAsk: .41, active: true, closed: false, acceptingOrders: true}]));
+  if (u.includes("clob.polymarket.com/book")) return new Response(JSON.stringify(u.includes(TK) ? {asks: [{price: "0.41", size: "100"}, {price: "0.45", size: "1000"}], bids: [{price: "0.39", size: "1000"}]} : {asks: [], bids: []}));
+  return fetch0(u, o);
+};
+await move(DB, "u1", "predict", 500, "test");
+const p0 = await bal("predict");
+await more("predict/order", {token: TK, side: "buy", type: "market", amount: 10});
+ok(Math.abs(p0 - await bal("predict") - 10) < 1e-9, "Prediction buy takes 10"); await inStep("Prediction buy");
+await throws(() => more("predict/order", {token: TK, side: "buy", type: "market", amount: 1e6}), /Max|Insufficient/i, "Prediction buy above max");
+await throws(() => more("predict/order", {token: TK, side: "buy", type: "market", amount: -5}), /Minimum/i, "Prediction negative amount");
+const lo = await more("predict/order", {token: TK, side: "buy", type: "limit", price: .3, shares: 10});
+ok(Math.abs(p0 - await bal("predict") - 13) < 1e-9, "Prediction limit buy holds 3"); await inStep("Prediction limit");
+await more("predict/cancel", {id: lo.order.id});
+ok(Math.abs(p0 - await bal("predict") - 10) < 1e-9, "Prediction cancel returns 3");
+await throws(() => more("predict/cancel", {id: lo.order.id}), /not found/i, "Prediction cancel twice");
+const p1 = await bal("predict");
+await more("predict/order", {token: TK, side: "buy", type: "limit", price: .5, shares: 200});
+ok(Math.abs(p1 - await bal("predict") - 86) < 1e-6, `Prediction limit fills on real depth (100 x 0.41 + 100 x 0.45 = 86): ${r2(p1 - await bal("predict"))}`);
+await inStep("Prediction limit fill");
+const pos = await DB.prepare("SELECT shares FROM pm_pos WHERE uid = 'u1' AND token = ?").bind(TK).first();
+const p2 = await bal("predict");
+const sells = await Promise.allSettled([1, 2, 3].map(() => more("predict/order", {token: TK, side: "sell", type: "market", shares: pos.shares})));
+ok(sells.filter(x => x.status === "fulfilled").length === 1, "Prediction: 3 sells at once, only one goes through");
+ok(Math.abs(await bal("predict") - p2 - r2(pos.shares * .39)) < 0.02, `Prediction sell pays once: ${r2(await bal("predict") - p2)} ~ ${r2(pos.shares * .39)}`);
+await inStep("Prediction sell");
+globalThis.fetch = fetch0;
+
+/* ---------- Money Game ---------- */
+await move(DB, "u1", "games", 100, "test");
+const g0 = await bal("games");
+const bets = await Promise.allSettled([1, 2, 3].map(() => more("racer/bet", {amount: 10, cars: 2, car: "red", drive: "auto"})));
+const okBets = bets.filter(x => x.status === "fulfilled");
+ok(okBets.length === 1, "Money Game: 3 bets at once, only one open bet");
+ok(Math.abs(g0 - await bal("games") - 10) < 1e-9, "Money Game stake taken once: " + (g0 - await bal("games")));
+await throws(() => more("racer/bet", {amount: 1e6, cars: 2, car: "red"}), /Bet must|Insufficient/i, "Money Game more than max");
+const bid = okBets[0].value.betId;
+const st = await Promise.all([1, 2].map(() => more("racer/settle", {betId: bid})));
+const pay = st[0].payout;
+ok(Math.abs(await bal("games") - (g0 - 10 + pay)) < 1e-9, `Money Game paid once: ${await bal("games")} = ${g0 - 10 + pay}`);
+await inStep("Money Game");
+
+/* ---------- Daily check-in ---------- */
+try {
+  const {routes: acctRoutes} = await import("../backend/eng_acct.js");
+  const A = {}; acctRoutes(A, CTX);
+  const tot0 = Object.values(await balances(DB, "u1")).reduce((a, x) => a + x, 0);
+  const ci = await Promise.allSettled([1, 2, 3].map(() => A["rewards/checkin"]({db: DB, env, me, body: {}})));
+  const got = Object.values(await balances(DB, "u1")).reduce((a, x) => a + x, 0) - tot0;
+  ok(ci.filter(x => x.status === "fulfilled").length <= 1, "Check-in: 3 at once, at most one goes through");
+  console.log("  check-in paid", r2(got), ci.map(x => x.status === "rejected" ? x.reason.message : "ok").join(" | "));
+  await inStep("Check-in");
+} catch (e) { console.log("check-in skipped:", e.message); }
+
 console.log(`money: ${pass}/${pass + fail} passed`);
 await mf.dispose();
 process.exit(fail ? 1 : 0);

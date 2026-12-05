@@ -91,7 +91,7 @@ async function ciState(db, uid){
 }
 
 export function routes(R, ctx){
-  const {E, limit, move, notify, alert} = ctx;
+  const {E, limit, move, atomicMove, notify, alert} = ctx;
   const adm = me => { if (me.role !== "admin") throw new E("Not allowed", 403); };
   /* 2FA check for a sensitive action: 428 = ask the user for the code (js/cloud.js) */
   async function need2fa(db, env, uid, otp, what){
@@ -195,10 +195,10 @@ export function routes(R, ctx){
     const c = await ciCfg(db); if (!c.on) throw new E("Daily check-in is not available right now");
     const s = await ciState(db, me.id); if (s.today) throw new E("Already checked in today. Come back tomorrow.");
     const day = s.streak % 7, amt = c.amt[day], w = c.kind === "bonus" ? "futures" : "spot", t = now();
-    const ins = await db.prepare("INSERT OR IGNORE INTO rw_ci (uid, d, amt, w, t) VALUES (?, ?, ?, ?, ?)").bind(me.id, dkey(t), amt, w, t).run();
-    if (!ins.meta.changes) throw new E("Already checked in today. Come back tomorrow.");
+    /* v8.5.4 check-in record + payout in one batch */
+    if (!(await atomicMove(db, db.prepare("INSERT OR IGNORE INTO rw_ci (uid, d, amt, w, t) VALUES (?, ?, ?, ?, ?)").bind(me.id, dkey(t), amt, w, t),
+      amt > 0 ? [{uid: me.id, w, amt, kind: "checkin", ref: dkey(t), note: `Daily check-in · Day ${day + 1}`}] : []))) throw new E("Already checked in today. Come back tomorrow.");
     if (amt > 0){
-      await move(db, me.id, w, amt, "checkin", dkey(t), `Daily check-in · Day ${day + 1}`);
       try { if (c.kind === "bonus"){ if (ctx.bonusAdd) await ctx.bonusAdd(db, me.id, w, amt); else await db.prepare("INSERT INTO rw_bonus (uid, w, b) VALUES (?, ?, ?) ON CONFLICT(uid, w) DO UPDATE SET b = b + excluded.b").bind(me.id, w, amt).run(); }
         await db.prepare("INSERT INTO rw_log (uid, t, tid, amt, kind, w) VALUES (?, ?, ?, ?, ?, ?)").bind(me.id, t, "checkin", amt, c.kind, w).run(); } catch {}
       await notify(db, me.id, "Daily check-in", `+${amt} USDT${c.kind === "bonus" ? " Trading bonus (Futures · BTCUSDT up to 5x · expires in 24 h)" : ""} · Day ${day + 1}`, "ok", "#/rewards");
