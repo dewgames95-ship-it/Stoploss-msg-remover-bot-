@@ -178,7 +178,7 @@ function authPage(mode){
     /* v8.8: "Home" = back to the landing site (only on app.<domain> in a browser) */
     DOMI.then(di => { const w = r.querySelector(".au-wrap"); if (!di || !di.app || !w || w.querySelector(".au-home")) return; const k = fromSec();
       const a = document.createElement("a"); a.className = "au-home"; a.href = "https://" + di.domain + "/" + (k ? "#" + k : ""); a.setAttribute("aria-label", "Back to home");
-      a.innerHTML = ic("back", 18, 2) + "<span>Home</span>"; w.appendChild(a); });
+      a.innerHTML = ic("back", 18, 2) + "<span>Go to home page</span>"; w.appendChild(a); });
     const f = r.querySelector("#auF"), q = s => r.querySelector(s);
     /* v7.6.5: language (shared LangPicker) and light / dark theme (the app's own setting), top-right of Log in and Sign up */
     q("[data-au-lang]").onclick = () => { U.buzz && U.buzz(8); window.LangPicker ? LangPicker.open() : toast("Language options are loading", "info"); };

@@ -1,3 +1,7 @@
-/* the recording is 540 x 1178 (same shape as the 360 x 780 app area): cover keeps it edge to edge with < 1% trimmed */
+/* the owner's recording (540 x 1172) is shown whole: object-fit cover inside the screen, phone kept dark in both themes */
 .nt-s-racer{background:#0E1320}
-.nt-s-racer .rc-vid{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 50%;display:block;background:#0E1320}
+.nt-s-racer .rc-box{position:absolute;inset:0;overflow:hidden;background:#0E1320}
+.nt-s-racer .rc-vid{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 0}
+.nt-phone[data-screen="racer"]{--bg:#0E1320;--text:#F2F4F7;--sbtext:#F2F4F7;--bezel:#2A2F3A}
+.nt-phone .rc-snd{position:absolute;right:8%;top:27%;z-index:40;display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 12px;border:0;border-radius:99px;background:rgba(14,19,32,.78);color:#fff;font:600 12px/1 inherit;font-family:inherit;cursor:pointer;backdrop-filter:blur(6px);box-shadow:0 4px 14px rgba(0,0,0,.25)}
+.nt-phone .rc-snd:focus-visible{outline:2px solid #3b82f6;outline-offset:2px}

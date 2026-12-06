@@ -7,7 +7,7 @@ const reduce = (() => { try { return matchMedia("(prefers-reduced-motion: reduce
 const esc = s => String(s).replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
 /* page text: i18n/<code>.js fills NTL[code]; English is the fallback */
 const NTL = window.NTL = window.NTL || {};
-const LANGS = [["en", "English"], ["hi-en", "Hinglish"], ["zh-CN", "简体中文"], ["zh-TW", "繁體中文"], ["es", "Español"], ["pt-BR", "Português (Brasil)"], ["ru", "Русский"], ["uk", "Українська"], ["tr", "Türkçe"], ["vi", "Tiếng Việt"], ["id", "Bahasa Indonesia"], ["th", "ไทย"], ["ko", "한국어"], ["ja", "日本語"], ["fr", "Français"], ["de", "Deutsch"], ["ar", "العربية"], ["ur", "اردو"], ["bn", "বাংলা"], ["fil", "Filipino"]];
+const LANGS = [["en", "us", "English"], ["hi-en", "in", "Hinglish"], ["zh-CN", "cn", "简体中文"], ["zh-TW", "tw", "繁體中文"], ["es", "es", "Español"], ["pt-BR", "br", "Português (Brasil)"], ["ru", "ru", "Русский"], ["uk", "ua", "Українська"], ["tr", "tr", "Türkçe"], ["vi", "vn", "Tiếng Việt"], ["id", "id", "Bahasa Indonesia"], ["th", "th", "ไทย"], ["ko", "kr", "한국어"], ["ja", "jp", "日本語"], ["fr", "fr", "Français"], ["de", "de", "Deutsch"], ["ar", "sa", "العربية"], ["ur", "pk", "اردو"], ["bn", "bd", "বাংলা"], ["fil", "ph", "Filipino"]];   /* same codes as the app (js/i18n.js) */
 const RTL = ["ar", "ur"];
 let lang = "en";
 const T = k => (NTL[lang] && NTL[lang][k]) || (NTL.en && NTL.en[k]) || k;
@@ -35,7 +35,7 @@ addEventListener("resize", () => { if (innerWidth > 1024 && !mn.hidden) setMenu(
 const rio = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting){ e.target.classList.add("in"); rio.unobserve(e.target); } }), {threshold: .12, rootMargin: "0px 0px -40px 0px"});
 const watch = els => els.forEach(el => { if (reduce) el.classList.add("in"); else rio.observe(el); });
 
-/* ---------- sample reviews (placeholders, labelled as such on the page) ---------- */
+/* ---------- reviews carousel ---------- */
 const R = [
   ["Arjun M.", "in", "tag.updown", 5],
   ["Sofia R.", "es", "tag.demo", 5],
@@ -65,10 +65,11 @@ const R = [
 const AV = ["#1F5CFF", "#16A363", "#E8590C", "#7C3AED", "#D9480F", "#0B7285", "#C2255C", "#5C7CFA"];
 const star = on => `<svg class="${on ? "" : "off"}" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="m12 2.8 2.8 5.8 6.3.9-4.6 4.4 1.1 6.3L12 17.2l-5.6 3 1.1-6.3L2.9 9.5l6.3-.9z"/></svg>`;
 const track = $("#revTrack");
-const renderRev = () => { track.innerHTML = R.map(([n, cc, tag, s], i) => `<article class="rc" aria-label="Sample review ${i + 1} of ${R.length}">
+const CN = {in: "India", es: "Spain", de: "Germany", jp: "Japan", br: "Brazil", pk: "Pakistan", vn: "Vietnam", tr: "Türkiye", fr: "France", id: "Indonesia", kr: "South Korea", us: "United States", sa: "Saudi Arabia", ru: "Russia", ph: "Philippines"};
+const renderRev = () => { track.innerHTML = R.map(([n, cc, tag, s], i) => `<article class="rc" aria-label="Review ${i + 1} of ${R.length}">
+  <div class="rc-who"><span class="rc-av" style="background:${AV[i % AV.length]}" aria-hidden="true">${esc(n.split(" ").map(w => w[0]).join("").slice(0, 2))}</span><span><b>${esc(n)}</b><small><img src="img/f-${cc}.svg" alt="" width="18" height="12">${esc(CN[cc] || "")}</small></span></div>
   <div class="rc-top"><span class="stars" role="img" aria-label="${s} out of 5 stars">${[1, 2, 3, 4, 5].map(k => star(k <= s)).join("")}</span><span class="rc-tag">${esc(T(tag))}</span></div>
   <p>${esc(T("rev." + i))}</p>
-  <div class="rc-who"><span class="rc-av" style="background:${AV[i % AV.length]}" aria-hidden="true">${esc(n.split(" ").map(w => w[0]).join("").slice(0, 2))}</span><span><b>${esc(n)}</b><small><img src="img/f-${cc}.svg" alt="">${esc(T("rev.lbl"))}</small></span></div>
 </article>`).join(""); };
 renderRev();
 let rcs = $$(".rc", track);
@@ -139,33 +140,20 @@ $("#steps").addEventListener("keydown", e => { const k = steps.indexOf(document.
 hph.forEach((h, k) => { const p = P(phoneOf(k)); if (p && k !== 0) p.pause(true); });
 desc.textContent = $(".st-d", steps[0]).textContent;
 
-/* ---------- language picker (header, stays fixed) ---------- */
+/* ---------- language picker (header) ----------
+   The page text stays English. The choice is remembered and sent to the app in the Sign up / Log in links (?lang=<code>). */
 const lb = $("#langBtn"), lm = $("#langMenu"), lc = $("#langCode");
-/* only English for now; the other languages are switched on after the final release */
-lm.innerHTML = LANGS.filter(l => l[0] === "en").map(([c, n]) => `<li role="option" tabindex="-1" data-c="${c}" lang="${c}" aria-selected="false"><span>${n}</span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></li>`).join("");
-const setMenuL = open => { lm.hidden = !open; lb.setAttribute("aria-expanded", String(open)); if (open){ const on = $(`[data-c="${lang}"]`, lm); (on || lm.firstElementChild).focus(); on && on.scrollIntoView({block: "nearest"}); } };
+let chosen = store.get("nt-lp-lang"); if (!LANGS.some(l => l[0] === chosen)) chosen = null;
+lm.innerHTML = LANGS.map(([c, f, n]) => `<li role="option" tabindex="-1" data-c="${c}" lang="${c}" aria-selected="false"><img src="img/f-${f}.svg" alt="" width="20" height="14"><span>${n}</span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></li>`).join("");
+const paintLang = () => { const c = chosen || "en"; lc.textContent = c.split("-")[0].toUpperCase(); $$("li", lm).forEach(li => li.setAttribute("aria-selected", String(li.dataset.c === c))); };
+const setMenuL = open => { lm.hidden = !open; lb.setAttribute("aria-expanded", String(open)); if (open){ const on = $(`[data-c="${chosen || "en"}"]`, lm); (on || lm.firstElementChild).focus({preventScroll: true}); on && on.scrollIntoView({block: "center"}); } };
 lb.addEventListener("click", e => { e.stopPropagation(); setMenuL(lm.hidden); });
 document.addEventListener("click", e => { if (!lm.hidden && !e.target.closest(".lang")) setMenuL(false); });
-lm.addEventListener("click", e => { const li = e.target.closest("li"); if (!li) return; setLang(li.dataset.c, true); setMenuL(false); lb.focus(); });
+lm.addEventListener("click", e => { const li = e.target.closest("li"); if (!li) return; chosen = li.dataset.c; store.set("nt-lp-lang", chosen); paintLang(); setAppLinks(); setMenuL(false); lb.focus(); });
 lm.addEventListener("keydown", e => { const it = $$("li", lm), k = it.indexOf(document.activeElement);
   if (e.key === "ArrowDown"){ e.preventDefault(); (it[k + 1] || it[0]).focus(); } else if (e.key === "ArrowUp"){ e.preventDefault(); (it[k - 1] || it[it.length - 1]).focus(); }
   else if (e.key === "Enter" || e.key === " "){ e.preventDefault(); if (k >= 0) it[k].click(); } else if (e.key === "Escape" || e.key === "Tab"){ setMenuL(false); lb.focus(); } });
-const loadL = c => new Promise(res => { if (NTL[c]) return res(true); const sc = document.createElement("script"); sc.src = `i18n/${c}.js`; sc.onload = () => res(!!NTL[c]); sc.onerror = () => res(false); document.head.appendChild(sc); });
-function paint(){
-  $$("[data-t]").forEach(el => { const v = T(el.dataset.t); if (v !== el.dataset.t) el.innerHTML = v; });
-  renderRev(); revIn(); renderFaq(); $$(".fq", fl).forEach(x => x.classList.add("in"));
-  desc.textContent = $(".st-d", steps[cur]).textContent;
-  root.lang = lang; root.dir = RTL.includes(lang) ? "rtl" : "ltr";
-  lc.textContent = lang.split("-")[0].toUpperCase();
-  $$("li", lm).forEach(li => li.setAttribute("aria-selected", String(li.dataset.c === lang)));
-}
-async function setLang(c, save){
-  if (!LANGS.some(l => l[0] === c)) c = "en";
-  await loadL("en"); if (c !== "en" && !(await loadL(c))) c = "en";
-  lang = c; if (save) store.set("nt-lp-lang", c); paint(); navState();
-}
-const want = "en";
-if (want && want !== "en") setLang(want); else { lc.textContent = "EN"; $(`[data-c="en"]`, lm).setAttribute("aria-selected", "true"); }
+paintLang();
 
 /* ---------- links into the app: built at runtime from /domain.json (single source of truth), never hardcoded ---------- */
 let appBase = "https://app." + location.hostname.replace(/^www\./, "") + "/";
@@ -176,11 +164,28 @@ fetch("/domain.json").then(r => r.ok ? r.json() : null).then(j => {
 /* the section the visitor is looking at (so the app's "Home" button brings them back to it) */
 const secIds = $$("main > section[id]").map(x => x.id);
 const curSec = () => { let id = "top"; const y = innerHeight * .4; for (const k of secIds){ if ($("#" + k).getBoundingClientRect().top <= y) id = k; } return id; };
-const appHref = k => { const sec = curSec(); return appBase + "#/" + k + (/^(login|register)$/.test(k) && sec !== "top" ? "?from=" + sec : ""); };
+const appHref = k => { const sec = curSec(); return appBase + (chosen ? "?lang=" + encodeURIComponent(chosen) : "") + "#/" + k + (/^(login|register)$/.test(k) && sec !== "top" ? "?from=" + sec : ""); };
 function setAppLinks(){ $$("[data-app]").forEach(a => { a.href = appHref(a.dataset.app); }); }
 setAppLinks();
 document.addEventListener("click", e => { const a = e.target.closest("[data-app]"); if (a) a.href = appHref(a.dataset.app); }, true);
 addEventListener("scroll", (() => { let t = 0; return () => { if (!t) t = setTimeout(() => { t = 0; setAppLinks(); }, 250); }; })(), {passive: true});
+
+/* ---------- legal pages: open in a window on this page (Esc, X or a tap outside closes) ---------- */
+{
+  const md = $("#lgModal"), box = $(".lg-box", md), body = $("#lgBody"), ttl = $("#lgTitle"), tabs = $$("#lgTabs [data-lg]");
+  let back = null;
+  const showL = k => { const d = (window.NTLEGAL || {})[k]; if (!d) return; ttl.textContent = d.title; body.innerHTML = d.html; body.scrollTop = 0;
+    tabs.forEach(t => { const on = t.dataset.lg === k; t.classList.toggle("on", on); t.setAttribute("aria-selected", String(on)); }); };
+  const openL = (k, from) => { back = from || document.activeElement; showL(k); md.hidden = false; document.documentElement.classList.add("lg-open"); requestAnimationFrame(() => { md.classList.add("on"); box.focus(); }); };
+  const closeL = () => { if (md.hidden) return; md.classList.remove("on"); document.documentElement.classList.remove("lg-open"); setTimeout(() => { md.hidden = true; }, reduce ? 0 : 200); if (back && back.focus) back.focus(); };
+  $$("[data-legal]").forEach(a => a.addEventListener("click", e => { e.preventDefault(); openL(a.dataset.legal, a); }));
+  tabs.forEach(t => t.addEventListener("click", () => showL(t.dataset.lg)));
+  $("#lgX").addEventListener("click", closeL);
+  md.addEventListener("click", e => { if (e.target.closest("[data-lg-close]")) closeL(); });
+  addEventListener("keydown", e => { if (md.hidden) return;
+    if (e.key === "Escape"){ e.preventDefault(); closeL(); }
+    else if (e.key === "Tab"){ const f = $$("button,a[href]", box).filter(x => x.offsetParent); if (!f.length) return; const i = f.indexOf(document.activeElement), l = f.length - 1; if (e.shiftKey && i <= 0){ e.preventDefault(); f[l].focus(); } else if (!e.shiftKey && i === l){ e.preventDefault(); f[0].focus(); } } });
+}
 
 $("#yr").textContent = new Date().getFullYear();
 })();
