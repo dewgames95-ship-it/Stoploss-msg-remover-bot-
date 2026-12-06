@@ -15,6 +15,7 @@ crons = ["* * * * *"]   # every minute: USDT deposit scan (+ hourly cleanup at :
 [assets]
 directory = "./dist"
 binding = "ASSETS"
+run_worker_first = true   # host routing (landing on the root domain, redirects) must see every request
 not_found_handling = "404-page"
 
 [[d1_databases]]
