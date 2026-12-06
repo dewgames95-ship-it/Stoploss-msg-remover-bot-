@@ -361,3 +361,20 @@
 .cf-tpm2{margin-top:12px}
 .cf-hs{padding-bottom:10px}
 .cf-hl{display:flex;justify-content:space-between;gap:10px;margin-top:6px;font-size:12px;color:var(--muted)}
+
+/* v8.7 CFD sub-tabs (Markets / Positions / History), same look as the Prediction sub-tabs */
+.cf-vt{display:flex;gap:22px;margin:4px 0 12px;padding:6px 0 0;border-bottom:1px solid var(--line);overflow-x:auto;scrollbar-width:none}
+.cf-vt::-webkit-scrollbar{display:none}
+.cf-vt button{position:relative;padding:8px 0 10px;font-size:15px;font-weight:600;color:var(--muted);white-space:nowrap;background:none;border:0}
+.cf-vt button.on{color:var(--text)}
+.cf-vt button.on::after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:2.5px;border-radius:2px;background:var(--brand)}
+.cf-home [data-mk][hidden],.cf-home .cf-vhide,.cf-home #cfvPos[hidden]{display:none!important}
+.cf-ca-h{display:flex;align-items:center;justify-content:space-between;margin:12px 2px 8px}
+.cf-ca-h b{font-size:15px}
+.cf-ca-h .cf-b2{flex:none;height:32px;padding:0 14px}
+.cf-ca{display:flex;flex-direction:column;gap:8px}
+.cf-ca-b{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;padding:12px 14px;border-radius:12px;text-align:left;color:var(--text);background:var(--input);border:1px solid var(--line)}
+.cf-ca-b b{display:block;font-size:15px}.cf-ca-b small{display:block;font-size:12px;color:var(--muted);margin-top:2px}
+.cf-ca-b em{font-style:normal;font-size:13px;white-space:nowrap}
+.cf-ca-b:disabled{opacity:.45}
+.cf-ca-b .up{color:var(--up)}.cf-ca-b .dn{color:var(--down)}

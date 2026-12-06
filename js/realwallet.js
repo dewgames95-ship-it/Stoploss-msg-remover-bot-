@@ -8,7 +8,7 @@ const {esc, ic, store, toast, bus} = U;
 window.RW_LIVE = window.RW_LIVE || new Set();   /* server modules add the product names they run (js/srv-*.js) */
 const RC = () => !!(window.Cloud && Cloud.on && window.ACCT && ACCT.isReal() && Cloud.token && Cloud.token());
 const f2 = v => (Math.round((+v || 0) * 100) / 100).toLocaleString("en-US", {minimumFractionDigits: 2, maximumFractionDigits: 2});
-const W = ["spot", "funding", "futures", "binary", "options", "earn", "games", "predict", "cfd"];
+const W = ["spot", "funding", "futures", "earn", "games", "predict"];   /* v8.7: Up / Down, Options and CFD use the Futures wallet */
 const tstr = t => new Date(t).toLocaleString("en-US", {month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false});
 
 /* ---------- apply server balances ---------- */

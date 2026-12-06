@@ -674,6 +674,17 @@ export function routes(R, ctx){
     await db.prepare("INSERT OR REPLACE INTO hd_seen (uid, t) VALUES (?, ?)").bind(me.id, now()).run();
     return {addr: fam === "evm" ? K.checksum(a.addr) : a.addr};
   };
+  /* v8.7 deposit watch: the deposit page asks every ~5 s (for up to 10 min) whether a new deposit of this user showed up.
+     Light: two indexed reads, no chain calls (the cron scans every minute and looks at users who have the deposit page open first, via hd_seen).
+     Rate limit 150 calls / 10 min per user. Only this user's own rows are returned. */
+  R["wallet/hdw/depwatch"] = async ({db, me, body}) => {
+    await limit(db, "dw:" + me.id, 150, 600e3);
+    const since = Math.max(now() - 3600e3, Math.min(now(), +body.since || now()));
+    await db.prepare("INSERT OR REPLACE INTO hd_seen (uid, t) VALUES (?, ?)").bind(me.id, now()).run();
+    const deps = (await rows(db.prepare("SELECT id, net, coin, amt, usd, tx, status, t FROM hd_dep WHERE uid = ? AND t >= ? ORDER BY t DESC LIMIT 20").bind(me.id, since))).map(x => Object.assign(x, {usd: x.usd / MICRO, code: (NETS[x.net] || {}).code, nname: (NETS[x.net] || {}).name}));
+    const old = (await rows(db.prepare("SELECT id, chain, amt, status, t, tx FROM deposits WHERE uid = ? AND t >= ? ORDER BY t DESC LIMIT 10").bind(me.id, since))).map(x => ({id: x.id, net: x.chain, coin: "USDT", amt: x.amt / MICRO, usd: x.amt / MICRO, tx: x.tx, status: x.status, t: x.t, code: (NETS[x.chain] || {}).code, nname: (NETS[x.chain] || {}).name}));
+    return {now: now(), deposits: deps.concat(old).sort((a, b) => b.t - a.t), wallets: await balances(db, me.id)};
+  };
   R["wallet/hdw/withdraw"] = async ({db, body, me, env, wdMax}) => {
     const cfg = await loadCfg(db), co = coinOf(cfg, String(body.coin || ""), String(body.net || ""));
     if (!co || !co.wd || !netOn(cfg, co.net, "wd")) throw new E("Withdrawals of this coin on this network are closed right now");

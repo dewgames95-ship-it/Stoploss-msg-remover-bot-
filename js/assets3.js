@@ -44,7 +44,7 @@ UI.coinSheet = function(coin, t, rerender){
   const hide = !!S().settings.hideBal, H = v => hide ? "******" : v, k = M.usdtUsd();
   let body;
   if (coin === "USDT"){
-    const rows = ["funding","spot","futures","binary","options","earn"].map(w => [UI.walletName(w), store.wb(w)]);
+    const rows = ["funding","spot","futures","earn"].map(w => [UI.walletName(w), store.wb(w)]);
     const total = rows.reduce((a, r) => a + r[1], 0);
     body = `<div class="cs-h">${UI.coinImg("USDT", 40)}<div class="grow"><b>USDT</b><span>TetherUS</span></div><div class="r"><b class="num">${H(money(total))}</b><span class="num">${H("≈ $" + money(total * k))}</span></div></div>
       <div class="cs-sec">Wallet balances</div>${rows.map(r => `<div class="cs-r"><span>${r[0]}</span><b class="num">${H(U.tiny(r[1], 2, money))}</b></div>`).join("")}
@@ -407,7 +407,7 @@ UI.dustSheet = function(done){
 const PRODS = {
   pred:{label:"Prediction Account", wallet:"predict", name:"Prediction", href:"#/predict"},
   game:{label:"Money Game Account", wallet:"games", name:"Money Game", href:"#/racer"},
-  cfd:{label:"CFD Trade Account", wallet:"cfd", name:"CFD Trade", href:"#/cfd"}
+  cfd:{label:"CFD Trade Account", wallet:"futures", name:"Futures", href:"#/cfd", pos:1}
 };
 let lastBooks = 0;
 function predData(){ try { if (window.PRED){ PRED.stats(); return PRED._data(); } } catch {} return {positions:[], orders:[], history:[]}; }
@@ -494,7 +494,7 @@ UI.assetsProdBind = function(box, tab, rerender){
 const {esc, store, money} = U;
 /* non-zero amounts below 0.0001 read "<0.0001" (balances / history amounts only, never market prices) */
 U.tiny = (v, dp = 4, f) => { const n = +v; if (n > 0 && n < 1e-4) return "<0.0001"; if (n < 0 && n > -1e-4) return "-<0.0001"; return f ? f(n) : U.fmt(n, dp); };
-const WL = ["spot","funding","futures","binary","options","earn","games","predict","cfd"];
+const WL = ["spot","funding","futures","earn","games","predict"];
 const COL = ["#2F5FE8","#45A6FF","#1E3FA8","#7FB8FF","#8A94A6","#5C6678"];
 function donut(){
   const hide = !!store.s.settings.hideBal;

@@ -13,7 +13,7 @@
      admin/aiconfig {key?,model,system,rules,cap} -> {ok} (admin: AI key is stored on the server only)
      ai/chat       {prompt,system,history,json,temperature} -> {text}  (Gemini through the server) */
 
-import {walletRoutes, scanDeposits, balances, move, moveStmts, atomicMove, notify, feed, WALLETS, WErr} from "./wallet.js";
+import {walletRoutes, scanDeposits, balances, move, moveStmts, atomicMove, notify, feed, WALLETS, WErr, canon} from "./wallet.js";
 import {MODULES} from "./modules.js";
 import {alert as pushAlert} from "./pushn.js";
 import {staffEnsure, loadPerms, parsePerms, isMember, gate as staffGate, seesUsers, recKinds, canRec, canCfg, canField, canEditAccounts, maskPull, maskDeep} from "./eng_staff.js";   /* v8.7 team members */
@@ -352,7 +352,7 @@ const AI_DEF = {
     "Q: How do price alerts work? A: Set an alert from the chart bell or Price alerts (#/alerts). You get a notification when the price is reached, even when the app is closed (allow notifications).",
     "Q: Where is my referral code? A: Referral (#/referral). Your code is fixed and unique. You earn commission from the trading fees your friends really pay.",
     "Q: How do trading rewards work? A: Rewards count trading volume only from filled trades (placing and cancelling orders does not count). Cash rewards can't be more than the trading fees you paid.",
-    "Q: Can I copy AI traders with my Real account? A: Yes. Copy Trading (#/copy) -> pick an AI trader -> Copy. The amount comes from your Futures wallet (Up / Down wallet for Up / Down traders). Mock uses 10,000 USDT practice money. A 10% profit share is taken from profit when you stop.",
+    "Q: Can I copy AI traders with my Real account? A: Yes. Copy Trading (#/copy) -> pick an AI trader -> Copy. The amount comes from your Futures wallet (also for Up / Down traders). Mock uses 10,000 USDT practice money. A 10% profit share is taken from profit when you stop.",
     "Q: How do I buy in a Prediction round? A: Tap Buy Up or Buy Down at the bottom, enter the amount and tap Buy. It is a market order: the fill price shown updates with your amount, because bigger amounts fill across more price levels.",
     "Q: Why can't I cash out after the round ended? A: When the round ends the result is being confirmed. Winning shares pay $1 each automatically once it is resolved; losing shares pay 0.",
     "Q: What does the price in cents mean in Prediction? A: It is the price of one share. A share pays $1 if that outcome wins, so 30\u00a2 means about a 30% chance and $1 buys about 3.3 shares.",
@@ -425,7 +425,7 @@ async function alert(env, uid, title, body, tone = "info", link = "", o = {}){
   try { if (uid) await pushAlert(env, uid, {title, body, link}); } catch {}
   try { if (o.admins) await pushAlert(env, "admins", {title: o.adminTitle || title, body: o.adminBody || body, link: o.adminLink || link}); } catch {}
 }
-export const CTX = {E, passErr, oldHash, limit, move, moveStmts, atomicMove, balances, notify, feed, alert, WALLETS, now, pubUser, auth, checkPass, hashPass};
+export const CTX = {canon, E, passErr, oldHash, limit, move, moveStmts, atomicMove, balances, notify, feed, alert, WALLETS, now, pubUser, auth, checkPass, hashPass};
 for (const m of MODULES) m.routes(R, CTX);
 /* v8.6.1 duplicate-request guard (race conditions, double taps, scripts sending the same call 20 times at once).
    Every call that changes something gets a lock keyed by user (or IP) + route + exact body: while it runs, and for 1.5 s after it

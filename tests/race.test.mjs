@@ -5,7 +5,7 @@
 import {Miniflare} from "miniflare";
 import fs from "node:fs";
 import {CTX, ROUTES_TEST, handleApi} from "../backend/api.js";
-import {move, balances} from "../backend/wallet.js";
+import {move, balances, canon} from "../backend/wallet.js";
 
 let pass = 0, fail = 0;
 const ok = (c, m) => { if (c) pass++; else { fail++; console.log("FAIL", m); } };
@@ -26,7 +26,7 @@ const go = (p, body, who = me) => A[p]({db: DB, env, me: who, body, req, ip: "1.
 const N = 20;
 const burst = (p, body, who) => Promise.allSettled([...Array(N)].map(() => go(p, body, who)));
 const okN = rs => rs.filter(x => x.status === "fulfilled").length;
-const bal = async (w, uid = "r1") => (await balances(DB, uid))[w] || 0;
+const bal = async (w, uid = "r1") => (await balances(DB, uid))[canon(w)] || 0;
 const setPx = (sym, p) => DB.prepare("INSERT OR REPLACE INTO tkv (k, v, t) VALUES (?, ?, ?)").bind("tp:" + sym, String(p), Date.now()).run();
 const near = (a, b, e = 1e-6) => Math.abs(a - b) < e;
 async function inStep(msg){
@@ -36,7 +36,7 @@ async function inStep(msg){
 const clr = () => DB.prepare("DELETE FROM attempts").run();
 await DB.prepare("INSERT OR REPLACE INTO acct (uid, fp) VALUES ('ra', ?)").bind(await CTX.hashPass("739204")).run().catch(e => console.log("acct:", e.message));
 await setPx("BTCUSDT", 100);
-for (const w of ["spot", "futures", "binary", "options", "earn", "cfd", "funding"]) await move(DB, "r1", w, 1000, "test");
+for (const w of ["spot", "futures", "earn", "funding"]) await move(DB, "r1", w, 1000, "test");
 
 /* ---------- Layer 1: route code, 20 identical calls at once ---------- */
 /* transfer: 600 out of 1000, 20 at once -> only 1 */

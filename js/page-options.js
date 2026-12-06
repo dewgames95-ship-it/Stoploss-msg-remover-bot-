@@ -142,7 +142,7 @@ const HELP = {
   chips: ["Distance from the price", () => `<p>These chips pick a strike by <b>percentage distance</b> from the current price instead of by step.</p>
     ${hsv("0 0 320 100", `<line class="hp-ln" x1="14" y1="60" x2="306" y2="60"/><circle class="hp-dot" cx="60" cy="60" r="6"/><text class="hp-t hp-b" x="60" y="82" text-anchor="middle">Price</text><path class="hp-ar" d="M66 40h160"/><path class="hp-ah" d="M232 40l-7-5v10z"/><line class="hp-dash" x1="232" y1="30" x2="232" y2="66"/><text class="hp-t hp-b" x="232" y="82" text-anchor="middle">Strike +2%</text><text class="hp-t" x="150" y="32" text-anchor="middle">2% away</text>`, "Strike two percent away from the price")}
     <p>The small <b>≈ %</b> under each chip is the estimated probability of finishing in profit. A bigger distance costs less but is less likely to win.</p>`],
-  amount: ["Amount and quick trade", () => `<p>Type the amount in USDT, or drag the slider from 0% to 100% of your Options wallet. Then tap <b>Up</b> or <b>Down</b> to buy with the expiry and strike currently selected.</p><p>The amount you enter is your <b>maximum loss</b>. The quantity of coins bought is worked out from it automatically.</p>`]
+  amount: ["Amount and quick trade", () => `<p>Type the amount in USDT, or drag the slider from 0% to 100% of your Futures wallet. Then tap <b>Up</b> or <b>Down</b> to buy with the expiry and strike currently selected.</p><p>The amount you enter is your <b>maximum loss</b>. The quantity of coins bought is worked out from it automatically.</p>`]
 };
 /* K3: payoff picture for the Size help (call: wins above strike + premium, put: the mirror case) */
 function sizeSvg(type){
@@ -356,7 +356,7 @@ Pages.options = (params) => {
       <div class="op-q" id="opQ">
         <div class="op-q-t"><b>Quick trade</b><span class="op-q-i"><b id="qE"></b> · Avbl <b class="num" id="qBal"></b></span></div>
         <div class="op-q-r"><div class="famt op-qf" id="qF"><input id="qAmt" type="text" inputmode="decimal" autocomplete="off" aria-label="Amount in USDT" placeholder="Amount"><span>USDT</span></div></div>
-        <div class="op-q-s"><input type="range" id="qRng" min="0" max="100" step="1" value="0" aria-label="Share of Options wallet"><b class="num" id="qPct">0%</b></div>
+        <div class="op-q-s"><input type="range" id="qRng" min="0" max="100" step="1" value="0" aria-label="Share of Futures wallet"><b class="num" id="qPct">0%</b></div>
         <div class="op-q-b"><button class="btn btn-up" data-qside="call" type="button"><span>Up</span><small class="num" id="qKc"></small></button><button class="btn btn-down" data-qside="put" type="button"><span>Down</span><small class="num" id="qKp"></small></button></div>
         <div class="op-szc" id="qSize"></div>
       </div>
@@ -438,13 +438,13 @@ Pages.options = (params) => {
     const bad = m => { const f = $("#qF"); f && f.classList.add("err"); toast(m, "bad"); UI.walletErr(m); };
     if (!d.c) return bad(`Minimum is about ${money(d.unit*d.min)} USDT`);
     if (d.exp - Date.now() < 30000) return toast("This expiry is about to close. Pick another.", "bad");
-    if (Math.round(d.c.cost*100)/100 > store.wb("options") + 1e-9) return bad("Insufficient Options balance");
+    if (Math.round(d.c.cost*100)/100 > store.wb("options") + 1e-9) return bad("Insufficient Futures balance");
     const isC = side === "call", k = d.c;
     const ok = U.confirmTrade ? await U.confirmTrade({kind: "option", title: isC ? "Confirm Buy Call" : "Confirm Buy Put", sub: `${base}-${isC ? "C" : "P"} ${px(base, d.K)}`,
       rows: [["Expires", expLabel(d.exp)], ["Strike", px(base, d.K)], ["Quantity", `${fq(d.qty, base)} ${base}`], ["Total cost", `${money(k.cost)} USDT`], ["Breakeven", px(base, k.be)]], okText: isC ? "Buy Call" : "Buy Put", tone: isC ? "up" : "down"}) : true;
     if (!ok) return;
     const c = quote(side, d.K, d.exp, d.qty); if (!c) return;
-    if (!commit(d.K, d.exp, d.qty, c)) bad("Insufficient Options balance");
+    if (!commit(d.K, d.exp, d.qty, c)) bad("Insufficient Futures balance");
   }
 
   /* ---- live candle chart (CH singleton, mounted lazily, moved between simple / pro slots) ---- */
@@ -597,7 +597,7 @@ Pages.options = (params) => {
         if (!(qty > 0)) return bad("Enter a quantity");
         if (qty < min - 1e-12) return bad(`Minimum quantity is ${fq(min, base)} ${base}`);
         if (exp - Date.now() < 30000) return bad("This expiry is about to close. Pick another.");
-        if (!commit(K, exp, qty, c)) return bad("Insufficient Options balance");
+        if (!commit(K, exp, qty, c)) return bad("Insufficient Futures balance");
         U.closeLayer();
       };
       const t = bus.on("tick", x => { if (x === base && performance.now() - tT > 250){ tT = performance.now(); upd(); } }), sc = bus.on("balance", upd);
@@ -709,7 +709,7 @@ window.OPTX = {
   buy(q){
     if (!q || !(q.qty > 0)) return {err: "Amount is below the minimum for this option."};
     if (q.exp - Date.now() < 30000) return {err: "This expiry is about to close. Pick another."};
-    const cost = Math.round(q.cost * 100) / 100; if (cost > store.wb("options") + 1e-9) return {err: "Insufficient Options balance"};
+    const cost = Math.round(q.cost * 100) / 100; if (cost > store.wb("options") + 1e-9) return {err: "Insufficient Futures balance"};
     store.addWallet("options", -cost, "option");
     const pos = {id: U.uid(), base: q.base, type: q.type, strike: q.K, exp: q.exp, qty: q.qty, cost, entryMark: q.g.price, entrySpot: q.S, iv: q.g.iv, open: Date.now()};
     st().positions.push(pos); store.save(); U.fx("open");
