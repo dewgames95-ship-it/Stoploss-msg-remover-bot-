@@ -151,7 +151,7 @@ let chosen = langOf(store.get("nt-lp-lang"));
 { let q = null; try { q = new URLSearchParams(location.search).get("lang"); } catch {} if (langOf(q)){ chosen = langOf(q); store.set("nt-lp-lang", chosen); } }
 const loadLang = code => new Promise(res => {
   if (code === "en" || NTL[code]) return res();
-  const s = document.createElement("script"); s.src = "i18n/" + code + ".js";
+  const s = document.createElement("script"); s.charset = "utf-8"; s.src = "i18n/" + code + ".js";
   s.onload = () => res(); s.onerror = () => { s.remove(); res(); };   /* missing file: the page just stays English */
   document.head.appendChild(s);
 });
