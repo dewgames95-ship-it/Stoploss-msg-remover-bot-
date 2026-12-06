@@ -1,8 +1,7 @@
 /* Money Game: the owner's real screen recording of a full race (countdown -> race -> finish -> YOU WON), 15 s, played as is.
-   The recording's own product strip and bottom bar are cropped away and replaced by the themed strip and bar.
+   Shown whole (its own app strip and bottom bar included) inside the phone frame; the phone stays dark in both themes like the recording.
    Browsers only autoplay muted video, so a "Tap for sound" button turns the sound on at 50 % volume. */
 {
-const {nav, strip} = NT.ui;
 let soundOn = false;
 const SPK = on => `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H2v6h4l5 4z"/>${on ? '<path d="M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/>' : '<path d="m22 9-6 6M16 9l6 6"/>'}</svg>`;
 function soundBtn(v){
@@ -23,7 +22,7 @@ function soundBtn(v){
 NT.def("racer", {
   title: "Money Game",
   dur: 15100,
-  html: () => `${strip([["Money Game", 1], ["AI Copy Trading"], ["Options"], ["API Trade"]], 0)}<div class="rc-box"><video class="rc-vid" poster="racer-poster.jpg" muted playsinline preload="auto"><source src="racer.webm" type="video/webm"><source src="racer.mp4" type="video/mp4"></video></div>${nav("fut")}`,
+  html: () => `<div class="rc-box"><video class="rc-vid" poster="racer-poster.jpg" muted playsinline preload="auto"><source src="racer.webm" type="video/webm"><source src="racer.mp4" type="video/mp4"></video></div>`,
   async run(S){
     const v = S.q(".rc-vid"); if (!v) return;
     v.volume = .5; v.muted = !soundOn;
