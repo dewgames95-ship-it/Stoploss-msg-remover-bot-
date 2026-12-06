@@ -15,7 +15,8 @@
     "cf:admin": "node scripts/cf.js admin",
     "cf:export": "node scripts/cf.js export",
     "apk:key": "bash scripts/apk-key.sh",
-    "zip": "bash scripts/make-zip.sh"
+    "zip": "bash scripts/make-zip.sh",
+    "test:race": "node tests/race.test.mjs"
   },
   "devDependencies": {
     "esbuild": "^0.25.12",

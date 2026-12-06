@@ -393,7 +393,24 @@ async function alert(env, uid, title, body, tone = "info", link = "", o = {}){
 }
 export const CTX = {E, passErr, oldHash, limit, move, moveStmts, atomicMove, balances, notify, feed, alert, WALLETS, now, pubUser, auth, checkPass, hashPass};
 for (const m of MODULES) m.routes(R, CTX);
-export async function runCrons(env, minute){ setPep(env); for (const m of MODULES){ try { await m.cron(env, CTX, minute); } catch {} } }
+/* v8.6.1 duplicate-request guard (race conditions, double taps, scripts sending the same call 20 times at once).
+   Every call that changes something gets a lock keyed by user (or IP) + route + exact body: while it runs, and for 1.5 s after it
+   succeeds, the same call is refused (409). One INSERT ... ON CONFLICT ... RETURNING is atomic in D1, so parallel calls can't both pass.
+   A failed call frees its lock at once (so fixing an input or adding the Fund Password works straight away). Reads are not locked.
+   The money code itself is also atomic (conditional updates in one batch); this guard is the outer layer. */
+const DUP_MS = 1500, DUP_RUN = 60e3;
+const NO_DUP = /^(sync\/|auth\/(me|login|logout|wdstate|wdimg|sessions|activity|sec)$|ai\/chat$|log\/err$|pushn\/|predict\/fill$|racer\/(room|state|history|config)$|community\/(state|list)$)|\/(get|list|state|lists|status|unread|info|code|logs|userdocs|deleted|moreuser|realfin|userwallet|user|userlog|refstats|img|hot)$/;
+let RQ_OK = false;
+async function dupLock(db, who, path, raw){
+  if (NO_DUP.test(path)) return null;
+  if (!RQ_OK){ await db.prepare("CREATE TABLE IF NOT EXISTS rq_lock (k TEXT PRIMARY KEY, t INTEGER NOT NULL)").run(); RQ_OK = true; }
+  const k = await sha(who + "|" + path + "|" + raw), t = Date.now();
+  const got = await db.prepare("INSERT INTO rq_lock (k, t) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET t = excluded.t WHERE rq_lock.t < ? RETURNING t").bind(k, t + DUP_RUN, t - DUP_MS).first();
+  if (!got) throw new E("Your last request is still being processed. Please wait a moment.", 409);
+  return k;
+}
+export const DUP_TEST = {dupLock, NO_DUP};
+export async function runCrons(env, minute){ setPep(env); try { if (RQ_OK || minute % 5 === 0) await env.DB.prepare("DELETE FROM rq_lock WHERE t < ?").bind(Date.now() - DUP_RUN - 60e3).run(); } catch {} for (const m of MODULES){ try { await m.cron(env, CTX, minute); } catch {} } }
 
 const OPEN = new Set(["auth/register", "auth/login", "pushn/inbox", "auth/recover", "log/err"]);   /* auth/recover: forgot password with a recovery code; log/err: app error reports (both rate limited) */   /* pushn/inbox: Android app polling, authorised by its device token */
 
@@ -412,7 +429,11 @@ export async function handleApi(request, env, path){
     setPep(env);
     const db = env.DB, ip = request.headers.get("cf-connecting-ip") || "0";
     const me = OPEN.has(path) ? null : await auth(db, request);
-    const out = await fn({db, body, req: request, ip, me, env}), ck = out && typeof out === "object" && "_cookie" in out ? out._cookie : (me && me._mig ? me._mig : null);
+    const lk = await dupLock(db, me ? "u:" + me.id : "ip:" + ip, path, raw);
+    let out; try { out = await fn({db, body, req: request, ip, me, env}); }
+    catch (e) { if (lk) await db.prepare("DELETE FROM rq_lock WHERE k = ?").bind(lk).run().catch(() => {}); throw e; }
+    if (lk) await db.prepare("UPDATE rq_lock SET t = ? WHERE k = ?").bind(Date.now(), lk).run().catch(() => {});
+    const ck = out && typeof out === "object" && "_cookie" in out ? out._cookie : (me && me._mig ? me._mig : null);
     if (out && typeof out === "object") delete out._cookie;
     const res = J(out); if (ck != null) res.headers.append("set-cookie", setCookie(request, ck));
     return res;

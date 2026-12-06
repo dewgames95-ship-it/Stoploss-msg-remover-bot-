@@ -397,6 +397,8 @@ function engine(env, ctx, uid, P, adm){
   X.applyFill = async (o, px, fromLimit, coin, fid) => {
     const fr = feeR(o.sym), fee = o.qty * px * fr;
     let row = await X.holdRow(coin);
+    /* v8.6.1 race fix: a sell needs the holding to still be there NOW (20 sells at once used to find it gone and get paid without coins) */
+    if (o.side === "sell" && !(row && row.v.qty >= o.qty - 1e-9)) throw new E("Insufficient balance");
     const h = Object.assign({qty: 0, cost: 0}, row ? row.v : {});
     if (o.side === "buy"){
       h.sym = o.sym; h.qty += o.qty * (1 - fr); h.cost += o.qty * px; if (o.tp) h.tp = o.tp; if (o.sl) h.sl = o.sl; if (o.tp || o.sl) h.tt = now();

@@ -38,6 +38,7 @@ CREATE INDEX IF NOT EXISTS recs_t ON recs(t);
 CREATE INDEX IF NOT EXISTS recs_uid ON recs(uid, t);
 -- login rate limit
 CREATE TABLE IF NOT EXISTS attempts (key TEXT PRIMARY KEY, n INTEGER NOT NULL, t INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS rq_lock (k TEXT PRIMARY KEY, t INTEGER NOT NULL);
 -- v2: server-only secrets (AI key + AI settings). Never returned to any client.
 CREATE TABLE IF NOT EXISTS secrets (k TEXT PRIMARY KEY, v TEXT, t INTEGER NOT NULL);
 -- v3: Real-money wallet (server is the source of truth). Amounts in micro-USDT (1 USDT = 1000000).

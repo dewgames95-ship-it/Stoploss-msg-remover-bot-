@@ -857,6 +857,8 @@ export function routes(R, ctx){
     adm(me); const cfg = await loadCfg(db);
     let s = null;
     if (body.id){ s = await db.prepare("SELECT * FROM hd_sweep WHERE id = ?").bind(String(body.id)).first(); if (!s) throw new E("Sweep not found", 404);
+      /* v8.6.1 one manual sweep per sweep at a time (parallel taps can't send gas or the sweep twice) */
+      await limit(db, "swp:" + s.id, 1, 30e3);
       if (!["failed", "wait", "new", "done"].includes(s.status)) throw new E("This sweep is in progress");
       await db.prepare("UPDATE hd_sweep SET status = 'new', force = 1, err = '', upd = 0 WHERE id = ?").bind(s.id).run(); }
     else throw new E("Choose a sweep");

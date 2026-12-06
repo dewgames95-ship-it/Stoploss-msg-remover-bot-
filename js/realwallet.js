@@ -74,9 +74,12 @@ onAdmin(X => {
         box.innerHTML = `${secH(I("wallet", 18), "Real wallet (server)", "realfin")}${kv("Total", f2(tot) + " USDT")}${Object.entries(j.wallets).filter(([, v]) => v).map(([k, v]) => kv(X.wname ? X.wname(k) : k, f2(v))).join("")}${kv("Deposit address", j.addr ? `<span class="mono">${esc(j.addr)}</span>` : "Not created yet")}
           <div class="a2-g2">${field("Amount (+ credit / - debit)", "rwca", "", {step: "any"})}${field("Note", "rwcn", "", {type: "text", ph: "Reason"})}</div><button class="a2-b pri" id="rwcg">Apply to Spot</button>
           <div class="a2-lbl" style="margin-top:10px">Ledger (last 100)</div>${j.ledger.length ? j.ledger.map(x => X.actRow("wallet", `${x.amt > 0 ? "+" : ""}${f2(x.amt)} · ${esc(x.w)}`, `${esc(x.kind)}${x.note ? " · " + esc(x.note) : ""}`, tstr(x.t))).join("") : `<p class="a2-hint">No entries yet.</p>`}`;
-        box.querySelector("#rwcg").onclick = async () => { const v = +box.querySelector("#rwca").value; if (!v) return toast("Enter an amount", "bad");
+        /* v8.6.1 one request id per form: a double tap or a retry of the same credit is applied only once (server checks it) */
+        const rid = "c" + Date.now().toString(36) + Math.random().toString(36).slice(2, 10); let busy = false;
+        box.querySelector("#rwcg").onclick = async ev => { if (busy) return; const v = +box.querySelector("#rwca").value; if (!v) return toast("Enter an amount", "bad");
           if (!await U.confirmBox("Change Real balance?", `${v > 0 ? "+" : ""}${f2(v)} USDT to Spot. This is real money and is saved in the ledger.`, "Apply", v < 0)) return;
-          try { await Cloud.call("admin/credit", {uid: id, w: "spot", amount: v, note: box.querySelector("#rwcn").value.trim() || "Admin adjustment"}); toast("Applied", "ok"); load(); } catch (e) { toast(e.message, "bad"); } };
+          busy = true; ev.target.disabled = true;
+          try { await Cloud.call("admin/credit", {uid: id, w: "spot", amount: v, note: box.querySelector("#rwcn").value.trim() || "Admin adjustment", rid}); toast("Applied", "ok"); load(); } catch (e) { if (!e.cancel) toast(e.message, "bad"); busy = false; ev.target.disabled = false; } };
       } catch (e) { box.innerHTML = `<p class="a2-hint">${esc(e.message || "Could not load Real wallet")}</p>`; } };
       load(); return out; };
     return p;

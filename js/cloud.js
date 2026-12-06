@@ -71,7 +71,14 @@ const token = () => (sess() || {}).token || "";
 /* v8.6 the login lives in an HttpOnly cookie set by the server; the app keeps only a marker ("c.<user id>").
    An older stored token is sent once as Bearer, the server answers with the cookie and the copy here is replaced by the marker. */
 const realTok = t => /^[0-9a-f]{64}$/.test(t || "");
-async function api(path, body = {}, tok = token()){
+/* v8.6.1 the same call (same route + same body) sent again while the first is still running gets the first one's answer:
+   fast double taps and repeated clicks never reach the server twice */
+const INFL = new Map();
+function api(path, body = {}, tok = token()){
+  const k = path + "|" + JSON.stringify(body || {}), p0 = INFL.get(k); if (p0) return p0;
+  const p = api0(path, body, tok).finally(() => INFL.delete(k)); INFL.set(k, p); return p;
+}
+async function api0(path, body = {}, tok = token()){
   const r = await fetch("/api/" + path, {method: "POST", credentials: "same-origin", headers: {"content-type": "application/json", ...(realTok(tok) ? {authorization: "Bearer " + tok} : {})}, body: JSON.stringify(body), keepalive: JSON.stringify(body).length < 60000});
   const j = await r.json().catch(() => ({}));
   if (r.ok && realTok(tok) && tok === token()){ const s = sess(); if (s){ s.token = "c." + s.id; set(SESS, JSON.stringify(s)); } }

@@ -143,7 +143,10 @@ export function walletRoutes(R, {E, limit}){
     const uid = String(body.uid || ""), w = String(body.w || "spot"), a = Math.round((+body.amount || 0) * 100) / 100, note = String(body.note || "Admin adjustment").slice(0, 120);
     if (!(await db.prepare("SELECT 1 FROM users WHERE id = ?").bind(uid).first())) throw new E("User not found", 404);
     if (!a) throw new E("Enter an amount");
-    await move(db, uid, w, a, "admin", "adm" + now().toString(36), note);
+    /* v8.6.1 idempotent: the request id is recorded in the same batch as the money move, so the same credit can never be applied twice */
+    const rq = /^[\w-]{6,40}$/.test(String(body.rid || "")) ? String(body.rid) : "t" + now().toString(36) + Math.random().toString(36).slice(2, 8);
+    if (!(await atomicMove(db, db.prepare("INSERT OR IGNORE INTO tkv (k, v, t) VALUES (?, ?, ?)").bind("crd:" + rq, uid, now()), [{uid, w, amt: a, kind: "admin", ref: "adm" + now().toString(36), note}])))
+      throw new E("This change was already applied");
     await notify(db, uid, a > 0 ? "Balance credited" : "Balance adjusted", `${a > 0 ? "+" : ""}${a} USDT · ${note}`, a > 0 ? "ok" : "info", "#/assets");
     return {wallets: await balances(db, uid)};
   };
