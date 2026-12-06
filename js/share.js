@@ -85,36 +85,51 @@ function drawCard(cv, d, up, di, img){
   scene(c, up, di, set);
   artLayer(c, img, set.designs[di]);
   const sh = (col, blur) => { c.shadowColor = col; c.shadowBlur = blur; }, noSh = () => { c.shadowBlur = 0; c.shadowColor = "transparent"; };
+  const track = px => { try { c.letterSpacing = px + "px"; } catch {} };
+  const glass = (x, y, w, h, r) => { rr(c, x, y, w, h, r); const g = c.createLinearGradient(x, y, x, y + h); g.addColorStop(0, "rgba(255,255,255,.12)"); g.addColorStop(1, "rgba(255,255,255,.04)"); c.fillStyle = g; c.fill();
+    c.lineWidth = 1.5; c.strokeStyle = "rgba(255,255,255,.16)"; c.stroke(); };
   c.textBaseline = "alphabetic"; c.textAlign = "left";
-  const L = 52;
+  // soft light sweep at the top + glow behind the ROI figure
+  const sw = c.createLinearGradient(0, 0, W, 0); sw.addColorStop(0, "rgba(255,255,255,.07)"); sw.addColorStop(.6, "rgba(255,255,255,0)"); c.fillStyle = sw; c.fillRect(0, 0, W, 330);
+  const rg = c.createRadialGradient(W * .36, 400, 20, W * .36, 400, 380); rg.addColorStop(0, `rgba(${set.glow},.20)`); rg.addColorStop(1, `rgba(${set.glow},0)`); c.fillStyle = rg; c.fillRect(0, 0, W, H);
+  // inner frame: thin gradient edge
+  rr(c, 10, 10, W - 20, H - 20, 34); const eg = c.createLinearGradient(0, 0, W, H); eg.addColorStop(0, G + "88"); eg.addColorStop(.5, "rgba(255,255,255,.08)"); eg.addColorStop(1, G + "55"); c.lineWidth = 2; c.strokeStyle = eg; c.stroke();
+  const L = 56;
   // header: logo + app name + product
-  logo(c, L, 46, 50); c.fillStyle = "#fff"; c.font = `800 30px ${FONT}`; c.fillText((window.CONFIG && CONFIG.APP_NAME) || "NovaTrade", L + 64, 80);
-  c.fillStyle = "rgba(255,255,255,.55)"; c.font = `600 18px ${FONT}`; c.fillText(d.product && !/demo|simulated|virtual|paper/i.test(d.product) ? d.product + " PnL" : "PnL", L + 64, 104);
+  logo(c, L, 50, 52); c.fillStyle = "#fff"; c.font = `800 30px ${FONT}`; c.fillText((window.CONFIG && CONFIG.APP_NAME) || "NovaTrade", L + 68, 84);
+  c.fillStyle = "rgba(255,255,255,.55)"; c.font = `600 18px ${FONT}`; c.fillText(d.product && !/demo|simulated|virtual|paper/i.test(d.product) ? d.product + " PnL" : "PnL", L + 68, 108);
   // pair
-  const label = d.label || d.sym || "-"; let pf = 46; c.font = `800 ${pf}px ${FONT}`; while (c.measureText(label).width > 440 && pf > 26){ pf -= 2; c.font = `800 ${pf}px ${FONT}`; }
-  c.fillStyle = "#fff"; c.fillText(label, L, 166);
+  const label = d.label || d.sym || "-"; let pf = 52; c.font = `800 ${pf}px ${FONT}`; while (c.measureText(label).width > 440 && pf > 26){ pf -= 2; c.font = `800 ${pf}px ${FONT}`; }
+  c.fillStyle = "#fff"; track(-.5); c.fillText(label, L, 188); track(0);
   // side + leverage + mode
   let x = L; const sideTxt = ({long:"Long", short:"Short", up:"Up", down:"Down"})[d.side] || "", sc = (d.side === "long" || d.side === "up") ? "#2EE6A6" : "#FF5C70";
-  if (sideTxt){ c.font = `800 22px ${FONT}`; const tw = c.measureText(sideTxt).width + 28; rr(c, x, 190, tw, 42, 10); c.fillStyle = sc + "26"; c.fill(); c.strokeStyle = sc + "AA"; c.lineWidth = 1.5; c.stroke(); c.fillStyle = sc; c.fillText(sideTxt, x + 14, 219); x += tw + 14; }
+  if (sideTxt){ c.font = `800 22px ${FONT}`; const tw = c.measureText(sideTxt).width + 30; rr(c, x, 210, tw, 42, 21); c.fillStyle = sc + "26"; c.fill(); c.strokeStyle = sc + "AA"; c.lineWidth = 1.5; c.stroke(); c.fillStyle = sc; c.fillText(sideTxt, x + 15, 239); x += tw + 14; }
   const meta = [d.lev ? d.lev + "x" : "", d.mode || ""].filter(Boolean).join("  |  ");
-  if (meta){ c.font = `700 22px ${FONT}`; c.fillStyle = "rgba(255,255,255,.7)"; c.fillText(meta, x, 219); }
-  // ROI
-  c.fillStyle = "rgba(255,255,255,.6)"; c.font = `600 24px ${FONT}`; c.fillText(d.product === "Binary" || d.product === "Up / Down" || d.product === "Options" ? "Return" : "ROI", L, 292);
+  if (meta){ c.font = `700 22px ${FONT}`; c.fillStyle = "rgba(255,255,255,.72)"; c.fillText(meta, x, 239); }
+  // ROI hero
+  c.fillStyle = "rgba(255,255,255,.62)"; c.font = `700 22px ${FONT}`; track(3); c.fillText((d.product === "Binary" || d.product === "Up / Down" || d.product === "Options" ? "Return" : "ROI").toUpperCase(), L, 322); track(0);
   const roiTxt = (Number(d.roi) >= 0 ? "+" : "") + num(d.roi, 2) + "%";
-  let fs = 132; c.font = `800 ${fs}px ${FONT}`; while (c.measureText(roiTxt).width > W - 2 * L && fs > 60){ fs -= 6; c.font = `800 ${fs}px ${FONT}`; }
-  sh(G + "77", 34); c.fillStyle = G; c.fillText(roiTxt, L - 3, 292 + fs * .88); noSh();
-  const y0 = 292 + fs * .88 + 50;
-  c.fillStyle = "rgba(255,255,255,.6)"; c.font = `600 24px ${FONT}`; c.fillText("PnL (USDT)", L, y0);
-  c.fillStyle = G; c.font = `800 56px ${FONT}`; c.fillText((Number(d.pnl) >= 0 ? "+" : "") + num(d.pnl, 2), L, y0 + 62);
-  // entry / mark (or summary stats)
-  const py = y0 + 116, cols = d.stats || [["Entry price", px(d.entry)], ["Mark price", px(d.mark)]], cw = d.stats ? 160 : 210;
-  cols.forEach(([k, v], i) => { const cx = L + cw * i; c.font = `600 22px ${FONT}`; c.fillStyle = "rgba(255,255,255,.6)"; c.fillText(k, cx, py); c.font = `800 38px ${FONT}`; c.fillStyle = "#fff"; c.fillText(String(v), cx, py + 46); });
-  // footer: QR (real invite link) + referral code + date
-  const code = inviteCode(), url = inviteUrl(), m = qrMatrix(url), cell = 3, n = m ? m.length : 0, box = m ? (n + 4) * cell : 0, by = H - 40 - (m ? box : 100);
-  if (m){ rr(c, L, by, box, box, 8); c.fillStyle = "#fff"; c.fill(); c.fillStyle = "#000"; for (let r = 0; r < n; r++) for (let k = 0; k < n; k++) if (m[r][k]) c.fillRect(L + (k + 2) * cell, by + (r + 2) * cell, cell, cell); }
-  const tx = L + (m ? box + 24 : 0);
-  c.fillStyle = "rgba(255,255,255,.6)"; c.font = `600 22px ${FONT}`; c.fillText("Referral Code", tx, by + 34);
-  c.fillStyle = "#fff"; c.font = `800 42px ${FONT}`; c.fillText(code || "-", tx, by + 82);
+  let fs = 136; c.font = `800 ${fs}px ${FONT}`; while (c.measureText(roiTxt).width > W - 2 * L - 20 && fs > 60){ fs -= 6; c.font = `800 ${fs}px ${FONT}`; }
+  const rw = c.measureText(roiTxt).width, ry = 322 + fs * .9, hg = c.createLinearGradient(0, ry - fs, 0, ry); hg.addColorStop(0, "#FFFFFF"); hg.addColorStop(.55, G); hg.addColorStop(1, G);
+  track(-2); sh(G + "88", 42); c.fillStyle = hg; c.fillText(roiTxt, L - 3, ry); noSh(); track(0);
+  // PnL chip
+  const y0 = ry + 40, pnlTxt = (Number(d.pnl) >= 0 ? "+" : "") + num(d.pnl, 2);
+  c.font = `600 22px ${FONT}`; const lw = c.measureText("PnL (USDT)").width; c.font = `800 44px ${FONT}`; const vw = c.measureText(pnlTxt).width, cwp = 26 + lw + 20 + vw + 26;
+  rr(c, L, y0, cwp, 72, 36); const cg = c.createLinearGradient(L, y0, L + cwp, y0); cg.addColorStop(0, G + "30"); cg.addColorStop(1, G + "10"); c.fillStyle = cg; c.fill(); c.lineWidth = 1.5; c.strokeStyle = G + "66"; c.stroke();
+  c.font = `600 22px ${FONT}`; c.fillStyle = "rgba(255,255,255,.7)"; c.fillText("PnL (USDT)", L + 26, y0 + 46);
+  c.font = `800 44px ${FONT}`; c.fillStyle = G; sh(G + "55", 18); c.fillText(pnlTxt, L + 26 + lw + 20, y0 + 52); noSh();
+  // entry / mark (or summary stats) in a glass panel
+  const cols = d.stats || [["Entry price", px(d.entry)], ["Mark price", px(d.mark)]], cw = d.stats ? 156 : 214, py = y0 + 72 + 34, ph = 118;
+  glass(L, py, cw * cols.length + 28, ph, 22);
+  cols.forEach(([k, v], i) => { const cx = L + 24 + cw * i; if (i){ c.fillStyle = "rgba(255,255,255,.12)"; c.fillRect(cx - 16, py + 22, 1.5, ph - 44); }
+    c.font = `600 20px ${FONT}`; c.fillStyle = "rgba(255,255,255,.62)"; c.fillText(k, cx, py + 40); let vf = 36; c.font = `800 ${vf}px ${FONT}`; while (c.measureText(String(v)).width > cw - 24 && vf > 20){ vf -= 2; c.font = `800 ${vf}px ${FONT}`; } c.fillStyle = "#fff"; c.fillText(String(v), cx, py + 88); });
+  // footer: QR (real invite link) + referral code in a glass bar
+  const code = inviteCode(), url = inviteUrl(), m = qrMatrix(url), cell = 3, n = m ? m.length : 0, box = m ? (n + 4) * cell : 0, fh = Math.max(box, 84) + 28, fy = H - 46 - fh;
+  glass(L, fy, 400, fh, 24);
+  if (m){ const qy = fy + (fh - box) / 2; rr(c, L + 14, qy, box, box, 10); c.fillStyle = "#fff"; c.fill(); c.fillStyle = "#000"; for (let r = 0; r < n; r++) for (let k = 0; k < n; k++) if (m[r][k]) c.fillRect(L + 14 + (k + 2) * cell, qy + (r + 2) * cell, cell, cell); }
+  const tx = L + 14 + (m ? box + 22 : 8);
+  c.fillStyle = "rgba(255,255,255,.62)"; c.font = `600 20px ${FONT}`; c.fillText("Referral Code", tx, fy + fh / 2 - 8);
+  c.fillStyle = "#fff"; c.font = `800 40px ${FONT}`; track(1.5); c.fillText(code || "-", tx, fy + fh / 2 + 36); track(0);
   return url;
 }
 function shareText(d){ if (d.summary){ const code = (store.s.profile && store.s.profile.ref) || ""; return `NovaTrade PnL (${d.mode}): ${Number(d.pnl) >= 0 ? "+" : ""}${num(d.pnl)} USDT (${Number(d.roi) >= 0 ? "+" : ""}${num(d.roi)}%) | ${d.stats.map(x => x[0] + " " + x[1]).join(" | ")}. Trade with me on NovaTrade, invite code ${code}: ${location.origin + location.pathname}#/referral?ref=${code}`; }

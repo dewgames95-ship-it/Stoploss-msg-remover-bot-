@@ -323,7 +323,7 @@ function supChat(no){
       S.bindImgs(ms); const pk = S.picker(r.querySelector("#spA2"));
       const load = async force => {
         if (!r.isConnected){ clearInterval(T); return; }
-        try { const j = await Cloud.call("admin/support/get", {no: +no}), u = j.user, g = j.geo, ag = S.agentOf(j.ticket.cc || (g && g.cc));
+        try { const j = await Cloud.call("admin/support/get", {no: +no}), u = j.user, g = j.geo, ag = S.agentOf(j.ticket.cc || (g && g.cc), j.ticket.no);
           U2.innerHTML = `<div class="sp-ur"><b>${esc(u.name || "User")} ${u.blocked ? pill("Blocked", "down") : ""}<a class="sp-uo" href="#/admin/user/${esc(u.id)}" aria-label="Open user details" title="Open user details">${I("ext", 16)}</a></b>
             <span class="sp-ue">${esc(u.email || "")}</span>
             <span>${g ? `${window.FLAG_OF ? FLAG_OF(g.cc) : ""} ${esc(window.PLACE_OF ? PLACE_OF(g) : g.cc || "")} · IP <span class="sp-ue">${esc(g.ip || "")}</span> · last login ${esc(fdt2(g.t))}` : "No login history"}</span>

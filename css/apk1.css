@@ -1,0 +1,44 @@
+/* ===== apk batch 1: Up/Down status colours, futures card sizes, concise closed card, softer dark theme ===== */
+/* Up/Down: Won/Lost + Winning/Losing bold theme green/red */
+.bin-page .pc-h .label.res-b,.bin-page .pc-g b[data-st]{font-weight:800}
+.bin-page .pc-h .label.res-b.up,.bin-page .pc-g b[data-st].up{color:var(--up)!important}
+.bin-page .pc-h .label.res-b.down,.bin-page .pc-g b[data-st].down{color:var(--down)!important}
+/* Futures open position: slightly smaller PnL / ROI */
+html .fxr .pc-big b{font-size:20px;line-height:24px;letter-spacing:-.2px}
+/* Futures closed history card: compact */
+.fxr .pc .fx-hg{gap:7px 6px;padding-top:8px}
+.fxr .pc .fx-hg span{font-size:10.5px;white-space:nowrap;letter-spacing:-.2px;margin-bottom:1px}
+.fxr .pc .fx-hg b{font-size:12.5px;font-weight:600}
+.fxr .pc .fx-hg>div:nth-child(3n+2){text-align:left}
+.fxr .pc .fx-hg>div:nth-child(3n){text-align:right}
+.fxr .pc .fx-hg>div{min-width:0}
+.fx-tm{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:8px;padding-top:7px;border-top:1px solid var(--line)}
+.fx-tm span{display:block;font-size:10.5px;color:var(--muted);white-space:nowrap;letter-spacing:-.2px}
+.fx-tm b{display:block;font-size:11.5px;font-weight:500;color:var(--text-2);white-space:nowrap}
+.fx-tm>div:last-child{text-align:right}
+
+/* ===== Dark theme: soft Binance-style grey (bg #181A20, surface #1E2329, raised #2B3139) ===== */
+html[data-theme="dark"]{
+  --bg:#181A20; --card:#181A20; --chart-bg:#181A20; --card-2:#1E2329; --panel:#1E2329; --input:#2B3139; --hover:#2B3139;
+  --surface:#1E2329; --cardfill:#1E2329; --sky-soft:#1E2329; --grad-soft:#1E2329;
+  --text:#EAECEF; --text-2:#B7BDC6; --muted:#848E9C; --line:#2B3139; --line-2:#363C46;
+  --bg-top:#1C1F26; --bg-bot:#14161B;
+  --card-g1:#1E2329; --card-g2:#1E2329; --card-bd:#2B3139;
+  --surf-g1:#1E2329; --surf-g2:#1E2329; --tile-g1:#262B33; --tile-g2:#262B33;
+  --glass:rgba(24,26,32,.92);
+}
+html:root[data-theme="dark"] .sheet{background:#1E2329}
+html[data-theme="dark"] .toast{background:#2B3139;border-color:#363C46}
+html[data-theme="dark"] body{background:var(--bg)}
+
+/* Onboarding: real screen previews in a phone frame (top part of the phone, fades out at the bottom) */
+.nwc-art{width:auto;aspect-ratio:auto;border-radius:0;background:none;margin:0}
+.nwc-ph{width:196px;height:250px;margin:6px auto 8px;overflow:hidden;position:relative;
+  -webkit-mask-image:linear-gradient(180deg,#000 74%,transparent);mask-image:linear-gradient(180deg,#000 74%,transparent)}
+.nwc-pb{width:100%;padding:5px 5px 0;border-radius:26px 26px 0 0;background:#0C0F14;box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.12),0 10px 26px -12px rgba(16,24,40,.5)}
+.nwc-pb img{display:block;width:100%;height:auto;border-radius:21px 21px 0 0;background:var(--bg)}
+.nwc-pb .ph-d{display:none}
+html[data-theme="dark"] .nwc-pb{background:#2A2F3A}
+html[data-theme="dark"] .nwc-pb .ph-l{display:none}
+html[data-theme="dark"] .nwc-pb .ph-d{display:block}
+.ax-logo.ok img{transition:none}

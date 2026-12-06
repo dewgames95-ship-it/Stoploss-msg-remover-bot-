@@ -36,7 +36,7 @@ function art(kind, size = 104){
   const used = kind === "trophy" || kind === "podium" || kind === "coins" || kind === "rocket" || kind === "gift" ? defs.gold + defs.blue + defs.silver : defs.blue + defs.gold + defs.silver;
   return `<svg class="art" viewBox="0 0 120 120" aria-hidden="true"><defs>${used}</defs>${body}</svg>`;
 }
-window.HM = {avatar, art, hash};
+window.HM = {avatar, art, hash, search: () => openGlobalSearch()};
 
 /* ---------- Reusable live market list ---------- */
 const CHIPS = [["all","All"],["fav","Favorites"],["hot","Hot"],["gainers","Gainers"],["losers","Losers"],["new","New"],["stocks","Stocks"],["indices","Indices"],["forex","Forex"],["metals","Metals"],["commod","Commodities"]];
@@ -367,8 +367,11 @@ function openGlobalSearch(){
   const match = (q, hay) => q.split(/\s+/).every(w => hay.includes(w));
   const hist = () => {
     const h = gsHist();
-    body.innerHTML = h.length ? `<div class="gs-hh"><h3 class="gs-h">Search History</h3><button type="button" class="gs-tr" data-clr aria-label="Clear search history">${ic("trash", 20, 1.7)}</button></div><div class="gs-chips">${h.map(x => `<button type="button" class="gs-chip" data-q="${esc(x)}">${esc(x)}</button>`).join("")}</div>`
-      : `<div class="gs-emp">${ic("search", 30, 1.5)}<p>Search coins, pages, prediction events, AI traders and settings</p></div>`;
+    const top = [...M.pairs.values()].filter(p => p.type === "crypto" && p.tradable).sort((a, b) => (a.rank || 999) - (b.rank || 999)).slice(0, 5);
+    const sug = [GS_PAGES[1], GS_PAGES[2], GS_PAGES[3], GS_PAGES[5], GS_PAGES[6], GS_PAGES[7]];
+    body.innerHTML = (h.length ? `<div class="gs-hh"><h3 class="gs-h">Search History</h3><button type="button" class="gs-tr" data-clr aria-label="Clear search history">${ic("trash", 20, 1.7)}</button></div><div class="gs-chips">${h.map(x => `<button type="button" class="gs-chip" data-q="${esc(x)}">${esc(x)}</button>`).join("")}</div>` : "")
+      + (top.length ? grp("Popular coins", top.map(p => row((curSub() === "spot" ? "#/spot/" : "#/futures/") + p.sym, `<span class="gs-i gs-c">${UI.pairIcon(p, 30)}</span>`, p.base + "/USDT", UI.fullName(p), `<span class="gs-px"><b class="num">${M.fmtPx(p)}</b>${p.chg == null ? "" : `<em class="${p.chg < 0 ? "dn" : "up"}">${p.chg >= 0 ? "+" : ""}${p.chg.toFixed(2)}%</em>`}</span>`))) : "")
+      + `<h3 class="gs-h">Quick links</h3><div class="gs-chips">${sug.map(x => `<button type="button" class="gs-chip" data-go="${esc(x[2])}">${esc(x[0])}</button>`).join("")}</div>`;
   };
   const coinRows = q => {
     const qq = q.toUpperCase().replace("/", "").replace(/\s+/g, ""), all = [...M.pairs.values()];
@@ -564,6 +567,8 @@ Pages.markets = () => {
     ml = marketList(r.querySelector("#ml"));
     bindChips(r, ml);
     r.querySelector("#mq").addEventListener("input", e => ml.setQ(e.target.value));
+    /* tap the bar = same live suggestions as Home (coins, pages, traders, recent searches) */
+    { const mq = r.querySelector("#mq"), openGs = () => { mq.blur(); openGlobalSearch(); }; mq.addEventListener("focus", openGs); r.querySelector("#hs").addEventListener("click", openGs); }
     /* v7.4: one scrolling row of stat cards (Binance data). Numbers are never cut off: font shrinks to fit the card. */
     const ovBox = r.querySelector("#ov"); let st = null, stBusy = false, alive = true;
     const CARDS = ["vol","spot","fut","ud","btc","eth","gold","liql","liqs"], LBL = {vol:"24h Volume", spot:"Spot Vol.", fut:"Futures Vol.", ud:"Up / Down", btc:"BTC", eth:"ETH", gold:"Gold", liql:"24h Liq. Long", liqs:"24h Liq. Short"};

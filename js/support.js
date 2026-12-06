@@ -21,10 +21,15 @@ const AGENTS = {in: ["Ananya", "India"], sa: ["Ayesha", "South Asia"], me: ["Oma
 const HUE = {in: 18, sa: 160, me: 200, af: 30, eu: 260, am: 340, as: 120, gl: 220};
 const cfg = () => { try { const s = window.Brand && Brand.get().support; return s && typeof s === "object" ? s : {}; } catch { return {}; } };
 const tgLink = () => { const v = String(cfg().tg || "").trim(); return /^https:\/\/(t\.me|telegram\.me)\/[\w+\-/]{2,80}$/i.test(v) ? v : ""; };
-function agentOf(cc){
+/* v8.9: illustrated agents. Every ticket number maps to a different agent (rotating), so each new ticket is handled by someone else. */
+const ROSTER = ["Priya", "Daniel", "Aisha", "Marcus", "Mei", "Lucas", "Sofia", "Omar", "Amara", "Ethan", "Yuki", "Ravi"];
+const RDEF = {in: 0, sa: 2, me: 7, af: 8, eu: 1, am: 3, as: 4, gl: 5};   /* default face per region (new-ticket screen, before a ticket exists) */
+function agentOf(cc, no){
   const r = REG[String(cc || "").toUpperCase()] || "gl", o = (cfg().agents || {})[r] || {};
   const photo = /^data:image\/(png|jpe?g|webp);base64,/.test(o.p || "") ? o.p : "";
-  return {reg: r, name: String(o.n || "").trim().slice(0, 24) || AGENTS[r][0], photo, hue: HUE[r]};
+  const i = no > 0 ? (no - 1) % ROSTER.length : RDEF[r], nm = String(o.n || "").trim().slice(0, 24);
+  /* an admin-set name / photo for the region still wins; otherwise the rotating agent */
+  return {reg: r, name: nm || ROSTER[i], photo: photo || `assets/support/a${i + 1}.svg`, hue: HUE[r]};
 }
 const avatar = (ag, s = 40) => ag.photo ? `<img class="sp-av" src="${ag.photo}" alt="" width="${s}" height="${s}">`
   : `<span class="sp-av sp-avi" style="width:${s}px;height:${s}px;font-size:${Math.round(s * .42)}px;--h:${ag.hue}" aria-hidden="true">${esc(ag.name[0])}</span>`;
@@ -149,14 +154,14 @@ function chatPage(no){
     <form class="sp-cmp" id="spC" novalidate><div class="sp-attw sp-sm" id="spA2">${attachHtml("spF2")}</div><div class="sp-row"><textarea id="spT" rows="1" maxlength="3000" placeholder="Write a message"></textarea><button class="sp-send" type="submit" aria-label="Send">${ic("send", 18)}</button></div></form></div>`, {back: true});
   let T = 0;
   return {html, title: "Ticket #" + no, mount(r){
-    const $ = q => r.querySelector(q), ms = $("#spMs"); let n = -1, ag = agentOf(""), st = "open", agOk = false;
+    const $ = q => r.querySelector(q), ms = $("#spMs"); let n = -1, ag = agentOf("", +no), st = "open", agOk = false;
     if (!on()){ ms.innerHTML = `<p class="pm-note">Sign in to see this ticket.</p>`; $("#spC").hidden = true; return; }
     bindImgs(ms);
     const pk = picker($("#spA2"));
     const head = k => `<div class="sp-ag sm">${avatar(ag, 36)}<div><b>${esc(ag.name)} · Support</b><small>#${k.no} · ${esc(k.topic)} · opened ${esc(fdt(k.t0))}</small></div></div><div class="sp-hb">${pill(k.st)}${k.st === "open" ? `<button type="button" class="sp-cl" data-close>Close ticket</button>` : ""}</div>`;
     const load = async (force) => {
       try { const [l, j] = await Promise.all([!agOk ? call("support/list").catch(() => null) : Promise.resolve(null), call("support/get", {no: +no})]);
-        if (l){ ag = agentOf(l.cc); agOk = true; } st = j.ticket.st;
+        if (l){ ag = agentOf(l.cc, +no); agOk = true; } st = j.ticket.st;
         $("[data-hd]").innerHTML = head(j.ticket);
         if (j.msgs.length !== n || force){ const end = ms.scrollHeight - ms.scrollTop - ms.clientHeight < 60 || n < 0 || force; n = j.msgs.length;
           ms.innerHTML = bubbles(j.msgs, "u", ag) + (st === "closed" ? `<div class="sp-day">This ticket is closed. Send a message to open it again.</div>` : !isOnline() ? `<div class="sp-day">We are away now (support hours 01:30 – 19:30 UTC). We will reply when we are back.</div>` : "");
