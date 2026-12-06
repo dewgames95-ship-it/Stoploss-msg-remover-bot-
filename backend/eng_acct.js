@@ -36,11 +36,13 @@ function ensure(db){
       db.prepare("CREATE TABLE IF NOT EXISTS errlog (id INTEGER PRIMARY KEY AUTOINCREMENT, h TEXT NOT NULL UNIQUE, uid TEXT DEFAULT '', msg TEXT NOT NULL, src TEXT DEFAULT '', page TEXT DEFAULT '', ver TEXT DEFAULT '', ua TEXT DEFAULT '', n INTEGER NOT NULL DEFAULT 1, t0 INTEGER NOT NULL, t INTEGER NOT NULL)"),
       db.prepare("CREATE INDEX IF NOT EXISTS errlog_t ON errlog(t)"),
       db.prepare("CREATE TABLE IF NOT EXISTS wd_ctl (uid TEXT PRIMARY KEY, stop INTEGER NOT NULL DEFAULT 0, msg TEXT DEFAULT '', max_req REAL NOT NULL DEFAULT 0, max_day REAL NOT NULL DEFAULT 0, t INTEGER NOT NULL DEFAULT 0)"),
+      db.prepare("CREATE TABLE IF NOT EXISTS del_users (uid TEXT PRIMARY KEY, email TEXT NOT NULL, name TEXT DEFAULT '', created INTEGER NOT NULL DEFAULT 0, data TEXT DEFAULT '{}', t INTEGER NOT NULL, purge INTEGER NOT NULL)"),
       db.prepare("CREATE TABLE IF NOT EXISTS rw_ci (uid TEXT NOT NULL, d TEXT NOT NULL, amt REAL NOT NULL, w TEXT NOT NULL, t INTEGER NOT NULL, PRIMARY KEY (uid, d))")]); }
     catch { READY = null; return; }
     /* older databases: add the newer columns (harmless when they exist) */
     for (const q of ["ALTER TABLE acct ADD COLUMN rec_enc TEXT DEFAULT ''", "ALTER TABLE acct ADD COLUMN fp TEXT DEFAULT ''", "ALTER TABLE acct ADD COLUMN fp_at INTEGER NOT NULL DEFAULT 0",
-      "ALTER TABLE acct_log ADD COLUMN region TEXT DEFAULT ''", "ALTER TABLE acct_log ADD COLUMN city TEXT DEFAULT ''"]) try { await db.prepare(q).run(); } catch {}
+      "ALTER TABLE acct_log ADD COLUMN region TEXT DEFAULT ''", "ALTER TABLE acct_log ADD COLUMN city TEXT DEFAULT ''",
+      "ALTER TABLE wd_ctl ADD COLUMN title TEXT DEFAULT ''", "ALTER TABLE wd_ctl ADD COLUMN img TEXT DEFAULT ''"]) try { await db.prepare(q).run(); } catch {}
   })());
 }
 async function row(db, uid){ await ensure(db); return (await db.prepare("SELECT * FROM acct WHERE uid = ?").bind(uid).first()) || {uid, rec: "", wd_lock: 0, pw_at: 0, fp: "", fp_at: 0}; }
@@ -94,13 +96,17 @@ export function routes(R, ctx){
     await limit(db, "fp:" + uid, 5, 1800e3);
     if (!/^\d{6}$/.test(fp) || !(await ctx.checkPass(fp, a.fp))) throw new E("Wrong Fund Password. After 5 wrong tries it is locked for 30 minutes.", 428);
     await db.prepare("DELETE FROM attempts WHERE key = ?").bind("fp:" + uid).run();
+    if (ctx.oldHash(a.fp)) await db.prepare("UPDATE acct SET fp = ? WHERE uid = ?").bind(await ctx.hashPass(fp), uid).run();   /* v8.6 upgrade to the peppered hash */
   }
   ctx.needFundPass = needFundPass;
   const passOk = async (me, pass) => { if (!(await ctx.checkPass(String(pass || ""), me.pass))) throw new E("Your login password is not correct.", 403); };
   const easyFp = fp => /^(\d)\1{5}$/.test(fp) || "01234567890".includes(fp) || "09876543210".includes(fp);
   /* per-user withdrawal controls set by the admin */
-  async function wdCtl(db, uid){ await ensure(db); const c = await db.prepare("SELECT * FROM wd_ctl WHERE uid = ?").bind(uid).first(); return {stop: !!(c && c.stop), msg: (c && c.msg) || "", maxReq: c ? +c.max_req || 0 : 0, maxDay: c ? +c.max_day || 0 : 0}; }
-  async function usedDay(db, uid){ try { const r = await db.prepare("SELECT COALESCE(SUM(usd), 0) s FROM hd_wd WHERE uid = ? AND t > ? AND status NOT IN ('rejected', 'cancelled', 'failed')").bind(uid, now() - DAY).first(); return r ? (+r.s || 0) / 1e6 : 0; } catch { return 0; } }
+  /* v8.6 per-user withdrawal stop set by the admin: title + message + optional banner image, shown to the user as a popup
+     (every cold app start and on Withdraw) with Complete (opens Deposit) / Later. No 24 h limit; an optional max per withdrawal stays. */
+  async function wdCtl(db, uid){ await ensure(db); const c = await db.prepare("SELECT * FROM wd_ctl WHERE uid = ?").bind(uid).first();
+    return {stop: !!(c && c.stop), title: (c && c.title) || "", msg: (c && c.msg) || "", img: !!(c && c.img), maxReq: c ? +c.max_req || 0 : 0}; }
+  const IMG_RE = /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/;
   const STOP_MSG = "Withdrawals are not available on your account right now. Please contact support.";
 
   R["auth/sec"] = async ({db, me}) => {
@@ -110,12 +116,14 @@ export function routes(R, ctx){
   /* what the Withdraw screen needs before the form: admin stop + message, limits, Fund Password set or not */
   R["auth/wdstate"] = async ({db, me}) => {
     const a = await row(db, me.id), c = await wdCtl(db, me.id);
-    return {stop: c.stop, msg: c.stop ? (c.msg || STOP_MSG) : "", maxReq: c.maxReq, maxDay: c.maxDay, usedDay: c.maxDay ? await usedDay(db, me.id) : 0, fp: !!a.fp, wdLock: a.wd_lock > now() ? a.wd_lock : 0};
+    return {stop: c.stop, title: c.stop ? c.title : "", msg: c.stop ? (c.msg || STOP_MSG) : "", img: c.stop && c.img, maxReq: c.maxReq, fp: !!a.fp, wdLock: a.wd_lock > now() ? a.wd_lock : 0};
   };
+  /* the banner image of the withdrawal notice (only while withdrawals are stopped for this user) */
+  R["auth/wdimg"] = async ({db, me}) => { await ensure(db); const c = await db.prepare("SELECT img FROM wd_ctl WHERE uid = ? AND stop = 1").bind(me.id).first(); return {img: (c && c.img) || ""}; };
   R["auth/password"] = async ({db, body, me, env, req}) => {
     await limit(db, "pw:" + me.id, 6, 900e3);
     await passOk(me, body.old);
-    const pass = String(body.pass || ""); if (pass.length < 8 || pass.length > 128) throw new E("New password must be at least 8 characters");
+    const pass = String(body.pass || ""); { const pe = ctx.passErr(pass); if (pe) throw new E(pe); }
     if (pass === String(body.old || "")) throw new E("Choose a password you have not used here");
     const t = now();
     await db.batch([db.prepare("UPDATE users SET pass = ?, updated = ? WHERE id = ?").bind(await ctx.hashPass(pass), t, me.id),
@@ -148,8 +156,8 @@ export function routes(R, ctx){
   };
   R["auth/recover"] = async ({db, body, req, ip, env}) => {
     const email = String(body.email || "").trim().toLowerCase(), pass = String(body.pass || "");
-    await limit(db, "rcip:" + ip, 10, 3600e3); await limit(db, "rcem:" + email, 5, 3600e3);
-    if (pass.length < 8 || pass.length > 128) throw new E("New password must be at least 8 characters");
+    await limit(db, "rcip:" + ip, 10, 3600e3); await limit(db, "rcem:" + email + "|" + ip, 5, 3600e3); await limit(db, "rcemx:" + email, 40, 3600e3);
+    { const pe = ctx.passErr(pass); if (pe) throw new E(pe); }
     const bad = () => new E("Email or backup code is not correct.", 403);
     const u = await db.prepare("SELECT id, blocked FROM users WHERE email = ?").bind(email).first();
     const a = u ? await row(db, u.id) : null, h = await sha("rc|" + (u ? u.id : "-") + "|" + codeNorm(body.code));
@@ -157,8 +165,9 @@ export function routes(R, ctx){
     if (u.blocked) throw new E("This account has been suspended. Please contact support.", 403);
     const t = now();
     await db.batch([db.prepare("UPDATE users SET pass = ?, updated = ? WHERE id = ?").bind(await ctx.hashPass(pass), t, u.id), db.prepare("DELETE FROM sessions WHERE uid = ?").bind(u.id)]);
-    await put(db, u.id, {fp: "", fp_at: 0, pw_at: t, wd_lock: t + LOCK}); await log(db, u.id, "recovered", req);   /* the backup code stays valid; the Fund Password is cleared (set a new one) */
-    await db.prepare("DELETE FROM attempts WHERE key = ?").bind("em:" + email).run();
+    const isAdm = !!(await db.prepare("SELECT 1 FROM users WHERE id = ? AND role = 'admin'").bind(u.id).first());
+    await put(db, u.id, isAdm ? {pw_at: t, wd_lock: t + LOCK} : {fp: "", fp_at: 0, pw_at: t, wd_lock: t + LOCK}); await log(db, u.id, "recovered", req);   /* v8.6 the admin keeps the Fund Password (a backup code alone can't open the admin panel) */   /* the backup code stays valid; the Fund Password is cleared (set a new one) */
+    await db.prepare("DELETE FROM attempts WHERE key LIKE ?").bind("em:" + email + "|%").run();
     await alert(env, u.id, "Account recovered", "Your password was reset with your backup code. Your Fund Password was cleared (set a new one in Security) and withdrawals are paused for 24 hours.", "info", "#/security");
     return {ok: true};
   };
@@ -189,13 +198,31 @@ export function routes(R, ctx){
     const open = [["tpos", "SELECT COUNT(*) n FROM tpos WHERE uid = ? AND st = 0"], ["earn", "SELECT COUNT(*) n FROM earn_pos WHERE uid = ?"], ["copy", "SELECT COUNT(*) n FROM cp_pos WHERE uid = ? AND st = 0"],
       ["predict", "SELECT COUNT(*) n FROM pm_pos WHERE uid = ? AND shares > 0.000001"], ["wd", "SELECT COUNT(*) n FROM hd_wd WHERE uid = ? AND status IN ('review', 'queued', 'sending', 'new', 'pending')"]];
     for (const [, q] of open) if (await cnt(q)) throw new E("Close your open trades, Earn and withdrawals first, then try again.");
-    const t = now(), ex = {deleted: t};
-    await db.batch([db.prepare("UPDATE users SET email = ?, name = 'Deleted user', pass = ?, blocked = 1, extra = ?, updated = ? WHERE id = ? AND role != 'admin'").bind("deleted-" + me.id + "@deleted.invalid", "x$" + hex(crypto.getRandomValues(new Uint8Array(16))), JSON.stringify(ex), t, me.id),
-      db.prepare("DELETE FROM sessions WHERE uid = ?").bind(me.id), db.prepare("DELETE FROM docs WHERE uid = ?").bind(me.id)]);
-    await log(db, me.id, "deleted", req);
-    return {ok: true};
+    /* v8.6 the account is deleted after 10 days: until then the user can log in and keep it (auth/undelete) */
+    const t = now(); let ex = {}; try { ex = JSON.parse(me.extra || "{}"); } catch {}
+    ex.delAt = t; ex.delUntil = t + 10 * DAY;
+    await db.batch([db.prepare("UPDATE users SET extra = ?, updated = ? WHERE id = ? AND role != 'admin'").bind(JSON.stringify(ex), t, me.id),
+      db.prepare("DELETE FROM sessions WHERE uid = ?").bind(me.id)]);
+    await log(db, me.id, "delete_request", req);
+    return {ok: true, until: ex.delUntil, _cookie: ""};
   };
 
+  R["auth/undelete"] = async ({db, me, req}) => {
+    let ex = {}; try { ex = JSON.parse(me.extra || "{}"); } catch {}
+    if (!ex.delUntil) return {ok: true};
+    delete ex.delAt; delete ex.delUntil;
+    await db.prepare("UPDATE users SET extra = ?, updated = ? WHERE id = ?").bind(JSON.stringify(ex), now(), me.id).run();
+    await log(db, me.id, "delete_cancel", req);
+    return {ok: true};
+  };
+  /* admin: accounts waiting for deletion + deleted accounts (kept 30 days) */
+  R["admin/deleted"] = async ({db, me}) => {
+    adm(me); await ensure(db);
+    const wait = (await db.prepare("SELECT id, email, name, created, extra FROM users WHERE json_extract(extra, '$.delUntil') > 0 ORDER BY updated DESC LIMIT 200").all()).results
+      .map(u => { const x = P(u.extra, {}); return {id: u.id, email: u.email, name: u.name, created: u.created, delAt: x.delAt || 0, delUntil: x.delUntil || 0}; });
+    const gone = (await db.prepare("SELECT uid, email, name, created, data, t, purge FROM del_users ORDER BY t DESC LIMIT 200").all()).results.map(r => Object.assign(r, {data: P(r.data, {})}));
+    return {wait, gone};
+  };
   /* ---------- Real daily check-in ---------- */
   R["rewards/checkin"] = async ({db, me, env}) => {
     if (me.blocked) throw new E("Account suspended", 403);
@@ -240,29 +267,55 @@ export function routes(R, ctx){
     return {list: r.results.map(logRow)};
   };
   /* v8.6 per-user withdrawal controls: stop + message shown when the user taps Withdraw, max per request / per 24 h (USDT), reset Fund Password */
-  R["admin/wdctl"] = async ({db, body, me, req}) => {
+  R["admin/wdctl"] = async ({db, body, me, req, env}) => {
     adm(me); await ensure(db); const uid = String(body.uid || "");
     if (!(await db.prepare("SELECT 1 FROM users WHERE id = ?").bind(uid).first())) throw new E("User not found", 404);
     if (body.set && typeof body.set === "object"){ const s = body.set;
-      await db.prepare("INSERT OR REPLACE INTO wd_ctl (uid, stop, msg, max_req, max_day, t) VALUES (?, ?, ?, ?, ?, ?)").bind(uid, s.stop ? 1 : 0, String(s.msg || "").slice(0, 300), Math.max(0, Math.min(1e9, +s.maxReq || 0)), Math.max(0, Math.min(1e9, +s.maxDay || 0)), now()).run(); }
+      const cur = await db.prepare("SELECT img FROM wd_ctl WHERE uid = ?").bind(uid).first();
+      let img = s.img === undefined ? ((cur && cur.img) || "") : String(s.img || ""); if (img && (!IMG_RE.test(img) || img.length > 700000)) throw new E("The banner must be a JPEG, PNG or WebP image under 500 KB");
+      await db.prepare("INSERT OR REPLACE INTO wd_ctl (uid, stop, title, msg, img, max_req, max_day, t) VALUES (?, ?, ?, ?, ?, ?, 0, ?)").bind(uid, s.stop ? 1 : 0, String(s.title || "").slice(0, 80), String(s.msg || "").slice(0, 600), img, Math.max(0, Math.min(1e9, +s.maxReq || 0)), now()).run();
+      if (s.stop && !(cur && cur.stop === 1)) await alert(env, uid, String(s.title || "").slice(0, 80) || "Action needed on your account", String(s.msg || STOP_MSG).slice(0, 160), "info", "#/home"); }
+    if (body.resetFp && (await db.prepare("SELECT 1 FROM users WHERE id = ? AND role = 'admin'").bind(uid).first())) throw new E("An admin's Fund Password can only be changed by that admin", 403);
     if (body.resetFp){ await put(db, uid, {fp: "", fp_at: 0, wd_lock: now() + LOCK}); await log(db, uid, "fundpass_reset_admin", req); }
     const a = await row(db, uid), c = await wdCtl(db, uid);
-    return Object.assign(c, {fp: !!a.fp, rec: !!a.rec, wdLock: a.wd_lock > now() ? a.wd_lock : 0, usedDay: await usedDay(db, uid)});
+    const im = c.img ? await db.prepare("SELECT img FROM wd_ctl WHERE uid = ?").bind(uid).first() : null;
+    return Object.assign(c, {img: (im && im.img) || "", fp: !!a.fp, rec: !!a.rec, wdLock: a.wd_lock > now() ? a.wd_lock : 0});
   };
 
   /* ================= wrappers (this module is registered last) ================= */
   const wrap = (p, fn) => { const o = R[p]; if (o) R[p] = a => fn(o, a); };
-  wrap("auth/login", async (o, a) => { const res = await o(a); await log(a.db, res.user.id, "login", a.req); return res; });
+  wrap("auth/login", async (o, a) => {
+    const res = await o(a);
+    /* v8.6 the admin signs in with email + password + Fund Password (checked after the password, so nobody learns which email is the admin) */
+    if (res.user && res.user.role === "admin"){
+      const x = await row(a.db, res.user.id);
+      if (x.fp){ try { await needFundPass(a.db, res.user.id, a.body.fundpass, "sign in to the admin panel"); }
+        catch (e){ if (res._cookie) await a.db.prepare("DELETE FROM sessions WHERE th = ?").bind(await sha(res._cookie)).run(); throw e; } }
+    }
+    await log(a.db, res.user.id, "login", a.req); return res; });
+  wrap("auth/password", async (o, a) => { if (a.me && a.me.role === "admin") await needFundPass(a.db, a.me.id, a.body.fundpass, "change the admin password"); return o(a); });
+  /* v8.6 the admin changes their own login email (password + Fund Password) */
+  R["auth/email"] = async ({db, body, me, req}) => {
+    adm(me); await limit(db, "pw:" + me.id, 6, 900e3); await passOk(me, body.pass);
+    await needFundPass(db, me.id, body.fundpass, "change the admin email");
+    const email = String(body.email || "").trim().toLowerCase();
+    if (!/^[a-z0-9._%+-]+@[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}$/.test(email) || /\.\.|^\.|\.@/.test(email) || email.length > 120) throw new E("Enter a valid email address");
+    if (email === me.email) throw new E("This is already your email");
+    if (await db.prepare("SELECT 1 FROM users WHERE email = ?").bind(email).first()) throw new E("This email is already used by another account");
+    await db.prepare("UPDATE users SET email = ?, updated = ? WHERE id = ?").bind(email, now(), me.id).run();
+    await log(db, me.id, "email_change", req);
+    return {ok: true, email};
+  };
   wrap("auth/register", async (o, a) => { const res = await o(a); await log(a.db, res.user.id, "signup", a.req); return res; });
   wrap("wallet/hdw/withdraw", async (o, a) => {
     const c = await wdCtl(a.db, a.me.id);
-    if (c.stop) throw new E(c.msg || STOP_MSG, 403);
+    if (c.stop) throw new E("WD_STOP:" + (c.msg || STOP_MSG), 403);
     const x = await row(a.db, a.me.id);
     if (x.wd_lock > now()) throw new E(`Withdrawals are paused until ${new Date(x.wd_lock).toISOString().slice(0, 16).replace("T", " ")} UTC after a security change on your account.`, 403);
     if (ctx.bonusWdCheck) await ctx.bonusWdCheck(a.db, a.me.id);
     await needFundPass(a.db, a.me.id, a.body.fundpass, "withdraw");
     /* limits are checked by the withdraw route itself (it knows the USDT value) */
-    return o(Object.assign({}, a, {wdMax: {req: c.maxReq, day: c.maxDay}}));
+    return o(Object.assign({}, a, {wdMax: {req: c.maxReq, day: 0}}));
   });
   /* cancelling a Locked Earn position early asks for the Fund Password */
   wrap("earn/redeem", async (o, a) => {
@@ -271,12 +324,12 @@ export function routes(R, ctx){
     return o(a);
   });
   /* admin money / key routes: the admin's own Fund Password (a stolen admin session alone can't move money) */
-  for (const k of ["admin/hdw/key", "admin/hdw/seed", "admin/hdw/cfg", "admin/hdw/wd", "admin/credit", "admin/setpass", "admin/wdctl"])
-    wrap(k, async (o, a) => { if (a.me && a.me.role === "admin" && (k !== "admin/wdctl" || a.body.set || a.body.resetFp)) await needFundPass(a.db, a.me.id, a.body.fundpass, "confirm this admin action"); return o(a); });
+  for (const k of ["admin/hdw/key", "admin/hdw/seed", "admin/hdw/cfg", "admin/hdw/wd", "admin/hdw/sweep", "admin/withdraw", "admin/credit", "admin/setpass", "admin/racer", "admin/wdctl"])
+    wrap(k, async (o, a) => { if (a.me && a.me.role === "admin" && (k !== "admin/wdctl" || a.body.set || a.body.resetFp) && (k !== "admin/racer" || a.body.set)) await needFundPass(a.db, a.me.id, a.body.fundpass, "confirm this admin action"); return o(a); });
   wrap("rewards/state", async (o, a) => { const st = await o(a); try { st.ci = Object.assign(await ciCfg(a.db), await ciState(a.db, a.me.id)); } catch {} return st; });
 
   /* admin audit: every admin route that changes something (reads with only an id are skipped). Secrets are never written to the log. */
-  const READS = new Set(["admin/code", "admin/userdocs", "admin/logs", "admin/moreuser", "admin/realfin", "admin/hdw/lists", "admin/hdw/status", "admin/hdw/user", "admin/userwallet", "admin/aiconfig/get", "admin/support/list", "admin/support/get", "admin/support/unread"]);
+  const READS = new Set(["admin/code", "admin/userdocs", "admin/logs", "admin/moreuser", "admin/realfin", "admin/hdw/lists", "admin/hdw/status", "admin/hdw/user", "admin/userwallet", "admin/aiconfig/get", "admin/support/list", "admin/support/get", "admin/support/unread", "admin/deleted", "admin/kyc/list", "admin/kyc/get"]);
   const ALWAYS = new Set(["admin/hdw/key", "admin/hdw/seed", "admin/setpass"]);
   const SECRET = /pass|key|seed|mnem|priv|secret|phrase|token|xpub|code|fp/i;
   const clean = (v, d = 0) => { if (v == null || typeof v !== "object") return typeof v === "string" ? v.slice(0, 80) : v; if (d > 2) return "…";
@@ -307,5 +360,19 @@ export function routes(R, ctx){
 export async function cron(env, ctx, minute){
   if (minute !== 23) return;
   const db = env.DB, t = now(); await ensure(db);
+  /* v8.6 accounts past their 10 days: a copy for the admin (30 days), then the account is anonymised (email free again) */
+  try {
+    const due = (await db.prepare("SELECT * FROM users WHERE role != 'admin' AND json_extract(extra, '$.delUntil') > 0 AND json_extract(extra, '$.delUntil') < ? LIMIT 50").bind(t).all()).results;
+    for (const u of due){
+      let w = {}; try { for (const r of (await db.prepare("SELECT w, bal FROM wallets WHERE uid = ?").bind(u.id).all()).results) w[r.w] = r.bal / 1e6; } catch {}
+      const logins = (await db.prepare("SELECT kind, ip, cc, region, city, dev, t FROM acct_log WHERE uid = ? ORDER BY id DESC LIMIT 30").bind(u.id).all().catch(() => ({results: []}))).results;
+      const data = JSON.stringify({extra: P(u.extra, {}), ref: u.ref || "", wallets: w, logins});
+      await db.batch([
+        db.prepare("INSERT OR REPLACE INTO del_users (uid, email, name, created, data, t, purge) VALUES (?, ?, ?, ?, ?, ?, ?)").bind(u.id, u.email, u.name, u.created, data.slice(0, 200000), t, t + 30 * DAY),
+        db.prepare("UPDATE users SET email = ?, name = 'Deleted user', pass = ?, blocked = 1, extra = ?, updated = ? WHERE id = ? AND role != 'admin'").bind("deleted-" + u.id + "@deleted.invalid", await ctx.hashPass(hex(crypto.getRandomValues(new Uint8Array(24)))), JSON.stringify({deleted: t}), t, u.id),
+        db.prepare("DELETE FROM sessions WHERE uid = ?").bind(u.id), db.prepare("DELETE FROM docs WHERE uid = ?").bind(u.id)]);
+    }
+    await db.prepare("DELETE FROM del_users WHERE purge < ?").bind(t).run();
+  } catch {}
   await db.batch([db.prepare("DELETE FROM errlog WHERE t < ?").bind(t - 30 * DAY), db.prepare("DELETE FROM acct_log WHERE t < ?").bind(t - 180 * DAY), db.prepare("DELETE FROM audit WHERE t < ?").bind(t - 365 * DAY)]);
 }

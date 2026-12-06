@@ -212,7 +212,7 @@ const ADMF = {
   /* rows for Admin2 events(): {k, id, t, ic, a, b, link, feed, ref, name, text} */
   events(){
     const tstr = t => new Date(t).toLocaleString("en-US", {month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false});
-    return ADMF.list().map(e => ({k: e.k === "ref" ? "user" : e.k === "pred" || e.k === "earn" || e.k === "game" ? "trade" : e.k, fk: e.k, id: e.id, t: e.t, ic: FIC[e.k] || "pulse", a: esc(e.name), b: esc(e.a), link: e.link, feed: 1, ref: e.ref || "", name: e.name, text: e.a, ts: tstr(e.t), mode: e.mode}));
+    return ADMF.list().map(e => ({k: e.k === "ref" ? "user" : e.k === "pred" || e.k === "earn" || e.k === "game" ? "trade" : e.k, fk: e.k, id: e.id, t: e.t, ic: FIC[e.k] || "pulse", a: esc(e.name), b: (e.srv ? '<i class="a2-pill up" title="Recorded by the server">✓ Server</i> ' : "") + esc(e.a), link: e.link, feed: 1, ref: e.ref || "", name: e.name, text: e.a, ts: tstr(e.t), mode: e.mode}));
   },
   clear(){ wrL(KF, []); }
 };

@@ -90,6 +90,13 @@ const logo = (n=44) => `<img src="favicon.svg" alt="" width="${n}" height="${n}"
 
 /* ---------- helpers ---------- */
 function setBody(on){ document.body.classList.toggle("auth-mode", !!on); }
+/* v8.6 password + email rules (same as the server, backend/api.js passErr) */
+const PRULES = [["len", "8+ characters", p => p.length >= 8 && p.length <= 128], ["let", "A letter", p => /[A-Za-z]/.test(p)], ["num", "A number", p => /\d/.test(p)], ["sym", "A special character like @ # $ !", p => /[^A-Za-z0-9]/.test(p)]];
+const passErr = p => { const r = PRULES.find(x => !x[2](String(p || ""))); return r ? "Password needs: " + r[1].toLowerCase() : ""; };
+const EMAIL_RE = /^[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}$/;
+const emailOk = e => { e = String(e || "").trim(); return e.length <= 120 && EMAIL_RE.test(e) && !/\.\./.test(e) && !/^\./.test(e) && !/\.@/.test(e); };
+window.PASS_ERR = passErr; window.EMAIL_OK = emailOk;
+const rulesHtml = () => `<ul class="au-rules" id="auRl" aria-live="polite">${PRULES.map(([k, t]) => `<li data-r="${k}">${t}</li>`).join("")}</ul>`;
 function strength(p){
   let s = 0; if (p.length >= 8) s++; if (p.length >= 12) s++; if (/[a-z]/.test(p) && /[A-Z]/.test(p)) s++; if (/\d/.test(p)) s++; if (/[^A-Za-z0-9]/.test(p)) s++;
   return Math.min(4, Math.max(p ? 1 : 0, s - (p.length < 8 ? 1 : 0)));
@@ -104,7 +111,7 @@ function forgotSheet(emailEl){
     const v = id => el.querySelector(id).value, er = el.querySelector("#fgX"), b = el.querySelector("[data-ok]");
     el.querySelector("#fgE").value = (emailEl && emailEl.value) || "";
     b.onclick = async () => {
-      if (v("#fgP").length < 8) return er.textContent = "New password must be at least 8 characters.";
+      if (passErr(v("#fgP"))) return er.textContent = passErr(v("#fgP")) + ".";
       b.disabled = true;
       try { await Cloud.call("auth/recover", {email: v("#fgE").trim(), code: v("#fgC"), pass: v("#fgP")}); U.closeLayer(); if (emailEl) emailEl.value = v("#fgE").trim(); toast("Password reset. Log in with your new password.", "ok"); }
       catch (e){ er.textContent = e.message || "Could not reset the password"; b.disabled = false; }
@@ -128,7 +135,7 @@ function authPage(mode){
     <form id="auF" novalidate autocomplete="on">
       ${reg ? `<div class="au-field"><label for="auN">Nickname</label><div class="au-input"><span class="au-ic">${SV.user}</span><input id="auN" maxlength="20" placeholder="Your name" autocomplete="nickname"></div><div class="au-err"></div></div>` : ""}
       <div class="au-field"><label for="auE">Email</label><div class="au-input"><span class="au-ic">${SV.mail}</span><input id="auE" type="email" inputmode="email" placeholder="you@example.com" autocomplete="email" autocapitalize="off"></div><div class="au-err"></div></div>
-      <div class="au-field"><label for="auP">Password</label>${pw("auP", reg ? "At least 8 characters" : "Password", reg ? "new-password" : "current-password")}${reg ? `<div class="au-str" id="auS"><i></i><i></i><i></i><i></i><span></span></div>` : ""}<div class="au-err"></div></div>
+      <div class="au-field"><label for="auP">Password</label>${pw("auP", reg ? "Letters, numbers and a symbol" : "Password", reg ? "new-password" : "current-password")}${reg ? `<div class="au-str" id="auS"><i></i><i></i><i></i><i></i><span></span></div>` + rulesHtml() : ""}<div class="au-err"></div></div>
       ${reg ? `<div class="au-field"><label for="auC">Confirm password</label>${pw("auC", "Re-enter password", "new-password")}<div class="au-err"></div></div>
       <div class="au-ref" id="auRef"><button type="button" class="au-reft" data-ref>Referral ID (Optional) <span>${SV.chev}</span></button><div class="au-refb"><div class="au-input"><input id="auR" maxlength="16" placeholder="Enter referral code" autocapitalize="characters"></div></div></div>
       <div class="au-field au-agree"><label class="au-chk"><input type="checkbox" id="auA"><i></i><span>I agree to the <a href="#/about" data-terms>Terms of Use</a> &amp; <a href="#/about" data-terms>Privacy Notice</a></span></label><div class="au-err"></div></div>` : `<div class="au-forgot"><button type="button" data-forgot>Forgot password?</button></div>`}
@@ -160,14 +167,18 @@ function authPage(mode){
     const ids = {n:q("#auN"), e:q("#auE"), p:q("#auP"), c:q("#auC"), a:q("#auA"), r:q("#auR")};
     const V = {
       n: () => { const v = ids.n.value.trim(); return v.length < 2 ? "Enter a nickname (2-20 characters)" : ""; },
-      e: () => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(ids.e.value.trim()) ? "" : "Enter a valid email address",
-      p: () => !ids.p.value ? "Enter your password" : reg && ids.p.value.length < 8 ? "Password must be at least 8 characters" : "",
+      e: () => emailOk(ids.e.value) ? "" : "Enter a valid email address",
+      p: () => !ids.p.value ? "Enter your password" : reg ? passErr(ids.p.value) : "",
       c: () => ids.c.value !== ids.p.value ? "Passwords do not match" : "",
       a: () => ids.a.checked ? "" : "Please accept the Terms of Use & Privacy Notice"
     };
     const keys = reg ? ["n", "e", "p", "c", "a"] : ["e", "p"];
     keys.forEach(k => { const el = ids[k]; const ev = k === "a" ? "change" : "blur"; el.addEventListener(ev, () => setErr(el, V[k]())); el.addEventListener("input", () => { if (el.closest(".au-field").classList.contains("err")) setErr(el, V[k]()); q("#auFE").textContent = ""; }); });
     if (reg){
+      const rl = () => { const v = ids.p.value; q("#auRl").querySelectorAll("[data-r]").forEach(li => { const r = PRULES.find(x => x[0] === li.dataset.r); li.className = !v ? "" : r[2](v) ? "ok" : "no"; }); };
+      ids.p.addEventListener("input", rl);
+      /* live email check: green when valid, red when it can't be an email */
+      ids.e.addEventListener("input", () => { const v = ids.e.value.trim(), f = ids.e.closest(".au-field"); f.classList.toggle("eok", !!v && emailOk(v)); if (v.includes("@") && v.length > 5) setErr(ids.e, emailOk(v) ? "" : "Enter a valid email address"); });
       ids.p.addEventListener("input", () => { const s = strength(ids.p.value), b = q("#auS"); b.dataset.s = ids.p.value ? s : 0; b.querySelector("span").textContent = ids.p.value ? SLAB[s] : ""; if (ids.c.value) setErr(ids.c, V.c()); });
       q("[data-ref]").onclick = () => q("#auRef").classList.toggle("open");
       const m = (location.hash.match(/ref=([\w-]+)/) || [])[1] || sessionStorage.getItem("ntRef"); if (m){ ids.r.value = m.toUpperCase(); q("#auRef").classList.add("open"); }

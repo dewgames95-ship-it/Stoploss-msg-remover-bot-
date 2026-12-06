@@ -141,7 +141,7 @@ const usdt = w => (+store.wb(w) || 0);
 /* v8.6 Admin per-user controls + Fund Password state (auth/wdstate): stop message shown when the user taps Withdraw, limits */
 let WS = null;
 const wdState = () => Cloud.call("auth/wdstate", {}).then(j => (WS = j)).catch(() => WS);
-const stopBox = () => U.confirmBox("Withdrawals unavailable", (WS && WS.msg) || "Withdrawals are not available on your account right now. Please contact support.", "OK");
+const stopBox = () => window.WD_NOTICE ? WD_NOTICE(WS && WS.stop ? WS : null) : U.confirmBox("Withdrawals unavailable", (WS && WS.msg) || "Withdrawals are not available on your account right now. Please contact support.", "OK");   /* v8.6 admin notice popup (js/wdnotice.js) */
 const easyFp = v => /^(\d)\1{5}$/.test(v) || "01234567890".includes(v) || "09876543210".includes(v);
 const fpField = (id, ph) => `<input class="pm-in wd-fp" id="${id}" type="password" inputmode="numeric" maxlength="6" pattern="[0-9]*" autocomplete="off" placeholder="${esc(ph)}" aria-label="${esc(ph)}">`;
 function rWithdraw(params){
@@ -222,7 +222,7 @@ function rChainPage(coin){
     $("[data-scan]").onclick = () => window.WDSCAN ? WDSCAN.open(applyScan) : toast("Scanner unavailable", "info");
     r.querySelectorAll("[data-a]").forEach(c => c.onchange = () => { st.from[c.dataset.a] = c.checked; upd(); });
     A.oninput = () => { setErr("#e3"); upd(); }; AD.oninput = () => setErr("#e1");
-    const limTxt = () => { if (!WS || !(WS.maxReq || WS.maxDay)) return ""; const a = []; if (WS.maxReq) a.push(fnum(WS.maxReq) + " USDT per withdrawal"); if (WS.maxDay) a.push(fnum(Math.max(0, WS.maxDay - (WS.usedDay || 0))) + " USDT left today"); return a.join(" · "); };
+    const limTxt = () => WS && WS.maxReq ? fnum(WS.maxReq) + " USDT per withdrawal" : "";
     const showLim = () => { const t = limTxt(); $("#wlim").hidden = !t; $("#wlv").textContent = t; };
     $("#wgo").onclick = () => {
       if (WS && WS.stop) return stopBox();
@@ -235,7 +235,6 @@ function rChainPage(coin){
       else if (n && v <= n.fee){ setErr("#e3", "Amount must be greater than the fee"); bad = true; }
       else if (v > avail() + 1e-9){ setErr("#e3", "Insufficient balance in the selected accounts"); bad = true; }
       else if (WS && WS.maxReq && v * (px || 1) > WS.maxReq + 1e-9){ setErr("#e3", `The most you can withdraw at once is ${fnum(WS.maxReq)} USDT`); bad = true; }
-      else if (WS && WS.maxDay && v * (px || 1) > WS.maxDay - (WS.usedDay || 0) + 1e-9){ setErr("#e3", `Your 24-hour limit leaves ${fnum(Math.max(0, WS.maxDay - (WS.usedDay || 0)))} USDT today`); bad = true; }
       if (bad) return U.fx && U.fx("err");
       const rcv = Math.round((v - (+WD_FEE_TXT)) * K) / K;
       U.sheet("Confirm withdrawal", `<div class="wd-cf"><div><span>Network</span><b>${esc(n.name)}</b></div><div><span>Address</span><b class="mono">${esc(ad)}</b></div><div><span>Amount</span><b class="num">${fmt(v, DP)} ${coin}</b></div><div><span>Fee</span><b class="num">${WD_FEE_TXT} ${coin}</b></div><div><span>Receive amount</span><b class="num">${fmt(rcv, DP)} ${coin}</b></div><div><span>Est. arrival</span><b>≈ ${n.eta} min</b></div></div>
@@ -264,7 +263,7 @@ function rChainPage(coin){
             applyReal(res.wallets); INFO_T = 0; U.fx && U.fx("claim"); U.closeLayer();
             toast(`Withdrawal submitted: ${fmt(v, DP)} ${coin}`, "ok");
             location.hash = "#/assets/fund";
-          } catch (e) { b.disabled = false; if (e.cancel) return; if (e.status === 403 && /contact support|not available/i.test(e.message || "")) { U.closeLayer(); wdState(); return stopBox(); } U.closeLayer(); toast(e.message || "Withdrawal failed", "bad"); }
+          } catch (e) { b.disabled = false; if (e.cancel) return; if (e.status === 403 && /^WD_STOP:|contact support|not available/i.test(e.message || "")) { U.closeLayer(); wdState(); return stopBox(); } U.closeLayer(); toast(e.message || "Withdrawal failed", "bad"); }
         };
       });
     };

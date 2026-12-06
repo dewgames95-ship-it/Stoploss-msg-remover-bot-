@@ -68,9 +68,13 @@ function hsh(s){ if (s == null) return "-"; let h = 2166136261 >>> 0; for (let i
 const sess = () => jp(get(SESS), null);
 const token = () => (sess() || {}).token || "";
 
+/* v8.6 the login lives in an HttpOnly cookie set by the server; the app keeps only a marker ("c.<user id>").
+   An older stored token is sent once as Bearer, the server answers with the cookie and the copy here is replaced by the marker. */
+const realTok = t => /^[0-9a-f]{64}$/.test(t || "");
 async function api(path, body = {}, tok = token()){
-  const r = await fetch("/api/" + path, {method: "POST", headers: {"content-type": "application/json", ...(tok ? {authorization: "Bearer " + tok} : {})}, body: JSON.stringify(body), keepalive: JSON.stringify(body).length < 60000});
+  const r = await fetch("/api/" + path, {method: "POST", credentials: "same-origin", headers: {"content-type": "application/json", ...(realTok(tok) ? {authorization: "Bearer " + tok} : {})}, body: JSON.stringify(body), keepalive: JSON.stringify(body).length < 60000});
   const j = await r.json().catch(() => ({}));
+  if (r.ok && realTok(tok) && tok === token()){ const s = sess(); if (s){ s.token = "c." + s.id; set(SESS, JSON.stringify(s)); } }
   /* v8.6: 428 = the server needs the 6-digit Fund Password (withdraw, Locked Earn early, admin money). "FP_SET:" = none set yet: js/srv-acct.js shows the set-up form. Ask, then send again with it */
   if (r.status === 428 && window.ASK_FP){ const fp = await window.ASK_FP(j.error); if (fp) return api(path, Object.assign({}, body, {fundpass: fp}), tok); const e = new Error("Cancelled"); e.status = 428; e.cancel = true; throw e; }
   if (!r.ok || j.error){ const e = new Error(j.error || "Network error. Please try again."); e.status = r.status; throw e; }
@@ -194,9 +198,9 @@ async function cycle(force){
 /* ---------- login / register / logout ---------- */
 async function begin(res, profile, go){
   stop = true;
-  const s = {id: res.user.id, token: res.token, t: Date.now()};
+  const s = {id: res.user.id, token: realTok(res.token) ? res.token : "c." + res.user.id, t: Date.now()};
   /* full pull with the new token, then reload with the data written before the store loads */
-  const j = await api("sync/pull", {since: 0}, res.token);
+  const j = await api("sync/pull", {since: 0}, s.token);
   const st = {wipe: true, view: null, set: {[SESS]: JSON.stringify(s), [FLAGS]: JSON.stringify(j.flags || {})}, meta: {since: j.now, h: {}, r: {}, a: {}}};
   st.meta.t = {};
   for (const [k, d] of Object.entries(j.docs || {})){ const v = await gunz(d.v); st.set[k] = v; st.meta.h[k] = hsh(v); st.meta.t[k] = d.t; }

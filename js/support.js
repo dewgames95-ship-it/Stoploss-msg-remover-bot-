@@ -48,15 +48,15 @@ function picker(box, onChange){
   const draw = () => { box.querySelector("[data-th]").innerHTML = list.map((u, i) => `<span class="sp-th"><img src="${u}" alt=""><button type="button" data-rm="${i}" aria-label="Remove image">${ic("x", 12)}</button></span>`).join(""); onChange && onChange(list.length); };
   const inp = box.querySelector("input[type=file]");
   inp.onchange = async () => {
-    const files = [...inp.files].slice(0, 4 - list.length); inp.value = "";
-    if (!files.length){ toast("You can attach up to 4 images.", "info"); return; }
+    const files = [...inp.files].slice(0, 20 - list.length); inp.value = "";
+    if (!files.length){ toast("You can attach up to 20 images at a time.", "info"); return; }
     for (const f of files){ const u = await shrink(f); if (u) list.push(u); else toast("That file is not a photo or is too large.", "bad"); }
-    if (list.length > 4) list = list.slice(0, 4); draw();
+    if (list.length > 20) list = list.slice(0, 20); draw();
   };
   box.addEventListener("click", e => { const b = e.target.closest("[data-rm]"); if (b){ list.splice(+b.dataset.rm, 1); draw(); } });
   return {get: () => list.slice(), clear: () => { list = []; draw(); }};
 }
-const attachHtml = (id = "spF") => `<label class="sp-att" for="${id}">${ic("image", 18)}<span>Add images (up to 4)</span></label><input id="${id}" type="file" accept="image/*" multiple hidden><div class="sp-ths" data-th></div>`;
+const attachHtml = (id = "spF") => `<label class="sp-att" for="${id}">${ic("image", 18)}<span>Add images</span></label><input id="${id}" type="file" accept="image/*" multiple hidden><div class="sp-ths" data-th></div>`;
 
 /* chat bubbles: side "u" = this viewer is the user, "a" = the viewer is the admin */
 const link = s => esc(s).replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1" target="_blank" rel="noopener noreferrer">$1</a>');
@@ -78,7 +78,14 @@ async function loadImgs(root){
 function bindImgs(root){
   root.addEventListener("click", e => { const b = e.target.closest("[data-img]"); if (!b || !IMG.has(b.dataset.img)) return; U.sheet("Image", `<img class="sp-full" src="${IMG.get(b.dataset.img)}" alt="Attached image"><a class="btn btn-ghost" style="width:100%;margin-top:10px" href="${IMG.get(b.dataset.img)}" download="support-${b.dataset.img}.jpg">Save image</a>`); });
 }
-window.SUPPORT = {agentOf, avatar, bubbles, loadImgs, bindImgs, picker, attachHtml, tgLink, TG_SVG, fdt};
+/* more than 4 images go as several messages (4 per request): the text with the first 4, then the rest */
+async function sendAll(path, base, text, imgs){
+  const first = await call(path, Object.assign({}, base, {text, imgs: imgs.slice(0, 4)}));
+  const no = base.no || first.no;
+  for (let i = 4; i < imgs.length; i += 4) await call(path === "support/open" ? "support/send" : path, {no, text: "", imgs: imgs.slice(i, i + 4)});
+  return first;
+}
+window.SUPPORT = {sendAll, agentOf, avatar, bubbles, loadImgs, bindImgs, picker, attachHtml, tgLink, TG_SVG, fdt};
 
 /* ---------- pages ---------- */
 const FAQ = [
@@ -129,7 +136,7 @@ function listPage(){
       const err = !topic ? "Please choose a topic." : msg.length < 10 ? "Please describe your issue (at least 10 characters)." : "";
       $("#spE").textContent = err; if (err) return;
       const b = e.submitter || $("[type=submit]"); b.disabled = true; b.classList.add("busy");
-      try { const j = await call("support/open", {topic, text: msg, imgs}); toast(`Ticket #${j.no} opened. We will reply here.`, "ok"); location.hash = "#/support/" + j.no; }
+      try { const j = await sendAll("support/open", {topic}, msg, imgs); toast(`Ticket #${j.no} opened. We will reply here.`, "ok"); location.hash = "#/support/" + j.no; }
       catch (x){ $("#spE").textContent = x.message || "Could not send. Please try again."; }
       finally { b.disabled = false; b.classList.remove("busy"); }
     };
@@ -163,7 +170,7 @@ function chatPage(no){
     $("#spC").onsubmit = async e => {
       e.preventDefault(); const text = ta.value.trim(), imgs = pk.get(); if (!text && !imgs.length) return;
       const b = $(".sp-send"); b.disabled = true;
-      try { await call("support/send", {no: +no, text, imgs}); ta.value = ""; ta.style.height = ""; pk.clear(); await load(true); ms.scrollTop = ms.scrollHeight; }
+      try { await sendAll("support/send", {no: +no}, text, imgs); ta.value = ""; ta.style.height = ""; pk.clear(); await load(true); ms.scrollTop = ms.scrollHeight; }
       catch (x){ toast(x.message || "Could not send", "bad"); } finally { b.disabled = false; }
     };
     load(); T = setInterval(() => { if (!document.hidden) load(); }, 7000);

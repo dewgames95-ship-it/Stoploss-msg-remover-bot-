@@ -41,9 +41,20 @@ async function pbkdf2(pass, salt, iter){
   const k = await crypto.subtle.importKey("raw", new TextEncoder().encode(pass), "PBKDF2", false, ["deriveBits"]);
   return b64(await crypto.subtle.deriveBits({name: "PBKDF2", hash: "SHA-256", salt, iterations: iter}, k, 256));
 }
-async function hashPass(pass){ const salt = rnd(16); return `pbkdf2$${ITER}$${b64(salt)}$${await pbkdf2(pass, salt, ITER)}`; }
+/* v8.6 pepper: with the Worker secret PASS_PEPPER set, passwords and Fund Passwords are HMAC-ed with it before PBKDF2 ("pbkdf2p$").
+   A copy of the database alone is then useless for guessing them. Older "pbkdf2$" hashes still work and are upgraded at the next login. */
+let PEP = "", PEPK = null;
+export function setPep(env){ const p = String((env && env.PASS_PEPPER) || ""); if (p !== PEP){ PEP = p; PEPK = null; } }
+async function pep(pass){
+  if (!PEPK) PEPK = await crypto.subtle.importKey("raw", new TextEncoder().encode(PEP), {name: "HMAC", hash: "SHA-256"}, false, ["sign"]);
+  return hex(await crypto.subtle.sign("HMAC", PEPK, new TextEncoder().encode(pass)));
+}
+async function hashPass(pass){ const salt = rnd(16); return PEP ? `pbkdf2p$${ITER}$${b64(salt)}$${await pbkdf2(await pep(pass), salt, ITER)}` : `pbkdf2$${ITER}$${b64(salt)}$${await pbkdf2(pass, salt, ITER)}`; }
+const oldHash = stored => !String(stored || "").startsWith("pbkdf2p$") && !!PEP;
 async function checkPass(pass, stored){
-  const [, it, s, h] = String(stored).split("$");
+  stored = String(stored || ""); if (!/^pbkdf2p?\$\d+\$/.test(stored)) return false;
+  if (stored.startsWith("pbkdf2p$")){ if (!PEP) return false; pass = await pep(pass); }
+  const [, it, s, h] = stored.split("$");
   const salt = Uint8Array.from(atob(s), c => c.charCodeAt(0));
   const got = await pbkdf2(pass, salt, +it);
   if (got.length !== h.length) return false;
@@ -93,16 +104,30 @@ async function newSession(db, uid, req){
   return tok;
 }
 
+/* v8.6 the session token lives in an HttpOnly cookie (page scripts can't read it). Older apps still send it as Bearer once:
+   that request gets the cookie and the app forgets its copy (js/cloud.js). */
+const CK = "nt_s";
+const cookieOf = req => { const m = (req.headers.get("cookie") || "").match(/(?:^|;\s*)nt_s=([0-9a-f]{64})(?:;|$)/); return m ? m[1] : ""; };
+const setCookie = (req, tok) => `${CK}=${tok || ""}; Path=/api/; HttpOnly; SameSite=Strict; Max-Age=${tok ? SESSION_DAYS * 86400 : 0}${new URL(req.url).protocol === "https:" ? "; Secure" : ""}`;
 async function auth(db, req){
-  const h = req.headers.get("authorization") || "", tok = h.startsWith("Bearer ") ? h.slice(7) : "";
+  const h = req.headers.get("authorization") || "", bt = h.startsWith("Bearer ") ? h.slice(7) : "", ck = cookieOf(req), tok = ck || bt;
   if (!/^[0-9a-f]{64}$/.test(tok)) throw new E("Please log in again.", 401);
   const th = await sha(tok);
   const r = await db.prepare("SELECT u.*, s.exp FROM sessions s JOIN users u ON u.id = s.uid WHERE s.th = ?").bind(th).first();
   if (!r || r.exp < now()) throw new E("Session expired. Please log in again.", 401);
   if (r.blocked) throw new E("This account has been suspended. Please contact support.", 403);
-  return Object.assign(r, {th});
+  return Object.assign(r, {th}, !ck ? {_mig: tok} : {});
 }
 
+/* v8.6 password rule (sign up, change, reset): 8-128 characters with a letter, a number and a special character like @ */
+function passErr(p){
+  p = String(p || "");
+  if (p.length < 8 || p.length > 128) return "Password must be 8 to 128 characters";
+  if (!/[A-Za-z]/.test(p)) return "Password needs at least one letter";
+  if (!/\d/.test(p)) return "Password needs at least one number";
+  if (!/[^A-Za-z0-9]/.test(p)) return "Password needs at least one special character, like @ # $ !";
+  return "";
+}
 const DUMMY_HASH = `pbkdf2$${ITER}$AAAAAAAAAAAAAAAAAAAAAA==$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=`;
 
 const R = {};
@@ -110,8 +135,8 @@ const R = {};
 R["auth/register"] = async ({db, body, req, ip}) => {
   const name = String(body.name || "").trim().slice(0, 20), email = norm(body.email), pass = String(body.pass || "");
   if (name.length < 2) throw new E("Enter a nickname (2-20 characters)");
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email) || email.length > 120) throw new E("Enter a valid email address");
-  if (pass.length < 8 || pass.length > 128) throw new E("Password must be at least 8 characters");
+  if (!/^[a-z0-9._%+-]+@[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}$/.test(email) || /\.\.|^\.|\.@/.test(email) || email.length > 120) throw new E("Enter a valid email address");
+  const pe = passErr(pass); if (pe) throw new E(pe);
   await limit(db, "reg:" + ip, 10, 3600e3);
   if (await db.prepare("SELECT 1 FROM users WHERE email = ?").bind(email).first()) throw new E("An account with this email already exists. Log in instead.", 409);
   const id = "u_" + hex(rnd(6)), t = now();
@@ -119,24 +144,27 @@ R["auth/register"] = async ({db, body, req, ip}) => {
   await db.prepare("INSERT INTO users (id, email, name, pass, role, ref, extra, created, updated) VALUES (?, ?, ?, ?, 'user', ?, '{}', ?, ?)")
     .bind(id, email, name, await hashPass(pass), ref, t, t).run();
   const u = await ensureCode(db, await db.prepare("SELECT * FROM users WHERE id = ?").bind(id).first());
-  return {token: await newSession(db, id, req), user: pubUser(u)};
+  return {token: "c", _cookie: await newSession(db, id, req), user: pubUser(u)};
 };
 
 R["auth/login"] = async ({db, body, req, ip}) => {
   const email = norm(body.email), pass = String(body.pass || "");
   await limit(db, "ip:" + ip, 30, 900e3);
-  await limit(db, "em:" + email, 8, 900e3);
+  /* v8.6 wrong passwords count per email + IP (someone else can't lock you out); a high per-email cap still stops spread-out guessing */
+  await limit(db, "em:" + email + "|" + ip, 8, 900e3);
+  await limit(db, "emx:" + email, 60, 900e3);
   const u = await db.prepare("SELECT * FROM users WHERE email = ?").bind(email).first();
   /* v7.9: an unknown email costs the same time as a wrong password (no account discovery by timing) */
   if (!u){ await checkPass(pass, DUMMY_HASH); throw new E("Incorrect email or password.", 401); }
   if (!(await checkPass(pass, u.pass))) throw new E("Incorrect email or password.", 401);
   if (u.blocked) throw new E("This account has been suspended. Please contact support.", 403);
-  await db.prepare("DELETE FROM attempts WHERE key = ?").bind("em:" + email).run();
+  if (oldHash(u.pass)) await db.prepare("UPDATE users SET pass = ? WHERE id = ?").bind(await hashPass(pass), u.id).run();   /* v8.6 upgrade to the peppered hash */
+  await db.prepare("DELETE FROM attempts WHERE key = ?").bind("em:" + email + "|" + ip).run();
   await db.prepare("DELETE FROM sessions WHERE uid = ? AND exp < ?").bind(u.id, now()).run();
-  return {token: await newSession(db, u.id, req), user: pubUser(u)};
+  return {token: "c", _cookie: await newSession(db, u.id, req), user: pubUser(u)};
 };
 
-R["auth/logout"] = async ({db, me}) => { await db.prepare("DELETE FROM sessions WHERE th = ?").bind(me.th).run(); return {ok: true}; };
+R["auth/logout"] = async ({db, me}) => { await db.prepare("DELETE FROM sessions WHERE th = ?").bind(me.th).run(); return {ok: true, _cookie: ""}; };
 R["auth/me"] = async ({me}) => ({user: pubUser(me)});
 
 R["sync/pull"] = async ({db, body, me, env}) => {
@@ -196,7 +224,16 @@ R["sync/push"] = async ({db, body, me}) => {
         const prev = own.get(k + "\u0000" + x.id); if (prev && prev !== me.id) continue;
         if (k === "nt_adm_feed" && prev) continue;                     // v8.5.4 admin feed rows can be added, never changed or deleted by users
       }
-      const v = x.v == null ? null : String(x.v); if (v && v.length > REC_MAX) throw new E("Data too large: " + k, 413);
+      let v = x.v == null ? null : String(x.v); if (v && v.length > REC_MAX) throw new E("Data too large: " + k, 413);
+      /* v8.6 activity feed rows written by a user's app: never "server" rows, always the user's own name, and no Real deposit / withdrawal rows
+         (those come only from the server), so nobody can fake a deposit in the admin feed */
+      if (!adm && k === "nt_adm_feed" && v != null){
+        let e = null; try { e = JSON.parse(v); } catch {}
+        if (!e || typeof e !== "object" || Array.isArray(e)) continue;
+        if (e.mode === "real" && (e.k === "dep" || e.k === "wd")) continue;
+        delete e.srv; e.uid = me.id; e.name = me.name || "User"; e.a = String(e.a || "").slice(0, 300); e.link = typeof e.link === "string" && /^#\/[\w\/~.\-?=&]*$/.test(e.link) ? e.link : "#/admin/user/" + me.id;
+        v = JSON.stringify(e);
+      }
       st.push(db.prepare("INSERT OR REPLACE INTO recs (k, id, uid, v, t) VALUES (?, ?, ?, ?, ?)").bind(k, id, uid, v, t));
     }
   }
@@ -233,6 +270,8 @@ R["admin/setpass"] = async ({db, body, me}) => {
   const pass = String(body.pass || ""); if (pass.length < 8) throw new E("Password must be at least 8 characters");
   const u = await db.prepare("SELECT id, role FROM users WHERE id = ?").bind(String(body.uid || "")).first();
   if (!u) throw new E("User not found", 404);
+  if (u.role === "admin" && u.id !== me.id) throw new E("Another admin's password can't be changed here", 403);
+  { const pe = passErr(pass); if (pe) throw new E(pe); }
   await db.batch([db.prepare("UPDATE users SET pass = ?, updated = ? WHERE id = ?").bind(await hashPass(pass), now(), u.id),
                   db.prepare("DELETE FROM sessions WHERE uid = ?").bind(u.id)]);
   return {ok: true};
@@ -352,9 +391,9 @@ async function alert(env, uid, title, body, tone = "info", link = "", o = {}){
   try { if (uid) await pushAlert(env, uid, {title, body, link}); } catch {}
   try { if (o.admins) await pushAlert(env, "admins", {title: o.adminTitle || title, body: o.adminBody || body, link: o.adminLink || link}); } catch {}
 }
-export const CTX = {E, limit, move, moveStmts, atomicMove, balances, notify, feed, alert, WALLETS, now, pubUser, auth, checkPass, hashPass};
+export const CTX = {E, passErr, oldHash, limit, move, moveStmts, atomicMove, balances, notify, feed, alert, WALLETS, now, pubUser, auth, checkPass, hashPass};
 for (const m of MODULES) m.routes(R, CTX);
-export async function runCrons(env, minute){ for (const m of MODULES){ try { await m.cron(env, CTX, minute); } catch {} } }
+export async function runCrons(env, minute){ setPep(env); for (const m of MODULES){ try { await m.cron(env, CTX, minute); } catch {} } }
 
 const OPEN = new Set(["auth/register", "auth/login", "pushn/inbox", "auth/recover", "log/err"]);   /* auth/recover: forgot password with a recovery code; log/err: app error reports (both rate limited) */   /* pushn/inbox: Android app polling, authorised by its device token */
 
@@ -370,9 +409,13 @@ export async function handleApi(request, env, path){
     const raw = await request.text(); if (raw.length > 4_000_000) throw new E("Request too large", 413);
     let body = {}; try { body = raw ? JSON.parse(raw) : {}; } catch { throw new E("Bad request"); }
     if (!body || typeof body !== "object" || Array.isArray(body)) throw new E("Bad request");
+    setPep(env);
     const db = env.DB, ip = request.headers.get("cf-connecting-ip") || "0";
     const me = OPEN.has(path) ? null : await auth(db, request);
-    return J(await fn({db, body, req: request, ip, me, env}));
+    const out = await fn({db, body, req: request, ip, me, env}), ck = out && typeof out === "object" && "_cookie" in out ? out._cookie : (me && me._mig ? me._mig : null);
+    if (out && typeof out === "object") delete out._cookie;
+    const res = J(out); if (ck != null) res.headers.append("set-cookie", setCookie(request, ck));
+    return res;
   } catch (e) {
     if (e instanceof E || e instanceof WErr) return J({error: e.message}, e.s);
     return J({error: "Server error. Please try again."}, 500);

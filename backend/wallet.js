@@ -90,7 +90,7 @@ export async function notify(db, uid, title, body, tone = "info", link = ""){
 }
 export async function feed(db, uid, name, k, text, link){
   const id = "f" + now().toString(36) + Math.random().toString(36).slice(2, 6);
-  const e = {id, t: now(), k, uid, name: name || "User", a: text, link: link || "#/admin/realfin", mode: "real"};
+  const e = {id, t: now(), k, uid, name: name || "User", a: text, link: link || "#/admin/realfin", mode: "real", srv: 1};   /* srv: written by the server (users can never set it) */
   await db.prepare("INSERT OR REPLACE INTO recs (k, id, uid, v, t) VALUES ('nt_adm_feed', ?, ?, ?, ?)").bind(id, uid, JSON.stringify(e), now()).run();
 }
 

@@ -398,6 +398,7 @@ const SECS = [
   {k:"ai", t:"AI Assistant", i:"ai", d:"API key, model, rules", tip:"ai"},
   {k:"promo", t:"Rewards and Referral", i:"gift", d:"Reward tasks, referral %, valid-referral rules", tip:"promo"},   /* v7.6.5 (js/admin4.js) */
   {k:"banners", t:"Banners", i:"image", d:"Banner carousels of every section", tip:"banners"},   /* v7.6.5 (js/admin4.js) */
+  ...((window.Cloud && Cloud.on) ? [{k:"kyc", t:"KYC", i:"shield", d:"Identity checks to approve or reject", tip:"kyc"}] : []),   /* v8.6 (js/admin4.js, backend/eng_kyc.js) */
   ...((window.Cloud && Cloud.on) ? [{k:"support", t:"Support", i:"headset", d:"Tickets from users, replies, Telegram link", tip:"support"}] : []),   /* v8.6 (js/admin4.js, backend/eng_support.js) */
   ...((window.Cloud && Cloud.on) ? [{k:"logs", t:"Logs", i:"inbox", d:"Admin changes, app errors, logins", tip:"logs"}] : []),   /* v8.0 (js/admin4.js, backend/eng_acct.js) */
   {k:"settings", t:"Settings", i:"cog", d:"Banner, maintenance, announcement", tip:"settings"}
@@ -708,7 +709,7 @@ function setAdminBody(on){
   document.body.classList.toggle("adm-mode", !!on);
   if (!on) document.getElementById("a2nav")?.remove();
 }
-const ROUTES = {"": "dash", users:"users", user:"user", trading:"trading", games:"trading", predict:"trading", finance:"finance", requests:"requests", notifs:"notifs", brand:"brand", ai:"ai", hdw:"hdw", settings:"settings", promo:"promo", banners:"banners", realfin:"realfin", logs:"logs", support:"support"};   /* v7.6.5: promo + banners screens live in js/admin4.js */
+const ROUTES = {"": "dash", users:"users", user:"user", trading:"trading", games:"trading", predict:"trading", finance:"finance", requests:"requests", notifs:"notifs", brand:"brand", ai:"ai", hdw:"hdw", settings:"settings", promo:"promo", banners:"banners", realfin:"realfin", logs:"logs", support:"support", kyc:"kyc"};   /* v7.6.5: promo + banners screens live in js/admin4.js */
 Pages.admin = (p = []) => {
   if (!ok()){ setTimeout(() => { location.hash = "#/home"; }, 0); return {html:"", title:"Admin"}; }
   RC = {};

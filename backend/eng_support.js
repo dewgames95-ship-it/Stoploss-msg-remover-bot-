@@ -4,7 +4,7 @@
    Routes (login):  support/list, support/open {topic, text, imgs}, support/get {no}, support/send {no, text, imgs}, support/close {no}, support/img {id}
    Routes (admin):  admin/support/list {st}, admin/support/get {no}, admin/support/send {no, text, imgs}, admin/support/close {no, open}, admin/support/unread */
 const now = () => Date.now();
-const DAY = 864e5, MAXIMG = 4, IMGLEN = 700000;
+const DAY = 864e5, MAXIMG = 4, IMGLEN = 700000, IMG_DAY = 50, KEEP_IMG = 48 * 3600e3;   /* 4 per request (the app sends more as several messages), 50 a day per user, images removed 48 h after a ticket is closed */
 const TOPICS = ["Deposit", "Withdraw", "KYC", "Trading", "Account", "Other"];
 let READY = false;
 async function ensure(db){
@@ -17,6 +17,7 @@ async function ensure(db){
     db.prepare("CREATE INDEX IF NOT EXISTS sp_msg_no ON sp_msg(no, id)"),
     db.prepare("CREATE TABLE IF NOT EXISTS sp_img (id INTEGER PRIMARY KEY AUTOINCREMENT, no INTEGER NOT NULL, data TEXT NOT NULL, t INTEGER NOT NULL)"),
     db.prepare("CREATE INDEX IF NOT EXISTS sp_img_no ON sp_img(no)")]);
+  try { await db.prepare("ALTER TABLE sp_ticket ADD COLUMN closed_at INTEGER NOT NULL DEFAULT 0").run(); } catch {}
   READY = true;
 }
 const short = s => { s = String(s || "").replace(/\s+/g, " ").trim(); return s.length > 90 ? s.slice(0, 90) + "…" : s; };
@@ -31,10 +32,11 @@ export function routes(R, ctx){
   /* message + images in one batch; returns the image ids */
   async function addMsg(db, no, a, aid, text, imgs){
     const t = now(), ids = [];
+    if (!a && imgs.length){ const d = new Date().toISOString().slice(0, 10); for (let i = 0; i < imgs.length; i++) await limit(db, "spi:" + aid + ":" + d, IMG_DAY, DAY).catch(() => { throw new E(`You can send up to ${IMG_DAY} images a day. Please try again tomorrow.`, 429); }); }
     for (const d of imgs){ const r = await db.prepare("INSERT INTO sp_img (no, data, t) VALUES (?, ?, ?)").bind(no, d, t).run(); ids.push(r.meta.last_row_id); }
     await db.prepare("INSERT INTO sp_msg (no, a, aid, text, imgs, t) VALUES (?, ?, ?, ?, ?, ?)").bind(no, a ? 1 : 0, aid || "", text, ids.join(","), t).run();
     const last = short(text) || (ids.length ? `📷 ${ids.length} image${ids.length > 1 ? "s" : ""}` : "");
-    await db.prepare(`UPDATE sp_ticket SET t = ?, last = ?, last_a = ?, st = 'open', ${a ? "a_seen" : "u_seen"} = ? WHERE no = ?`).bind(t, last, a ? 1 : 0, t, no).run();
+    await db.prepare(`UPDATE sp_ticket SET t = ?, last = ?, last_a = ?, st = 'open', closed_at = 0, ${a ? "a_seen" : "u_seen"} = ? WHERE no = ?`).bind(t, last, a ? 1 : 0, t, no).run();
     return {ids, t, last};
   }
   const msgsOf = async (db, no) => (await db.prepare("SELECT id, a, text, imgs, t FROM sp_msg WHERE no = ? ORDER BY id LIMIT 500").bind(no).all()).results
@@ -86,12 +88,12 @@ export function routes(R, ctx){
   };
   R["support/close"] = async ({db, body, me}) => {
     await ensure(db); const k = await own(db, me, body.no); if (k.uid !== me.id) throw new E("Ticket not found", 404);
-    await db.prepare("UPDATE sp_ticket SET st = 'closed' WHERE no = ?").bind(k.no).run(); return {ok: true};
+    await db.prepare("UPDATE sp_ticket SET st = 'closed', closed_at = ? WHERE no = ?").bind(now(), k.no).run(); return {ok: true};
   };
   R["support/img"] = async ({db, body, me}) => {
     await ensure(db);
     const im = await db.prepare("SELECT i.data, k.uid FROM sp_img i JOIN sp_ticket k ON k.no = i.no WHERE i.id = ?").bind(+body.id || 0).first();
-    if (!im || (im.uid !== me.id && me.role !== "admin")) throw new E("Image not found", 404);
+    if (!im || (im.uid !== me.id && me.role !== "admin")) throw new E("This image was removed (tickets keep images for 48 hours after they are closed).", 404);
     return {data: im.data};
   };
 
@@ -126,14 +128,15 @@ export function routes(R, ctx){
   };
   R["admin/support/close"] = async ({db, body, me}) => {
     adm(me); await ensure(db); const k = await own(db, me, body.no);
-    await db.prepare("UPDATE sp_ticket SET st = ? WHERE no = ?").bind(body.open ? "open" : "closed", k.no).run(); return {ok: true};
+    await db.prepare("UPDATE sp_ticket SET st = ?, closed_at = ? WHERE no = ?").bind(body.open ? "open" : "closed", body.open ? 0 : now(), k.no).run(); return {ok: true};
   };
 }
 
-/* daily: closed tickets older than 180 days are removed (frees their 4-digit numbers) */
+/* hourly: images of tickets closed more than 48 h ago are removed (the chat text stays); closed tickets older than 180 days are removed (frees their numbers) */
 export async function cron(env, ctx, minute){
   if (minute !== 17) return;
   const db = env.DB; try { await ensure(db); } catch { return; }
+  try { await db.prepare("DELETE FROM sp_img WHERE no IN (SELECT no FROM sp_ticket WHERE st = 'closed' AND closed_at > 0 AND closed_at < ?)").bind(now() - KEEP_IMG).run(); } catch {}
   const old = (await db.prepare("SELECT no FROM sp_ticket WHERE st = 'closed' AND t < ? LIMIT 100").bind(now() - 180 * DAY).all()).results;
   for (const k of old) await db.batch([db.prepare("DELETE FROM sp_img WHERE no = ?").bind(k.no), db.prepare("DELETE FROM sp_msg WHERE no = ?").bind(k.no), db.prepare("DELETE FROM sp_ticket WHERE no = ?").bind(k.no)]);
 }

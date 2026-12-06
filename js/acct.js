@@ -79,7 +79,7 @@ const API = {
   has: name => !!LOCAL[name],
   async call(name, data = {}){
     if (this.remote()){
-      let tok = ""; try { tok = (JSON.parse(localStorage.getItem("nt_session") || "{}").token) || ""; } catch {}
+      let tok = ""; try { tok = (JSON.parse(localStorage.getItem("nt_session") || "{}").token) || ""; } catch {} if (!/^[0-9a-f]{64}$/.test(tok)) tok = "";   /* v8.6 the cookie carries the login */
       const r = await fetch(this.base.replace(/\/$/, "") + "/api/" + name, {method: "POST", headers: {"Content-Type": "application/json", ...(tok ? {Authorization: "Bearer " + tok} : {})}, body: JSON.stringify(data)});
       const j = await r.json().catch(() => ({}));
       if (!r.ok || j.error) throw new Error(j.error || "Server error " + r.status);

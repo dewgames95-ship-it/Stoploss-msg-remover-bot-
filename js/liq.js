@@ -117,11 +117,25 @@ function openBy(){
   s.onerror = () => { try { s.close(); } catch {} };
   s.onclose = () => { if (ws.by === s){ ws.by = null; wsOk.by = false; clearInterval(byPing); emit(); reconn("by"); } };
 }
-/* v8.6 Gate.io USDT perpetuals: every public liquidation ("!all"). size = contracts (negative = a sell order = a long was liquidated); value = |size| x multiplier x price */
+/* v8.6 Gate.io USDT perpetuals: every public liquidation ("!all"). size = the liquidated position in contracts
+   (checked with live data: positive = a long was liquidated, its order_price is below the fill; negative = a short); value = |size| x multiplier x price.
+   The WebSocket is often quiet, so the public REST list (liq_orders, no key) is also polled every 20s; rows are de-duplicated. */
 const GTM = {}; let gtMt = 0;
 function gtMult(){ if (Date.now() - gtMt < 6 * H) return Promise.resolve(); gtMt = Date.now();
   return fetch("https://api.gateio.ws/api/v4/futures/usdt/contracts", {cache: "no-store"}).then(r => r.ok ? r.json() : []).then(l => { (l || []).forEach(c => { if (c && c.name) GTM[c.name] = +c.quanto_multiplier || 0; }); }).catch(() => { gtMt = 0; }); }
+const gtSeen = new Set(); let gtPoll = 0, gtLast = 0;
+function gtPush(c, sz, px, ts){ const mu = GTM[c]; if (!mu || !(px > 0) || !sz) return; const k = c + "|" + Math.floor(ts / 1000) + "|" + sz;
+  if (gtSeen.has(k)) return; gtSeen.add(k); if (gtSeen.size > 3000) gtSeen.clear();
+  pushLive({x: "Gate", sym: c.replace("_", ""), s: sz > 0 ? 1 : 0, usd: Math.abs(sz) * mu * px, px, ts}); }
+function gtRest(){
+  if (!wsN) return; const from = gtLast ? Math.floor(gtLast / 1000) - 5 : Math.floor(Date.now() / 1000) - 600;
+  gtMult().then(() => fetch("https://api.gateio.ws/api/v4/futures/usdt/liq_orders?limit=100&from=" + from, {cache: "no-store"})).then(r => r.ok ? r.json() : Promise.reject(r.status))
+    .then(l => { if (!Array.isArray(l)) return; if (!wsOk.gt){ wsOk.gt = true; emit(); }
+      l.slice().reverse().forEach(o => { const ts = (+o.time || 0) * 1000; if (ts > gtLast) gtLast = ts; gtPush(o.contract, +o.size, +o.fill_price || +o.order_price, ts); }); })
+    .catch(() => {});
+}
 function openGt(){
+  if (!gtPoll && wsN){ gtRest(); gtPoll = setInterval(gtRest, POLL); }
   if (ws.gt || !wsN) return; let s;
   try { s = ws.gt = new WebSocket("wss://fx-ws.gateio.ws/v4/ws/usdt"); } catch { ws.gt = null; return reconn("gt"); }
   gtMult();
@@ -131,7 +145,7 @@ function openGt(){
     if (j.event === "subscribe"){ if (j.result && j.result.status === "success"){ wsOk.gt = true; emit(); } return; }
     if (j.event !== "update") return; wsOk.gt = true;
     (Array.isArray(j.result) ? j.result : [j.result]).forEach(o => { if (!o || !o.contract) return; const mu = GTM[o.contract]; if (!mu) return; const px = +o.price, sz = +o.size;
-      pushLive({x: "Gate", sym: o.contract.replace("_", ""), s: sz < 0 ? 1 : 0, usd: Math.abs(sz) * mu * px, px, ts: +o.time_ms || +o.time || Date.now()}); }); } catch {} };
+      gtPush(o.contract, sz, px, +o.time_ms || (+o.time * 1000) || Date.now()); }); } catch {} };
   s.onerror = () => { try { s.close(); } catch {} };
   s.onclose = () => { if (ws.gt === s){ ws.gt = null; wsOk.gt = false; clearInterval(gtPing); emit(); reconn("gt"); } };
 }
@@ -139,7 +153,7 @@ function reconn(k){ clearTimeout(wsT[k]); if (wsN > 0) wsT[k] = setTimeout(() =>
 function wsUse(d){
   wsN = Math.max(0, wsN + d);
   if (wsN && typeof WebSocket === "function"){ openBn(); openBy(); openGt(); return; }
-  if (!wsN){ clearInterval(gtPing); ["bn", "by", "gt"].forEach(k => { clearTimeout(wsT[k]); const s = ws[k]; ws[k] = null; wsOk[k] = false; if (s) try { s.close(); } catch {} }); clearInterval(byPing); clearInterval(bnDog); }
+  if (!wsN){ clearInterval(gtPing); clearInterval(gtPoll); gtPoll = 0; ["bn", "by", "gt"].forEach(k => { clearTimeout(wsT[k]); const s = ws[k]; ws[k] = null; wsOk[k] = false; if (s) try { s.close(); } catch {} }); clearInterval(byPing); clearInterval(bnDog); }
 }
 
 /* ---------- numbers ---------- */

@@ -15,9 +15,21 @@ const RC = () => { try { return !!(window.RW && RW.RC && RW.RC()); } catch { ret
 const fdt = t => { try { return new Date(t).toLocaleString(undefined, {day: "numeric", month: "short", hour: "2-digit", minute: "2-digit"}); } catch { return ""; } };
 const devName = ua => { ua = String(ua || ""); const os = /Android/i.test(ua) ? "Android" : /iPhone|iPad/i.test(ua) ? "iPhone" : /Windows/i.test(ua) ? "Windows" : /Mac OS/i.test(ua) ? "Mac" : /Linux/i.test(ua) ? "Linux" : "Device";
   const app = /; wv\)|NovaTradeApp/i.test(ua) ? "NovaTrade app" : /Edg\//.test(ua) ? "Edge" : /Firefox\//.test(ua) ? "Firefox" : /Chrome\//.test(ua) ? "Chrome" : /Safari\//.test(ua) ? "Safari" : "Browser"; return app + " · " + os; };
-const KIND = {login: "Login", signup: "Account created", password: "Password changed", recovered: "Password reset with backup keys", recovery_code: "Backup keys created",
-  fundpass_set: "Fund Password set", fundpass_change: "Fund Password changed", fundpass_reset_admin: "Fund Password reset by support", signout_device: "Device signed out", deleted: "Account deleted"};
+const KIND = {login: "Login", email_change: "Login email changed", signup: "Account created", password: "Password changed", recovered: "Password reset with backup keys", recovery_code: "Backup keys created",
+  fundpass_set: "Fund Password set", fundpass_change: "Fund Password changed", fundpass_reset_admin: "Fund Password reset by support", signout_device: "Device signed out", deleted: "Account deleted", delete_request: "Account deletion requested", delete_cancel: "Account deletion cancelled"};
 window.SEC_KIND = KIND; window.DEV_NAME = devName;
+/* v8.6 account waiting for deletion (10 days): after login the user can keep it or log out */
+setTimeout(async () => {
+  if (!on()) return;
+  try { const j = await call("auth/me"), u = j.user || {}; if (!(u.delUntil > Date.now())) return;
+    const d = new Date(u.delUntil).toLocaleDateString(undefined, {day: "numeric", month: "long", year: "numeric"});
+    U.modal(`<div class="title" style="margin-bottom:8px">Your account will be deleted</div><p class="sub" style="margin-bottom:18px">You asked to delete this account. It will be deleted on <b>${esc(d)}</b>. Tap Keep my account to cancel the deletion and use it as before.</p>
+      <div class="row" style="gap:10px"><button class="btn btn-ghost grow" data-out>Log out</button><button class="btn btn-primary grow" data-keep>Keep my account</button></div>`, el => {
+      el.querySelector("[data-out]").onclick = () => Cloud.logout();
+      el.querySelector("[data-keep]").onclick = async () => { try { await call("auth/undelete"); U.closeLayer(); toast("Your account is kept. The deletion was cancelled.", "ok"); } catch (e){ toast(e.message, "bad"); } };
+    });
+  } catch {}
+}, 1500);
 /* one login-history row: what, device, flag + place, IP (also used by the admin user page and the support chat) */
 window.LOGIN_ROW = x => `<div class="pm-row"><div class="pm-main"><div class="pm-t">${esc(KIND[x.kind] || x.kind)}</div><div class="pm-s">${esc(devName(x.dev))}</div><div class="pm-s">${window.FLAG_OF ? FLAG_OF(x.cc) : ""} ${esc(window.PLACE_OF ? PLACE_OF(x) : x.cc || "")}${x.ip ? ` · <span class="mono" style="user-select:all">${esc(x.ip)}</span>` : ""}</div></div><span class="pm-s" style="white-space:nowrap">${esc(fdt(x.t))}</span></div>`;
 const inp = (id, ph, type = "password", extra = "") => `<input class="pm-in" id="${id}" type="${type}" placeholder="${esc(ph)}" aria-label="${esc(ph)}" autocomplete="off" ${extra} style="margin-bottom:10px">`;
@@ -81,11 +93,11 @@ const H = {
     if (await setFundPass("", !!(SEC && SEC.fp))) { await loadSec(); paint(r); }
   },
   password(r){
-    U.sheet("Change password", note("Other devices are signed out and withdrawals pause for 24 hours after a change.") + inp("pwO", "Current password") + inp("pwN", "New password (min 8 characters)") + inp("pwC", "Confirm new password") +
+    U.sheet("Change password", note("Other devices are signed out and withdrawals pause for 24 hours after a change.") + inp("pwO", "Current password") + inp("pwN", "New password (letters, numbers, a symbol)") + inp("pwC", "Confirm new password") +
       `<div class="pm-err" id="pwE"></div><button class="btn btn-primary pm-cta" data-ok>Change password</button>`, el => {
       const b = el.querySelector("[data-ok]"), v = id => el.querySelector(id).value, er = el.querySelector("#pwE");
       b.onclick = async () => {
-        if (v("#pwN").length < 8) return er.textContent = "New password must be at least 8 characters.";
+        if (window.PASS_ERR && PASS_ERR(v("#pwN"))) return er.textContent = PASS_ERR(v("#pwN")) + ".";
         if (v("#pwN") !== v("#pwC")) return er.textContent = "Passwords do not match.";
         busy(b, true); try { await call("auth/password", {old: v("#pwO"), pass: v("#pwN")}); U.closeLayer(); toast("Password changed", "ok"); await loadSec(); paint(r); } catch (e){ if (!e.cancel) er.textContent = e.message; busy(b, false); }
       };
@@ -121,15 +133,15 @@ const H = {
   /* v8.6 delete: balance 0 (server checks too), confirm twice, then password + type DELETE */
   async del(){
     try { const w = await call("wallet/state", {}); const tot = Object.values(w.wallets || {}).reduce((a, v) => a + (+v || 0), 0); if (tot >= 0.01) return U.confirmBox("Delete account", `Your balance is ${tot.toFixed(2)} USDT. Withdraw or move everything first; only an account with 0 balance can be deleted.`, "OK"); } catch {}
-    if (!(await U.confirmBox("Delete account?", "Your account, profile and history on this app are removed. You can't undo this.", "Continue", true))) return;
-    if (!(await U.confirmBox("Are you sure?", "This is the last warning. After this you can't log in with this account again.", "Yes, delete", true))) return;
+    if (!(await U.confirmBox("Delete account?", "Your account will be deleted 10 days from now. Until then you can log in and cancel the deletion. After 10 days your profile and history are removed and this can't be undone.", "Continue", true))) return;
+    if (!(await U.confirmBox("Are you sure?", "You will be logged out now. To keep your account, log in again within 10 days and tap Keep my account.", "Yes, delete", true))) return;
     U.sheet("Delete account", note("Enter your login password and type <b>DELETE</b> to confirm.") + inp("dlP", "Login password") + inp("dlC", "Type DELETE", "text", 'autocapitalize="characters"') +
       `<div class="pm-err" id="dlE"></div><button class="btn pm-cta pm-danger-btn" data-ok style="background:var(--down);color:#fff">Delete my account</button>`, el => {
       const b = el.querySelector("[data-ok]"), er = el.querySelector("#dlE");
       b.onclick = async () => {
         if (el.querySelector("#dlC").value.trim().toUpperCase() !== "DELETE") return er.textContent = "Type DELETE to confirm.";
         busy(b, true);
-        try { await call("auth/delete", {pass: el.querySelector("#dlP").value, confirm: "DELETE"}); U.closeLayer(); toast("Your account was deleted", "ok"); setTimeout(() => Cloud.logout(), 600); }
+        try { await call("auth/delete", {pass: el.querySelector("#dlP").value, confirm: "DELETE"}); U.closeLayer(); toast("Your account will be deleted in 10 days", "ok"); setTimeout(() => Cloud.logout(), 900); }
         catch (e){ er.textContent = e.message; busy(b, false); }
       };
     });
@@ -169,7 +181,7 @@ window.CI_SRV = {
     msg = String(msg || "").slice(0, 300); if (!msg || IGN.test(msg) || n >= 8 || seen.has(msg)) return; seen.add(msg); n++;
     if (!(window.Cloud && Cloud.on) || navigator.webdriver) return;
     const ver = (document.querySelector('script[src*="app.min.js"],script[src*="update.js"]')?.src.match(/v=([\d.]+)/) || [])[1] || "";
-    let tok = ""; try { tok = Cloud.token() || ""; } catch {}
+    let tok = ""; try { tok = Cloud.token() || ""; } catch {} if (!/^[0-9a-f]{64}$/.test(tok)) tok = "";
     try { fetch("/api/log/err", {method: "POST", keepalive: true, headers: Object.assign({"content-type": "application/json"}, tok ? {authorization: "Bearer " + tok} : {}),
       body: JSON.stringify({msg, src: String(src || "").slice(0, 200), page: String(location.hash || "").replace(/~[\w-]+/g, "~").slice(0, 80), ver})}).catch(() => {}); } catch {}
   };

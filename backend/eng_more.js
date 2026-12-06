@@ -241,13 +241,20 @@ export function routes(R, ctx){
       const total = r2(p * sh * (1 + fee)); if (total < 1) throw new E("Minimum order is $1"); if (total > c.maxBet) throw new E(`Max per order is $${c.maxBet}`);
       const B = await book(m, oi), ask = B.asks[0] ? B.asks[0][0] : null;
       if (ask != null && ask <= p + 1e-9){
-        /* v8.5.4 fills through the asks at or below the limit (real depth); any rest at the limit price, never above it */
+        /* v8.6 fills only what the book really has at or below the limit; the rest rests as a limit order at the limit price (it no longer fills at once) */
         let left = sh, usd = 0; for (const [ap, as] of B.asks){ if (ap > p + 1e-9 || left <= 1e-9) break; const t = Math.min(as, left); usd += t * ap; left -= t; }
-        usd += left * p; const avg = usd / sh, cost = r2(usd * (1 + fee)), f = r2(usd * fee);
-        await atomicMove(db, [addPosS(db, me.id, m, oi, sh, cost, cp)], [{uid: me.id, w: "predict", amt: -cost, kind: "predict_buy", ref: m.mid, note: m.q.slice(0, 80)}]);
-        await pmHist(db, me.id, "buy", metaOf(m, oi), {shares: sh, price: avg, amount: cost, fee: f}); await pmStat(db, me.id, 0, cost);
-        await recordActivity(db, me.id, "pred", cost, f);
-        return Object.assign(await pmState(db, me.id), {fill: {shares: sh, avg, amount: cost, fee: f}});
+        const got = r4(sh - left); left = r2(left);
+        if (got > 0){
+          const avg = usd / got, cost = r2(usd * (1 + fee)), f = r2(usd * fee), rest = left >= 1 ? r2(p * left * (1 + fee)) : 0, oid = rest ? uid6() : "";
+          const st = [addPosS(db, me.id, m, oi, got, cost, cp)], mv = [{uid: me.id, w: "predict", amt: -cost, kind: "predict_buy", ref: m.mid, note: m.q.slice(0, 80)}];
+          if (rest){ st.push(db.prepare("INSERT INTO pm_ord (id, uid, token, mid, side, price, shares, reserved, t, v) VALUES (?, ?, ?, ?, 'buy', ?, ?, ?, ?, ?)").bind(oid, me.id, token, m.mid, p, left, rest, now(), JSON.stringify(metaOf(m, oi))));
+            mv.push({uid: me.id, w: "predict", amt: -rest, kind: "predict_limit", ref: m.mid, note: m.q.slice(0, 80)}); }
+          await atomicMove(db, st, mv);
+          await pmHist(db, me.id, "buy", metaOf(m, oi), {shares: got, price: avg, amount: cost, fee: f}); await pmStat(db, me.id, 0, cost);
+          if (rest) await pmHist(db, me.id, "limit", metaOf(m, oi), {side: "buy", shares: left, price: p, amount: rest});
+          await recordActivity(db, me.id, "pred", cost, f);
+          return Object.assign(await pmState(db, me.id), {fill: {shares: got, avg, amount: cost, fee: f}}, rest ? {order: {id: oid}} : {});
+        }
       }
       const id = uid6();
       await atomicMove(db, [db.prepare("INSERT INTO pm_ord (id, uid, token, mid, side, price, shares, reserved, t, v) VALUES (?, ?, ?, ?, 'buy', ?, ?, ?, ?, ?)").bind(id, me.id, token, m.mid, p, sh, total, now(), JSON.stringify(metaOf(m, oi)))],
@@ -284,7 +291,15 @@ export function routes(R, ctx){
   async function fillOrder(db, o, bk){
     const meta = P(o.v, {}), c = await pmCfg(db), fee = c.feePct / 100, oi = meta.oi || 0;
     const hit = o.side === "buy" ? bk.asks[0] && bk.asks[0][0] <= o.price + 1e-9 : bk.bids[0] && bk.bids[0][0] >= o.price - 1e-9; if (!hit) return false;
-    const del = db.prepare("DELETE FROM pm_ord WHERE id = ?").bind(o.id);
+    let del = db.prepare("DELETE FROM pm_ord WHERE id = ?").bind(o.id);
+    /* v8.6 fills only the shares the book really has at the price; the rest stays open (partial fill) */
+    const lv = o.side === "buy" ? bk.asks.filter(([p]) => p <= o.price + 1e-9) : bk.bids.filter(([p]) => p >= o.price - 1e-9);
+    const q = r4(Math.min(o.shares, lv.reduce((a, [, z]) => a + (+z || 0), 0))); if (!(q > 0)) return false;
+    if (o.shares - q >= .01){
+      const part = r2(o.reserved * q / o.shares);
+      del = db.prepare("UPDATE pm_ord SET shares = shares - ?, reserved = reserved - ? WHERE id = ? AND shares >= ?").bind(q, part, o.id, q - 1e-9);
+      o = Object.assign({}, o, {shares: q, reserved: part});
+    }
     if (o.side === "buy"){
       /* v8.5.4 order removed + position added in one batch */
       if (!(await atomicMove(db, [del, db.prepare("INSERT INTO pm_pos (uid, token, mid, shares, locked, cost, t, v) VALUES (?, ?, ?, ?, 0, ?, ?, ?) ON CONFLICT(uid, token) DO UPDATE SET shares = shares + excluded.shares, cost = cost + excluded.cost").bind(o.uid, o.token, o.mid, r4(o.shares), r4(o.reserved), now(), o.v)], []))) return false;

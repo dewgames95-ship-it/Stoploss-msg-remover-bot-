@@ -200,7 +200,7 @@ const {V, I, P, esc, card, secH, empty, pill, TIPS} = X;
 const {toast} = U;
 const fdt = t => { try { return new Date(t).toLocaleString(undefined, {day: "numeric", month: "short", hour: "2-digit", minute: "2-digit"}); } catch { return ""; } };
 TIPS.logs = ["Logs", "<p><b>Admin changes</b>: every change made from the admin panel (who, what, when, from which IP). Passwords, keys and seeds are never written here, only ***.</p><p><b>App errors</b>: errors users' apps hit, with how many times and the page. Use them to find bugs before users report them.</p><p><b>Logins</b>: sign-ins, sign-ups, password and Fund Password changes of every account, with IP, country flag and city.</p><p>Errors are kept 30 days, logins 180 days, admin changes 1 year.</p>"];
-const TABS = [["audit", "Admin changes"], ["err", "App errors"], ["logins", "Logins"]];
+const TABS = [["audit", "Admin changes"], ["err", "App errors"], ["logins", "Logins"], ["deleted", "Deleted accounts"]];
 const short = s => { s = String(s || ""); return s.length > 160 ? s.slice(0, 160) + "…" : s; };
 const rowOf = (k, x) => k === "err"
   ? `<div class="a4-ref"><div class="a4-m"><b>${esc(short(x.msg))}</b><small>${esc(x.src || "")} · ${esc(x.page || "")} · v${esc(x.ver || "?")} · ${x.n}× · last ${esc(fdt(x.t))}</small></div></div>`
@@ -212,6 +212,10 @@ V.logs = () => ({title: "Logs", noMode: true, layout: "c2",
   mount(r){
     const L = r.querySelector("#lgL"), B = r.querySelector("#lgB"); let cur = "audit";
     const load = async () => { L.innerHTML = `<p class="a2-hint">Loading…</p>`; B.hidden = cur !== "err";
+      if (cur === "deleted"){ try { const j = await Cloud.call("admin/deleted", {}), w = j.wait.map(x => `<a class="a4-ref" href="#/admin/user/${esc(x.id)}" style="text-decoration:none;color:inherit"><div class="a4-m"><b>${esc(x.name)} ${pill("Deletes " + fdt(x.delUntil), "warn")}</b><small style="user-select:all">${esc(x.email)}</small><small>Asked ${esc(fdt(x.delAt))} · joined ${esc(fdt(x.created))}</small></div></a>`).join(""),
+          g = j.gone.map(x => { const d = x.data || {}, wl = Object.entries(d.wallets || {}).filter(([, v]) => v).map(([k, v]) => k + " " + (+v).toFixed(2)).join(", "), lg = (d.logins || [])[0];
+            return `<div class="a4-ref"><div class="a4-m"><b>${esc(x.name)} ${pill("Deleted " + fdt(x.t))}</b><small style="user-select:all">${esc(x.email)} · ${esc(x.uid)}</small><small>Joined ${esc(fdt(x.created))}${d.ref ? " · referral " + esc(d.ref) : ""}${wl ? " · " + esc(wl) : " · balance 0"}</small>${lg ? `<small>Last login ${window.FLAG_OF ? FLAG_OF(lg.cc) : ""} ${esc(window.PLACE_OF ? PLACE_OF(lg) : lg.cc || "")} · IP <span style="user-select:all">${esc(lg.ip || "")}</span> · ${esc(fdt(lg.t))}</small>` : ""}<small>Data kept until ${esc(fdt(x.purge))}</small></div></div>`; }).join("");
+          L.innerHTML = (w ? `<p class="a2-hint">Waiting (user can still cancel)</p>${w}` : "") + (g ? `<p class="a2-hint" style="margin-top:10px">Deleted (kept 30 days)</p>${g}` : "") || empty("No deleted accounts."); } catch (e){ L.innerHTML = empty(esc(e.message || "Could not load")); } return; }
       try { const j = await Cloud.call("admin/logs", {kind: cur}); L.innerHTML = j.list.length ? j.list.map(x => rowOf(cur, x)).join("") : empty("Nothing here yet."); }
       catch (e){ L.innerHTML = empty(esc(e.message || "Could not load")); } };
     r.querySelector("#lgT").onclick = e => { const b = e.target.closest("[data-k]"); if (!b) return; cur = b.dataset.k; r.querySelectorAll("#lgT button").forEach(x => x.classList.toggle("on", x === b)); load(); };
@@ -232,13 +236,19 @@ if (vu) V.user = (...a) => {
         <div class="a4-ref"><div class="a4-m"><b>Fund Password</b><small>${j.fp ? "Set" : "Not set"}</small></div></div>
         <div class="a4-ref"><div class="a4-m"><b>Backup keys</b><small>${j.rec ? "Created" : "Not created"}</small></div></div>
         ${j.wdLock ? `<p class="a2-hint">Withdrawals paused until ${esc(fdt(j.wdLock))} (security change)</p>` : ""}
-        ${tg("uwS", j.stop, "Stop withdrawals", "The user sees your message when they tap Withdraw")}
-        <label class="a2-f"><span>Message shown to the user</span><input id="uwM" type="text" maxlength="300" autocomplete="off" placeholder="Withdrawals are not available on your account right now. Please contact support." value="${esc(j.msg || "")}"></label>
+        ${tg("uwS", j.stop, "Stop withdrawals", "The user gets a popup with your title, message and banner on every app start and when they tap Withdraw. Complete opens Deposit.")}
+        <label class="a2-f"><span>Popup title</span><input id="uwT" type="text" maxlength="80" autocomplete="off" placeholder="Action needed on your account" value="${esc(j.title || "")}"></label>
+        <label class="a2-f"><span>Message shown to the user</span><textarea id="uwM" rows="3" maxlength="600" placeholder="Withdrawals are not available on your account right now. Please contact support.">${esc(j.msg || "")}</textarea></label>
+        <div class="a2-f"><span>Banner image (optional)</span><div class="a2-btns" style="margin:4px 0 0"><label class="a2-b sm" for="uwI">Choose image</label><input id="uwI" type="file" accept="image/*" hidden><button type="button" class="a2-b sm" id="uwIx" ${j.img ? "" : "hidden"}>Remove</button></div><img id="uwIp" alt="" style="${j.img ? "" : "display:none;"}max-width:100%;max-height:140px;border-radius:10px;margin-top:6px" src="${j.img ? esc(j.img) : ""}"></div>
         ${fld("Max per withdrawal (USDT, 0 = no limit)", "uwR", j.maxReq || 0, {min: 0, step: "0.01"})}
-        ${fld("Max per 24 hours (USDT, 0 = no limit)", "uwD", j.maxDay || 0, {min: 0, step: "0.01"})}
-        <p class="a2-hint">Withdrawn in the last 24 hours: ${(+j.usedDay || 0).toFixed(2)} USDT</p>
+
+
         <div class="a2-btns"><button class="a2-b" id="uwSave">Save withdrawal settings</button>${j.fp ? `<button class="a2-b" id="uwFp">Reset Fund Password</button>` : ""}</div>`;
-      box.querySelector("#uwSave").onclick = async () => { try { draw(await Cloud.call("admin/wdctl", {uid: id, set: {stop: box.querySelector("#uwS").checked, msg: box.querySelector("#uwM").value.trim(), maxReq: +box.querySelector("#uwR").value || 0, maxDay: +box.querySelector("#uwD").value || 0}})); toast("Withdrawal settings saved", "ok"); } catch (e){ if (!e.cancel) toast(e.message, "bad"); } };
+      let IMGV;   /* undefined = keep the saved banner */
+      const ip = box.querySelector("#uwIp"), ix = box.querySelector("#uwIx");
+      box.querySelector("#uwI").onchange = e => { const f = e.target.files[0]; e.target.value = ""; if (!f) return; const u = URL.createObjectURL(f), im = new Image(); im.onload = () => { const k = Math.min(1, 1000 / Math.max(im.width, im.height)), c = document.createElement("canvas"); c.width = Math.round(im.width * k); c.height = Math.round(im.height * k); c.getContext("2d").drawImage(im, 0, 0, c.width, c.height); URL.revokeObjectURL(u); let q = .82, d = c.toDataURL("image/jpeg", q); while (d.length > 650000 && q > .3){ q -= .12; d = c.toDataURL("image/jpeg", q); } IMGV = d; ip.src = d; ip.style.display = ""; ix.hidden = false; }; im.src = u; };
+      ix.onclick = () => { IMGV = ""; ip.removeAttribute("src"); ip.style.display = "none"; ix.hidden = true; };
+      box.querySelector("#uwSave").onclick = async () => { try { draw(await Cloud.call("admin/wdctl", {uid: id, set: {stop: box.querySelector("#uwS").checked, title: box.querySelector("#uwT").value.trim(), msg: box.querySelector("#uwM").value.trim(), img: IMGV, maxReq: +box.querySelector("#uwR").value || 0}})); toast("Withdrawal settings saved", "ok"); } catch (e){ if (!e.cancel) toast(e.message, "bad"); } };
       const f = box.querySelector("#uwFp"); if (f) f.onclick = () => X.confirmSheet("Reset Fund Password?", "", "Only when you checked it is really the user. They set a new one on their next withdrawal. Withdrawals are paused for 24 hours.", "Reset", "dng", async () => { try { draw(await Cloud.call("admin/wdctl", {uid: id, resetFp: true})); toast("Fund Password reset", "ok"); } catch (e){ if (!e.cancel) toast(e.message, "bad"); } });
     };
     Cloud.call("admin/wdctl", {uid: id}).then(draw).catch(e => { box.innerHTML = `<p class="a2-hint">${esc(e.message || "Could not load")}</p>`; });
@@ -314,12 +324,64 @@ function supChat(no){
       r.querySelector("#spC").onsubmit = async e => {
         e.preventDefault(); const text = ta.value.trim(), imgs = pk.get(); if (!text && !imgs.length) return;
         const b = r.querySelector(".sp-send"); b.disabled = true;
-        try { await Cloud.call("admin/support/send", {no: +no, text, imgs}); ta.value = ""; ta.style.height = ""; pk.clear(); await load(true); }
+        try { await S.sendAll("admin/support/send", {no: +no}, text, imgs); ta.value = ""; ta.style.height = ""; pk.clear(); await load(true); }
         catch (x){ toast(x.message || "Could not send", "bad"); } finally { b.disabled = false; }
       };
       load(); T = setInterval(() => { if (!document.hidden) load(); }, 7000);
     }};
 }
+
+/* ======================= v8.6 KYC (backend/eng_kyc.js): optional identity checks =======================
+   #/admin/kyc          Pending / Approved / Rejected with the user's email
+   #/admin/kyc/<uid>    details + document photos + selfie, Approve or Reject with a reason (the user gets a notification) */
+TIPS.kyc = ["KYC", "<p>KYC is optional: users can deposit and withdraw without it. When a user sends their ID you get a notification. Open the request, check the photos match the details, then Approve or Reject with a reason the user will see.</p>"];
+const kycList = () => ({title: "KYC", noMode: true, layout: "c2",
+  html: card(secH(I("shield", 18), "Identity checks", "kyc"), `<div class="chips" id="kyT" role="tablist">${[["pending", "Pending"], ["verified", "Approved"], ["rejected", "Rejected"]].map(([k, n], i) => `<button type="button" role="tab" data-k="${k}" class="${i ? "" : "on"}">${n}</button>`).join("")}</div><div id="kyL" style="margin-top:10px"><p class="a2-hint">Loading…</p></div>`, "s2"),
+  mount(r){
+    const L = r.querySelector("#kyL"); let cur = "pending";
+    const load = async () => { try { const j = await Cloud.call("admin/kyc/list", {st: cur});
+      L.innerHTML = j.list.length ? j.list.map(k => `<a class="a4-ref" href="#/admin/kyc/${esc(k.uid)}" style="text-decoration:none;color:inherit"><div class="a4-m"><b>${esc(k.name)} ${cur === "pending" ? pill("Pending", "warn") : cur === "verified" ? pill("Approved", "up") : pill("Rejected", "down")}</b><small>${esc(k.email || "")} · ${esc(k.nick || "")}</small><small>${esc(k.doc)} · ${esc(k.country)} · sent ${esc(fdt(k.t))}${k.note ? " · " + esc(k.note) : ""}</small></div><span>${I("chev", 16)}</span></a>`).join("") : empty("Nothing here."); }
+      catch (e){ L.innerHTML = empty(esc(e.message || "Could not load")); } };
+    r.querySelector("#kyT").onclick = e => { const b = e.target.closest("[data-k]"); if (!b) return; cur = b.dataset.k; r.querySelectorAll("#kyT button").forEach(x => x.classList.toggle("on", x === b)); load(); };
+    load();
+  }});
+const kycOne = uid => ({title: "KYC request", back: "#/admin/kyc", noMode: true, layout: "c2",
+  html: `<section class="a2-card s2"><div id="kyD"><p class="a2-hint">Loading…</p></div></section>`,
+  mount(r){
+    const D = r.querySelector("#kyD");
+    const ph = (src, t) => src ? `<figure style="margin:0"><figcaption class="a2-hint" style="margin:6px 0">${t}</figcaption><a href="${esc(src)}" download="kyc-${t.toLowerCase().replace(/\s+/g, "-")}.jpg"><img src="${esc(src)}" alt="${t}" style="width:100%;max-height:340px;object-fit:contain;border-radius:10px;background:#000"></a></figure>` : "";
+    Cloud.call("admin/kyc/get", {uid}).then(({kyc: k}) => {
+      D.innerHTML = `${secH(I("shield", 18), k.name)}
+        <div class="a4-ref"><div class="a4-m"><b>${esc(k.nick || "")} <a href="#/admin/user/${esc(k.uid)}" class="a2-b sm" style="margin-left:6px">Open user</a></b><small style="user-select:all">${esc(k.email || "")}</small><small>Date of birth ${esc(k.dob)} · ${esc(k.country)} · ${esc(k.doc)}</small><small>Sent ${esc(fdt(k.t))}${k.rt ? " · reviewed " + esc(fdt(k.rt)) : ""} · status ${esc(k.st)}${k.note ? " · " + esc(k.note) : ""}</small></div></div>
+        ${ph(k.front, "Document front")}${ph(k.back, "Document back")}${ph(k.selfie, "Selfie")}
+        ${k.st === "pending" ? `<label class="a2-f" style="margin-top:10px"><span>Reason if rejected (the user sees it)</span><input id="kyN" type="text" maxlength="300" placeholder="Photo is blurry, please send a clear photo of all four corners"></label>
+        <div class="a2-btns"><button class="a2-b pri" id="kyOk">${I("check", 16)} Approve</button><button class="a2-b dng" id="kyNo">Reject</button></div>` : ""}`;
+      const go = async ok => { try { await Cloud.call("admin/kyc/decide", {uid, ok, note: (r.querySelector("#kyN") || {}).value || ""}); toast(ok ? "KYC approved" : "KYC rejected", "ok"); location.hash = "#/admin/kyc"; } catch (e){ toast(e.message, "bad"); } };
+      const a = r.querySelector("#kyOk"), b = r.querySelector("#kyNo"); if (a) a.onclick = () => go(true); if (b) b.onclick = () => go(false);
+    }).catch(e => { D.innerHTML = empty(esc(e.message || "Could not load")); });
+  }});
+V.kyc = p => p ? kycOne(String(p)) : kycList();
+/* v8.6 Settings: the admin changes their own login email and password (server asks the password + Fund Password) */
+if (V.settings){ const s0 = V.settings; V.settings = (...x) => {
+  const s = s0(...x); if (!window.Cloud || !Cloud.on) return s;
+  s.html += card(secH(I("shield", 18), "Your admin login"),
+    `<p class="a2-hint">Only you can change these. Every change asks your Fund Password.</p>` +
+    fld("New email", "a4em", "", {type: "email", max: 120, ph: "new@email.com"}) + fld("Current password", "a4ep", "", {type: "password", max: 128, ph: "To confirm the email change"}) +
+    `<button class="a2-b" id="a4es">Change email</button>` +
+    fld("Current password", "a4po", "", {type: "password", max: 128, ph: "Current password"}) + fld("New password", "a4pn", "", {type: "password", max: 128, ph: "Letters, numbers and a symbol"}) +
+    `<button class="a2-b" id="a4ps">Change password</button>`);
+  const m = s.mount; s.mount = r => { if (m) m(r);
+    const q = k => r.querySelector(k), v = k => (q(k) || {}).value || "";
+    const run = async (b, fn) => { b.disabled = true; try { await fn(); } catch (e) { if (!e.cancel) toast(e.message || "Could not save", "bad"); } b.disabled = false; };
+    q("#a4es") && (q("#a4es").onclick = e => run(e.target, async () => {
+      const em = v("#a4em").trim().toLowerCase(); if (window.EMAIL_OK && !EMAIL_OK(em)) throw new Error("Enter a valid email address");
+      await Cloud.call("auth/email", {email: em, pass: v("#a4ep")}); toast("Email changed. Use it at your next sign in.", "ok"); q("#a4em").value = q("#a4ep").value = ""; }));
+    q("#a4ps") && (q("#a4ps").onclick = e => run(e.target, async () => {
+      const pe = window.PASS_ERR && PASS_ERR(v("#a4pn")); if (pe) throw new Error(pe);
+      await Cloud.call("auth/password", {old: v("#a4po"), pass: v("#a4pn")}); toast("Password changed", "ok"); q("#a4po").value = q("#a4pn").value = ""; }));
+  };
+  return s;
+}; }
 V.support = p => /^\d{4}$/.test(String(p || "")) ? supChat(String(p)) : supList();
 /* floating support button for admins on every page (app and admin), with the unread count */
 (function fab(){

@@ -240,6 +240,15 @@ const U = window.U, esc = U.esc, ic = U.ic, S = () => U.store.s;
 const KK = "nt_kyc", REVIEW_MS = 20000;
 const rd = () => { try { return JSON.parse(localStorage.getItem(KK) || "null") || {status:"none"}; } catch(e){ return {status:"none"}; } };
 const wr = v => { try { localStorage.setItem(KK, JSON.stringify(v)); } catch(e){} };
+/* v8.6 Real accounts: KYC lives on the server (backend/eng_kyc.js, optional); the local copy only mirrors it */
+const srvOn = () => { try { return !!(window.Cloud && Cloud.on && Cloud.token && Cloud.token()); } catch(e){ return false; } };
+const MAPK = {pending: "review", verified: "verified", rejected: "rejected", none: "none"};
+async function pullKyc(){
+  if (!srvOn()) return;
+  try { const j = await Cloud.call("kyc/state", {}), cur = rd(), st = MAPK[j.st] || "none";
+    if (st !== cur.status || (j.note || "") !== (cur.reason || "")){ wr(Object.assign({}, cur, {status: st, reason: j.note || "", at: j.t || cur.at, doc: j.doc || cur.doc, country: j.country || cur.country, name: j.name || cur.name})); refreshBadges(); } } catch(e){}
+}
+setTimeout(pullKyc, 2500); document.addEventListener("visibilitychange", () => { if (!document.hidden) pullKyc(); });
 function kyc(){
   const k = rd();
   /* v7.6.5: a submission stays "Under review" until the admin approves or rejects it in Admin > Requests (js/nlink.js ADMK) */
@@ -270,7 +279,7 @@ function openKyc(){
     const d = DOCS.find(x => x[0] === st.doc), s = st.step;
     let body = "", ok = true;
     if (s === 0){
-      body = `<p class="kyc-p">Enter your details exactly as they appear on your ID.</p>
+      body = `<p class="kyc-p">Verification is optional: you can deposit and withdraw without it. Enter your details exactly as they appear on your ID.</p>
         <label class="kyc-l">Country / region<select id="kc">${COUNTRIES.map(c => `<option ${c === st.country ? "selected" : ""}>${c}</option>`).join("")}</select></label>
         <label class="kyc-l">Full name<input id="kn" type="text" autocomplete="off" placeholder="As on your document" value="${esc(st.name)}"></label>
         <label class="kyc-l">Date of birth<input id="kd" type="date" max="${new Date(Date.now() - 18 * 365.25 * 864e5).toISOString().slice(0, 10)}" value="${st.dob}"></label>`;
@@ -308,7 +317,9 @@ function openKyc(){
       nx.disabled = true; nx.textContent = "Submitting…";
       const shrink = f => new Promise(res => { if (!f || !f.url) return res(""); const im = new Image(); im.onload = () => { try { const k = Math.min(1, 720 / Math.max(im.width, im.height, 1)), c = document.createElement("canvas"); c.width = Math.max(1, Math.round(im.width * k)); c.height = Math.max(1, Math.round(im.height * k)); c.getContext("2d").drawImage(im, 0, 0, c.width, c.height); res(c.toDataURL("image/jpeg", .72)); } catch(e){ res(""); } }; im.onerror = () => res(""); im.src = f.url; });
       const [front, back, selfie] = await Promise.all([shrink(st.front), d[2] ? shrink(st.back) : "", shrink(st.selfie)]);
-      let req = null; try { req = window.ADMK ? ADMK.submit({fullName:st.name.trim(), dob:st.dob, country:st.country, doc:d[1], imgs:{front, back, selfie}}) : null; } catch(e){}
+      let req = null;
+      if (srvOn()){ try { await Cloud.call("kyc/submit", {name: st.name.trim(), dob: st.dob, country: st.country, doc: d[1], front, back, selfie}); } catch(e){ nx.disabled = false; nx.textContent = "Submit"; U.toast(e.message || "Could not submit. Please try again.", "bad"); return; } }
+      else { try { req = window.ADMK ? ADMK.submit({fullName:st.name.trim(), dob:st.dob, country:st.country, doc:d[1], imgs:{front, back, selfie}}) : null; } catch(e){} }
       wr({status:"review", at:Date.now(), country:st.country, name:st.name.trim(), doc:d[1], uid:req ? req.uid : "", req:req ? req.id : ""}); close(); U.buzz && U.buzz("open");
       refreshBadges(); statusSheet(kyc());
     };
@@ -318,7 +329,7 @@ function openKyc(){
 function statusSheet(k){
   if (k.status === "review"){
     U.sheet("Verification", `<div class="kyc-rv"><span class="kyc-spin"></span><h3>Under review</h3><p>We are checking your documents. You will get a notification as soon as the review is complete.</p><b class="num" id="kcd">${esc(U.dateStr(k.at || Date.now()))}</b></div>`, el => {
-      const t = setInterval(() => { const c = kyc(), e = el.querySelector("#kcd");
+      let n = 0; const t = setInterval(() => { if (++n % 10 === 0) pullKyc(); const c = kyc(), e = el.querySelector("#kcd");
         if (!e || !document.body.contains(el)){ clearInterval(t); return; }
         if (c.status !== "review"){ clearInterval(t); statusSheet(c); refreshBadges(); } }, 1000);
     });

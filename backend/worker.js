@@ -2,11 +2,11 @@
    v7.9 security headers on every response (OWASP: CSP, HSTS, no framing, no MIME sniffing, no referrer leaks, locked browser features). */
 import {handleApi, cleanup, scanDeposits, runCrons} from "./api.js";
 
-/* scripts: own files only, plus the two pinned CDNs the app loads on demand (QR reader, ethers for admin), blob: (admin code,
+/* scripts: own files only (QR reader and ethers for admin are in js/vendor/), blob: (admin code,
    js/admload.js) and WebAssembly (3D race decoder). No inline scripts and no eval in the app. */
 const CSP = [
   "default-src 'self'",
-  "script-src 'self' 'wasm-unsafe-eval' blob: https://cdn.jsdelivr.net https://unpkg.com",
+  "script-src 'self' 'wasm-unsafe-eval' blob:",   /* v8.6 no CDN scripts: QR reader and ethers are in js/vendor/ */
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
   "font-src 'self' data: https://fonts.gstatic.com",
   "img-src 'self' data: blob: https:",

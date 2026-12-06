@@ -58,6 +58,8 @@ The setup command (step 3) also creates the Worker secret **SEED_KEY** (a random
 - Keep it. If SEED_KEY is ever deleted or changed, the server can no longer read the seed: enter the seed phrase again in **HD Wallet**.
 - To set it by hand: `npx wrangler secret put SEED_KEY` and paste 64 random hex characters.
 - Optional: a free TronGrid API key makes TRON deposits more reliable: `npx wrangler secret put TRONGRID_KEY`.
+- Optional, stronger password storage: `npx wrangler secret put PASS_PEPPER` and paste 64 random hex characters. Passwords and Fund Passwords are then mixed with this secret before hashing, so a copy of the database alone can't be used to guess them. Set it once, before users sign up, and never change or delete it (every password made after it would stop working). Older passwords are upgraded at the next sign in.
+- The admin signs in with email + password + the admin's 6-digit Fund Password (once one is set in Security). Seed, private keys, sweeps, withdrawals, credits and password resets also ask it.
 
 1. Admin panel → **HD Wallet** → connect your wallet:
    - **Seed phrase** (12 or 24 words): stored encrypted on the server. The server can then pay withdrawals automatically and move deposits to your own address. Use a new wallet only for this site.

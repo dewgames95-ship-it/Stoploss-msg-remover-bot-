@@ -268,7 +268,7 @@ try {
   await go("admin/wdctl", {uid: "u9", set: {stop: true, msg: "Contact support about KYC", maxReq: 100, maxDay: 300}, fundpass: "739204"}, a9).catch(e => ok(/Fund Password/i.test(e.message), "admin wdctl asks the admin Fund Password -> " + e.message));
   await DB.prepare("INSERT OR REPLACE INTO wd_ctl (uid, stop, msg, max_req, max_day, t) VALUES ('u9', 1, 'Contact support about KYC', 100, 300, ?)").bind(Date.now()).run();
   const ws = await go("auth/wdstate", {});
-  ok(ws.stop && ws.msg === "Contact support about KYC" && ws.maxReq === 100 && ws.maxDay === 300 && ws.fp, "withdraw state shows stop, message, limits " + JSON.stringify(ws));
+  ok(ws.stop && ws.msg === "Contact support about KYC" && ws.maxReq === 100 && ws.maxDay === undefined && ws.fp, "withdraw state shows stop, message, limits " + JSON.stringify(ws));
   ok(await code(() => go("wallet/hdw/withdraw", {coin: "USDT", net: "bsc", addr: "0x" + "1".repeat(40), amount: 10, fundpass: "739204"})) === 403, "stopped user can't withdraw (403)");
   /* delete account (the password rate limit was used up by the Fund Password steps above) */
   await DB.prepare("DELETE FROM attempts WHERE key = ?").bind("pw:u9").run();
@@ -298,6 +298,30 @@ try {
   ok(!nt || nt.n >= 1, "admin got an in-app notification");
   await go("support/close", {no: t2.no}); ok((await go("support/get", {no: t2.no})).ticket.st === "closed", "user closes a ticket");
   await go("support/send", {no: t2.no, text: "One more question"}); ok((await go("support/get", {no: t2.no})).ticket.st === "open", "a new message opens it again");
+  /* v8.6 password rules */
+  ok(CTX.passErr("abc12345") && CTX.passErr("abcdefg@") && CTX.passErr("1234567@") && !CTX.passErr("abc123@x"), "password needs letters, a number and a symbol");
+  /* v8.6 admin security */
+  const a8 = {id: "a8", role: "admin", name: "A8", pass: ph, th: "t8"};
+  await DB.prepare("INSERT OR IGNORE INTO users (id, email, name, pass, role, created, updated) VALUES ('a8', 'a8@test.local', 'A8', ?, 'admin', 0, 0)").bind(ph).run();
+  await DB.prepare("DELETE FROM attempts").run();
+  ok(await code(() => go("admin/wdctl", {uid: "a8", resetFp: true, fundpass: "739204"}, a9)) >= 403, "an admin can't reset another admin's Fund Password");
+  await DB.prepare("INSERT OR REPLACE INTO acct (uid, fp) VALUES ('a9', ?)").bind(await CTX.hashPass("739204")).run().catch(() => {});
+  await DB.prepare("DELETE FROM attempts").run();
+  await throws(() => go("admin/setpass", {uid: "a8", pass: "Newpass@123", fundpass: "739204"}, a9), /Another admin/i, "admin/setpass refuses another admin");
+  await throws(() => go("admin/hdw/key", {}, a9), /Fund Password/i, "seed/key view needs the admin Fund Password");
+  await throws(() => go("admin/hdw/sweep", {}, a9), /Fund Password/i, "sweep needs the admin Fund Password");
+  await throws(() => go("auth/email", {email: "new@test.local", pass: "secret123"}, a9), /Fund Password/i, "admin email change needs the Fund Password");
+  ok((await go("auth/email", {email: "a9new@test.local", pass: "secret123", fundpass: "739204"}, a9)).email === "a9new@test.local", "admin changes own email with password + Fund Password");
+  ok(await code(() => go("auth/email", {email: "x@test.local", pass: "secret123", fundpass: "739204"}, u9)) === 403, "users can't use the admin email route");
+  /* v8.6 KYC */
+  await DB.prepare("DELETE FROM attempts").run();
+  await throws(() => go("kyc/submit", {name: "U Nine", dob: "1990-01-01", country: "India", doc: "Passport"}), /photos/i, "KYC needs photos");
+  ok((await go("kyc/submit", {name: "U Nine", dob: "1990-01-01", country: "India", doc: "Passport", front: img, selfie: img})).st === "pending", "KYC submitted");
+  await throws(() => go("kyc/submit", {name: "U Nine", dob: "1990-01-01", country: "India", doc: "Passport", front: img, selfie: img}), /under review/i, "no second KYC while pending");
+  ok((await go("admin/kyc/list", {}, a9)).list.some(k => k.uid === "u9"), "admin sees the pending KYC");
+  ok(await code(() => go("admin/kyc/list", {}, u9)) === 403, "users can't list KYC");
+  await throws(() => go("admin/kyc/decide", {uid: "u9", ok: false}, a9), /reason/i, "reject needs a reason");
+  await go("admin/kyc/decide", {uid: "u9", ok: true}, a9); ok((await go("kyc/state", {})).st === "verified", "KYC approved");
 }
 
 console.log(`money: ${pass}/${pass + fail} passed`);
