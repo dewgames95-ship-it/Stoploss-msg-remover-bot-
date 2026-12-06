@@ -16,9 +16,11 @@ function soundBtn(v){
     });
     ph.appendChild(b);
   }
-  const paint = () => { b.innerHTML = SPK(soundOn) + `<span>${soundOn ? "Sound on" : "Tap for sound"}</span>`; b.setAttribute("aria-pressed", String(soundOn)); b.setAttribute("aria-label", soundOn ? "Turn game sound off" : "Turn game sound on"); };
+  const paint = () => { b.innerHTML = SPK(soundOn) + `<span>${NTT.h(soundOn ? "rc.on" : "rc.tap")}</span>`; b.setAttribute("aria-pressed", String(soundOn)); b.setAttribute("aria-label", NTT(soundOn ? "rc.off.aria" : "rc.on.aria")); };
+  b.__paint = paint;
   paint();
 }
+document.addEventListener("nt-lang", () => document.querySelectorAll(".rc-snd").forEach(b => b.__paint && b.__paint()));
 NT.def("racer", {
   title: "Money Game",
   dur: 15100,

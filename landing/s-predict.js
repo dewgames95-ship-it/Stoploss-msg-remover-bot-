@@ -1,32 +1,32 @@
 {
 const {ic, fmt, sgn, coin, ease, rng, nav, strip} = NT.ui;
 const MK = [
-  {c: "btc", q: "BTC above $100,000 on Dec 31?", p: 62, vol: "$2.4M Vol.", end: "Ends in 24d 6h"},
-  {c: "eth", q: "ETH above $4,000 this month?", p: 41, vol: "$1.1M Vol.", end: "Ends in 9d 3h"},
-  {c: "sol", q: "SOL above $250 by Friday?", p: 27, vol: "$640K Vol.", end: "Ends in 2d 11h"}
+  {c: "btc", k: 1, p: 62},
+  {c: "eth", k: 2, p: 41},
+  {c: "sol", k: 3, p: 27}
 ];
-const card = (m, i) => `<div class="pr-card" data-i="${i}"><div class="pr-top">${coin(m.c, 32)}<div class="pr-q">${m.q}</div><div class="pr-pct"><span data-pc>${m.p}%</span><small>chance</small></div></div>
-<div class="pr-yn"><span class="y">Yes <span data-y>${m.p}</span>&cent;</span><span class="n">No <span data-n>${100 - m.p}</span>&cent;</span></div>
-<div class="pr-meta"><span>${m.vol}</span><span>${ic("clock", 12, 2)}${m.end}</span></div></div>`;
+const card = (m, i) => `<div class="pr-card" data-i="${i}"><div class="pr-top">${coin(m.c, 32)}<div class="pr-q">${NTT.h("pd.q" + m.k)}</div><div class="pr-pct"><span data-pc>${m.p}%</span><small>${NTT.h("pd.chance")}</small></div></div>
+<div class="pr-yn"><span class="y">${NTT.h("pd.yes")} <span data-y>${m.p}</span>&cent;</span><span class="n">${NTT.h("pd.no")} <span data-n>${100 - m.p}</span>&cent;</span></div>
+<div class="pr-meta"><span>${NTT.h("pd.v" + m.k)}</span><span>${ic("clock", 12, 2)}${NTT.h("pd.e" + m.k)}</span></div></div>`;
 
 NT.def("predict", {
   title: "Prediction markets", dur: 13000,
-  html: () => `${strip([["Up / Down"], ["CFD Trade"], ["Prediction", true], ["Money Game", true]], 2)}
-<div class="pr-sub"><span class="on">Markets</span><span>Leaderboard</span><span>Copy</span><span>Portfolio</span><span>Profile</span></div>
-<div class="pr-bal"><div class="l"><small>Prediction balance</small><div class="row"><span class="live">Live</span><span class="fee">0% fee</span></div><b data-bal>$1,000.00</b></div><span class="pr-ib">${ic("bell", 18, 1.8)}</span><span class="pr-demo">Demo ${ic("chev", 14, 2.4)}</span><span class="pr-plus">${ic("plus", 18, 2.6)}</span></div>
-<div class="pr-chips"><span class="on">${ic("fire", 14, 1.8)}Hot</span><span>Live</span><span>${ic("clock", 13, 2)}Ending in 1h</span><span>Crypto</span></div>
+  html: () => `${strip([[NTT.h("app.updown")], [NTT.h("app.cfd")], [NTT.h("app.prediction"), true], [NTT.h("app.moneygame"), true]], 2)}
+<div class="pr-sub"><span class="on">${NTT.h("pd.markets")}</span><span>${NTT.h("pd.leader")}</span><span>${NTT.h("pd.copy")}</span><span>${NTT.h("pd.portfolio")}</span><span>${NTT.h("pd.profile")}</span></div>
+<div class="pr-bal"><div class="l"><small>${NTT.h("pd.bal")}</small><div class="row"><span class="live">${NTT.h("pd.live")}</span><span class="fee">${NTT.h("m.fee0")}</span></div><b data-bal>$1,000.00</b></div><span class="pr-ib">${ic("bell", 18, 1.8)}</span><span class="pr-demo">${NTT.h("mode.demo")} ${ic("chev", 14, 2.4)}</span><span class="pr-plus">${ic("plus", 18, 2.6)}</span></div>
+<div class="pr-chips"><span class="on">${ic("fire", 14, 1.8)}${NTT.h("pd.hot")}</span><span>${NTT.h("pd.live")}</span><span>${ic("clock", 13, 2)}${NTT.h("pd.ending")}</span><span>${NTT.h("pd.crypto")}</span></div>
 <div class="pr-list">${MK.map(card).join("")}</div>
 ${nav("")}
 <div class="pr-det">
- <div class="pr-dh"><span class="bk">${ic("chevr", 22, 2.2)}</span>Market</div>
+ <div class="pr-dh"><span class="bk">${ic("chevr", 22, 2.2)}</span>${NTT.h("pd.market")}</div>
  <div class="pr-db">
-  <div class="pr-dt">${coin("btc", 36)}<div class="pr-q">${MK[0].q}</div></div>
-  <div class="pr-big"><b data-big>62%</b><span>chance</span><em class="up" data-chg>+1.8%</em></div>
+  <div class="pr-dt">${coin("btc", 36)}<div class="pr-q">${NTT.h("pd.q1")}</div></div>
+  <div class="pr-big"><b data-big>62%</b><span>${NTT.h("pd.chance")}</span><em class="up" data-chg>+1.8%</em></div>
   <canvas class="pr-cv"></canvas>
-  <div class="pr-yesno"><div class="y">Yes <b data-dy>62&cent;</b></div><div class="n">No <b data-dn>38&cent;</b></div></div>
+  <div class="pr-yesno"><div class="y">${NTT.h("pd.yes")} <b data-dy>62&cent;</b></div><div class="n">${NTT.h("pd.no")} <b data-dn>38&cent;</b></div></div>
   <div class="pr-pos" data-pos></div>
  </div>
- <div class="pr-buy"><span class="nt-btn up" data-by>Buy Yes</span><span class="nt-btn dn">Buy No</span></div>
+ <div class="pr-buy"><span class="nt-btn up" data-by>${NTT.h("pd.buyyes")}</span><span class="nt-btn dn">${NTT.h("pd.buyno")}</span></div>
 </div>`,
   run: async S => {
     const R = rng(11);
@@ -82,13 +82,13 @@ ${nav("")}
     await S.wait(1500);
     // ---- Buy Yes ----
     await S.tap("[data-by]");
-    const sh = S.sheet("Buy Yes", `<div class="pr-sh-l">Amount (USDT)</div><div class="pr-sh-in"><span data-amt></span><i>USDT</i></div>
+    const sh = S.sheet(NTT.h("pd.buyyes"), `<div class="pr-sh-l">${NTT.h("pd.amount")}</div><div class="pr-sh-in"><span data-amt></span><i>USDT</i></div>
 <div class="pr-sh-ch"><span>10</span><span>25</span><span>50</span><span>100</span></div>
-<div class="pr-sh-r"><span>Avg price</span><b>62&cent;</b></div>
-<div class="pr-sh-r"><span>Shares</span><b data-sh>0.00</b></div>
-<div class="pr-sh-r hi"><span>Potential payout</span><b data-po>0.00 USDT</b></div>
-<div class="pr-sh-r"><span>Fee</span><b>0%</b></div>
-<div class="nt-btn up" data-ok style="margin-top:8px">Confirm</div>`);
+<div class="pr-sh-r"><span>${NTT.h("pd.avg")}</span><b>62&cent;</b></div>
+<div class="pr-sh-r"><span>${NTT.h("pd.shares")}</span><b data-sh>0.00</b></div>
+<div class="pr-sh-r hi"><span>${NTT.h("pd.payout")}</span><b data-po>0.00 USDT</b></div>
+<div class="pr-sh-r"><span>${NTT.h("m.fee")}</span><b>0%</b></div>
+<div class="nt-btn up" data-ok style="margin-top:8px">${NTT.h("m.confirm")}</div>`);
     const upd = () => { const a = parseFloat(sh.querySelector("[data-amt]").textContent) || 0, s = a / .62;
       sh.querySelector("[data-sh]").textContent = fmt(Math.floor(s * 100) / 100); sh.querySelector("[data-po]").textContent = fmt(Math.floor(s * 100) / 100) + " USDT"; };
     S.every(60, upd);
@@ -99,8 +99,8 @@ ${nav("")}
     // ---- confirm ----
     await S.tap(sh.querySelector("[data-ok]"));
     S.closeSheet();
-    S.toast("Bought 80.64 Yes shares");
-    S.q("[data-pos]").innerHTML = `<h4>Your position</h4><div class="pr-prow nt-in"><div class="l"><b>Yes &middot; 80.64 shares</b>Avg 62&cent; &middot; Cost 50.00 USDT</div><div class="r">Value<b data-val>50.00</b><i class="up" data-pnl>+0.00</i></div></div>`;
+    S.toast(NTT.h("pd.bought", {n: "80.64"}));
+    S.q("[data-pos]").innerHTML = `<h4>${NTT.h("pd.pos")}</h4><div class="pr-prow nt-in"><div class="l"><b>${NTT.h("pd.posl", {n: "80.64"})}</b>${NTT.h("pd.posr", {p: 62, c: "50.00"})}</div><div class="r">${NTT.h("pd.value")}<b data-val>50.00</b><i class="up" data-pnl>+0.00</i></div></div>`;
     const val = S.q("[data-val]"), pnl = S.q("[data-pnl]");
     const setVal = x => { val.textContent = fmt(x); pnl.textContent = sgn(x - 50); pnl.className = x >= 50 ? "up" : "dn"; };
     await S.wait(600);
@@ -120,10 +120,10 @@ ${nav("")}
     // ---- resolved ----
     extra.push(74);
     await S.tween(450, t => { const x = 74 + 26 * t; extra[extra.length - 1] = x; setOdds(x); S.q("[data-chg]").textContent = "+" + (x - 60.2).toFixed(1) + "%"; draw(); });
-    const ban = document.createElement("div"); ban.className = "pr-res nt-pop"; ban.innerHTML = `${ic("check", 26, 3)}<div>Resolved: YES<small>BTC closed above $100,000</small></div>`;
+    const ban = document.createElement("div"); ban.className = "pr-res nt-pop"; ban.innerHTML = `${ic("check", 26, 3)}<div>${NTT.h("pd.res")}<small>${NTT.h("pd.res2")}</small></div>`;
     S.q(".pr-det").appendChild(ban);
     S.count(val, 74 * .8064, 80.64, 600); S.at(620, () => setVal(80.64));
-    S.toast("You won +30.64 USDT", "ok", 2400);
+    S.toast(NTT.h("ud.won", {a: "30.64"}), "ok", 2400);
     await S.wait(2800);
   }
 });
