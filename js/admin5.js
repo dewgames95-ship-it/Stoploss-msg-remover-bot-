@@ -130,4 +130,7 @@ function activity(uid){
     }).catch(e => { box.innerHTML = empty(esc((e && e.message) || "Could not load")); });
   }};
 }
+/* v8.7 a team member never sees the owner-only payment mode switches on Settings (the server ignores them anyway) */
+if (X.V.settings){ const s0 = X.V.settings; X.V.settings = (...a) => { const o = s0(...a); if (!isStaff() || !o || !o.mount) return o; const m = o.mount;
+  o.mount = function(r){ const out = m.apply(this, arguments); const t = r.querySelector("#a2ap"); const c = t && t.closest(".a2-card"); if (c) c.remove(); return out; }; return o; }; }
 })();

@@ -38,6 +38,12 @@ const isCustom = id => { const c = rd().sec; return !!(c && Array.isArray(c[id])
 const items = id => { const c = rd().sec; return c && Array.isArray(c[id]) ? c[id].slice() : defItems(id); };
 function save(id, list){ const c = JSON.parse(JSON.stringify(rd())); c.sec = c.sec || {}; c.sec[id] = list; c.t = Date.now(); const ok = wr(c); return ok; }
 function reset(id){ const c = JSON.parse(JSON.stringify(rd())); if (c.sec) delete c.sec[id]; wr(c); }
+/* v8.7 language banners: a custom item may carry lang ("" / missing = all languages, or a code from I18N.LANGS). For the current language the items of that
+   language are shown; when there are none, the "all languages" items are shown. Built-in slides have no lang (= all languages). */
+const curLang = () => { try { return (window.I18N && I18N.lang) || localStorage.getItem("nt.lang") || "en"; } catch { return "en"; } };
+const langOf = it => (it && typeof it.lang === "string") ? it.lang : "";
+const forLang = (list, lg = curLang()) => { const own = list.filter(it => langOf(it) === lg); return own.length ? own : list.filter(it => !langOf(it)); };
+const hasLang = () => { const c = rd().sec; return !!c && Object.keys(c).some(k => Array.isArray(c[k]) && c[k].some(it => langOf(it))); };
 const hexOk = v => /^#[0-9a-f]{6}$/i.test(String(v || ""));
 const safeImg = s => /^data:image\/(png|jpe?g|webp|gif);base64,[A-Za-z0-9+/=]+$/i.test(s) || /^https:\/\/[^\s"'<>()]+$/i.test(s);
 const safeLink = s => /^#\/[\w\-/?=&.%]*$/.test(s) || /^https:\/\/[^\s"'<>]+$/i.test(s);
@@ -92,7 +98,7 @@ function hydrateAnchor(view, sec, list){
   tr.style.setProperty("--bnx-h", Math.round((tr.clientWidth || 360) / sec.ar) + "px");
   controller(tr, w, sec);
 }
-let queued = false;
+let queued = false, doneLang = "";
 function apply(){
   queued = false;
   const view = document.getElementById("view"); if (!view) return;
@@ -101,7 +107,9 @@ function apply(){
   SECS.forEach(sec => {
     if (r.n !== sec.r || !Array.isArray(c[sec.id])) return;
     if (sec.exact && r.rest.length) return;
-    const list = c[sec.id].filter(it => it && (it.b != null ? (DEF[sec.id] || [])[it.b] : (it.t || it.s || it.img)));
+    const all = c[sec.id].filter(it => it && (it.b != null ? (DEF[sec.id] || [])[it.b] : (it.t || it.s || it.img)));
+    const list = forLang(all); doneLang = curLang();
+    if (!list.length && all.length) return;   /* only other-language banners exist: keep the page's own slides */
     try { sec.tr ? hydrateTrack(view, sec, list) : hydrateAnchor(view, sec, list); } catch (e) { console.error(e); }
   });
 }
@@ -109,6 +117,8 @@ const sched = () => { if (queued) return; queued = true; requestAnimationFrame(a
 function boot(){ const v = document.getElementById("view"); if (!v) return; new MutationObserver(sched).observe(v, {childList: true, subtree: true}); sched(); }
 if (document.readyState === "loading") addEventListener("DOMContentLoaded", boot); else boot();
 addEventListener("hashchange", sched);
+/* language changed: rebuild the page once so its carousel is built for the new language (only when some banner has a language) */
+document.addEventListener("langchange", () => { if (!hasLang() || !doneLang || doneLang === curLang()) return; const r = route(); if (SECS.some(s => s.r === r.n) && window.App && App.route) setTimeout(() => { try { App.route(); } catch (e) {} }, 80); });
 
-window.BANNERS = {SECS, DEF, BGS, items, isCustom, save, reset, cardHtml, defCard, safeImg, safeLink, secOf, defItems};
+window.BANNERS = {SECS, DEF, BGS, items, isCustom, save, reset, cardHtml, defCard, safeImg, safeLink, secOf, defItems, curLang, langOf, forLang};
 })();

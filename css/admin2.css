@@ -290,3 +290,7 @@ kbd{font:600 11px/1 ui-monospace,Menlo,monospace;padding:3px 6px;border-radius:5
 .a2-hpl{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin:4px 0 12px}.a2-hpl button{width:8px;height:8px;border-radius:50%;border:0;padding:0;background:var(--line)}.a2-hpl button.on{background:var(--a2);width:18px;border-radius:4px}
 .a2-hpf{display:flex;align-items:center;gap:8px}.a2-hpf span{flex:1;text-align:center;color:var(--muted);font-size:12px}.a2-hpf .a2-b{min-width:64px;justify-content:center}
 @media (min-width:1024px){.a2-top .a2-mb{display:none!important}}
+.a2-hlp{display:none}@media (min-width:480px){.a2-hlp{display:grid}}
+.a2-dhelp{width:100%;text-align:left;border:0;background:var(--a2-soft);border-radius:12px;margin-bottom:8px;font:inherit;color:inherit;cursor:pointer}
+.a2-pdw .a2-dbtns{display:flex;flex-direction:column;gap:8px;margin-top:14px}.a2-pdw .a2-dbtns .a2-b{height:42px;width:100%;justify-content:center}
+#rpRg.a2-chips,#rpXt.a2-chips{flex-wrap:wrap;overflow:visible}#rpRg .a2-chip,#rpXt .a2-chip{flex:0 0 auto}

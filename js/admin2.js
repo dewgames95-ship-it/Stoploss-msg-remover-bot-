@@ -401,7 +401,7 @@ const SECS = [
   ...((window.Cloud && Cloud.on) ? [{k:"kyc", t:"KYC", i:"shield", d:"Identity checks to approve or reject", tip:"kyc"}] : []),   /* v8.6 (js/admin4.js, backend/eng_kyc.js) */
   ...((window.Cloud && Cloud.on) ? [{k:"support", t:"Support", i:"headset", d:"Tickets from users, replies, Telegram link", tip:"support"}] : []),   /* v8.6 (js/admin4.js, backend/eng_support.js) */
   ...((window.Cloud && Cloud.on) ? [{k:"logs", t:"Logs", i:"inbox", d:"Admin changes, app errors, logins", tip:"logs"}] : []),   /* v8.0 (js/admin4.js, backend/eng_acct.js) */
-  {k:"settings", t:"Settings", i:"cog", d:"Banner, maintenance, announcement", tip:"settings"}
+  {k:"settings", t:"Settings", i:"cog", d:"Payment mode, maintenance banner, your admin login", tip:"settings"}
 ];
 const NAVI = [["", "Overview", "dash"], ["users", "Users", "users"], ["trading", "Trading", "trade"], ["finance", "Finance", "wallet"], ["requests", "Requests", "inbox"]];
 const secOf = p => p[0] === "user" ? "users" : (p[0] === "games" || p[0] === "predict") ? "trading" : (p[0] || "");
@@ -433,6 +433,7 @@ function side(sec){
 function drawer(){
   const f = fin();
   return `<div class="a2-dscrim" data-dclose></div><aside class="a2-drawer" role="dialog" aria-label="Admin menu"><div class="a2-dh">${logoHtml()}<div><b>${appName()}</b><small>Admin panel</small></div><button class="a2-ib" data-dclose aria-label="Close menu">${I("close", 18)}</button></div>
+    <button type="button" class="a2-di a2-dhelp" data-help data-dclose><span class="a2-hi">${I("info", 18)}</span><span><b>Help: what is where</b><small>Every section explained, one by one</small></span>${I("chev", 14)}</button>
     <div class="a2-dl">${SECS.filter(s => !TAB_KEYS.has(s.k) && !PROF_KEYS.has(s.k)).map(s => `<a href="#/admin${s.k ? "/" + s.k : ""}" data-dclose class="a2-di"><span class="a2-hi">${I(s.i, 18)}</span><span><b>${s.t}</b><small>${s.d}</small></span>${I("chev", 14)}</a>`).join("")}</div>
     <div class="a2-dsec">Advanced</div>
     <div class="a2-dadv"><a class="a2-link" href="#/admin/settings" data-dclose>${I("cog", 16)}<span>Auto-pay / auto-credit: ${f.autoPay ? "On" : "Off"} / ${f.autoCredit ? "On" : "Off"} (Settings)</span>${I("chev", 14)}</a></div>
@@ -757,7 +758,7 @@ Pages.admin = (p = []) => {
     const pdr = r.querySelector(".a2-pdr"), openP = on => { if (on){ pdr.hidden = false; requestAnimationFrame(() => pdr.classList.add("show")); } else { pdr.classList.remove("show"); setTimeout(() => { pdr.hidden = true; }, 220); } };
     r.querySelector("[data-prof]").onclick = () => openP(true);
     pdr.querySelectorAll("[data-pclose]").forEach(x => x.addEventListener("click", () => openP(false)));
-    r.querySelector("[data-help]").onclick = () => helpTour(Math.max(0, SECS.findIndex(s => s.k === secOf(p))));
+    r.querySelectorAll("[data-help]").forEach(x => x.onclick = () => helpTour(Math.max(0, SECS.findIndex(s => s.k === secOf(p)))));
     gsOff = bindSearch(r);
     r.addEventListener("click", e => { const t = e.target.closest("[data-ea=adj]"); if (t){ e.preventDefault(); adjustSheet(); } });
     dr.querySelectorAll("[data-dclose]").forEach(x => x.addEventListener("click", () => openD(false)));

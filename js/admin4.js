@@ -96,27 +96,38 @@ function shrink(dataUrl){
     const c = document.createElement("canvas"); c.width = w; c.height = h; const g = c.getContext("2d"); g.fillStyle = "#000"; g.fillRect(0, 0, w, h); g.drawImage(im, 0, 0, w, h); res(c.toDataURL("image/jpeg", .85)); } catch { res(dataUrl); } };
     im.onerror = () => res(""); im.src = dataUrl; });
 }
+/* v8.7 banners per language: BNF = the "Show" filter of the list ("all", "*" = only all-languages banners, or a language code) */
+let BNF = "all";
+/* phone width: the title gets a full line next to the thumbnail, the four buttons sit on their own line (the language pill needs the room) */
+if (!document.getElementById("a4-bn-css")){ const st = document.createElement("style"); st.id = "a4-bn-css"; st.textContent = "@media (max-width:480px){.a4-bn{flex-wrap:wrap}.a4-bn .a4-m{flex:1 1 calc(100% - 110px)}.a4-bn .a4-m small{white-space:normal}.a4-bn [data-mv=\"-1\"]{margin-left:auto}}"; document.head.appendChild(st); }
+const LGS = () => (window.I18N && I18N.LANGS) || [["en", "us", "English", "English"]];
+const lgName = c => { const l = LGS().find(x => x[0] === c); return l ? l[3] : c; };
+const lgOpts = (cur, all) => (all ? `<option value="${all[0]}" ${String(cur) === all[0] ? "selected" : ""}>${all[1]}</option>` : "") + LGS().map(l => `<option value="${esc(l[0])}" ${cur === l[0] ? "selected" : ""}>${esc(l[3])}${l[2] !== l[3] ? " · " + esc(l[2]) : ""}</option>`).join("");
 V.banners = sub => {
   const secs = BN.SECS, cur = secs.find(s => s.id === sub) || secs[0];
   const list = BN.items(cur.id), custom = BN.isCustom(cur.id);
+  const vis = list.map((it, i) => i).filter(i => BNF === "all" || (BNF === "*" ? !BN.langOf(list[i]) : BN.langOf(list[i]) === BNF));
   const thumb = it => { if (it.b != null){ const d = BN.DEF[cur.id][it.b] || ["Banner"]; const bg = d[3] ? `linear-gradient(135deg,${d[3][0]},${d[3][1]})` : "linear-gradient(135deg,#2B3445,#1A2130)"; return `<span class="a4-th2" style="background:${bg}"><span>${esc(d[0])}</span></span>`; }
     const bg = Array.isArray(it.bg) ? `linear-gradient(135deg,${esc(it.bg[0])},${esc(it.bg[1])})` : ""; return `<span class="a4-th2" ${bg ? `style="background:${bg}"` : ""}>${it.img && BN.safeImg(it.img) ? `<img src="${esc(it.img)}" alt="">` : ""}${it.t && !it.img ? `<span>${esc(it.t)}</span>` : ""}</span>`; };
   const meta = it => it.b != null ? {t: (BN.DEF[cur.id][it.b] || [""])[0], s: "Original slide"} : {t: it.t || "(image only)", s: [it.s, it.link].filter(Boolean).join(" · ") || "No link"};
-  const row = (it, i) => { const m = meta(it); return `<div class="a4-bn" data-bi="${i}">${thumb(it)}<div class="a4-m"><b>${esc(m.t)}</b><small>${esc(m.s)}</small></div>
-    <button class="a4-ib" data-mv="-1" ${i === 0 ? "disabled" : ""} aria-label="Move up">${I("arrowup", 16)}</button><button class="a4-ib" data-mv="1" ${i === list.length - 1 ? "disabled" : ""} aria-label="Move down">${I("arrowdn", 16)}</button>
+  const row = (it, i) => { const m = meta(it), p = vis.indexOf(i), lg = BN.langOf(it); return `<div class="a4-bn" data-bi="${i}">${thumb(it)}<div class="a4-m"><b>${esc(m.t)}</b><small>${lg ? `<i class="a2-pill blue" style="margin:0 6px 0 0">${esc(lgName(lg))}</i>` : ""}${esc(m.s)}</small></div>
+    <button class="a4-ib" data-mv="-1" ${p === 0 ? "disabled" : ""} aria-label="Move up">${I("arrowup", 16)}</button><button class="a4-ib" data-mv="1" ${p === vis.length - 1 ? "disabled" : ""} aria-label="Move down">${I("arrowdn", 16)}</button>
     <button class="a4-ib" data-ed aria-label="Edit">${I("edit", 16)}</button><button class="a4-ib dng" data-del aria-label="Delete">${I("trash", 16)}</button></div>`; };
   const html = card(secH(I("image", 18), "Banners", "banners"),
     `<div class="a4-secs" role="tablist">${secs.map(s => `<button type="button" role="tab" class="${s.id === cur.id ? "on" : ""}" data-sec="${s.id}" aria-selected="${s.id === cur.id}">${esc(s.n)}<em>${BN.items(s.id).length}</em></button>`).join("")}</div>
     <div class="a4-ratio">${I("image", 16)}<span>Recommended ${cur.rec}, ${cur.px} px. Any image is cropped to fill the rounded card.</span></div>
     <div class="a2-kv"><span>Status</span><b>${custom ? pill("Edited", "blue") : pill("Original slides", "ok")}</b></div>
-    ${list.length ? `<div>${list.map(row).join("")}</div>` : `<p class="a4-hint">${cur.anchor ? `No banners on ${esc(cur.n)} yet. Add one and a carousel appears on that page.` : "All banners removed: this section shows no carousel."}</p>`}
+    <label class="a2-f"><span>Show</span><select id="a4lf" aria-label="Show banners of language"><option value="all" ${BNF === "all" ? "selected" : ""}>All banners</option><option value="*" ${BNF === "*" ? "selected" : ""}>All-languages banners only</option>${lgOpts(BNF)}</select></label>
+    ${list.length && BNF !== "all" && !vis.length ? `<p class="a4-hint">${BNF === "*" ? "No all-languages banners here." : "No banners for " + esc(lgName(BNF)) + ". Users with this language see the all-languages banners."}</p>` : ""}
+    ${list.length ? `<div>${vis.map(i => row(list[i], i)).join("")}</div>` : `<p class="a4-hint">${cur.anchor ? `No banners on ${esc(cur.n)} yet. Add one and a carousel appears on that page.` : "All banners removed: this section shows no carousel."}</p>`}
     <div class="a2-btns"><button class="a2-b pri" data-add>${I("plus", 16)} Add banner</button>${custom ? `<button class="a2-b" data-rst>Restore original slides</button>` : ""}<a class="a2-b" href="#/${cur.r}" data-toappv>Open ${esc(cur.n)}</a></div>`, "s3");
   return {title: "Banners", noMode: true, layout: "c1", html, mount(r){
     const go = id => { location.hash = "#/admin/banners/" + id; };
     r.querySelectorAll("[data-sec]").forEach(b => b.onclick = () => go(b.dataset.sec));
+    r.querySelector("#a4lf").onchange = e => { BNF = e.target.value; App.route(); };
     const commit = (l, msg) => { if (!BN.save(cur.id, l)) return toast("Storage is full: use smaller images or image URLs", "bad"); toast(msg, "ok"); App.route(); };
     r.querySelectorAll("[data-bi]").forEach(el => { const i = +el.dataset.bi;
-      el.querySelectorAll("[data-mv]").forEach(b => b.onclick = () => { const l = list.slice(), j = i + +b.dataset.mv; if (j < 0 || j >= l.length) return; [l[i], l[j]] = [l[j], l[i]]; commit(l, "Order saved"); });
+      el.querySelectorAll("[data-mv]").forEach(b => b.onclick = () => { const l = list.slice(), j = vis[vis.indexOf(i) + +b.dataset.mv]; if (j == null) return; [l[i], l[j]] = [l[j], l[i]]; commit(l, "Order saved"); });
       el.querySelector("[data-del]").onclick = () => X.confirmSheet("Delete this banner?", "", "It is removed from the carousel for all users. Restore original slides brings the built-in ones back.", "Delete", "dng", () => { const l = list.slice(); l.splice(i, 1); commit(l, "Banner deleted"); });
       el.querySelector("[data-ed]").onclick = () => editor(i);
     });
@@ -125,13 +136,15 @@ V.banners = sub => {
     const ta = r.querySelector("[data-toappv]"); if (ta) ta.onclick = e => { e.preventDefault(); try { localStorage.setItem("nt_adminmode", "app"); } catch {} location.hash = "#/" + cur.r; };
     function editor(i){
       const src = i >= 0 ? list[i] : null, d = src && src.b != null ? BN.DEF[cur.id][src.b] || [] : null;
-      const st = src && src.b == null ? Object.assign({}, src) : {id: "c" + Date.now().toString(36), t: d ? d[0] : "", s: d ? d[1] : "", link: d ? d[2] || "" : "", img: "", bg: d && d[3] ? d[3].slice() : BN.BGS[0].slice()};
+      const st = src && src.b == null ? Object.assign({}, src) : {id: "c" + Date.now().toString(36), t: d ? d[0] : "", s: d ? d[1] : "", link: d ? d[2] || "" : "", img: "", bg: d && d[3] ? d[3].slice() : BN.BGS[0].slice(), lang: BNF !== "all" && BNF !== "*" ? BNF : ""};
       U.sheet(i >= 0 ? "Edit banner" : "Add banner", `<div class="a2-sh">
         <div class="a4-ratio">${I("image", 16)}<span>${esc(cur.n)}: recommended ${cur.rec} (${cur.px} px). Any image auto-fits the rounded card.</span></div>
         <div class="a4-pv" id="a4pv" style="--bnx-h:${Math.round(320 / cur.ar)}px"></div>
         ${d ? `<p class="a4-hint">Saving replaces the original artwork of this slide with your text, background and image.</p>` : ""}
         ${field("Title", "a4bt", st.t, {type: "text", max: 80, ph: "e.g. Trade gold with 1:1000"})}${field("Subtitle", "a4bs", st.s, {type: "text", max: 140, ph: "Optional short line"})}
         ${field("Link", "a4bl", st.link, {type: "text", max: 300, ph: "#/futures or https://..."})}
+        <label class="a2-f"><span>Language</span><select id="a4bg">${lgOpts(st.lang || "", ["", "All languages"])}</select></label>
+        <p class="a4-hint" style="margin:-4px 0 8px">Users with this language see their banners. If a language has none, they see the all-languages banners.</p>
         <div class="a2-lbl">Image</div><div class="a4-up"><label>${I("image", 16)} Upload<input type="file" id="a4bf" accept="image/png,image/jpeg,image/webp,image/gif"></label><button type="button" class="a2-b sm" id="a4bx">Remove image</button></div>
         ${field("or image URL (https)", "a4bu", st.img && /^https:/.test(st.img) ? st.img : "", {type: "text", max: 500, ph: "https://example.com/banner.jpg"})}
         <div class="a2-lbl">Background (shown without image, or behind a transparent one)</div><div class="a4-sw2">${BN.BGS.map((g, k) => `<button type="button" data-bg="${k}" style="background:linear-gradient(135deg,${g[0]},${g[1]})" aria-label="Background ${k + 1}"></button>`).join("")}</div>
@@ -152,7 +165,7 @@ V.banners = sub => {
           if (!st.t && !st.s && !st.img) return er.textContent = "Add a title or an image.";
           if (st.link && !BN.safeLink(st.link)) return er.textContent = "Link must start with #/ (a page in the app) or https://";
           const uv = q("#a4bu").value.trim(); if (uv && !BN.safeImg(uv)) return er.textContent = "Image URL must start with https://";
-          const it = {id: st.id, t: st.t, s: st.s, link: st.link, img: st.img || "", bg: st.bg};
+          const it = {id: st.id, t: st.t, s: st.s, link: st.link, img: st.img || "", bg: st.bg}, lgv = q("#a4bg").value; if (lgv) it.lang = lgv;
           const l = list.slice(); if (i >= 0) l[i] = it; else l.push(it);
           if (!BN.save(cur.id, l)) return er.textContent = "Storage is full: use a smaller image or an image URL.";
           U.closeLayer(); toast(i >= 0 ? "Banner saved" : "Banner added", "ok"); App.route();
