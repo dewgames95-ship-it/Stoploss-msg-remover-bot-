@@ -865,12 +865,12 @@ function tradePanel(host, st, opts = {}){
       if (p > 0){ const best = side === "buy" ? buyPx(m, oi) : sellPx(m, oi), cross = side === "buy" ? best <= p : best >= p; rows.unshift(["Fills", cross ? "Instantly" : `When price ${side === "buy" ? "drops to" : "rises to"} ${cents(p)}`]); }
       if (side === "buy" && f) rows.splice(1, 0, ["Fee", usd(Q.sh * p * f)]);
     } else if (side === "buy"){
-      rows = [[type === "market" ? "Fill price (avg)" : "Avg price", Q.sh ? cents(Q.avg) : cents(buyPx(m, oi))]];
+      rows = [["Live price", cents(buyPx(m, oi))], [type === "market" ? "Fill price (avg)" : "Avg price", Q.sh ? cents(Q.avg) : cents(buyPx(m, oi))]];
       if (unit === "sh") rows.push(["Total cost", usd(Q.usd)]);
       if (f && Q.usd) rows.push(["Fee", usd(Q.usd * f)]);
       rows.push(["To win", `<em class="up">${usd(Q.sh)}</em>${Q.usd ? ` <small class="up">(+${fmt((Q.sh / Q.usd - 1) * 100, 0)}%)</small>` : ""}`, "big"]);
     } else {
-      rows = [["Avg price", Q.sh ? cents(Q.avg) : cents(sellPx(m, oi))]];
+      rows = [["Live price", cents(sellPx(m, oi))], ["Avg price", Q.sh ? cents(Q.avg) : cents(sellPx(m, oi))]];
       if (pos && Q.sh){ const pnl = Q.usd - pos.avg * Q.sh; rows.push(["Est. PnL", `<span class="${pnl >= 0 ? "up" : "down"}">${usdS(pnl)}</span>`]); }
       rows.push(["You'll receive", `<em class="up">${usd(Q.usd)}</em>`, "big"]);
     }
