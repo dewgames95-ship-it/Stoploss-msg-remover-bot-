@@ -30,7 +30,7 @@ NT.def("perp", {
     return `<div class="sw">${strip([["<span class=\"usd\">USD<span class=\"sm\">S</span>-M</span>"], ["Spot"], ["Up / Down"], ["CFD Trade"]], 0)}</div>
 <div class="views">
  <section class="v vf">
-  <div class="hd"><div><div class="pr"><b>BTCUSDT</b><span class="nt-tag gh">Perp</span>${ic("chev", 18, 2)}</div><div class="chg"><span class="up num" data-chg>+2.34%</span><em>Bitcoin</em></div></div><div class="hi">${ic("candle", 22, 1.8)}${ic("dots", 22, 2)}</div></div>
+  <div class="phd"><div><div class="pr"><b>BTCUSDT</b><span class="nt-tag gh">Perp</span>${ic("chev", 18, 2)}</div><div class="chg"><span class="up num" data-chg>+2.34%</span><em>Bitcoin</em></div></div><div class="hi">${ic("candle", 22, 1.8)}${ic("dots", 22, 2)}</div></div>
   <div class="mn">
    <div class="fm">
     <div class="seg"><span class="on">Open</span><span>Close</span></div>
@@ -54,7 +54,7 @@ NT.def("perp", {
   </div>
  </section>
  <section class="v vs">
-  <div class="hd"><div><div class="pr"><b>BTC/USDT</b>${ic("chev", 18, 2)}</div><div class="chg"><span class="up num" data-chg>+2.18%</span></div></div><div class="hi">${ic("candle", 22, 1.8)}</div></div>
+  <div class="phd"><div><div class="pr"><b>BTC/USDT</b>${ic("chev", 18, 2)}</div><div class="chg"><span class="up num" data-chg>+2.18%</span></div></div><div class="hi">${ic("candle", 22, 1.8)}</div></div>
   <div class="mn">
    <div class="fm">
     <div class="seg bs"><span class="on bu">Buy</span><span>Sell</span></div>

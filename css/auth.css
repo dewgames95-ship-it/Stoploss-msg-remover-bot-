@@ -139,5 +139,5 @@ html:root[data-theme] body.auth-mode{background:radial-gradient(520px 260px at 5
 .au-field.eok .au-input{border-color:var(--up)}
 
 /* v8.8: "Home" button (top-left, only on app.<domain> in a browser) */
-.au-home{position:absolute;top:0;left:0;min-height:44px;min-width:44px;padding:0 12px 0 8px;display:inline-flex;align-items:center;gap:4px;border-radius:22px;border:1px solid var(--card-bd,rgba(127,140,170,.25));background:linear-gradient(180deg,var(--card-g1),var(--card-g2));color:var(--text-2);font-size:13px;font-weight:600;text-decoration:none;z-index:2}
+.au-home{position:absolute;top:0;left:0;min-height:44px;min-width:44px;padding:0 12px 0 8px;display:inline-flex;align-items:center;gap:4px;border-radius:22px;border:1px solid var(--card-bd,rgba(127,140,170,.25));background:linear-gradient(180deg,var(--card-g1),var(--card-g2));color:var(--text-2);font-size:13px;font-weight:600;text-decoration:none;white-space:nowrap;z-index:2}
 .au-home:active{transform:scale(.96)}

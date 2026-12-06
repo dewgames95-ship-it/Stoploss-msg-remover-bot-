@@ -1,3 +1,9 @@
 /* the recording is 540 x 1178 (same shape as the 360 x 780 app area): cover keeps it edge to edge with < 1% trimmed */
 .nt-s-racer{background:#0E1320}
 .nt-s-racer .rc-vid{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 50%;display:block;background:#0E1320}
+
+/* app layout around the clip: the recording already carries the app's product strip and bottom bar, so those are cropped away
+   (the recording is 540 x 1178: game area = rows 128 to 1065) and replaced by the real themed strip and bar, with the game in the middle */
+.nt-s-racer{background:var(--bg)}
+.nt-s-racer .rc-box{position:absolute;left:0;right:0;top:46px;bottom:64px;overflow:hidden;background:#0E1320}
+.nt-s-racer .rc-vid{position:absolute;left:50%;top:-88px;width:auto;height:814px;max-width:none;transform:translateX(-50%);object-fit:cover}

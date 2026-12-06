@@ -1,14 +1,15 @@
 {
 const {ic, fmt, sgn, coin, ease, rng, nav, strip} = NT.ui;
 const TR = [
-  {n: "Quant Alpha", i: "QA", c: ["#3A7BFF", "#6A4DFF"], roi: 48.2, wr: 68.4, dd: 9.6, cp: 1284, sub: "Trend + momentum", seed: 11},
-  {n: "Delta Pulse", i: "DP", c: ["#12B886", "#0B7F9C"], roi: 36.7, wr: 63.1, dd: 12.3, cp: 842, sub: "Breakout scalper", seed: 23},
-  {n: "Nova Scalper", i: "NS", c: ["#F59F00", "#E8590C"], roi: 29.4, wr: 71.8, dd: 7.9, cp: 615, sub: "Mean reversion", seed: 37}
+  {n: "ChatGPT", lg: "ai-gpt.png", roi: 23.4, wr: 63, dd: 9.8, cp: 1284, sub: "Balanced swing", seed: 11},
+  {n: "Grok", lg: "ai-grok.png", roi: 41.7, wr: 56, dd: 22.4, cp: 842, sub: "Momentum scalper", seed: 23},
+  {n: "Claude", lg: "ai-claude.png", roi: 15.2, wr: 69, dd: 5.2, cp: 615, sub: "Risk-first swing", seed: 37}
 ];
+const av = t => `<span class="cp-av lg"><img src="img/${t.lg}" width="26" height="26" alt=""></span>`;
 const spark = seed => { const R = rng(seed), n = 28; let y = 34, pts = []; for (let k = 0; k < n; k++){ y -= 0.9 + (R() - .38) * 4.2; pts.push([k * (128 / (n - 1)), Math.max(3, Math.min(37, y + k * 0.5))]); }
   const d = pts.map((p, k) => (k ? "L" : "M") + p[0].toFixed(1) + " " + p[1].toFixed(1)).join(" ");
   return `<svg viewBox="0 0 128 40" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="cpg${seed}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--up)" stop-opacity=".28"/><stop offset="1" stop-color="var(--up)" stop-opacity="0"/></linearGradient></defs><path d="${d} L128 40 L0 40Z" fill="url(#cpg${seed})"/><path d="${d}" fill="none" stroke="var(--up)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>`; };
-const card = (t, k) => `<div class="cp-t" data-k="${k}"><div class="r1"><span class="cp-av" style="background:linear-gradient(135deg,${t.c[0]},${t.c[1]})">${t.i}</span><div class="cp-nm"><div>${t.n}<span class="cp-ai">AI</span></div><small>Perp · ${t.sub}</small></div><span class="cp-cb">Copy</span></div>
+const card = (t, k) => `<div class="cp-t" data-k="${k}"><div class="r1">${av(t)}<div class="cp-nm"><div>${t.n}<span class="cp-ai">AI</span></div><small>Perp · ${t.sub}</small></div><span class="cp-cb">Copy</span></div>
   <div class="r2"><div><small>30D ROI</small><div class="cp-roi num" data-roi>+${t.roi.toFixed(1)}%</div></div><div class="cp-spk">${spark(t.seed)}</div></div>
   <div class="r3"><div><small>Win rate</small><b class="num">${t.wr}%</b></div><div><small>Max drawdown</small><b class="num">${t.dd}%</b></div><div><small>Copiers</small><b class="num">${fmt(t.cp, 0)}</b></div></div></div>`;
 const pos = (sym, lev, id, hid) => `<div class="cp-pos${hid ? " hid" : ""}" id="${id}">${coin(sym.slice(0, 3), 28)}<div class="g"><div>${sym}<em>Perp</em><span class="nt-tag up">Long ${lev}x</span></div><small class="num" data-en></small></div><div class="p"><span class="num up" data-pn>+0.00</span><small class="num up" data-pr>+0.00%</small></div></div>`;
@@ -24,14 +25,14 @@ NT.def("copy", {
   <div class="cp-v off" id="cpB">
     <div class="cp-tri"><div><small>Invested (USDT)</small><b class="num" id="sInv">0.00</b></div><div><small>Current value</small><b class="num" id="sVal">0.00</b></div><div><small>Unrealized PnL</small><b class="num up" id="sPl">+0.00</b></div></div>
     <div class="cp-h"><h2 id="aH">Active copies (1)</h2></div>
-    <div class="cp-my" id="myc"><div class="r1"><span class="cp-av" style="background:linear-gradient(135deg,${TR[0].c[0]},${TR[0].c[1]})">QA</span><div class="cp-nm"><div>Quant Alpha<span class="cp-tg">Perp</span><span class="cp-tg br">Copy</span></div><small>Running 0m · Fixed ratio 1.00x</small></div></div>
+    <div class="cp-my" id="myc"><div class="r1">${av(TR[0])}<div class="cp-nm"><div>${TR[0].n}<span class="cp-tg">Perp</span><span class="cp-tg br">Copy</span></div><small>Running 0m · Fixed ratio 1.00x</small></div></div>
       <div class="m"><div><small>PnL (USDT)</small><div class="cp-big num up" id="cPn">+0.00</div></div><div style="text-align:right"><small>ROI</small><b class="num up" id="cPc" style="font-size:16px">+0.00%</b></div></div>
       <div class="cp-4"><div><small>Invested</small><b class="num">500.00</b></div><div><small>Value</small><b class="num" id="cVal">500.00</b></div><div><small>Stop-loss</small><b>Off</b></div><div><small>Take-profit</small><b>Off</b></div></div>
       <div class="cp-fee">${ic("wallet", 13, 1.8)}<span>Profit share: 10% of profit, deducted weekly</span></div>
       <div class="cp-lp"><b id="lpH">Live positions (1)</b><span>Only here, not in Futures</span></div>
       ${pos("BTCUSDT", 10, "pB")}${pos("ETHUSDT", 5, "pE", 1)}
       <div class="cp-act"><span>${ic("sliders", 13, 1.8)} Adjust</span><span>${ic("gear", 13, 1.8)} Modify</span><span class="dn" id="stopB">Stop copy</span></div></div>
-    <div class="cp-empty" id="cpE"><span class="cp-av" style="background:linear-gradient(135deg,${TR[0].c[0]},${TR[0].c[1]})">QA</span><div class="g">Quant Alpha · Closed<small>Copy history · 10% profit share paid</small></div><b class="num up">+24.60</b></div>
+    <div class="cp-empty" id="cpE">${av(TR[0])}<div class="g">${TR[0].n} · Closed<small>Copy history · 10% profit share paid</small></div><b class="num up">+24.60</b></div>
   </div>
   <div class="cp-seg"><span class="on" id="tA">Copy Trading</span><span id="tB">My copying</span><span>Community</span></div>
   ${nav("fut")}`,
@@ -55,7 +56,7 @@ NT.def("copy", {
     render();
     /* list: finger on the first Copy */
     await till(1100); await S.tap(q('[data-k="0"] .cp-cb'));
-    const sh = S.sheet("Copy Quant Alpha", `<div class="nt-s-copy-sh"><div class="cp-l">Amount<span>Avbl <b class="num" style="color:var(--text)">8,420.00</b> USDT</span></div>
+    const sh = S.sheet("Copy " + TR[0].n, `<div class="nt-s-copy-sh"><div class="cp-l">Amount<span>Avbl <b class="num" style="color:var(--text)">8,420.00</b> USDT</span></div>
       <div class="cp-i" id="shI"><span id="shV" class="num"><span class="ph">Enter amount</span></span><i>USDT</i></div>
       <div class="cp-ch"><span>100</span><span id="ch5">500</span><span>1,000</span><span>5,000</span></div>
       <div class="cp-hint">Min 10 · Max 100,000 USDT</div>

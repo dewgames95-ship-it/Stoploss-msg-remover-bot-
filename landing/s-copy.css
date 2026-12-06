@@ -81,3 +81,7 @@
 .nt-s-copy-sh .cp-nf svg{flex:none;color:var(--brand)}
 .nt-s-copy-sh .nt-btn{height:46px}
 .nt-s-copy .cp-pp{font-size:12.5px;color:var(--muted)}.nt-s-copy .cp-pp b{color:var(--text)}
+
+.nt-s-copy .cp-av.lg{background:#fff;border:1px solid var(--line-2);box-shadow:0 1px 3px rgba(0,0,0,.08)}
+.nt-s-copy .cp-av.lg img{display:block;width:26px;height:26px;object-fit:contain}
+.nt-s-copy .cp-nm small{overflow:hidden;text-overflow:ellipsis;max-width:150px}

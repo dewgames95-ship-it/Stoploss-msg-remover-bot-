@@ -19,8 +19,16 @@ const LANGS = [
 const OLD = {hi: "hi-en", "en-IN": "hi-en", pt: "pt-BR", "pt-AO": "pt-BR", "es-419": "es", "es-AR": "es", "ru-KZ": "ru", kk: "ru", ky: "ru", uz: "ru", "fr-AF": "fr", "de-CH": "de"};
 const KEY = "nt.lang", VER = "8.5.2";
 const byCode = c => LANGS.find(l => l[0] === c);
+/* v8.9: the landing site passes the visitor's language as ?lang=<code> (or #/register?lang=<code>); it becomes the app language */
+function fromLink(){
+  const m = (location.search + "&" + location.hash).match(/[?&]lang=([A-Za-z-]{2,6})(?![A-Za-z-])/);
+  if (!m) return null;
+  const l = LANGS.find(x => x[0].toLowerCase() === m[1].toLowerCase());
+  if (l) try { localStorage.setItem(KEY, l[0]); } catch (e) {}
+  return l ? l[0] : null;
+}
 function stored(){
-  let c = "en"; try { c = localStorage.getItem(KEY) || "en"; } catch (e) {}
+  let c = fromLink(); if (!c){ c = "en"; try { c = localStorage.getItem(KEY) || "en"; } catch (e) {} }
   if (!byCode(c)){ c = OLD[c] || "en"; try { localStorage.setItem(KEY, c); } catch (e) {} }
   return c;
 }

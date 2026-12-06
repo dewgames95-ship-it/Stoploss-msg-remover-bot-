@@ -6,7 +6,7 @@
 .nt-s-perp .vs{transform:translateX(100%)}
 .nt-s-perp .vs.in{transform:none}
 .nt-s-perp .vf.gone{transform:translateX(-30%);opacity:0}
-.nt-s-perp .hd{display:flex;justify-content:space-between;align-items:flex-start;padding:6px 16px 4px;height:50px;flex:none}
+.nt-s-perp .phd{display:flex;justify-content:space-between;align-items:flex-start;padding:6px 16px 4px;height:50px;flex:none}
 .nt-s-perp .pr{display:flex;align-items:center;gap:6px}
 .nt-s-perp .pr b{font-size:20px;letter-spacing:-.01em}
 .nt-s-perp .pr svg{color:var(--text)}

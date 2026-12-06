@@ -1,10 +1,10 @@
 /* NovaTrade landing: phone "motion screens" runtime.
-   A screen is drawn on a fixed 360 x 804 stage (24px status bar + 780px app, the same size as the real app at 360 wide)
+   A screen is drawn on a fixed 360 x 804 stage (44px status-bar strip + 760px app, the same size as the real app at 360 wide)
    and the whole stage is scaled to the phone, so nothing inside is ever cropped or zoomed.
    Screens register with NT.def(key, {title, dur, html(), run(S)}) — see the s-*.js files. */
 {
 const NT = window.NT = window.NT || {};
-NT.W = 360; NT.H = 804; NT.SB = 24;
+NT.W = 360; NT.H = 804; NT.SB = 44;
 NT.screens = NT.screens || {};
 NT.def = (k, d) => { NT.screens[k] = d; document.querySelectorAll(`.nt-phone[data-screen="${k}"]`).forEach(el => el.__ntp && el.__ntp.boot()); };
 const reduce = () => { try { return matchMedia("(prefers-reduced-motion: reduce)").matches; } catch { return false; } };
