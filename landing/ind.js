@@ -44,23 +44,27 @@ function frame(host, kind){
     g += `<polygon class="fb" points="${poly}"/><polyline class="fl" points="${pts.map(p => p[0].toFixed(1) + "," + p[1].toFixed(1)).join(" ")}"/>`;
     const ex = pts[pts.length - 1];
     g += `<circle class="fd" cx="${ex[0]}" cy="${ex[1]}" r="4"/><line class="nw" x1="${lx}" x2="${lx}" y1="${PT - 8}" y2="${H - PB}"/>`;
-    g += `<g transform="translate(10,${PT + 4})"><rect class="pl" width="108" height="22" rx="11"/><path class="sp" transform="translate(11,11) scale(.55)" d="M0-9 2.4-2.4 9 0 2.4 2.4 0 9-2.4 2.4-9 0-2.4-2.4z"/><text class="pt" x="23" y="15">AI Forecast +0.5%</text></g>`;
+    g += `<g transform="translate(10,${PT + 4})"><rect class="pl" width="108" height="22" rx="11"/><path class="sp" transform="translate(11,11) scale(.55)" d="M0-9 2.4-2.4 9 0 2.4 2.4 0 9-2.4 2.4-9 0-2.4-2.4z"/><text class="pt" x="23" y="15">${NTT.h("ind.fc", {n: "+0.5%"})}</text></g>`;
   }
   /* last price tag */
   g += `<line class="pl-l" x1="${lx}" x2="${W - AX}" y1="${ly}" y2="${ly}"/><rect class="tg" x="${W - AX}" y="${ly - 9}" width="${AX - 2}" height="18" rx="4"/><text class="tt" x="${W - AX + (AX - 2) / 2}" y="${ly + 3.5}">${fmt(last.c)}</text>`;
   if (kind === "sr"){
-    g += `<g transform="translate(8,${y(R1) - 21})"><rect class="bd r" width="92" height="17" rx="5"/><text class="bt" x="8" y="12">Resistance ${fmt(R1)}</text></g>`;
-    g += `<g transform="translate(8,${y(S1) + 4})"><rect class="bd s" width="86" height="17" rx="5"/><text class="bt" x="8" y="12">Support ${fmt(S1)}</text></g>`;
+    g += `<g transform="translate(8,${y(R1) - 21})"><rect class="bd r" width="92" height="17" rx="5"/><text class="bt" x="8" y="12">${NTT.h("ind.res", {v: fmt(R1)})}</text></g>`;
+    g += `<g transform="translate(8,${y(S1) + 4})"><rect class="bd s" width="86" height="17" rx="5"/><text class="bt" x="8" y="12">${NTT.h("ind.sup", {v: fmt(S1)})}</text></g>`;
   }
   if (kind === "liq"){
-    g += `<g transform="translate(10,${PT + 4})"><rect class="bd o" width="144" height="17" rx="5"/><text class="bt" x="8" y="12">Liquidations 24h $182.4M</text></g>`;
+    g += `<g transform="translate(10,${PT + 4})"><rect class="bd o" width="144" height="17" rx="5"/><text class="bt" x="8" y="12">${NTT.h("ind.liq24", {v: "$182.4M"})}</text></g>`;
   }
   svg.innerHTML = g;
   /* header like the app's chart: pair, timeframe, indicator chips */
-  const chips = [["SuperTrend", 0], ["Support/Resistance", kind === "sr"], ["Liquidation", kind === "liq"], ["AI Forecast", kind === "ai"]];
+  const chips = [[NTT.h("ud.st"), 0], [NTT.h("ud.sr"), kind === "sr"], [NTT.h("ud.liq"), kind === "liq"], [NTT.h("ind.ai"), kind === "ai"]];
   const hd = document.createElement("div"); hd.className = "ind-hd";
   hd.innerHTML = `<div class="ind-pair"><b>BTC/USDT</b><span>15m</span></div><div class="ind-chips">${chips.map(([n, on]) => `<span class="${on ? "on" : ""}">${n}</span>`).join("")}</div>`;
   host.appendChild(hd); host.appendChild(svg);
+  /* label pills were drawn for the English width: grow each one when the (translated) text is wider */
+  svg.querySelectorAll("g > rect.pl, g > rect.bd").forEach(r => { const t = r.parentNode.querySelector("text"), w = t && t.getComputedTextLength ? t.getComputedTextLength() : 0; const need = Math.ceil(w + (r.classList.contains("pl") ? 23 + 12 : 16)); if (w > 0 && need > +r.getAttribute("width")) r.setAttribute("width", need); });
 }
-document.querySelectorAll(".ind-fr[data-ind]").forEach(h => { if (!h.firstChild) frame(h, h.dataset.ind); });
+/* (re)draw all three frames: called once now and again by site.js after every language change */
+window.NTIND = () => document.querySelectorAll(".ind-fr[data-ind]").forEach(h => { h.textContent = ""; frame(h, h.dataset.ind); });
+window.NTIND();
 })();

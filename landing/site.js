@@ -1,16 +1,16 @@
 /* NovaTrade landing page behaviour: theme, header, reveal on scroll, "How it works" stepper synced to the phone clips,
-   sample reviews carousel (native scroll-snap), FAQ accordion, language button (English only for now). */
+   sample reviews carousel (native scroll-snap), FAQ accordion, language picker (translates the whole page, see i18n/README.md). */
 (() => {
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const store = {get(k){ try { return localStorage.getItem(k); } catch { return null; } }, set(k, v){ try { localStorage.setItem(k, v); } catch {} }};
 const reduce = (() => { try { return matchMedia("(prefers-reduced-motion: reduce)").matches; } catch { return false; } })();
 const esc = s => String(s).replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
-/* page text: i18n/<code>.js fills NTL[code]; English is the fallback */
+/* page text: i18n/<code>.js fills NTL[code]; English is the fallback (lookup in t.js) */
 const NTL = window.NTL = window.NTL || {};
 const LANGS = [["en", "us", "English"], ["hi-en", "in", "Hinglish"], ["zh-CN", "cn", "简体中文"], ["zh-TW", "tw", "繁體中文"], ["es", "es", "Español"], ["pt-BR", "br", "Português (Brasil)"], ["ru", "ru", "Русский"], ["uk", "ua", "Українська"], ["tr", "tr", "Türkçe"], ["vi", "vn", "Tiếng Việt"], ["id", "id", "Bahasa Indonesia"], ["th", "th", "ไทย"], ["ko", "kr", "한국어"], ["ja", "jp", "日本語"], ["fr", "fr", "Français"], ["de", "de", "Deutsch"], ["ar", "sa", "العربية"], ["ur", "pk", "اردو"], ["bn", "bd", "বাংলা"], ["fil", "ph", "Filipino"]];   /* same codes as the app (js/i18n.js) */
 const RTL = ["ar", "ur"];
 let lang = "en";
-const T = k => (NTL[lang] && NTL[lang][k]) || (NTL.en && NTL.en[k]) || k;
+const T = (k, v) => NTT(k, v);
 
 /* ---------- theme ---------- */
 const root = document.documentElement;
@@ -25,7 +25,7 @@ $("#themeBtn").addEventListener("click", () => {
 const hd = $("#hd"), onScroll = () => hd.classList.toggle("sc", scrollY > 8);
 addEventListener("scroll", onScroll, {passive: true}); onScroll();
 const mb = $("#menuBtn"), mn = $("#mnav");
-const setMenu = open => { mn.hidden = !open; mb.setAttribute("aria-expanded", String(open)); mb.setAttribute("aria-label", open ? "Close menu" : "Open menu"); hd.classList.toggle("sc", open || scrollY > 8); };
+const setMenu = open => { mn.hidden = !open; mb.setAttribute("aria-expanded", String(open)); mb.setAttribute("aria-label", T(open ? "aria.menu.close" : "aria.menu.open")); hd.classList.toggle("sc", open || scrollY > 8); };
 mb.addEventListener("click", () => setMenu(mn.hidden));
 mn.addEventListener("click", e => { if (e.target.closest("a")) setMenu(false); });
 addEventListener("keydown", e => { if (e.key === "Escape" && !mn.hidden){ setMenu(false); mb.focus(); } });
@@ -65,10 +65,9 @@ const R = [
 const AV = ["#1F5CFF", "#16A363", "#E8590C", "#7C3AED", "#D9480F", "#0B7285", "#C2255C", "#5C7CFA"];
 const star = on => `<svg class="${on ? "" : "off"}" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="m12 2.8 2.8 5.8 6.3.9-4.6 4.4 1.1 6.3L12 17.2l-5.6 3 1.1-6.3L2.9 9.5l6.3-.9z"/></svg>`;
 const track = $("#revTrack");
-const CN = {in: "India", es: "Spain", de: "Germany", jp: "Japan", br: "Brazil", pk: "Pakistan", vn: "Vietnam", tr: "Türkiye", fr: "France", id: "Indonesia", kr: "South Korea", us: "United States", sa: "Saudi Arabia", ru: "Russia", ph: "Philippines"};
-const renderRev = () => { track.innerHTML = R.map(([n, cc, tag, s], i) => `<article class="rc" aria-label="Review ${i + 1} of ${R.length}">
-  <div class="rc-who"><span class="rc-av" style="background:${AV[i % AV.length]}" aria-hidden="true">${esc(n.split(" ").map(w => w[0]).join("").slice(0, 2))}</span><span><b>${esc(n)}</b><small><img src="img/f-${cc}.svg" alt="" width="18" height="12">${esc(CN[cc] || "")}</small></span></div>
-  <div class="rc-top"><span class="stars" role="img" aria-label="${s} out of 5 stars">${[1, 2, 3, 4, 5].map(k => star(k <= s)).join("")}</span><span class="rc-tag">${esc(T(tag))}</span></div>
+const renderRev = () => { track.innerHTML = R.map(([n, cc, tag, s], i) => `<article class="rc" aria-label="${esc(T("aria.rev", {n: i + 1, total: R.length}))}">
+  <div class="rc-who"><span class="rc-av" style="background:${AV[i % AV.length]}" aria-hidden="true">${esc(n.split(" ").map(w => w[0]).join("").slice(0, 2))}</span><span><b>${esc(n)}</b><small><img src="img/f-${cc}.svg" alt="" width="18" height="12">${esc(T("cn." + cc))}</small></span></div>
+  <div class="rc-top"><span class="stars" role="img" aria-label="${esc(T("aria.stars", {n: s}))}">${[1, 2, 3, 4, 5].map(k => star(k <= s)).join("")}</span><span class="rc-tag">${esc(T(tag))}</span></div>
   <p>${esc(T("rev." + i))}</p>
 </article>`).join(""); };
 renderRev();
@@ -87,6 +86,8 @@ const step = dir => { if (dir > 0 && atEnd()) goTo(0); else if (dir < 0 && track
 const padEnd = () => { const pl = parseFloat(getComputedStyle(track).paddingLeft) || 0; track.style.paddingRight = Math.max(pl, track.clientWidth - pl - rcs[0].offsetWidth) + "px"; };
 padEnd(); addEventListener("resize", padEnd);
 const navState = () => { cnt.textContent = `${idx() + 1} / ${rcs.length}`; };
+/* language change: draw the cards again in the new language, keep the scroll position */
+const reRev = () => { const x = track.scrollLeft; renderRev(); rcs = $$(".rc", track); rcs.forEach(c => c.classList.add("in")); padEnd(); track.scrollLeft = x; navState(); };
 prev.addEventListener("click", () => { step(-1); kick(); }); next.addEventListener("click", () => { step(1); kick(); });
 track.addEventListener("scroll", navState, {passive: true}); addEventListener("resize", navState); navState();
 let auto = 0, hold = false, seen = false;
@@ -99,7 +100,8 @@ track.addEventListener("keydown", e => { if (e.key === "ArrowRight"){ e.preventD
 /* ---------- FAQ (10 most asked, answers match the app) ---------- */
 const F = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
 const fl = $("#faqList");
-const renderFaq = () => { fl.innerHTML = F.map(i => { const q = T("faq.q" + i), a = T("faq.a" + i); return `<div class="fq rv" style="--d:${(i % 5) * .04}s"><h3><button class="fq-q" type="button" aria-expanded="false" aria-controls="fa${i}" id="fq${i}"><span>${esc(q)}</span><span class="fq-ic" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></span></button></h3><div class="fq-a" id="fa${i}" role="region" aria-labelledby="fq${i}"><div><p>${esc(a)}</p></div></div></div>`; }).join(""); fl.firstElementChild.classList.add("open"); fl.querySelector(".fq-q").setAttribute("aria-expanded", "true"); };
+let faqDone = false;
+const renderFaq = () => { const op = faqDone ? $$(".fq", fl).findIndex(x => x.classList.contains("open")) : 0; fl.innerHTML = F.map(i => { const q = T("faq.q" + i), a = T("faq.a" + i); return `<div class="fq rv${faqDone ? " in" : ""}" style="--d:${(i % 5) * .04}s"><h3><button class="fq-q" type="button" aria-expanded="false" aria-controls="fa${i}" id="fq${i}"><span>${esc(q)}</span><span class="fq-ic" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></span></button></h3><div class="fq-a" id="fa${i}" role="region" aria-labelledby="fq${i}"><div><p>${esc(a)}</p></div></div></div>`; }).join(""); faqDone = true; const it = fl.children[op]; if (it){ it.classList.add("open"); $(".fq-q", it).setAttribute("aria-expanded", "true"); } };
 renderFaq();
 fl.addEventListener("click", e => { const b = e.target.closest(".fq-q"); if (!b) return; const it = b.closest(".fq"), open = !it.classList.contains("open");
   $$(".fq.open", fl).forEach(x => { if (x !== it){ x.classList.remove("open"); $(".fq-q", x).setAttribute("aria-expanded", "false"); } });
@@ -141,19 +143,46 @@ hph.forEach((h, k) => { const p = P(phoneOf(k)); if (p && k !== 0) p.pause(true)
 desc.textContent = $(".st-d", steps[0]).textContent;
 
 /* ---------- language picker (header) ----------
-   The page text stays English. The choice is remembered and sent to the app in the Sign up / Log in links (?lang=<code>). */
+   Picking a language loads i18n/<code>.js (a script tag made here, no inline scripts), then every data-t* text and every JS-built part is drawn again.
+   The choice is remembered (nt-lp-lang) and sent to the app in the Sign up / Log in links (?lang=<code>). New visitors always start in English. */
 const lb = $("#langBtn"), lm = $("#langMenu"), lc = $("#langCode");
-let chosen = store.get("nt-lp-lang"); if (!LANGS.some(l => l[0] === chosen)) chosen = null;
+const langOf = c => { const m = LANGS.find(l => c && l[0].toLowerCase() === String(c).toLowerCase()); return m ? m[0] : null; };
+let chosen = langOf(store.get("nt-lp-lang"));
+{ let q = null; try { q = new URLSearchParams(location.search).get("lang"); } catch {} if (langOf(q)){ chosen = langOf(q); store.set("nt-lp-lang", chosen); } }
+const loadLang = code => new Promise(res => {
+  if (code === "en" || NTL[code]) return res();
+  const s = document.createElement("script"); s.src = "i18n/" + code + ".js";
+  s.onload = () => res(); s.onerror = () => { s.remove(); res(); };   /* missing file: the page just stays English */
+  document.head.appendChild(s);
+});
+const metaD = $('meta[name="description"]');
+const AT = [["t-aria", "aria-label"], ["t-alt", "alt"], ["t-title", "title"], ["t-ph", "placeholder"]];
+function applyLang(){
+  const rtl = RTL.includes(lang);
+  root.lang = lang === "hi-en" ? "hi-Latn" : lang; if (rtl) root.dir = "rtl"; else root.removeAttribute("dir");
+  $$("[data-t]").forEach(el => { el.textContent = T(el.dataset.t); });
+  $$("[data-t-html]").forEach(el => { el.innerHTML = T(el.dataset.tHtml); });
+  AT.forEach(([d, a]) => $$("[data-" + d + "]").forEach(el => el.setAttribute(a, T(el.getAttribute("data-" + d)))));
+  if (metaD) metaD.setAttribute("content", T("meta.desc"));
+  setMenu(!mn.hidden);
+  desc.textContent = $(".st-d", steps[cur]).textContent;
+  reRev(); renderFaq(); if (window.NTIND) window.NTIND();
+  document.dispatchEvent(new Event("nt-lang"));
+  $$(".nt-phone").forEach(p => p.__ntp && p.__ntp.restart());
+}
+let langTok = 0;
+async function setLang(code){ const tok = ++langTok; await loadLang(code); if (tok !== langTok) return; lang = code; NTT.lang = NTL[code] ? code : "en"; applyLang(); }
 lm.innerHTML = LANGS.map(([c, f, n]) => `<li role="option" tabindex="-1" data-c="${c}" lang="${c}" aria-selected="false"><img src="img/f-${f}.svg" alt="" width="20" height="14"><span>${n}</span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></li>`).join("");
 const paintLang = () => { const c = chosen || "en"; lc.textContent = c.split("-")[0].toUpperCase(); $$("li", lm).forEach(li => li.setAttribute("aria-selected", String(li.dataset.c === c))); };
 const setMenuL = open => { lm.hidden = !open; lb.setAttribute("aria-expanded", String(open)); if (open){ const on = $(`[data-c="${chosen || "en"}"]`, lm); (on || lm.firstElementChild).focus({preventScroll: true}); on && on.scrollIntoView({block: "center"}); } };
 lb.addEventListener("click", e => { e.stopPropagation(); setMenuL(lm.hidden); });
 document.addEventListener("click", e => { if (!lm.hidden && !e.target.closest(".lang")) setMenuL(false); });
-lm.addEventListener("click", e => { const li = e.target.closest("li"); if (!li) return; chosen = li.dataset.c; store.set("nt-lp-lang", chosen); paintLang(); setAppLinks(); setMenuL(false); lb.focus(); });
+lm.addEventListener("click", e => { const li = e.target.closest("li"); if (!li) return; chosen = li.dataset.c; store.set("nt-lp-lang", chosen); paintLang(); setAppLinks(); setMenuL(false); lb.focus(); setLang(chosen); });
 lm.addEventListener("keydown", e => { const it = $$("li", lm), k = it.indexOf(document.activeElement);
   if (e.key === "ArrowDown"){ e.preventDefault(); (it[k + 1] || it[0]).focus(); } else if (e.key === "ArrowUp"){ e.preventDefault(); (it[k - 1] || it[it.length - 1]).focus(); }
   else if (e.key === "Enter" || e.key === " "){ e.preventDefault(); if (k >= 0) it[k].click(); } else if (e.key === "Escape" || e.key === "Tab"){ setMenuL(false); lb.focus(); } });
 paintLang();
+if (chosen && chosen !== "en") setLang(chosen);
 
 /* ---------- links into the app: built at runtime from /domain.json (single source of truth), never hardcoded ---------- */
 let appBase = "https://app." + location.hostname.replace(/^www\./, "") + "/";
@@ -174,12 +203,14 @@ addEventListener("scroll", (() => { let t = 0; return () => { if (!t) t = setTim
 {
   const md = $("#lgModal"), box = $(".lg-box", md), body = $("#lgBody"), ttl = $("#lgTitle"), tabs = $$("#lgTabs [data-lg]");
   let back = null;
-  const showL = k => { const d = (window.NTLEGAL || {})[k]; if (!d) return; ttl.textContent = d.title; body.innerHTML = d.html; body.scrollTop = 0;
+  let curL = null;
+  const showL = k => { const d = (window.NTLEGAL || {})[k]; if (!d) return; curL = k; ttl.textContent = T("legal." + k); body.innerHTML = d.html; body.scrollTop = 0;
     tabs.forEach(t => { const on = t.dataset.lg === k; t.classList.toggle("on", on); t.setAttribute("aria-selected", String(on)); }); };
   const openL = (k, from) => { back = from || document.activeElement; showL(k); md.hidden = false; document.documentElement.classList.add("lg-open"); requestAnimationFrame(() => { md.classList.add("on"); box.focus(); }); };
   const closeL = () => { if (md.hidden) return; md.classList.remove("on"); document.documentElement.classList.remove("lg-open"); setTimeout(() => { md.hidden = true; }, reduce ? 0 : 200); if (back && back.focus) back.focus(); };
   $$("[data-legal]").forEach(a => a.addEventListener("click", e => { e.preventDefault(); openL(a.dataset.legal, a); }));
   tabs.forEach(t => t.addEventListener("click", () => showL(t.dataset.lg)));
+  document.addEventListener("nt-lang", () => { if (curL && !md.hidden){ const y = body.scrollTop; showL(curL); body.scrollTop = y; } });
   $("#lgX").addEventListener("click", closeL);
   md.addEventListener("click", e => { if (e.target.closest("[data-lg-close]")) closeL(); });
   addEventListener("keydown", e => { if (md.hidden) return;

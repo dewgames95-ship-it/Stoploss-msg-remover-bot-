@@ -1,0 +1,39 @@
+/* Right-to-left languages (ar, ur): site.js sets <html dir="rtl">. Header, text blocks, lists and the language menu mirror.
+   Charts, numbers, the phone mockups, the chart frames and the sideways scrollers (reviews, step list) stay left-to-right so they keep working. */
+/* the hidden "skip to content" link sits off-screen on the start side: in RTL that must be the right side (left is scrollable there) */
+html[dir="rtl"] .skip{left:auto;right:-999px}
+html[dir="rtl"] .skip:focus{right:12px}
+html[dir="rtl"] .hd-nav{margin-left:0;margin-right:auto}
+html[dir="rtl"] .lang-menu{right:auto;left:max(var(--gl),8px)}
+html[dir="rtl"] .lang-menu li{text-align:start}
+html[dir="rtl"] .h1-coins{margin-left:0;margin-right:.05em}
+html[dir="rtl"] .h1-coins img+img{margin-left:0;margin-right:-.26em}
+/* arrows that point "forward" turn round */
+html[dir="rtl"] .btn svg,html[dir="rtl"] .hero-badge svg{transform:scaleX(-1)}
+html[dir="rtl"] .btn:hover svg{transform:scaleX(-1) translateX(3px)}
+html[dir="rtl"] .float{text-align:right}
+html[dir="rtl"] .f2 b{direction:ltr;unicode-bidi:isolate;text-align:right}
+html[dir="rtl"] .stat{border-left:0;border-right:1px solid var(--p-line)}
+html[dir="rtl"] .stat:first-child{border-right:0}
+html[dir="rtl"] .step,html[dir="rtl"] .fees-side .h2,html[dir="rtl"] .fees-side .sub,html[dir="rtl"] .faq-side .h2,html[dir="rtl"] .faq-side .sub{text-align:right;margin-left:0;margin-right:0}
+html[dir="rtl"] .fq-q{text-align:right}
+html[dir="rtl"] .acc-card::after{right:auto;left:-60px}
+html[dir="rtl"] .ft-cta::after{right:auto;left:-40px;transform:rotate(8deg)}
+html[dir="rtl"] .lg-hd{padding:14px 22px 10px 14px}
+html[dir="rtl"] .lg-body ul{padding-left:0;padding-right:20px}
+html[dir="rtl"] .lg-body{text-align:right}
+/* scrollers keep their left-to-right scroll maths; the text inside is right-to-left again */
+html[dir="rtl"] .rev-track,html[dir="rtl"] .steps,html[dir="rtl"] .lg-tabs{direction:ltr}
+html[dir="rtl"] .rc,html[dir="rtl"] .steps .step{direction:rtl}
+/* phones, chart frames, prices and the review counter */
+html[dir="rtl"] .nt-phone,html[dir="rtl"] .ind-fr,html[dir="rtl"] .hero-phones,html[dir="rtl"] .car-btns{direction:ltr}
+html[dir="rtl"] .fee-card .fv,html[dir="rtl"] .stat b,html[dir="rtl"] .car-cnt{direction:ltr;unicode-bidi:isolate}
+html[dir="rtl"] .fee-card .fv{text-align:right}
+@media (max-width:760px){
+  html[dir="rtl"] .stat:nth-child(3){border-right:0}
+  html[dir="rtl"] .stat:nth-child(2n+1){border-right:0}
+  html[dir="rtl"] .faq-side .h2,html[dir="rtl"] .faq-side .sub,html[dir="rtl"] .fees-side .h2,html[dir="rtl"] .fees-side .sub{text-align:center}
+}
+@media (max-width:1024px){
+  html[dir="rtl"] .faq-side .h2,html[dir="rtl"] .faq-side .sub,html[dir="rtl"] .fees-side .h2,html[dir="rtl"] .fees-side .sub{text-align:center;margin-left:auto;margin-right:auto}
+}
