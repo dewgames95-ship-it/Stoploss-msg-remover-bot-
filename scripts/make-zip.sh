@@ -9,6 +9,7 @@ mkdir -p "$D"
 git ls-files -co --exclude-standard | grep -vE '^(clauderules\.md|CLAUDE\.md|android/release\.jks\.enc|apk/|tests/results\.json|scratchpad/)' | while read -r f; do mkdir -p "$D/$(dirname "$f")"; cp "$f" "$D/$f"; done
 sed -i 's/database_id = "[^"]*"/database_id = "SET-BY-SETUP"/' "$D/wrangler.toml"
 sed -i 's|^siteUrl=.*|siteUrl=https://YOUR-SITE.example.com/|' "$D/android/app.properties"
+sed -i 's|^configUrl=.*|configUrl=|' "$D/android/app.properties"   # a new owner has no remote address file until they set one
 cp setup/CLAUDE.md "$D/CLAUDE.md"
 rm -f "$OUT"; (cd "$T" && zip -qr "$OUT" novatrade)
 rm -rf "$T"; echo "Created $OUT"

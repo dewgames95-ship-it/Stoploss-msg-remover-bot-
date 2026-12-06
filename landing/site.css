@@ -352,3 +352,11 @@ h1,h2,h3,h4,p{margin:0}
   .float,.dot-live{animation:none}
 }
 @media (max-width:370px){.brand-n{font-size:15.5px}.btn-sm.hd-cta{padding:0 9px;font-size:12.5px}.lang-c{display:none}}
+
+/* v8.8: Log in link, footer button row */
+.hd-login{font-size:14px;font-weight:600;color:inherit;text-decoration:none;padding:8px 10px;border-radius:8px;white-space:nowrap}
+.hd-login:hover{text-decoration:underline}
+.ft-cta-b{display:flex;gap:10px;flex-wrap:wrap;position:relative;z-index:1;flex:none}
+.ft-cta .ft-apk{background:transparent;color:#fff;border:1.5px solid rgba(255,255,255,.7)}
+@media (max-width:900px){.hd-login{display:none}}
+@media (max-width:760px){.ft-cta-b{width:100%;flex-direction:column}}

@@ -39,14 +39,77 @@ function secure(res){
   return r;
 }
 
+/* v8.8 domain routing. env.DOMAIN / APP_HOST / API_HOST / ADMIN_HOST come from wrangler.toml [vars], which scripts/build.js generates from domain.json.
+   Without env.DOMAIN everything behaves as before (one host serves app + API). */
+const JSONH = {"content-type": "application/json; charset=utf-8", "cache-control": "no-store"};
+const notFound = () => secure(new Response(JSON.stringify({ok: false, error: "Not found"}), {status: 404, headers: JSONH}));
+const TXT = (b, t) => secure(new Response(b, {headers: {"content-type": t || "text/plain; charset=utf-8", "cache-control": "public, max-age=3600"}}));
+const ROOT_FILES = new Set(["/domain.json", "/favicon.svg", "/favicon.ico"]);   /* served from the root of dist/ on the main domain (everything else there is the landing site) */
+const CORS_HEADERS = "content-type, authorization";
+function corsHeaders(origin, allowed){
+  if (!origin || !allowed.has(origin)) return null;
+  return {"access-control-allow-origin": origin, "access-control-allow-credentials": "true", "access-control-allow-methods": "GET, POST, OPTIONS", "access-control-allow-headers": CORS_HEADERS, "access-control-max-age": "600", "vary": "Origin"};
+}
+async function landing(request, env, u){
+  let p = u.pathname;
+  if (p === "/" || p === "/index.html" || p === "/landing" || p === "/landing/") p = "/landing/";
+  else p = "/landing" + (p.startsWith("/landing/") ? p.slice(8) : p);
+  const url = new URL(u); url.pathname = p;
+  const res = await env.ASSETS.fetch(new Request(url, request));
+  const r = new Response(res.body, res);
+  if (res.ok) r.headers.set("cache-control", p === "/landing/" ? "public, max-age=300" : "public, max-age=3600");
+  return secure(r);
+}
+async function hostRoute(request, env, u){
+  const D = String(env.DOMAIN).toLowerCase(), H = {app: env.APP_HOST || "app", api: env.API_HOST || "api", admin: env.ADMIN_HOST || "admin"};
+  const host = u.hostname.toLowerCase(), known = host === D || host === "www." + D || Object.values(H).some(h => host === h + "." + D);
+  const wd = host.endsWith(".workers.dev");
+  if (!known && !wd) return null;   /* localhost, preview hosts etc: unchanged */
+  const to = (h, code) => secure(new Response(null, {status: code, headers: {location: "https://" + h + u.pathname + u.search, "cache-control": "no-store"}}));
+  if (u.protocol === "http:") return to(host, 301);
+  if (wd){   /* old address: the site moves to app.<domain>; /api stays so installed apps keep working (a redirect keeps the #fragment) */
+    return u.pathname.startsWith("/api/") ? null : to(H.app + "." + D, 301);
+  }
+  if (host === "www." + D) return to(D, 301);
+  const allowed = new Set(["https://" + D, ...Object.values(H).map(h => "https://" + h + "." + D)]);
+  if (host === D){
+    const p = u.pathname;
+    if (p === "/" && /(?:^|;\s*)nt_li=1(?:;|$)/.test(request.headers.get("cookie") || "")) return secure(new Response(null, {status: 302, headers: {location: "https://" + H.app + "." + D + "/", "cache-control": "no-store"}}));
+    if (p.startsWith("/api/") || p === "/api") return notFound();
+    if (p === "/robots.txt") return TXT(`User-agent: *\nAllow: /\nDisallow: /api/\n\nSitemap: https://${D}/sitemap.xml\n`);
+    if (p === "/sitemap.xml") return TXT(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n  <url><loc>https://${D}/</loc><changefreq>weekly</changefreq><priority>1.0</priority></url>\n</urlset>\n`, "application/xml; charset=utf-8");
+    if (ROOT_FILES.has(p) || p.startsWith("/apk/")) return secure(await env.ASSETS.fetch(request));
+    return landing(request, env, u);
+  }
+  if (host === H.api + "." + D){
+    if (u.pathname === "/domain.json") return secure(await env.ASSETS.fetch(request));
+    if (!u.pathname.startsWith("/api/")) return notFound();
+    const cors = corsHeaders(request.headers.get("origin"), allowed);
+    if (request.method === "OPTIONS") return cors ? secure(new Response(null, {status: 204, headers: cors})) : secure(new Response(null, {status: 403, headers: {vary: "Origin"}}));
+    const res = secure(await handleApi(request, env, u.pathname.slice(5)));
+    res.headers.append("vary", "Origin");
+    if (cors) for (const [k, v] of Object.entries(cors)) if (k !== "vary") res.headers.set(k, v);
+    return res;
+  }
+  if (host === H.admin + "." + D){   /* same app as app.<domain>, never indexed */
+    if (u.pathname === "/robots.txt") { const r = TXT("User-agent: *\nDisallow: /\n"); r.headers.set("x-robots-tag", "noindex, nofollow"); return r; }
+    const r = await serve(request, env, u); r.headers.set("x-robots-tag", "noindex, nofollow"); return r;
+  }
+  return null;   /* app.<domain>: exactly as before */
+}
+async function serve(request, env, u){
+  if (u.pathname.startsWith("/api/")) return secure(await handleApi(request, env, u.pathname.slice(5)));
+  /* v8.3.1: crawler files for whatever domain the site runs on (no static copy, so a new domain needs no edit) */
+  if (u.pathname === "/robots.txt") return secure(new Response(`User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /racer/\n\nSitemap: ${u.origin}/sitemap.xml\n`, {headers: {"content-type": "text/plain; charset=utf-8", "cache-control": "public, max-age=3600"}}));
+  if (u.pathname === "/sitemap.xml") return secure(new Response(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n  <url><loc>${u.origin}/</loc><changefreq>weekly</changefreq><priority>1.0</priority></url>\n</urlset>\n`, {headers: {"content-type": "application/xml; charset=utf-8", "cache-control": "public, max-age=3600"}}));
+  return secure(await env.ASSETS.fetch(request));
+}
+
 export default {
   async fetch(request, env){
     const u = new URL(request.url);
-    if (u.pathname.startsWith("/api/")) return secure(await handleApi(request, env, u.pathname.slice(5)));
-    /* v8.3.1: crawler files for whatever domain the site runs on (no static copy, so a new domain needs no edit) */
-    if (u.pathname === "/robots.txt") return secure(new Response(`User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /racer/\n\nSitemap: ${u.origin}/sitemap.xml\n`, {headers: {"content-type": "text/plain; charset=utf-8", "cache-control": "public, max-age=3600"}}));
-    if (u.pathname === "/sitemap.xml") return secure(new Response(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n  <url><loc>${u.origin}/</loc><changefreq>weekly</changefreq><priority>1.0</priority></url>\n</urlset>\n`, {headers: {"content-type": "application/xml; charset=utf-8", "cache-control": "public, max-age=3600"}}));
-    return secure(await env.ASSETS.fetch(request));
+    if (env.DOMAIN){ const r = await hostRoute(request, env, u); if (r) return r; }
+    return serve(request, env, u);
   },
   /* every minute: deposit scan + module crons; once an hour: cleanup */
   async scheduled(event, env, ctx){ const mi = new Date(event.scheduledTime).getUTCMinutes(); ctx.waitUntil((async () => { try { await scanDeposits(env); } catch {} await runCrons(env, mi); if (mi === 17) await cleanup(env); })()); }

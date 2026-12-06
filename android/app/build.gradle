@@ -5,6 +5,8 @@ def appProps = new Properties()
 file("../app.properties").withInputStream { appProps.load(it) }
 def siteUrl = (System.getenv("SITE_URL") ?: appProps.getProperty("siteUrl")).trim()
 if (!siteUrl.endsWith("/")) siteUrl += "/"
+// v8.8: domain.json on GitHub (main) tells the app the current address (see MainActivity.refreshSiteConfig)
+def configUrl = (System.getenv("CONFIG_URL") ?: appProps.getProperty("configUrl") ?: "").trim()
 
 android {
     namespace 'app.novatrade.binary'
@@ -16,6 +18,7 @@ android {
         versionCode vc
         versionName "1.0." + vc
         buildConfigField "String", "SITE_URL", "\"${siteUrl}\""
+        buildConfigField "String", "CONFIG_URL", "\"${configUrl}\""
     }
     buildFeatures { buildConfig true }
     signingConfigs {

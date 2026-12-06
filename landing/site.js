@@ -167,5 +167,20 @@ async function setLang(c, save){
 const want = "en";
 if (want && want !== "en") setLang(want); else { lc.textContent = "EN"; $(`[data-c="en"]`, lm).setAttribute("aria-selected", "true"); }
 
+/* ---------- links into the app: built at runtime from /domain.json (single source of truth), never hardcoded ---------- */
+let appBase = "https://app." + location.hostname.replace(/^www\./, "") + "/";
+fetch("/domain.json").then(r => r.ok ? r.json() : null).then(j => {
+  if (j && /^[a-z0-9.-]+$/.test(j.domain || "")) appBase = "https://" + ((j.hosts && /^[a-z0-9-]+$/.test(j.hosts.app || "")) ? j.hosts.app : "app") + "." + j.domain + "/";
+  setAppLinks();
+}).catch(() => {});
+/* the section the visitor is looking at (so the app's "Home" button brings them back to it) */
+const secIds = $$("main > section[id]").map(x => x.id);
+const curSec = () => { let id = "top"; const y = innerHeight * .4; for (const k of secIds){ if ($("#" + k).getBoundingClientRect().top <= y) id = k; } return id; };
+const appHref = k => { const sec = curSec(); return appBase + "#/" + k + (/^(login|register)$/.test(k) && sec !== "top" ? "?from=" + sec : ""); };
+function setAppLinks(){ $$("[data-app]").forEach(a => { a.href = appHref(a.dataset.app); }); }
+setAppLinks();
+document.addEventListener("click", e => { const a = e.target.closest("[data-app]"); if (a) a.href = appHref(a.dataset.app); }, true);
+addEventListener("scroll", (() => { let t = 0; return () => { if (!t) t = setTimeout(() => { t = 0; setAppLinks(); }, 250); }; })(), {passive: true});
+
 $("#yr").textContent = new Date().getFullYear();
 })();

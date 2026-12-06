@@ -7,6 +7,7 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.content.SharedPreferences;
 import android.graphics.Color;
 import android.net.ConnectivityManager;
 import android.net.NetworkInfo;
@@ -43,8 +44,30 @@ import java.net.URL;
  */
 public class MainActivity extends Activity {
     /* v7.7: the site URL comes from android/app.properties (siteUrl=...) at build time, so the same code works on any domain. */
-    static final String SITE = BuildConfig.SITE_URL;
-    static final String HOST = Uri.parse(BuildConfig.SITE_URL).getHost();
+    /* v8.8: the address can move to a new domain without a new APK. SITE = the last good address (saved in SharedPreferences, built-in default at first start);
+       a background check of domain.json on GitHub (BuildConfig.CONFIG_URL) saves a changed address for the next start. */
+    static final String SITE_DEFAULT = BuildConfig.SITE_URL;
+    static final String FALLBACK_SITE = "https://novatrade.domainpersonal.workers.dev/";   // old address, always accepted (it redirects to the current site)
+    static volatile String SITE = BuildConfig.SITE_URL;
+    static volatile String HOST = Uri.parse(BuildConfig.SITE_URL).getHost();
+    static final String SITE_PREFS = "nt_site";
+    boolean triedDefault = false, triedFallback = false;
+
+    /** https URL with a plain host name, ends with "/" (anything else is ignored). */
+    static String cleanSite(String u) {
+        if (u == null) return null;
+        u = u.trim();
+        if (!u.matches("^https://[a-z0-9]([a-z0-9.-]{0,120}[a-z0-9])?(:443)?/.*$")) return null;
+        Uri p = Uri.parse(u);
+        if (p.getHost() == null || !"https".equals(p.getScheme())) return null;
+        return u.endsWith("/") ? u : u + "/";
+    }
+    static void setSite(String u) { SITE = u; HOST = Uri.parse(u).getHost(); }
+    /** Links to these hosts stay in the app: the current site, the built-in default and the old workers.dev address. */
+    static boolean allowedHost(String h) {
+        if (h == null) return false;
+        return h.equals(HOST) || h.equals(Uri.parse(SITE_DEFAULT).getHost()) || h.equals(Uri.parse(FALLBACK_SITE).getHost());
+    }
 
     WebView web;
     ValueCallback<Uri[]> fileCb;
@@ -59,6 +82,8 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
+        String saved = cleanSite(getSharedPreferences(SITE_PREFS, MODE_PRIVATE).getString("site", null));
+        if (saved != null) setSite(saved);
         web = new WebView(this);
         web.setBackgroundColor(Color.parseColor("#1F2630"));
         setContentView(web);
@@ -81,7 +106,7 @@ public class MainActivity extends Activity {
             @Override
             public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
                 Uri u = r.getUrl();
-                if (HOST.equals(u.getHost())) return false;
+                if (allowedHost(u.getHost())) return false;
                 try { startActivity(new Intent(Intent.ACTION_VIEW, u)); } catch (Exception ignored) {}
                 return true;
             }
@@ -89,7 +114,13 @@ public class MainActivity extends Activity {
             public void onPageFinished(WebView v, String url) { deliverLink(); }
             @Override
             public void onReceivedError(WebView v, WebResourceRequest r, WebResourceError e) {
-                if (r.isForMainFrame()) showOffline();
+                if (!r.isForMainFrame()) return;
+                /* a saved new address that does not load: go back to the built-in one, then to the old workers.dev address (it redirects) */
+                if (online() && !errorShown) {
+                    if (!triedDefault && !SITE.equals(SITE_DEFAULT)) { triedDefault = true; getSharedPreferences(SITE_PREFS, MODE_PRIVATE).edit().remove("site").apply(); setSite(SITE_DEFAULT); web.loadUrl(SITE); return; }
+                    if (!triedFallback && !SITE.equals(FALLBACK_SITE)) { triedFallback = true; setSite(FALLBACK_SITE); web.loadUrl(SITE); return; }
+                }
+                showOffline();
             }
         });
         web.setWebChromeClient(new WebChromeClient() {
@@ -117,7 +148,36 @@ public class MainActivity extends Activity {
         takeLink(getIntent());
         if (state != null) web.restoreState(state);
         else web.loadUrl(SITE);
+        refreshSiteConfig();
         checkForUpdate(false);
+    }
+
+    /** Reads domain.json from GitHub (HTTPS only, 4 s) in the background. A new address is saved for the next start; it is loaded right now only if the page failed to load. */
+    void refreshSiteConfig() {
+        final String cu = BuildConfig.CONFIG_URL;
+        if (cu == null || !cu.startsWith("https://")) return;
+        new Thread(() -> {
+            try {
+                HttpURLConnection h = (HttpURLConnection) new URL(cu).openConnection();
+                h.setConnectTimeout(4000); h.setReadTimeout(4000);
+                if (h.getResponseCode() != 200) return;
+                StringBuilder sb = new StringBuilder(); char[] buf = new char[1024]; int n;
+                try (BufferedReader br = new BufferedReader(new InputStreamReader(h.getInputStream(), "UTF-8"))) {
+                    while ((n = br.read(buf)) > 0 && sb.length() < 8192) sb.append(buf, 0, n);
+                }
+                JSONObject j = new JSONObject(sb.toString());
+                String d = j.optString("domain", "").toLowerCase();
+                JSONObject hs = j.optJSONObject("hosts");
+                String app = hs == null ? "app" : hs.optString("app", "app").toLowerCase();
+                if (!d.matches("^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$") || !app.matches("^[a-z0-9]([a-z0-9-]*[a-z0-9])?$")) return;
+                final String url = cleanSite("https://" + app + "." + d + "/");
+                if (url == null) return;
+                SharedPreferences sp = getSharedPreferences(SITE_PREFS, MODE_PRIVATE);
+                if (url.equals(sp.getString("site", SITE_DEFAULT)) && url.equals(SITE)) return;
+                sp.edit().putString("site", url).apply();
+                if (errorShown) runOnUiThread(() -> { setSite(url); errorShown = false; web.loadUrl(SITE); });
+            } catch (Exception ignored) {}
+        }).start();
     }
 
     /** A tapped background alert carries its page in the "link" extra ("#/wallet?sec=txs" or "msg:<id>"). */
@@ -189,8 +249,8 @@ public class MainActivity extends Activity {
         @JavascriptInterface public int version() { return BuildConfigVersion(); }
         /** Background alerts: NativeApp.setPushDevice(deviceToken, "https://site/") starts the 15-min check of /api/pushn/inbox (see PushWorker). */
         @JavascriptInterface public void setPushDevice(String token, String baseUrl) {
-            if (token == null || !token.matches("[0-9a-f]{64}") || baseUrl == null || !baseUrl.startsWith(SITE)) return;
-            PushWorker.enable(getApplicationContext(), token, SITE);
+            if (token == null || !token.matches("[0-9a-f]{64}") || baseUrl == null || !baseUrl.startsWith("https://") || !allowedHost(Uri.parse(baseUrl).getHost())) return;
+            PushWorker.enable(getApplicationContext(), token, baseUrl.startsWith(SITE) ? SITE : cleanSite(baseUrl));
             if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED)
                 runOnUiThread(() -> requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS}, 22));
         }
@@ -282,7 +342,7 @@ public class MainActivity extends Activity {
     }
 
     /* ---------------- native app update (served by the site: <site>/apk/version.txt + novatrade.apk) ---------------- */
-    static final String DL = SITE + "apk/";
+    static String DL() { return SITE + "apk/"; }
 
     /** Reads a small text/JSON response; follows the github.com -> CDN redirect. Returns null on any non-200. */
     static String get(String url) throws Exception {
@@ -303,9 +363,9 @@ public class MainActivity extends Activity {
     void checkForUpdate(boolean manual) {
         lastCheck = System.currentTimeMillis();
         new Thread(() -> {
-            int latest = 0; String url = DL + "novatrade.apk";
+            int latest = 0; String url = DL() + "novatrade.apk";
             try {
-                String v = get(DL + "version.txt?t=" + System.currentTimeMillis());
+                String v = get(DL() + "version.txt?t=" + System.currentTimeMillis());
                 if (v != null) latest = Integer.parseInt(v.replaceAll("[^0-9]", ""));
             } catch (Exception ignored) {}
             final int lv = latest; final String u = url;

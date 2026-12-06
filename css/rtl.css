@@ -612,3 +612,5 @@ html[dir=rtl] [data-tip]::after,html[dir=rtl] .tip::after,html[dir=rtl] .hq::aft
 html[dir=rtl] .nwc-x{right:auto;left:12px}
 html[dir=rtl] .nwc-s ul{text-align:right}
 html[dir=rtl] .lg .lg-b ul{padding-left:0;padding-right:18px}
+html[dir=rtl] .au-home{left:auto;right:0;padding:0 8px 0 12px}
+html[dir=rtl] .au-home svg{transform:scaleX(-1)}

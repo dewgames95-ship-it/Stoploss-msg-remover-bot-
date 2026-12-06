@@ -48,6 +48,30 @@ function recLogin(acc, how){
 }
 const logins = () => rd(KL, []);
 
+/* ---------- v8.8 domain: "Home" button back to the landing site + shared logged-in hint cookie ----------
+   /domain.json (generated at build from domain.json) says which host is the app. Only on app.<domain> / admin.<domain> in a browser (never in the APK).
+   Cookie nt_li=1 (not a secret, just a hint) lets the landing page send logged-in visitors straight to the app. */
+const DOMI = (async () => {
+  try {
+    if (window.IS_APP) return null;
+    const r = await fetch("/domain.json", {cache: "no-cache"}); if (!r.ok) return null;
+    const j = await r.json(), d = String(j.domain || "").toLowerCase(), h = location.hostname.toLowerCase(), hs = j.hosts || {};
+    if (!/^[a-z0-9.-]+$/.test(d)) return null;
+    const app = h === (hs.app || "app") + "." + d, adm = h === (hs.admin || "admin") + "." + d;
+    return app || adm ? {domain: d, app, adm} : null;
+  } catch { return null; }
+})();
+DOMI.then(di => {
+  if (!di) return;
+  try { document.cookie = "nt_li=" + (me() ? "1" : "") + "; Domain=." + di.domain + "; Path=/; Max-Age=" + (me() ? 31536000 : 0) + "; Secure; SameSite=Lax"; } catch {}
+});
+function fromSec(){
+  let s = ""; try { s = sessionStorage.getItem("nt_from") || ""; } catch {}
+  const m = (location.hash + "&" + location.search).match(/[?&]from=([A-Za-z0-9-]{1,30})/);
+  if (m){ s = m[1].toLowerCase(); try { sessionStorage.setItem("nt_from", s); } catch {} }
+  return /^[a-z0-9-]{1,30}$/.test(s) && s !== "top" ? s : "";
+}
+
 /* ---------- routing gate ---------- */
 const pub = n => n === "login" || n === "register" || n === "welcome" || n === "landing";
 const legalPg = n => n === "terms" || n === "privacy" || n === "risk";   /* v8.4: legal pages readable without an account (landing footer) */
@@ -151,6 +175,10 @@ function authPage(mode){
   </div><p class="au-foot">${CL() ? "Your account is saved securely on our server." : "Account data is stored on this device."} Trading involves risk.</p></div>`;
   return {html, title: reg ? "Sign Up" : "Log In", mount(r){
     setBody(true);
+    /* v8.8: "Home" = back to the landing site (only on app.<domain> in a browser) */
+    DOMI.then(di => { const w = r.querySelector(".au-wrap"); if (!di || !di.app || !w || w.querySelector(".au-home")) return; const k = fromSec();
+      const a = document.createElement("a"); a.className = "au-home"; a.href = "https://" + di.domain + "/" + (k ? "#" + k : ""); a.setAttribute("aria-label", "Back to home");
+      a.innerHTML = ic("back", 18, 2) + "<span>Home</span>"; w.appendChild(a); });
     const f = r.querySelector("#auF"), q = s => r.querySelector(s);
     /* v7.6.5: language (shared LangPicker) and light / dark theme (the app's own setting), top-right of Log in and Sign up */
     q("[data-au-lang]").onclick = () => { U.buzz && U.buzz(8); window.LangPicker ? LangPicker.open() : toast("Language options are loading", "info"); };
