@@ -24,7 +24,7 @@ async function gunz(v){
 }
 const CC = new Map();
 /* admin settings (gcfg: nt_admin, nt_adm_rw, nt_adm_ref), cached 15 s */
-async function gcfg(db, k){
+export async function gcfg(db, k){
   const c = CC.get(k); if (c && now() - c.t < 15000) return c.v;
   let v = {}; try { const r = await db.prepare("SELECT v FROM gcfg WHERE k = ?").bind(k).first(); if (r && r.v) v = P(await gunz(r.v), {}) || {}; } catch {}
   CC.set(k, {t: now(), v}); return v;
@@ -826,23 +826,6 @@ export function routes(R, ctx){
     await db.prepare("UPDATE cm_msg SET del = 1 WHERE id = ?").bind(id).run(); return {ok: true};
   };
   R["copy/state"] = async ({db, me}) => cpState(db, me.id);
-  R["copy/start"] = async ({db, body, me}) => {
-    real(me); await limit(db, "cp:" + me.id, 30, 60e3); await cpTable(db);
-    const lid = String(body.lid || ""); if (!/^[pb]_[\w.-]{1,40}$/.test(lid)) throw new E("AI trader not found");
-    const mk = lid[0] === "b" ? "binary" : "futures", amt = r2(+body.amt), sizing = body.sizing === "fixed" ? "fixed" : "ratio";
-    const modeVal = +body.modeVal, maxOrder = Math.max(0, +body.maxOrder || 0), sl = +body.sl || 0, tp = +body.tp || 0;
-    if (!(amt >= 10)) throw new E("Minimum investment is 10 USDT."); if (amt > 100000) throw new E("Maximum investment is 100,000 USDT.");
-    if (!(modeVal > 0) || (sizing === "ratio" && (modeVal < .1 || modeVal > 10)) || (sizing === "fixed" && modeVal > amt)) throw new E("Check the copy amount or ratio.");
-    if (sl && !(sl >= 1 && sl <= 90)) throw new E("Stop-loss must be between 1% and 90%."); if (tp && !(tp >= 1 && tp <= 1000)) throw new E("Take-profit must be at least 1%.");
-    const n = await db.prepare("SELECT COUNT(*) n FROM cp_pos WHERE uid = ? AND st = 0").bind(me.id).first(); if (n.n >= CP_MAX) throw new E(`You can copy up to ${CP_MAX} AI traders at a time.`);
-    const id = "cp" + uid6(), t = now();
-    const c = {id, lid, name: String(body.name || "AI trader").slice(0, 40), ini: String(body.ini || "").slice(0, 3), mk, amt, mode: mk === "binary" ? "binary" : sizing, sizing, modeVal: r2(modeVal), maxOrder: r2(maxOrder), sl, tp, since: t,
-      ks: uid6() + uid6() + uid6(), drift: Math.max(.003, Math.min(.021, +body.drift || .003)), vol: 1.1 + h01(lid) * 1.6, srv: true};
-    if (!(await atomicMove(db, db.prepare("INSERT INTO cp_pos (id, uid, st, v, t) VALUES (?, ?, 0, ?, ?)").bind(id, me.id, JSON.stringify(c), t),
-      [{uid: me.id, w: mk, amt: -amt, kind: "copy", ref: id, note: `Copy started · ${c.name}`}]))) throw new E("Busy, please try again.", 409);
-    await notify(db, me.id, "Copy trading started", `Copying ${c.name} with ${amt} USDT`, "ok", "#/copy/my");
-    return Object.assign(await cpState(db, me.id), {copy: cpOut(c)});
-  };
   R["copy/stop"] = async ({db, body, me}) => {
     await limit(db, "cp:" + me.id, 30, 60e3); await cpTable(db);
     const id = String(body.id || ""), r = await db.prepare("SELECT v FROM cp_pos WHERE id = ? AND uid = ? AND st = 0").bind(id, me.id).first(); if (!r) throw new E("This copy is no longer active");
@@ -863,8 +846,9 @@ export function routes(R, ctx){
   /* every minute: stop-loss / take-profit of a few Real copies */
   async function copyCron(env){
     const db = env.DB; await cpTable(db);
-    const rows = (await db.prepare("SELECT id, uid, v FROM cp_pos WHERE st = 0 ORDER BY t LIMIT 40").all()).results;
-    for (const r of rows){ const c = P(r.v, {}); const p = cpPct(c);
+    const rows = (await db.prepare(`SELECT id, uid, v FROM cp_pos WHERE st = 0 AND v NOT LIKE '%"pe":1%' ORDER BY t LIMIT 40`).all()).results;
+    for (const r of rows){ const c = P(r.v, {}); if (c.pe) continue;   /* v8.8: position-engine copies are run by backend/eng_copy.js */
+      const p = cpPct(c);
       if (c.sl && p <= -c.sl) await cpStop(db, r.uid, r.id, "Stop-loss").catch(() => null);
       else if (c.tp && p >= c.tp) await cpStop(db, r.uid, r.id, "Take-profit").catch(() => null); }
   }
@@ -873,6 +857,7 @@ export function routes(R, ctx){
     const db = env.DB, rows = (await db.prepare("SELECT k FROM tkv WHERE k LIKE 'bx:%' AND t <= ? LIMIT 20").bind(now()).all()).results;
     for (const r of rows){ const [, uid, w] = r.k.split(":"); if (uid && w) try { await bonusExpire(db, uid, w); } catch {} }
   }
+  ctx.__oldCopy = {cpOut};   /* v8.8: backend/eng_copy.js keeps old curve copies (no pe flag) working through these */
   ctx.__more = {predictCron, earnCron, bonusCron, copyCron, refPayCron};
   /* admin: one overview for the user page */
   R["admin/moreuser"] = async ({db, body, me}) => {

@@ -17,6 +17,7 @@
     "apk:key": "bash scripts/apk-key.sh",
     "zip": "bash scripts/make-zip.sh",
     "test:race": "node tests/race.test.mjs",
+    "test:copy": "node tests/copy.test.mjs",
     "test:staff": "node tests/staff.test.mjs",
     "test:report": "node tests/report.test.mjs",
     "test:bcast": "node tests/bcast.test.mjs"

@@ -62,7 +62,7 @@ const PERM_OF = {
   "admin/userdocs": ["users_view"], "admin/setdoc": ["users_edit"], "admin/deleted": ["users_view"], "admin/moreuser": ["users_view"],
   "admin/userlog": ["users_view", "logs"], "admin/userwallet": ["users_view", "finance_view"],
   "admin/logs": ["logs"], "admin/errclear": ["logs"],
-  "admin/realfin": FIN, "admin/withdraw": ["withdraw_approve"],
+  "admin/realfin": FIN, "admin/copy/list": ["finance_view"], "admin/withdraw": ["withdraw_approve"],
   "admin/racer": ["trading"], "admin/wdctl": ["users_view", "users_edit"]
 };
 /* prefixes are checked in this order */

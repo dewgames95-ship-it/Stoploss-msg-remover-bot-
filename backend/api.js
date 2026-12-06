@@ -433,7 +433,7 @@ for (const m of MODULES) m.routes(R, CTX);
    A failed call frees its lock at once (so fixing an input or adding the Fund Password works straight away). Reads are not locked.
    The money code itself is also atomic (conditional updates in one batch); this guard is the outer layer. */
 const DUP_MS = 1500, DUP_RUN = 60e3;
-const NO_DUP = /^(sync\/|auth\/(me|login|logout|wdstate|wdimg|sessions|activity|sec)$|ai\/chat$|log\/err$|pushn\/|predict\/fill$|racer\/(room|state|history|config)$|community\/(state|list)$)|\/(get|list|state|lists|status|unread|info|code|logs|userdocs|deleted|moreuser|realfin|userwallet|user|userlog|refstats|img|hot)$/;
+const NO_DUP = /^(sync\/|auth\/(me|login|logout|wdstate|wdimg|sessions|activity|sec)$|ai\/chat$|log\/err$|pushn\/|predict\/fill$|racer\/(room|state|history|config)$|community\/(state|list)$|copy\/(leaders|adjust\/preview)$)|\/(get|list|state|lists|status|unread|info|code|logs|userdocs|deleted|moreuser|realfin|userwallet|user|userlog|refstats|img|hot)$/;
 let RQ_OK = false;
 async function dupLock(db, who, path, raw){
   if (NO_DUP.test(path)) return null;

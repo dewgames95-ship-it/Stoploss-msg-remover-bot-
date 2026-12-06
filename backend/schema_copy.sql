@@ -1,0 +1,5 @@
+-- v8.8 copy trading position engine (also created lazily by backend/eng_copy.js)
+CREATE TABLE IF NOT EXISTS cp_pos (id TEXT PRIMARY KEY, uid TEXT NOT NULL, st INTEGER NOT NULL DEFAULT 0, v TEXT NOT NULL, t INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS cp_pos_uid ON cp_pos(uid, st, t);
+CREATE TABLE IF NOT EXISTS cl_pos (id TEXT PRIMARY KEY, lid TEXT NOT NULL, sym TEXT NOT NULL, long INTEGER NOT NULL, lev INTEGER NOT NULL, entry REAL NOT NULL, frac REAL NOT NULL, tp REAL NOT NULL, sl REAL NOT NULL, t INTEGER NOT NULL, maxT INTEGER NOT NULL, st INTEGER NOT NULL DEFAULT 0, exit REAL, ct INTEGER, ret REAL, why TEXT);
+CREATE INDEX IF NOT EXISTS cl_pos_lid ON cl_pos(lid, st, t);

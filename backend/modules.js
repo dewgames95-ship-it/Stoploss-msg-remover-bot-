@@ -9,5 +9,6 @@ import * as kyc from "./eng_kyc.js";   /* v8.6 optional KYC */
 import * as staff from "./eng_staff.js";   /* v8.7 team members: roles and permissions */
 import * as report from "./eng_report.js";   /* v8.7 reports, payments, user segments */
 import * as bcast from "./eng_bcast.js";   /* v8.7 broadcast + scheduled notifications */
+import * as copy from "./eng_copy.js";   /* v8.8 copy trading position engine */
 import * as acct from "./eng_acct.js";   /* v8.0: keep last, it wraps routes of the others (2FA, audit log) */
-export const MODULES = [trade, more, hdw, pushn, palert, support, kyc, staff, report, bcast, acct];
+export const MODULES = [trade, more, hdw, pushn, palert, support, kyc, staff, report, bcast, copy, acct];
