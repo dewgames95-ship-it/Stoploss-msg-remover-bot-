@@ -6,4 +6,7 @@
    (the recording is 540 x 1178: game area = rows 128 to 1065) and replaced by the real themed strip and bar, with the game in the middle */
 .nt-s-racer{background:var(--bg)}
 .nt-s-racer .rc-box{position:absolute;left:0;right:0;top:46px;bottom:64px;overflow:hidden;background:#0E1320}
-.nt-s-racer .rc-vid{position:absolute;left:50%;top:-88px;width:auto;height:814px;max-width:none;transform:translateX(-50%);object-fit:cover}
+.nt-s-racer .rc-vid{position:absolute;left:50%;top:-90px;width:auto;height:866px;max-width:none;transform:translateX(-50%);object-fit:cover}
+/* new recording 540 x 1172: game area = rows 122 to 1064 (942 rows) -> scaled to the 694 px box */
+.nt-phone .rc-snd{position:absolute;right:8%;top:19%;z-index:40;display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 12px;border:0;border-radius:99px;background:rgba(14,19,32,.78);color:#fff;font:600 12px/1 inherit;font-family:inherit;cursor:pointer;backdrop-filter:blur(6px);box-shadow:0 4px 14px rgba(0,0,0,.25)}
+.nt-phone .rc-snd:focus-visible{outline:2px solid #3b82f6;outline-offset:2px}
