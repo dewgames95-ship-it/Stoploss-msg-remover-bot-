@@ -208,5 +208,7 @@ document.addEventListener("error", e => {
     else if (k === "flag") flagErr(el); else if (k === "st") stErr(el); else if (k === "ico") icoErr(el);
   } catch {}
 }, true);
-document.addEventListener("load", e => { const el = e.target; if (el && el.tagName === "IMG" && el.dataset && el.dataset.ol === "pok" && el.parentNode) el.parentNode.classList.add("ok"); }, true);
+/* loaded logo sources are remembered, so a re-render (innerHTML) paints the logo at once instead of fading it in again = no blinking */
+window.IMG_OK = window.IMG_OK || new Set();
+document.addEventListener("load", e => { const el = e.target; if (el && el.tagName === "IMG" && el.dataset && el.dataset.ol === "pok" && el.parentNode){ el.parentNode.classList.add("ok"); try { window.IMG_OK.add(el.getAttribute("src")); } catch {} } }, true);
 })();

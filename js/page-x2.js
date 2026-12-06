@@ -340,7 +340,8 @@ const mById = id => COPY_MODELS.find(m => m.id === id);
 function modelLogo(mid, size = 40){
   const m = mById(mid); if (!m) return "";
   const c = modelProf(m).c, f = Math.round(size * .44);
-  return `<span class="ax-logo" style="width:${size}px;height:${size}px;--c:${c};font-size:${f}px"><b>${esc(String(m.name)[0].toUpperCase())}</b>${m.site ? `<img src="assets/logos/${m.site}.png" alt="" loading="lazy" decoding="async" data-oe="rm" data-ol="pok">` : ""}</span>`;
+  const src = m.site ? `assets/logos/${m.site}.png` : "";
+  return `<span class="ax-logo${src && window.IMG_OK && IMG_OK.has(src) ? " ok" : ""}" style="width:${size}px;height:${size}px;--c:${c};font-size:${f}px"><b>${esc(String(m.name)[0].toUpperCase())}</b>${m.site ? `<img src="${src}" alt="" ${window.IMG_OK && IMG_OK.has(src) ? 'decoding="sync"' : 'loading="lazy" decoding="async"'} data-oe="rm" data-ol="pok">` : ""}</span>`;
 }
 window.AIM = {models: COPY_MODELS, logo: modelLogo, logoFor: (seed, size) => { const m = /^[pb]_(.+)$/.exec(String(seed)); return m && mById(m[1]) ? modelLogo(m[1], size) : ""; }};
 /* [id, nickname, style, symbol, roi[7D,30D,90D], pnl30, winRate, maxDD, aum, followers, tradingDays, payout, tradesPerDay] (aum / followers / pnl30 are derived below) */
