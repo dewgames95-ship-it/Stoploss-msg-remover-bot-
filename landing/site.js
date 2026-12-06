@@ -1,0 +1,171 @@
+/* NovaTrade landing page behaviour: theme, header, reveal on scroll, "How it works" stepper synced to the phone clips,
+   sample reviews carousel (native scroll-snap), FAQ accordion, language button (English only for now). */
+(() => {
+const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const store = {get(k){ try { return localStorage.getItem(k); } catch { return null; } }, set(k, v){ try { localStorage.setItem(k, v); } catch {} }};
+const reduce = (() => { try { return matchMedia("(prefers-reduced-motion: reduce)").matches; } catch { return false; } })();
+const esc = s => String(s).replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
+/* page text: i18n/<code>.js fills NTL[code]; English is the fallback */
+const NTL = window.NTL = window.NTL || {};
+const LANGS = [["en", "English"], ["hi-en", "Hinglish"], ["zh-CN", "简体中文"], ["zh-TW", "繁體中文"], ["es", "Español"], ["pt-BR", "Português (Brasil)"], ["ru", "Русский"], ["uk", "Українська"], ["tr", "Türkçe"], ["vi", "Tiếng Việt"], ["id", "Bahasa Indonesia"], ["th", "ไทย"], ["ko", "한국어"], ["ja", "日本語"], ["fr", "Français"], ["de", "Deutsch"], ["ar", "العربية"], ["ur", "اردو"], ["bn", "বাংলা"], ["fil", "Filipino"]];
+const RTL = ["ar", "ur"];
+let lang = "en";
+const T = k => (NTL[lang] && NTL[lang][k]) || (NTL.en && NTL.en[k]) || k;
+
+/* ---------- theme ---------- */
+const root = document.documentElement;
+$("#themeBtn").addEventListener("click", () => {
+  const t = root.getAttribute("data-theme") === "dark" ? "light" : "dark";
+  root.setAttribute("data-theme", t); store.set("nt-lp-theme", t);
+  /* canvas charts read the colours on each draw: redraw the visible phones now */
+  $$(".nt-phone").forEach(p => p.__ntp && p.__ntp.on && p.__ntp.restart());
+});
+
+/* ---------- header ---------- */
+const hd = $("#hd"), onScroll = () => hd.classList.toggle("sc", scrollY > 8);
+addEventListener("scroll", onScroll, {passive: true}); onScroll();
+const mb = $("#menuBtn"), mn = $("#mnav");
+const setMenu = open => { mn.hidden = !open; mb.setAttribute("aria-expanded", String(open)); mb.setAttribute("aria-label", open ? "Close menu" : "Open menu"); hd.classList.toggle("sc", open || scrollY > 8); };
+mb.addEventListener("click", () => setMenu(mn.hidden));
+mn.addEventListener("click", e => { if (e.target.closest("a")) setMenu(false); });
+addEventListener("keydown", e => { if (e.key === "Escape" && !mn.hidden){ setMenu(false); mb.focus(); } });
+addEventListener("resize", () => { if (innerWidth > 1024 && !mn.hidden) setMenu(false); });
+
+/* ---------- reveal on scroll (Apper: threshold .12, rootMargin bottom -40px) ---------- */
+const rio = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting){ e.target.classList.add("in"); rio.unobserve(e.target); } }), {threshold: .12, rootMargin: "0px 0px -40px 0px"});
+const watch = els => els.forEach(el => { if (reduce) el.classList.add("in"); else rio.observe(el); });
+
+/* ---------- sample reviews (placeholders, labelled as such on the page) ---------- */
+const R = [
+  ["Arjun M.", "in", "tag.updown", 5],
+  ["Sofia R.", "es", "tag.demo", 5],
+  ["Daniel K.", "de", "tag.perp", 4],
+  ["Hana S.", "jp", "tag.prediction", 5],
+  ["Lucas P.", "br", "tag.aicopy", 5],
+  ["Ayesha T.", "pk", "tag.languages", 5],
+  ["Minh N.", "vn", "tag.moneygame", 4],
+  ["Emre Y.", "tr", "tag.spot", 5],
+  ["Chloé D.", "fr", "tag.safety", 5],
+  ["Rizky A.", "id", "tag.updown", 5],
+  ["Ji-woo P.", "kr", "tag.perp", 5],
+  ["Mark J.", "us", "tag.aicopy", 4],
+  ["Priya S.", "in", "tag.demo", 5],
+  ["Omar H.", "sa", "tag.languages", 5],
+  ["Ivan P.", "ru", "tag.updown", 4],
+  ["Maria C.", "ph", "tag.support", 5],
+  ["Carlos G.", "es", "tag.prediction", 5],
+  ["Anna B.", "de", "tag.safety", 5],
+  ["Rahul V.", "in", "tag.moneygame", 5],
+  ["Thanh L.", "vn", "tag.spot", 4],
+  ["Kenji T.", "jp", "tag.android", 5],
+  ["Fatima Z.", "pk", "tag.deposit", 5],
+  ["Gabriel S.", "br", "tag.updown", 5],
+  ["Ece K.", "tr", "tag.aicopy", 5]
+];
+const AV = ["#1F5CFF", "#16A363", "#E8590C", "#7C3AED", "#D9480F", "#0B7285", "#C2255C", "#5C7CFA"];
+const star = on => `<svg class="${on ? "" : "off"}" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="m12 2.8 2.8 5.8 6.3.9-4.6 4.4 1.1 6.3L12 17.2l-5.6 3 1.1-6.3L2.9 9.5l6.3-.9z"/></svg>`;
+const track = $("#revTrack");
+const renderRev = () => { track.innerHTML = R.map(([n, cc, tag, s], i) => `<article class="rc" aria-label="Sample review ${i + 1} of ${R.length}">
+  <div class="rc-top"><span class="stars" role="img" aria-label="${s} out of 5 stars">${[1, 2, 3, 4, 5].map(k => star(k <= s)).join("")}</span><span class="rc-tag">${esc(T(tag))}</span></div>
+  <p>${esc(T("rev." + i))}</p>
+  <div class="rc-who"><span class="rc-av" style="background:${AV[i % AV.length]}" aria-hidden="true">${esc(n.split(" ").map(w => w[0]).join("").slice(0, 2))}</span><span><b>${esc(n)}</b><small><img src="img/f-${cc}.svg" alt="">${esc(T("rev.lbl"))}</small></span></div>
+</article>`).join(""); };
+renderRev();
+let rcs = $$(".rc", track);
+const revIn = () => { rcs = $$(".rc", track); rcs.forEach(c => c.classList.add("in")); };
+const rio2 = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting){ e.target.classList.add("in"); rio2.unobserve(e.target); } }), {root: null, threshold: .2});
+rcs.forEach((c, i) => { c.style.transitionDelay = (i % 4) * 60 + "ms"; if (reduce) c.classList.add("in"); else rio2.observe(c); });
+/* one row; arrows move one review (wrapping round); "3 / 24" counter; auto slide every 3 s */
+const prev = $("#revPrev"), next = $("#revNext"), cnt = $("#revCnt");
+const colW = () => rcs[0].getBoundingClientRect().width + 16;
+const idx = () => Math.min(rcs.length - 1, Math.max(0, Math.round(track.scrollLeft / colW())));
+const atEnd = () => track.scrollLeft + track.clientWidth >= track.scrollWidth - 8;
+const goTo = i => { const n = rcs.length; i = ((i % n) + n) % n; track.scrollTo({left: rcs[i].offsetLeft - rcs[0].offsetLeft, behavior: reduce ? "auto" : "smooth"}); };
+const step = dir => { if (dir > 0 && atEnd()) goTo(0); else if (dir < 0 && track.scrollLeft < 8) goTo(rcs.length - 1); else goTo(idx() + dir); };
+/* room after the last card so every review can slide to the first place (counter reaches 24 / 24) */
+const padEnd = () => { const pl = parseFloat(getComputedStyle(track).paddingLeft) || 0; track.style.paddingRight = Math.max(pl, track.clientWidth - pl - rcs[0].offsetWidth) + "px"; };
+padEnd(); addEventListener("resize", padEnd);
+const navState = () => { cnt.textContent = `${idx() + 1} / ${rcs.length}`; };
+prev.addEventListener("click", () => { step(-1); kick(); }); next.addEventListener("click", () => { step(1); kick(); });
+track.addEventListener("scroll", navState, {passive: true}); addEventListener("resize", navState); navState();
+let auto = 0, hold = false, seen = false;
+const kick = () => { clearInterval(auto); if (!reduce && seen) auto = setInterval(() => { if (!hold && !document.hidden) step(1); }, 3000); };
+["pointerenter", "focusin", "touchstart"].forEach(ev => track.addEventListener(ev, () => { hold = true; }, {passive: true}));
+["pointerleave", "focusout", "touchend"].forEach(ev => track.addEventListener(ev, () => { hold = false; kick(); }, {passive: true}));
+new IntersectionObserver(es => { seen = es[0].isIntersecting; if (seen) kick(); else clearInterval(auto); }, {threshold: .3}).observe(track);
+track.addEventListener("keydown", e => { if (e.key === "ArrowRight"){ e.preventDefault(); step(1); kick(); } if (e.key === "ArrowLeft"){ e.preventDefault(); step(-1); kick(); } });
+
+/* ---------- FAQ (10 most asked, answers match the app) ---------- */
+const F = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
+const fl = $("#faqList");
+const renderFaq = () => { fl.innerHTML = F.map(i => { const q = T("faq.q" + i), a = T("faq.a" + i); return `<div class="fq rv" style="--d:${(i % 5) * .04}s"><h3><button class="fq-q" type="button" aria-expanded="false" aria-controls="fa${i}" id="fq${i}"><span>${esc(q)}</span><span class="fq-ic" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></span></button></h3><div class="fq-a" id="fa${i}" role="region" aria-labelledby="fq${i}"><div><p>${esc(a)}</p></div></div></div>`; }).join(""); fl.firstElementChild.classList.add("open"); fl.querySelector(".fq-q").setAttribute("aria-expanded", "true"); };
+renderFaq();
+fl.addEventListener("click", e => { const b = e.target.closest(".fq-q"); if (!b) return; const it = b.closest(".fq"), open = !it.classList.contains("open");
+  $$(".fq.open", fl).forEach(x => { if (x !== it){ x.classList.remove("open"); $(".fq-q", x).setAttribute("aria-expanded", "false"); } });
+  it.classList.toggle("open", open); b.setAttribute("aria-expanded", String(open)); });
+
+watch($$(".rv"));
+
+/* ---------- phones ---------- */
+NT.mount();
+const P = el => el.__ntp;
+
+/* ---------- How it works: steps follow each clip's length (Apper stepper) ---------- */
+const steps = $$(".step"), hph = $$(".hw-ph"), desc = $("#hwDesc"), how = $("#how");
+let cur = 0, tmr = 0;
+const phoneOf = i => $(".nt-phone", hph[i]);
+const bar = i => $(".st-bar i", steps[i]);
+function resetBars(){ steps.forEach((_, k) => { const b = bar(k); b.style.transition = "none"; b.style.width = "0%"; }); }
+function show(i, fromUser){
+  clearTimeout(tmr); cur = (i + steps.length) % steps.length;
+  steps.forEach((s, k) => { s.classList.toggle("on", k === cur); s.setAttribute("aria-current", k === cur ? "step" : "false"); });
+  hph.forEach((h, k) => { h.classList.toggle("on", k === cur); const p = P(phoneOf(k)); if (!p) return; if (k === cur){ p.pause(false); p.restart(); } else p.pause(true); });
+  resetBars(); desc.textContent = $(".st-d", steps[cur]).textContent;
+  if (fromUser && matchMedia("(max-width:760px)").matches){ const s = steps[cur].parentElement; s.parentElement.scrollTo({left: s.offsetLeft - (s.parentElement.clientWidth - s.offsetWidth) / 2, behavior: reduce ? "auto" : "smooth"}); }
+}
+/* start the bar when the visible clip really starts; move to the next step when it ends */
+hph.forEach((h, k) => phoneOf(k).addEventListener("nt-start", e => {
+  if (k !== cur) return; const d = e.detail.dur || 12000, b = bar(k);
+  b.style.transition = "none"; b.style.width = "0%"; void b.offsetWidth; b.style.transition = `width ${d}ms linear`; b.style.width = "100%";
+  clearTimeout(tmr); tmr = setTimeout(() => show(cur + 1), d);
+}));
+/* if the section leaves the screen, stop the timer (the phone stops itself) */
+new IntersectionObserver(es => { if (!es[0].isIntersecting){ clearTimeout(tmr); resetBars(); } }, {threshold: .05}).observe(how);
+steps.forEach((s, k) => s.addEventListener("click", () => show(k, true)));
+$("#steps").addEventListener("keydown", e => { const k = steps.indexOf(document.activeElement); if (k < 0) return;
+  const n = e.key === "ArrowDown" || e.key === "ArrowRight" ? k + 1 : e.key === "ArrowUp" || e.key === "ArrowLeft" ? k - 1 : null;
+  if (n == null) return; e.preventDefault(); const j = (n + steps.length) % steps.length; steps[j].focus(); show(j, true); });
+/* pause the hidden phones before their first play */
+hph.forEach((h, k) => { const p = P(phoneOf(k)); if (p && k !== 0) p.pause(true); });
+desc.textContent = $(".st-d", steps[0]).textContent;
+
+/* ---------- language picker (header, stays fixed) ---------- */
+const lb = $("#langBtn"), lm = $("#langMenu"), lc = $("#langCode");
+/* only English for now; the other languages are switched on after the final release */
+lm.innerHTML = LANGS.filter(l => l[0] === "en").map(([c, n]) => `<li role="option" tabindex="-1" data-c="${c}" lang="${c}" aria-selected="false"><span>${n}</span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></li>`).join("");
+const setMenuL = open => { lm.hidden = !open; lb.setAttribute("aria-expanded", String(open)); if (open){ const on = $(`[data-c="${lang}"]`, lm); (on || lm.firstElementChild).focus(); on && on.scrollIntoView({block: "nearest"}); } };
+lb.addEventListener("click", e => { e.stopPropagation(); setMenuL(lm.hidden); });
+document.addEventListener("click", e => { if (!lm.hidden && !e.target.closest(".lang")) setMenuL(false); });
+lm.addEventListener("click", e => { const li = e.target.closest("li"); if (!li) return; setLang(li.dataset.c, true); setMenuL(false); lb.focus(); });
+lm.addEventListener("keydown", e => { const it = $$("li", lm), k = it.indexOf(document.activeElement);
+  if (e.key === "ArrowDown"){ e.preventDefault(); (it[k + 1] || it[0]).focus(); } else if (e.key === "ArrowUp"){ e.preventDefault(); (it[k - 1] || it[it.length - 1]).focus(); }
+  else if (e.key === "Enter" || e.key === " "){ e.preventDefault(); if (k >= 0) it[k].click(); } else if (e.key === "Escape" || e.key === "Tab"){ setMenuL(false); lb.focus(); } });
+const loadL = c => new Promise(res => { if (NTL[c]) return res(true); const sc = document.createElement("script"); sc.src = `i18n/${c}.js`; sc.onload = () => res(!!NTL[c]); sc.onerror = () => res(false); document.head.appendChild(sc); });
+function paint(){
+  $$("[data-t]").forEach(el => { const v = T(el.dataset.t); if (v !== el.dataset.t) el.innerHTML = v; });
+  renderRev(); revIn(); renderFaq(); $$(".fq", fl).forEach(x => x.classList.add("in"));
+  desc.textContent = $(".st-d", steps[cur]).textContent;
+  root.lang = lang; root.dir = RTL.includes(lang) ? "rtl" : "ltr";
+  lc.textContent = lang.split("-")[0].toUpperCase();
+  $$("li", lm).forEach(li => li.setAttribute("aria-selected", String(li.dataset.c === lang)));
+}
+async function setLang(c, save){
+  if (!LANGS.some(l => l[0] === c)) c = "en";
+  await loadL("en"); if (c !== "en" && !(await loadL(c))) c = "en";
+  lang = c; if (save) store.set("nt-lp-lang", c); paint(); navState();
+}
+const want = "en";
+if (want && want !== "en") setLang(want); else { lc.textContent = "EN"; $(`[data-c="en"]`, lm).setAttribute("aria-selected", "true"); }
+
+$("#yr").textContent = new Date().getFullYear();
+})();

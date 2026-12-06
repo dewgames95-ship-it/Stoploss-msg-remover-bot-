@@ -1,0 +1,90 @@
+/* NovaTrade app look inside the phone frames (tokens = the real app's light / dark tokens). Shared by every s-*.js screen. */
+.nt-phone{--bg:#FFFFFF;--card:#FFFFFF;--card-2:#F5F5F5;--input:#F5F5F5;--hover:#EDEDED;--text:#0B0B0F;--text-2:#55575E;--muted:#8B8D94;--line:#EEEEEE;--line-2:#E2E2E2;
+  --brand:#1F5CFF;--brand-soft:rgba(31,92,255,.08);--brand-soft-2:rgba(31,92,255,.14);--up:#20B26C;--down:#EF454A;--up-bg:rgba(32,178,108,.10);--down-bg:rgba(239,69,74,.10);--warn:#F7931A;--amber:#E89B0C;
+  --head:linear-gradient(180deg,#EAF1FF 0%,#F4F8FF 100%);--cta:linear-gradient(135deg,#3A7BFF 0%,#1F5CFF 55%,#1748D6 100%);--bezel:#0C0F14;--sbtext:#0B0B0F;
+  position:relative;width:100%;aspect-ratio:360/804;border-radius:13.5% / 6.1%;padding:3.4%;background:var(--bezel);flex:none;isolation:isolate;
+  box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.10),0 0 0 1px rgba(0,0,0,.08),0 40px 70px -36px rgba(16,24,40,.55),0 16px 34px -20px rgba(16,24,40,.35)}
+:root[data-theme="dark"] .nt-phone{--bg:#16181D;--card:#16181D;--card-2:#1F2229;--input:#262A32;--hover:#2E323B;--text:#F2F4F7;--text-2:#BCC1CB;--muted:#878E9A;--line:#2A2E37;--line-2:#363B46;
+  --brand:#2B66FF;--brand-soft:rgba(43,102,255,.14);--brand-soft-2:rgba(43,102,255,.22);--up-bg:rgba(32,178,108,.16);--down-bg:rgba(239,69,74,.16);--head:linear-gradient(180deg,#1A2233 0%,#16181D 100%);
+  --cta:linear-gradient(135deg,#4A86FF 0%,#2B66FF 55%,#1F52E0 100%);--bezel:#2A2F3A;--sbtext:#F2F4F7;box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.12),0 40px 80px -36px rgba(0,0,0,.85),0 16px 34px -20px rgba(0,0,0,.6)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .nt-phone{--bg:#16181D;--card:#16181D;--card-2:#1F2229;--input:#262A32;--hover:#2E323B;--text:#F2F4F7;--text-2:#BCC1CB;--muted:#878E9A;--line:#2A2E37;--line-2:#363B46;
+  --brand:#2B66FF;--brand-soft:rgba(43,102,255,.14);--brand-soft-2:rgba(43,102,255,.22);--up-bg:rgba(32,178,108,.16);--down-bg:rgba(239,69,74,.16);--head:linear-gradient(180deg,#1A2233 0%,#16181D 100%);
+  --cta:linear-gradient(135deg,#4A86FF 0%,#2B66FF 55%,#1F52E0 100%);--bezel:#2A2F3A;--sbtext:#F2F4F7}}
+.nt-scr::after{content:"";position:absolute;left:50%;top:.5%;width:27%;height:2.2%;transform:translateX(-50%);border-radius:99px;background:#000;z-index:5;pointer-events:none}
+.nt-scr{position:relative;width:100%;height:100%;border-radius:11% / 4.9%;overflow:hidden;background:var(--bg)}
+.nt-stage{position:absolute;left:0;top:0;transform-origin:0 0;overflow:hidden;background:var(--bg);color:var(--text);font:500 14px/1.4 "Manrope","Inter",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  -webkit-font-smoothing:antialiased;user-select:none;pointer-events:none;transition:opacity .4s ease}
+.nt-stage.nt-fade{opacity:0}
+.nt-stage *{box-sizing:border-box}
+.nt-stage b{font-weight:700}
+.nt-stage .num,.nt-stage .nt-num{font-variant-numeric:tabular-nums}
+.nt-stage .up{color:var(--up)}.nt-stage .dn{color:var(--down)}
+.nt-coin{display:inline-block;border-radius:50%;flex:none;vertical-align:middle}
+
+/* status bar + app area */
+.nt-sb{position:absolute;left:0;right:0;top:0;height:24px;display:flex;align-items:center;justify-content:space-between;padding:0 22px 0 26px;color:var(--sbtext);z-index:4;font-size:13px}
+.nt-sb b{font-weight:700;letter-spacing:-.01em}
+.nt-sbi{display:flex;align-items:center;gap:5px}
+.nt-app{position:absolute;left:0;right:0;top:24px;bottom:0;overflow:hidden;background:var(--bg)}
+
+/* bottom bar (same as the app) */
+.nt-nav{position:absolute;left:0;right:0;bottom:0;height:64px;display:grid;grid-template-columns:repeat(5,1fr);align-items:center;background:var(--bg);border-top:1px solid var(--line);z-index:3;padding-bottom:4px}
+.nt-nav span{display:grid;justify-items:center;gap:3px;color:var(--muted);font-size:11px;font-weight:600}
+.nt-nav span.on{color:var(--brand)}
+.nt-nav i{font-style:normal;white-space:nowrap}
+
+/* product strip (Up / Down · CFD Trade · Prediction …) */
+.nt-strip{height:46px;overflow:hidden;border-bottom:1px solid var(--line);background:inherit}
+.nt-strip-in{display:flex;gap:22px;padding:0 16px;height:100%;align-items:center;white-space:nowrap;font-size:16px;font-weight:600;color:var(--muted)}
+.nt-strip-in span{position:relative;display:inline-flex;align-items:center;gap:3px;height:100%}
+.nt-strip-in span.on{color:var(--text)}
+.nt-strip-in span.on::after{content:"";position:absolute;left:50%;bottom:0;width:40px;height:2.5px;border-radius:2px;background:var(--brand);transform:translateX(-50%)}
+.nt-hot{display:inline-grid;color:#FF6A1A;font-style:normal}
+.nt-hot svg{fill:currentColor}
+
+/* finger tap */
+.nt-tap{position:absolute;width:34px;height:34px;margin:-17px 0 0 -17px;border-radius:50%;z-index:30;pointer-events:none;opacity:0;transform:scale(1.5);
+  background:rgba(255,255,255,.55);box-shadow:0 0 0 2px rgba(31,92,255,.75),0 6px 16px rgba(0,0,0,.25);transition:opacity .18s ease,transform .22s cubic-bezier(.2,.8,.2,1)}
+.nt-tap.dn{opacity:1;transform:scale(.82)}
+.nt-tap.up{opacity:0;transform:scale(1.35);transition:opacity .35s ease,transform .45s ease}
+.nt-press{transform:scale(.96);filter:brightness(.94);transition:transform .12s ease,filter .12s ease}
+
+/* toast */
+.nt-toast{position:absolute;left:50%;top:34px;z-index:25;display:flex;align-items:center;gap:8px;max-width:316px;padding:10px 14px;border-radius:14px;background:var(--text);color:var(--bg);font-size:13px;font-weight:700;
+  box-shadow:0 12px 30px -10px rgba(0,0,0,.45);transform:translate(-50%,-14px);opacity:0;transition:opacity .28s ease,transform .38s cubic-bezier(.2,.8,.2,1);white-space:nowrap}
+.nt-toast.on{opacity:1;transform:translate(-50%,0)}
+.nt-toast svg{flex:none;color:var(--up)}
+.nt-toast.bad svg{color:var(--down)}
+.nt-toast.info svg{color:var(--brand)}
+
+/* bottom sheet */
+.nt-sheetw{position:absolute;inset:0;z-index:20}
+.nt-dim{position:absolute;inset:0;background:rgba(0,0,0,.42);opacity:0;transition:opacity .3s ease}
+.nt-sheet{position:absolute;left:0;right:0;bottom:0;border-radius:22px 22px 0 0;background:var(--bg);padding:8px 16px 22px;transform:translateY(102%);transition:transform .42s cubic-bezier(.2,.8,.2,1);box-shadow:0 -10px 30px -12px rgba(0,0,0,.3)}
+.nt-sheetw.on .nt-dim{opacity:1}
+.nt-sheetw.on .nt-sheet{transform:none}
+.nt-grab{display:block;width:38px;height:4px;border-radius:4px;background:var(--line-2);margin:0 auto 10px}
+.nt-sh-h{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;font-size:17px}
+.nt-sh-h svg{color:var(--muted)}
+
+/* common bits screens can reuse */
+.nt-btn{display:flex;align-items:center;justify-content:center;gap:6px;height:44px;border-radius:12px;font-weight:700;font-size:15px;color:#fff;background:var(--cta)}
+.nt-btn.up{background:linear-gradient(180deg,#2BC47C,#20B26C);color:#fff}
+.nt-btn.dn{background:linear-gradient(180deg,#F45A5F,#EF454A);color:#fff}
+.nt-btn.gh{background:var(--card-2);color:var(--text)}
+.nt-card{background:var(--card);border:1px solid var(--line);border-radius:16px}
+.nt-chip{display:inline-flex;align-items:center;gap:4px;height:26px;padding:0 9px;border-radius:8px;background:var(--card-2);font-size:12px;font-weight:600;color:var(--text-2)}
+.nt-tag{display:inline-flex;align-items:center;height:20px;padding:0 6px;border-radius:6px;font-size:11px;font-weight:700}
+.nt-tag.up{background:var(--up-bg);color:var(--up)}.nt-tag.dn{background:var(--down-bg);color:var(--down)}.nt-tag.br{background:var(--brand-soft);color:var(--brand)}
+.nt-caret::after{content:"";display:inline-block;width:1.5px;height:1em;margin-left:1px;background:var(--brand);vertical-align:-2px;animation:ntCaret .8s steps(1) infinite}
+@keyframes ntCaret{50%{opacity:0}}
+.nt-in{animation:ntIn .45s cubic-bezier(.2,.8,.2,1) both}
+@keyframes ntIn{from{opacity:0;transform:translateY(10px)}}
+.nt-pop{animation:ntPop .5s cubic-bezier(.2,.8,.2,1.2) both}
+@keyframes ntPop{from{opacity:0;transform:scale(.85)}}
+.nt-flashu{animation:ntFU .7s ease}.nt-flashd{animation:ntFD .7s ease}
+@keyframes ntFU{0%{background:var(--up-bg)}100%{background:transparent}}
+@keyframes ntFD{0%{background:var(--down-bg)}100%{background:transparent}}
+@media (prefers-reduced-motion:reduce){.nt-stage *{animation:none!important;transition:none!important}}
+/* the Money Game clip is a dark game recording: keep that phone dark in both page themes so the status bar matches it */
+.nt-phone[data-screen="racer"]{--bg:#0E1320;--text:#F2F4F7;--sbtext:#F2F4F7;--bezel:#2A2F3A}

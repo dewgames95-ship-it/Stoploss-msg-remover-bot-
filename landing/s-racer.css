@@ -1,0 +1,3 @@
+/* the recording is 540 x 1178 (same shape as the 360 x 780 app area): cover keeps it edge to edge with < 1% trimmed */
+.nt-s-racer{background:#0E1320}
+.nt-s-racer .rc-vid{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 50%;display:block;background:#0E1320}
