@@ -151,7 +151,7 @@ window.App = {route, setTheme, guardNav};
     const act = cur === "chart" ? "futures" : cur;
     const st = (links[0] && links[0].getAttribute("style")) || "font-size:16px";
     /* v7.2: 5 main tabs + "More" (the rest open in a sheet); the current page always shows as a tab */
-    const show = TABS; /* v7.4.1: every tab in one swipeable row (no "More") */
+    const show = act === "trade" ? TABS.filter(x => x[0] !== "copy") : TABS; /* v7.4.1: every tab in one swipeable row (no "More") */
     t.innerHTML = show.map(([k, n, hot, vt]) => {
       const href = hrefOf(k, sym);
       const cls = "tab" + (hot ? " tab-hot" : "") + (k === act ? " on" : "");
