@@ -241,7 +241,8 @@ function loadPdf(){
   });
 }
 /* the standard PDF fonts only know Latin text: other characters become ? */
-const pt = s => String(s == null ? "" : s).normalize("NFKD").replace(/[̀-ͯ]/g, "").replace(/[^\x20-\x7e\xa0-\xff]/g, "?");
+/* PDF text is English only: accents are dropped and any other script is removed (a name with no English letters shows "-") */
+const pt = s => String(s == null ? "" : s).replace(/[\u2013\u2014\u2212]/g, "-").replace(/[\u00b7\u2022]/g, "|").replace(/[\u2018\u2019]/g, "'").replace(/[\u201c\u201d]/g, '"').replace(/\u2026/g, "...").normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/[^\x20-\x7e]/g, "").replace(/ {2,}/g, " ").trim();
 /* same small logic as the trade-history export (js/misc3.js): the Android app saves through NativeApp.saveFile, the browser downloads */
 function saveFile(blob, name){
   const nat = window.NativeApp;
@@ -261,7 +262,7 @@ const C = {a: "#1E5EFF", b: "#6FA8FF", ink: "#0B2A66", txt: "#1B2740", mut: "#5B
 
 async function buildPdf(kind, g, f, title){
   const JP = await loadPdf(), [path, body] = reqOf(kind, g, f), d = await call(path, body);
-  const doc = new JP({unit: "pt", format: "a4", compress: true}), W = 595.28, H = 841.89, M = 36, CW = W - 2 * M, app = pt(APP());
+  const doc = new JP({unit: "pt", format: "a4", compress: true}), W = 595.28, H = 841.89, M = 36, CW = W - 2 * M, app = pt(APP()) || "Admin report";
   const fill = c => doc.setFillColor(...(Array.isArray(c) ? c : hex(c))), stroke = c => doc.setDrawColor(...(Array.isArray(c) ? c : hex(c))), ink = c => doc.setTextColor(...(Array.isArray(c) ? c : hex(c)));
   const grad = (x, y, w, h, n = 48) => { for (let i = 0; i < n; i++){ fill(mix(C.a, C.b, i / (n - 1))); doc.rect(x + w * i / n, y, w / n + 0.8, h, "F"); } };
   const fit = (s, w) => { s = pt(s); if (doc.getTextWidth(s) <= w) return s; while (s.length > 1 && doc.getTextWidth(s + "...") > w) s = s.slice(0, -1); return s + "..."; };
@@ -378,7 +379,7 @@ async function buildPdf(kind, g, f, title){
       {l: "Pending", v: n0(sum("pending").length) + " / " + n2(tot(sum("pending"))), ic: "clock", tone: sum("pending").length ? "warn" : ""}, {l: "Fees on these", v: n2(rs.reduce((s, x) => s + x.fee, 0)), ic: "pct"}], 3);
     note(`Filters: status ${f.st}, type ${f.ty}${f.q ? ", search \"" + f.q + "\"" : ""}. Counts and amounts in the tiles are for the rows listed (USDT value).${d.truncated ? " Only the latest 500 of " + n0(d.total.n) + " payments are listed." : ""}`);
     h2("Payments");
-    table([{h: "Time", w: 1.75, f: x => fdt(x.time)}, {h: "User", w: 2.2, f: x => x.email || x.name || x.uid}, {h: "Type", w: 1, f: x => x.type === "deposit" ? "Deposit" : "Withdrawal"}, {h: "Coin / net", w: 1.3, f: x => x.coin + " " + netName(x.net)},
+    table([{h: "Time", w: 1.75, f: x => fdt(x.time)}, {h: "User", w: 2.2, f: x => x.email || pt(x.name) || x.uid}, {h: "Type", w: 1, f: x => x.type === "deposit" ? "Deposit" : "Withdrawal"}, {h: "Coin / net", w: 1.3, f: x => x.coin + " " + netName(x.net)},
       {h: "USDT", w: 1.2, a: "r", f: x => (x.type === "deposit" ? "+" : "-") + n2(x.usd)}, {h: "Fee", w: .8, a: "r", f: x => x.fee ? n2(x.fee) : "-"},
       {h: "Status", w: 1.1, f: x => ({success: "Successful", failed: "Failed", refunded: "Refunded", pending: "Pending"})[x.status], col: x => ({success: C.up, failed: C.dn, refunded: C.a, pending: C.wn})[x.status]},
       {h: "Mode", w: .9, f: x => x.mode === "auto" ? "Auto" : x.mode === "manual" ? "Manual" : "-"}, {h: "Tx", w: 1.5, f: x => x.tx ? SHORT(x.tx) : "-"}], rs);
@@ -388,7 +389,7 @@ async function buildPdf(kind, g, f, title){
     tiles([{l: "All users", v: n0(c.all), ic: "users"}, {l: "Active", v: n0(c.active), ic: "bars", tone: "up"}, {l: "Dead (2+ days)", v: n0(c.dead), ic: "clock", tone: "warn"}, {l: "Depositors", v: n0(c.depositors), ic: "coin"}, {l: "New in period", v: n0(c.new), ic: "users", tone: "up"}], 5);
     note(`Group listed: ${lbl[f.seg]}${f.qu ? ", search \"" + f.qu + "\"" : ""}. ${n0(d.users.length)} user${d.users.length === 1 ? "" : "s"}. The period applies to the New group; other groups show the situation at the time of the report. Passwords are never stored in readable form and are not part of this report.`);
     h2(lbl[f.seg]);
-    table([{h: "Name", w: 1.5, f: u => u.name || "-"}, {h: "Email", w: 2.5, f: u => u.email}, {h: "Joined", w: 1.1, f: u => fday(u.joined)}, {h: "Last seen", w: 1.1, f: u => u.lastSeen ? fday(u.lastSeen) : "never"},
+    table([{h: "Name", w: 1.5, f: u => pt(u.name) || "-"}, {h: "Email", w: 2.5, f: u => u.email}, {h: "Joined", w: 1.1, f: u => fday(u.joined)}, {h: "Last seen", w: 1.1, f: u => u.lastSeen ? fday(u.lastSeen) : "never"},
       {h: "Deposited", w: 1.1, a: "r", f: u => n2(u.totalDeposit)}, {h: "Withdrawn", w: 1.1, a: "r", f: u => n2(u.totalWithdraw)}, {h: "Balance", w: 1.1, a: "r", f: u => n2(u.balance)},
       {h: "Status", w: .9, f: u => u.blocked ? "Blocked" : "OK", col: u => u.blocked ? C.dn : C.txt}], d.users);
   }

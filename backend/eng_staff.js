@@ -41,6 +41,13 @@ export async function staffEnsure(db){
 export async function loadPerms(db, uid){
   try { await staffEnsure(db); const r = await db.prepare("SELECT perms FROM staff WHERE uid = ?").bind(uid).first(); return r ? parsePerms(r.perms) : null; } catch { return null; }
 }
+/* who gets an admin alert: the owner(s), plus only the team members who have that permission */
+export async function alertTo(db, perm){
+  const own = (await db.prepare("SELECT id FROM users WHERE role = 'admin' AND blocked = 0 LIMIT 5").all()).results.map(r => r.id);
+  let mem = [];
+  try { await staffEnsure(db); mem = (await db.prepare("SELECT s.uid, s.perms FROM staff s JOIN users u ON u.id = s.uid WHERE u.blocked = 0 LIMIT 100").all()).results.filter(r => parsePerms(r.perms).includes(perm)).map(r => r.uid); } catch {}
+  return [...new Set(own.concat(mem))];
+}
 export async function isMember(db, uid){ try { await staffEnsure(db); return !!(await db.prepare("SELECT 1 FROM staff WHERE uid = ?").bind(uid).first()); } catch { return false; } }
 
 /* ---------- what a team member may call (checked in api.js before the route runs) ---------- */

@@ -1,3 +1,4 @@
+import {alertTo} from "./eng_staff.js";
 /* v8.6 Support tickets on the server (Real people, no AI).
    A user opens a ticket (unique 4-digit number) with text and up to 4 images; every admin gets an in-app notification + background push
    that opens the ticket in Admin -> Support. Admin replies (text + images) reach the user the same way. Both sides see a chat.
@@ -44,7 +45,7 @@ export function routes(R, ctx){
   const own = async (db, me, no) => { const k = await db.prepare("SELECT * FROM sp_ticket WHERE no = ?").bind(+no || 0).first(); if (!k || (k.uid !== me.id && me.role !== "admin")) throw new E("Ticket not found", 404); return k; };
   const tkOut = k => ({no: k.no, topic: k.topic, st: k.st, t0: k.t0, t: k.t, last: k.last, lastA: !!k.last_a});
   async function tellAdmins(env, db, me, no, topic, text, first){
-    const ad = (await db.prepare("SELECT id FROM users WHERE role = 'admin' LIMIT 5").all()).results;
+    const ad = (await alertTo(db, "support")).map(id => ({id}));   /* owner + members with the support permission only */
     const title = first ? `New ticket #${no}` : `Ticket #${no}: new message`, body = `${me.name || "User"} (${topic}): ${short(text) || "sent images"}`;
     for (const a of ad) await ctx.alert(env, a.id, title, body, "info", "#/admin/support/" + no);
   }

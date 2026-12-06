@@ -3,6 +3,7 @@
 import {Miniflare} from "miniflare";
 import fs from "node:fs";
 import {CTX, ROUTES_TEST, handleApi} from "../backend/api.js";
+import {alertTo} from "../backend/eng_staff.js";
 
 let pass = 0, fail = 0;
 const ok = (c, m) => { if (c) pass++; else { fail++; console.log("FAIL", m); } };
@@ -153,6 +154,17 @@ r = await hit("m1", "admin/racer", {uid: "u1", set: true, pct: 10}); ok(r.s === 
 r = await hit("owner", "admin/staff/activity", {uid: "m1", limit: 50});
 ok(r.s === 200 && Array.isArray(r.j.list) && r.j.list.some(x => x.kind === "admin") && r.j.lastSeen > 0, "activity shows the member's admin actions: " + JSON.stringify((r.j.list || []).slice(0, 3)));
 r = await hit("owner", "admin/logs", {kind: "audit"}); ok(r.s === 200 && r.j.list.some(x => x.path === "admin/staff/grant"), "grants are in the admin change log");
+
+/* ---------- new KYC / ticket alerts: owner + only members with that permission ---------- */
+{ await DB.prepare("INSERT OR REPLACE INTO staff (uid, perms, by_uid, t, upd) VALUES ('m1', '[\"kyc\"]', 'owner', 1, 1)").run();
+  await DB.prepare("INSERT OR REPLACE INTO staff (uid, perms, by_uid, t, upd) VALUES ('m2', '[\"support\"]', 'owner', 1, 1)").run();
+  const k = (await alertTo(DB, "kyc")).sort().join(), sp = (await alertTo(DB, "support")).sort().join(), lg = (await alertTo(DB, "logs")).sort().join();
+  ok(k === "m1,owner", "KYC alert: owner + kyc member only (" + k + ")");
+  ok(sp === "m2,owner", "ticket alert: owner + support member only (" + sp + ")");
+  ok(lg === "owner", "no member has the permission: owner only (" + lg + ")");
+  await DB.prepare("UPDATE users SET blocked = 1 WHERE id = 'm2'").run();
+  ok((await alertTo(DB, "support")).join() === "owner", "blocked member gets no alert");
+  await DB.prepare("UPDATE users SET blocked = 0 WHERE id = 'm2'").run(); }
 
 /* ---------- revoke ---------- */
 r = await hit("owner", "admin/staff/revoke", {uid: "m1"}); ok(r.s === 428, "revoke needs the Fund Password (" + r.s + ")");

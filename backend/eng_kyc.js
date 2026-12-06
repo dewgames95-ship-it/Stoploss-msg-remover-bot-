@@ -1,3 +1,4 @@
+import {alertTo} from "./eng_staff.js";
 /* v8.6 KYC on the server (optional: withdrawals work without it).
    kyc/state, kyc/submit {name, dob, country, doc, front, back, selfie}   user
    admin/kyc/list {st}, admin/kyc/get {uid}, admin/kyc/decide {uid, ok, note}   admin (every admin gets a notification for a new request) */
@@ -37,7 +38,7 @@ export function routes(R, ctx){
     await db.prepare("INSERT OR REPLACE INTO kyc (uid, st, name, dob, country, doc, front, back, selfie, note, t, rt, by_uid) VALUES (?, 'pending', ?, ?, ?, ?, ?, ?, ?, '', ?, 0, '')")
       .bind(me.id, name, dob, country, doc, front, back, selfie, now()).run();
     await setUserKyc(db, me.id, "pending");
-    const ad = (await db.prepare("SELECT id FROM users WHERE role = 'admin' LIMIT 5").all()).results;
+    const ad = (await alertTo(db, "kyc")).map(id => ({id}));   /* owner + members with the kyc permission only */
     for (const a of ad) await ctx.alert(env, a.id, "New KYC to review", `${me.name || "User"}: ${name} · ${doc} · ${country}`, "info", "#/admin/kyc/" + me.id);
     return {st: "pending"};
   };
