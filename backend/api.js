@@ -16,6 +16,7 @@
 import {walletRoutes, scanDeposits, balances, move, moveStmts, atomicMove, notify, feed, WALLETS, WErr} from "./wallet.js";
 import {MODULES} from "./modules.js";
 import {alert as pushAlert} from "./pushn.js";
+import {staffEnsure, loadPerms, parsePerms, isMember, gate as staffGate, seesUsers, recKinds, canRec, canCfg, canField, canEditAccounts, maskPull, maskDeep} from "./eng_staff.js";   /* v8.7 team members */
 import ADMIN_CODE from "./admin.gen.js";   /* built by scripts/build.js (npm run build) */
 export {scanDeposits};
 export const ROUTES_TEST = () => R;   /* tests only (tests/money.test.mjs) */
@@ -23,7 +24,7 @@ export const ROUTES_TEST = () => R;   /* tests only (tests/money.test.mjs) */
 const CFG_PUBLIC = new Set(["nt_admin", "nt_brand", "nt_banners", "nt_adm_fin", "nt_adm_rw", "nt_adm_ref"]);
 const CFG_ADMIN = new Set(["nt_adm_notes", "nt_adm_feedL", "nt_adm_seen"]);
 const REC_KEYS = new Set(["nt_adm_feed", "nt_kyc_req", "nt_adm_msgq", "nt_adm_inbox"]);
-const PROTECTED = new Set(["id", "email", "role", "pass", "passHash", "createdAt", "created", "updated"]);
+const PROTECTED = new Set(["id", "email", "role", "pass", "passHash", "createdAt", "created", "updated", "staff", "owner"]);
 const USER_SELF = new Set(["name", "kyc", "lastActive", "bal", "acct"]);            // fields a user may change on their own account (v8.2: the referral code is set by the server only)
 const KEY_RE = /^[\w.\-]{1,64}$/;
 const DOC_MAX = 1_500_000, REC_MAX = 1_500_000, SESSION_DAYS = 30, ITER = 60000;
@@ -64,7 +65,11 @@ async function checkPass(pass, stored){
 
 function pubUser(u){
   let x = {}; try { x = JSON.parse(u.extra || "{}"); } catch {}
-  return Object.assign(x, {id: u.id, email: u.email, name: u.name, role: u.role, ref: u.ref || "", blocked: !!u.blocked, createdAt: u.created});
+  delete x.staff; delete x.owner;
+  const o = Object.assign(x, {id: u.id, email: u.email, name: u.name, role: u.role, ref: u.ref || "", blocked: !!u.blocked, createdAt: u.created});
+  /* v8.7 the app learns who is the owner and which permissions a team member has (the server decides everything again on every request) */
+  if (u.staff) { o.staff = u.staff; o.owner = false; } else if (u.role === "admin") o.owner = true;
+  return o;
 }
 
 /* v8.2: the referral code belongs to the server: 6 characters A-Z 0-9 (same look as before), unique, never changed by the user.
@@ -72,7 +77,7 @@ function pubUser(u){
 const RC_AB = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
 async function ensureCode(db, u){
   let x = {}; try { x = JSON.parse(u.extra || "{}"); } catch {}
-  if (u.role === "admin") return u;
+  if (u.role === "admin" && !u.staff) return u;
   let code = String(x.code || "").toUpperCase();
   if (code && x.codeOk) return u;
   if (code && /^[A-Z0-9]{4,16}$/.test(code)){
@@ -113,10 +118,28 @@ async function auth(db, req){
   const h = req.headers.get("authorization") || "", bt = h.startsWith("Bearer ") ? h.slice(7) : "", ck = cookieOf(req), tok = ck || bt;
   if (!/^[0-9a-f]{64}$/.test(tok)) throw new E("Please log in again.", 401);
   const th = await sha(tok);
-  const r = await db.prepare("SELECT u.*, s.exp FROM sessions s JOIN users u ON u.id = s.uid WHERE s.th = ?").bind(th).first();
+  /* v8.7 one query: the session, the user and (if any) the team-member permissions. Looked up on every request, so a revoke works at once. */
+  let r = null, teamOk = false;
+  try { await staffEnsure(db); teamOk = true; } catch {}
+  r = teamOk ? await db.prepare("SELECT u.*, s.exp, st.perms AS _sp FROM sessions s JOIN users u ON u.id = s.uid LEFT JOIN staff st ON st.uid = u.id WHERE s.th = ?").bind(th).first()
+             : await db.prepare("SELECT u.*, s.exp FROM sessions s JOIN users u ON u.id = s.uid WHERE s.th = ?").bind(th).first();
   if (!r || r.exp < now()) throw new E("Session expired. Please log in again.", 401);
   if (r.blocked) throw new E("This account has been suspended. Please contact support.", 403);
-  return Object.assign(r, {th}, !ck ? {_mig: tok} : {});
+  const sp = r._sp; delete r._sp;
+  const extra = {th};
+  if (r.role === "admin") extra.owner = true;
+  else if (sp != null) Object.assign(extra, {role: "admin", staff: parsePerms(sp), owner: false});
+  await markSeen(db, r.id);
+  return Object.assign(r, extra, !ck ? {_mig: tok} : {});
+}
+/* v8.7 "last seen": at most one write per user every 5 minutes (per server instance), never fails a request */
+const SEEN = new Map();
+async function markSeen(db, uid){
+  const t = now();
+  if (t - (SEEN.get(uid) || 0) < 300e3) return;
+  if (SEEN.size > 5000) SEEN.clear();
+  SEEN.set(uid, t);
+  try { await db.prepare("INSERT INTO seen (uid, t) VALUES (?, ?) ON CONFLICT(uid) DO UPDATE SET t = excluded.t").bind(uid, t).run(); } catch { SEEN.delete(uid); }
 }
 
 /* v8.6 password rule (sign up, change, reset): 8-128 characters with a letter, a number and a special character like @ */
@@ -161,7 +184,8 @@ R["auth/login"] = async ({db, body, req, ip}) => {
   if (oldHash(u.pass)) await db.prepare("UPDATE users SET pass = ? WHERE id = ?").bind(await hashPass(pass), u.id).run();   /* v8.6 upgrade to the peppered hash */
   await db.prepare("DELETE FROM attempts WHERE key = ?").bind("em:" + email + "|" + ip).run();
   await db.prepare("DELETE FROM sessions WHERE uid = ? AND exp < ?").bind(u.id, now()).run();
-  return {token: "c", _cookie: await newSession(db, u.id, req), user: pubUser(u)};
+  const sp = u.role === "admin" ? null : await loadPerms(db, u.id);   /* v8.7 team member: the answer carries staff + owner:false (handleApi turns the role into "admin" after the login checks) */
+  return {token: "c", _cookie: await newSession(db, u.id, req), user: pubUser(sp ? Object.assign({}, u, {staff: sp}) : u)};
 };
 
 R["auth/logout"] = async ({db, me}) => { await db.prepare("DELETE FROM sessions WHERE th = ?").bind(me.th).run(); return {ok: true, _cookie: ""}; };
@@ -169,27 +193,32 @@ R["auth/me"] = async ({me}) => ({user: pubUser(me)});
 
 R["sync/pull"] = async ({db, body, me, env}) => {
   let okC = 1; try { okC = JSON.parse(me.extra || "{}").codeOk; } catch {}
-  if (!okC && me.role !== "admin") me = Object.assign(await ensureCode(db, me), {th: me.th});
-  const since = Math.max(0, +body.since || 0), adm = me.role === "admin", t = now();
+  if (!okC && (me.role !== "admin" || me.staff)){ const keep = {role: me.role, staff: me.staff, owner: me.owner}; me = Object.assign(await ensureCode(db, me), {th: me.th}, keep); }
+  /* v8.7 a team member sees only what their permissions need (see backend/eng_staff.js); the owner sees everything */
+  const stf = me.staff || null, since = Math.max(0, +body.since || 0), adm = me.role === "admin" && !stf, t = now();
   const docs = {}, cfg = {}, recs = {};
   const d = await db.prepare("SELECT k, v, t FROM docs WHERE uid = ? AND t > ?").bind(me.id, since).all();
   for (const r of d.results) docs[r.k] = {v: r.v, t: r.t};
   const c = await db.prepare("SELECT k, v, t FROM gcfg WHERE t > ?").bind(since).all();
-  for (const r of c.results) if (CFG_PUBLIC.has(r.k) || (adm && CFG_ADMIN.has(r.k))) cfg[r.k] = {v: r.v, t: r.t};
+  for (const r of c.results) if (CFG_PUBLIC.has(r.k) || ((adm || stf) && CFG_ADMIN.has(r.k))) cfg[r.k] = {v: r.v, t: r.t};
   const q = adm ? db.prepare("SELECT k, id, uid, v, t FROM recs WHERE t > ?").bind(since)
                 : db.prepare("SELECT k, id, uid, v, t FROM recs WHERE (uid = ? OR (uid = '*' AND k = 'nt_adm_msgq' AND t > ?)) AND t > ?").bind(me.id, now() - 30 * 864e5, since);   /* v8.6 uid '*' = admin announcement to every user (last 30 days) */
   for (const r of (await q.all()).results) (recs[r.k] ||= []).push({id: r.id, uid: r.uid, v: r.v, t: r.t});
-  const a = adm ? await db.prepare("SELECT * FROM users WHERE updated > ?").bind(since).all()
-                : await db.prepare("SELECT * FROM users WHERE id = ? AND updated > ?").bind(me.id, since).all();
-  const accounts = a.results.map(pubUser);
+  const rk = stf ? recKinds(stf) : [];
+  if (rk.length) for (const r of (await db.prepare(`SELECT k, id, uid, v, t FROM recs WHERE k IN (${rk.map(() => "?").join(",")}) AND t > ?`).bind(...rk, since).all()).results){
+    const l = (recs[r.k] ||= []); if (!l.some(x => x.id === r.id)) l.push({id: r.id, uid: r.uid, v: r.v, t: r.t}); }
+  const seeAll = adm || (stf && seesUsers(stf));
+  const a = seeAll ? await db.prepare("SELECT * FROM users WHERE updated > ?").bind(since).all()
+                   : await db.prepare("SELECT * FROM users WHERE id = ? AND updated > ?").bind(me.id, since).all();
+  const accounts = a.results.map(r => pubUser(stf && r.id === me.id ? me : r));
   const ai = await db.prepare("SELECT v FROM secrets WHERE k = 'ai'").first();
   let aiOn = !!(env && env.GEMINI_KEY); try { aiOn = aiOn || !!(ai && JSON.parse(ai.v).key); } catch {}
-  return {now: t, docs, cfg, recs, accounts, me: pubUser(me), flags: {ai: aiOn}, real: await balances(db, me.id)};
+  return {now: t, docs, cfg, recs, accounts, me: pubUser(me), flags: {ai: aiOn}, real: await balances(db, me.id)};   /* (a team member's email list is masked in handleApi) */
 };
 
 R["sync/push"] = async ({db, body, me}) => {
-  const adm = me.role === "admin", t = now(), st = [], conflicts = [];
-  if (!adm) await limit(db, "sync:" + me.id, 120, 60e3);   /* v8.5.4 no flooding the database */
+  const stf = me.staff || null, adm = me.role === "admin" && !stf, t = now(), st = [], conflicts = [];
+  if (!adm && !stf) await limit(db, "sync:" + me.id, 120, 60e3);   /* v8.5.4 no flooding the database */
   for (const x of (Array.isArray(body.docs) ? body.docs : []).slice(0, 80)){
     const k = String(x.k || ""); if (!KEY_RE.test(k) || CFG_PUBLIC.has(k) || CFG_ADMIN.has(k) || REC_KEYS.has(k)) continue;
     /* optimistic check: another device (or the admin) saved a newer copy than the one this device started from -> keep the server copy */
@@ -200,14 +229,15 @@ R["sync/push"] = async ({db, body, me}) => {
     st.push(db.prepare("INSERT OR REPLACE INTO docs (uid, k, v, t) VALUES (?, ?, ?, ?)").bind(me.id, k, v, t));
   }
   for (const x of (Array.isArray(body.cfg) ? body.cfg : []).slice(0, 20)){
-    const k = String(x.k || ""); if (!adm || !(CFG_PUBLIC.has(k) || CFG_ADMIN.has(k))) continue;
+    const k = String(x.k || ""); if (!(adm || stf) || !(CFG_PUBLIC.has(k) || CFG_ADMIN.has(k))) continue;
     const v = x.v == null ? null : String(x.v); if (v && v.length > DOC_MAX) throw new E("Data too large: " + k, 413);
+    if (stf){ const old = await db.prepare("SELECT v FROM gcfg WHERE k = ?").bind(k).first(); if (!(await canCfg(stf, k, old && old.v, v))) continue; }   /* v8.7 team member: only the settings their permissions cover */
     st.push(db.prepare("INSERT OR REPLACE INTO gcfg (k, v, t) VALUES (?, ?, ?)").bind(k, v, t));
   }
   const recIn = (Array.isArray(body.recs) ? body.recs : []).slice(0, 400);
   if (recIn.length){
     const own = new Map();
-    if (!adm){
+    if (!adm){   /* a team member's records of an allowed kind skip these checks (see canRec) */
       for (const x of recIn){ const key = x.k + "\u0000" + x.id; if (!own.has(key)) own.set(key, null); }
       for (const key of own.keys()){
         const [k, id] = key.split("\u0000");
@@ -219,7 +249,7 @@ R["sync/push"] = async ({db, body, me}) => {
       const k = String(x.k || ""), id = String(x.id || "").slice(0, 80);
       if (!REC_KEYS.has(k) || !id) continue;
       const uid = String(x.uid || "").slice(0, 40);
-      if (!adm){
+      if (!adm && !(stf && canRec(stf, k))){
         if (uid !== me.id) continue;                                   // users write only their own records
         const prev = own.get(k + "\u0000" + x.id); if (prev && prev !== me.id) continue;
         if (k === "nt_adm_feed" && prev) continue;                     // v8.5.4 admin feed rows can be added, never changed or deleted by users
@@ -227,7 +257,7 @@ R["sync/push"] = async ({db, body, me}) => {
       let v = x.v == null ? null : String(x.v); if (v && v.length > REC_MAX) throw new E("Data too large: " + k, 413);
       /* v8.6 activity feed rows written by a user's app: never "server" rows, always the user's own name, and no Real deposit / withdrawal rows
          (those come only from the server), so nobody can fake a deposit in the admin feed */
-      if (!adm && k === "nt_adm_feed" && v != null){
+      if (!adm && !(stf && canRec(stf, k)) && k === "nt_adm_feed" && v != null){
         let e = null; try { e = JSON.parse(v); } catch {}
         if (!e || typeof e !== "object" || Array.isArray(e)) continue;
         if (e.mode === "real" && (e.k === "dep" || e.k === "wd")) continue;
@@ -238,17 +268,21 @@ R["sync/push"] = async ({db, body, me}) => {
     }
   }
   for (const x of (Array.isArray(body.accounts) ? body.accounts : []).slice(0, 200)){
-    const id = String(x.id || ""); if (!id || (!adm && id !== me.id)) continue;
+    const id = String(x.id || ""), self = id === me.id; if (!id) continue;
+    if (!adm && !self && !(stf && canEditAccounts(stf))) continue;
     const u = await db.prepare("SELECT * FROM users WHERE id = ?").bind(id).first(); if (!u) continue;
-    if (adm && u.role === "admin" && id !== me.id) continue;
+    if ((adm || stf) && u.role === "admin" && !self) continue;
+    if (stf && !self && await isMember(db, id)) continue;   /* v8.7 a team member can't change another member's account */
+    const edit = adm || (stf && !self);   /* may change fields of this account like an admin (a member's own account follows the user rules) */
     let ex = {}; try { ex = JSON.parse(u.extra || "{}"); } catch {}
     let name = u.name, blocked = u.blocked;
     for (const [f, val] of Object.entries(x)){
       if (PROTECTED.has(f) || f === "ref") continue;
-      if (!adm && !USER_SELF.has(f)) continue;
-      if (!adm && f === "kyc" && val !== "pending") continue;
+      if (stf && !self && !canField(stf, f)) continue;
+      if (!edit && !USER_SELF.has(f)) continue;
+      if (!edit && f === "kyc" && val !== "pending") continue;
       if (f === "name"){ name = String(val || "").trim().slice(0, 20) || name; continue; }
-      if (f === "blocked"){ if (adm && id !== me.id) blocked = val ? 1 : 0; continue; }
+      if (f === "blocked"){ if (edit && !self) blocked = val ? 1 : 0; continue; }
       ex[f] = val;
     }
     const extra = JSON.stringify(ex); if (extra.length > 20000) continue;
@@ -428,13 +462,22 @@ export async function handleApi(request, env, path){
     if (!body || typeof body !== "object" || Array.isArray(body)) throw new E("Bad request");
     setPep(env);
     const db = env.DB, ip = request.headers.get("cf-connecting-ip") || "0";
-    const me = OPEN.has(path) ? null : await auth(db, request);
+    let me = OPEN.has(path) ? null : await auth(db, request), mask = false;
+    /* v8.7 team member: the route may run only with the matching permission. Outside their permissions they are an ordinary user (role "user"). */
+    if (me && me.staff){
+      const g = staffGate(path, body, me);
+      if (g.deny) throw new E(g.deny, 403);
+      mask = !!g.mask;
+      if (g.as !== "admin") me = Object.assign({}, me, {role: "user", staff: undefined, owner: undefined});
+    }
     const lk = await dupLock(db, me ? "u:" + me.id : "ip:" + ip, path, raw);
     let out; try { out = await fn({db, body, req: request, ip, me, env}); }
     catch (e) { if (lk) await db.prepare("DELETE FROM rq_lock WHERE k = ?").bind(lk).run().catch(() => {}); throw e; }
     if (lk) await db.prepare("UPDATE rq_lock SET t = ? WHERE k = ?").bind(Date.now(), lk).run().catch(() => {});
     const ck = out && typeof out === "object" && "_cookie" in out ? out._cookie : (me && me._mig ? me._mig : null);
     if (out && typeof out === "object") delete out._cookie;
+    if (mask && out && typeof out === "object") { if (path === "sync/pull") maskPull(out, me.id); else maskDeep(out); }   /* no "See full emails": emails are shown like ab***@gmail.com */
+    if (path === "auth/login" && out && out.user && out.user.staff) out.user.role = "admin";   /* after the login checks (a member signs in with email + password only) */
     const res = J(out); if (ck != null) res.headers.append("set-cookie", setCookie(request, ck));
     return res;
   } catch (e) {
