@@ -6,5 +6,8 @@ import * as pushn from "./pushn.js";
 import * as palert from "./eng_alert.js";   /* v8.2 server price alerts */
 import * as support from "./eng_support.js";   /* v8.6 support tickets */
 import * as kyc from "./eng_kyc.js";   /* v8.6 optional KYC */
+import * as staff from "./eng_staff.js";   /* v8.7 team members: roles and permissions */
+import * as report from "./eng_report.js";   /* v8.7 reports, payments, user segments */
+import * as bcast from "./eng_bcast.js";   /* v8.7 broadcast + scheduled notifications */
 import * as acct from "./eng_acct.js";   /* v8.0: keep last, it wraps routes of the others (2FA, audit log) */
-export const MODULES = [trade, more, hdw, pushn, palert, support, kyc, acct];
+export const MODULES = [trade, more, hdw, pushn, palert, support, kyc, staff, report, bcast, acct];

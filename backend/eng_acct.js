@@ -335,7 +335,7 @@ export function routes(R, ctx){
   const clean = (v, d = 0) => { if (v == null || typeof v !== "object") return typeof v === "string" ? v.slice(0, 80) : v; if (d > 2) return "…";
     const o = Array.isArray(v) ? [] : {}; for (const [k, x] of Object.entries(v).slice(0, 25)) o[k] = SECRET.test(k) && !/^(uid|addr)$/.test(k) ? (x ? "***" : x) : clean(x, d + 1); return o; };
   async function audit(db, me, path, info, ip){ try { await ensure(db); await db.prepare("INSERT INTO audit (uid, path, info, ip, t) VALUES (?, ?, ?, ?, ?)").bind(me.id, path, JSON.stringify(info).slice(0, 600), ip || "", now()).run(); } catch {} }
-  for (const p of Object.keys(R).filter(k => k.startsWith("admin/") && !READS.has(k) && k !== "admin/errclear")){
+  for (const p of Object.keys(R).filter(k => k.startsWith("admin/") && !READS.has(k) && !/\/(get|list|stats|report|export|state|segments|activity)$/.test(k) && k !== "admin/errclear")){
     wrap(p, async (o, a) => {
       const res = await o(a);
       const keys = Object.keys(a.body || {}).filter(k => !["uid", "kind", "page", "limit", "since"].includes(k));

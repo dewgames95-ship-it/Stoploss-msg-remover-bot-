@@ -272,3 +272,21 @@ kbd{font:600 11px/1 ui-monospace,Menlo,monospace;padding:3px 6px;border-radius:5
 .a2-ttl small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 @media (max-width:599px){.a2-ttl small{display:none}}
 .a2-chips.seg .a2-chip{flex:1 1 0;min-width:0}
+
+/* v8.7 admin header: profile icon (left), help + menu (right); menu drawer from the right, profile drawer from the left; help cards */
+.a2-pf{width:36px;height:36px;border-radius:50%;flex:none;display:grid;place-items:center;font-weight:800;font-size:15px;color:#fff;background:linear-gradient(135deg,#2E6BFF,#6FA8FF);border:0}
+.a2-pf.big{width:42px;height:42px;font-size:18px}
+.a2-top .a2-ttl{flex:1;min-width:0}.a2-top .a2-ttl b,.a2-top .a2-ttl small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block}
+.a2-top.hasback .a2-mb,.a2-top .a2-mb{display:grid}
+.a2-dr:not(.a2-pdr) .a2-drawer{left:auto;right:0;border-right:0;border-left:1px solid var(--line);transform:translateX(102%)}
+.a2-dr.show .a2-drawer{transform:none}
+.a2-pdw{left:0;right:auto}
+.a2-dnote{display:flex;gap:8px;align-items:flex-start;margin:14px 4px 4px;padding:10px 12px;border-radius:10px;background:var(--a2-soft);color:var(--text-2);font-size:12px;line-height:1.45}.a2-dnote svg{flex:none;margin-top:1px;color:var(--a2)}
+.a2-hp{position:fixed;inset:0;z-index:120;display:grid;place-items:center;padding:16px}
+.a2-hps{position:absolute;inset:0;background:rgba(0,0,0,.55)}
+.a2-hpc{position:relative;width:min(100%,440px);max-height:calc(100vh - 32px);overflow:auto;background:var(--bg);border:1px solid var(--line);border-radius:16px;padding:16px;box-shadow:0 20px 50px rgba(0,0,0,.35)}
+.a2-hph{display:flex;align-items:center;gap:10px}.a2-hph>div{flex:1;min-width:0}.a2-hph b{display:block;font-size:16px}.a2-hph small{color:var(--muted);font-size:12px}
+.a2-hpb{margin:12px 0;font-size:13.5px;line-height:1.55;color:var(--text-2)}.a2-hpb p{margin:0 0 8px}
+.a2-hpl{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin:4px 0 12px}.a2-hpl button{width:8px;height:8px;border-radius:50%;border:0;padding:0;background:var(--line)}.a2-hpl button.on{background:var(--a2);width:18px;border-radius:4px}
+.a2-hpf{display:flex;align-items:center;gap:8px}.a2-hpf span{flex:1;text-align:center;color:var(--muted);font-size:12px}.a2-hpf .a2-b{min-width:64px;justify-content:center}
+@media (min-width:1024px){.a2-top .a2-mb{display:none!important}}

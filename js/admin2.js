@@ -417,11 +417,13 @@ function toAdmin(){ try { localStorage.setItem("nt_adminmode", "admin"); } catch
 const modeChip = () => `<div class="a2-mchip" role="group" aria-label="Account view: ${VIEW === "real" ? "Real" : "Demo"}"><button data-view="demo" class="${VIEW === "demo" ? "on" : ""}" aria-pressed="${VIEW === "demo"}">Demo</button><button data-view="real" class="${VIEW === "real" ? "on" : ""}" aria-pressed="${VIEW === "real"}">Real</button></div>`;
 function head(title, back, noMode){
   const un = unread();
-  return `<header class="a2-top ${back ? "hasback" : ""}"><button class="a2-ib a2-mb" data-menu aria-label="Open menu">${I("menu", 22)}</button>${back ? `<a class="a2-ib" href="${back}" aria-label="Back">${I("back", 20)}</a>` : `<span class="a2-lgw">${logoHtml()}</span>`}
+  const who = (A.me() && (A.me().name || A.me().email)) || "A";
+  return `<header class="a2-top ${back ? "hasback" : ""}"><button class="a2-ib a2-pf" data-prof aria-label="Profile, app look and account">${esc(String(who).trim().charAt(0).toUpperCase() || "A")}</button>${back ? `<a class="a2-ib" href="${back}" aria-label="Back">${I("back", 20)}</a>` : `<span class="a2-lgw">${logoHtml()}</span>`}
     <div class="a2-ttl"><b>${esc(title)}</b><small>${appName()} Admin</small></div>
     <button class="a2-gsb" data-gsearch type="button" aria-label="Search users, email, transactions" aria-keyshortcuts="/">${I("search", 18)}<span>Search users, email, tx hash</span><kbd>/</kbd></button>${noMode ? "" : modeChip()}
     <a class="a2-ib a2-bell" href="#/admin/notifs" aria-label="Notifications">${I("bell", 20)}${un ? `<em class="a2-bd" data-ucount>${un > 9 ? "9+" : un}</em>` : ""}</a>
-    <button class="a2-ib a2-sw2" data-toapp aria-label="Switch to app">${I("swap", 18)}</button></header>`;
+    <button class="a2-ib a2-hlp" data-help aria-label="Help: what is where">${I("info", 20)}</button>
+    <button class="a2-ib a2-mb" data-menu aria-label="Open menu">${I("menu", 22)}</button></header>`;
 }
 function side(sec){
   const pc = pendCount();
@@ -431,10 +433,39 @@ function side(sec){
 function drawer(){
   const f = fin();
   return `<div class="a2-dscrim" data-dclose></div><aside class="a2-drawer" role="dialog" aria-label="Admin menu"><div class="a2-dh">${logoHtml()}<div><b>${appName()}</b><small>Admin panel</small></div><button class="a2-ib" data-dclose aria-label="Close menu">${I("close", 18)}</button></div>
-    <div class="a2-dl">${SECS.map(s => `<a href="#/admin${s.k ? "/" + s.k : ""}" data-dclose class="a2-di"><span class="a2-hi">${I(s.i, 18)}</span><span><b>${s.t}</b><small>${s.d}</small></span>${I("chev", 14)}</a>`).join("")}</div>
+    <div class="a2-dl">${SECS.filter(s => !TAB_KEYS.has(s.k) && !PROF_KEYS.has(s.k)).map(s => `<a href="#/admin${s.k ? "/" + s.k : ""}" data-dclose class="a2-di"><span class="a2-hi">${I(s.i, 18)}</span><span><b>${s.t}</b><small>${s.d}</small></span>${I("chev", 14)}</a>`).join("")}</div>
     <div class="a2-dsec">Advanced</div>
     <div class="a2-dadv"><a class="a2-link" href="#/admin/settings" data-dclose>${I("cog", 16)}<span>Auto-pay / auto-credit: ${f.autoPay ? "On" : "Off"} / ${f.autoCredit ? "On" : "Off"} (Settings)</span>${I("chev", 14)}</a></div>
+    <p class="a2-dnote">${I("info", 14)}<span>Overview, Users, Trading, Finance and Requests are in the bottom bar. Branding, Banners and Settings are under your profile icon (top left).</span></p></aside>`;
+}
+/* v8.7 profile menu (left): app look and content + your account. Nothing here repeats the bottom bar or the right menu. */
+const TAB_KEYS = new Set(["", "users", "trading", "finance", "requests"]), PROF_KEYS = new Set(["brand", "banners", "settings"]);
+function profMenu(){
+  const me = A.me() || {}, who = me.name || me.email || "Admin";
+  const it = (h, i, t, d) => `<a href="${h}" data-pclose class="a2-di"><span class="a2-hi">${I(i, 18)}</span><span><b>${t}</b><small>${d}</small></span>${I("chev", 14)}</a>`;
+  return `<div class="a2-dscrim" data-pclose></div><aside class="a2-drawer a2-pdw" role="dialog" aria-label="Profile menu"><div class="a2-dh"><span class="a2-pf big">${esc(String(who).charAt(0).toUpperCase())}</span><div><b>${esc(who)}</b><small>${esc(me.email || "")}</small></div><button class="a2-ib" data-pclose aria-label="Close menu">${I("close", 18)}</button></div>
+    <div class="a2-dsec">App look and content</div>
+    <div class="a2-dl">${SECS.filter(s => PROF_KEYS.has(s.k)).map(s => it("#/admin/" + s.k, s.i, s.t, s.d)).join("")}</div>
+    <div class="a2-dsec">Your account</div>
+    <div class="a2-dl">${it("#/admin/settings", "shield", "Your admin login", "Change your email or password (asks your Fund Password)")}</div>
     <div class="a2-dbtns"><button class="a2-b" data-toapp>${I("swap", 16)} Switch to app</button><button class="a2-b dng" data-nt-logout>${I("out", 16)} Log out</button></div></aside>`;
+}
+/* v8.7 Help: one card per section (what it does + where it is), Back / Next, close with X */
+function helpTour(start = 0){
+  const where = s => TAB_KEYS.has(s.k) ? "Bottom bar" : PROF_KEYS.has(s.k) ? "Profile icon (top left)" : "Menu (top right)";
+  const list = SECS.map(s => ({s, tip: TIPS[s.tip] || [s.t, `<p>${esc(s.d)}</p>`]}));
+  let i = Math.max(0, Math.min(start, list.length - 1));
+  const box = document.createElement("div"); box.className = "a2-hp"; box.setAttribute("role", "dialog"); box.setAttribute("aria-modal", "true"); box.setAttribute("aria-label", "Admin panel help");
+  const close = () => { box.remove(); document.removeEventListener("keydown", key, true); };
+  const key = e => { if (e.key === "Escape"){ e.stopPropagation(); close(); } else if (e.key === "ArrowRight") go(1); else if (e.key === "ArrowLeft") go(-1); };
+  const draw = () => { const {s, tip} = list[i];
+    box.innerHTML = `<div class="a2-hps" data-hx></div><div class="a2-hpc"><div class="a2-hph"><span class="a2-hi">${I(s.i, 20)}</span><div><b>${esc(tip[0])}</b><small>${where(s)}</small></div><button class="a2-ib" data-hx aria-label="Close help">${I("close", 18)}</button></div>
+      <div class="a2-hpb">${tip[1]}</div>
+      <div class="a2-hpl">${list.map((x, k) => `<button type="button" class="${k === i ? "on" : ""}" data-hj="${k}" aria-label="${esc(x.s.t)}"></button>`).join("")}</div>
+      <div class="a2-hpf"><button class="a2-b" data-hp="-1" ${i ? "" : "disabled"}>Back</button><span>${i + 1} / ${list.length}</span><a class="a2-b" href="#/admin${s.k ? "/" + s.k : ""}" data-hx>Open</a><button class="a2-b pri" data-hp="1">${i === list.length - 1 ? "Done" : "Next"}</button></div></div>`; };
+  const go = d => { if (i + d >= list.length) return close(); i = Math.max(0, i + d); draw(); };
+  box.addEventListener("click", e => { const t = e.target.closest("[data-hx],[data-hp],[data-hj]"); if (!t) return; if (t.dataset.hp) return go(+t.dataset.hp); if (t.dataset.hj) { i = +t.dataset.hj; return draw(); } close(); });
+  document.addEventListener("keydown", key, true); draw(); document.body.appendChild(box);
 }
 function setFinAutoPay(on){
   setFin({autoPay:on});
@@ -715,7 +746,7 @@ Pages.admin = (p = []) => {
   RC = {};
   const a = p[0] || "", key = ROUTES[a] || "dash", f = V[key];
   const sc = f ? f(key === "user" ? p[1] : key === "trading" ? (a === "games" ? "game" : a === "predict" ? "predict" : p[1]) : p[1]) : {title:"Admin", html:empty("This section is not loaded.")};
-  const html = `<div class="a2">${side(secOf(p))}<div class="a2-main">${head(sc.title, sc.back, sc.noMode)}<div class="a2-body ${sc.layout || "c3"}">${sc.html}</div></div><div class="a2-dr" hidden>${drawer()}</div>${gsHtml()}</div>`;
+  const html = `<div class="a2">${side(secOf(p))}<div class="a2-main">${head(sc.title, sc.back, sc.noMode)}<div class="a2-body ${sc.layout || "c3"}">${sc.html}</div></div><div class="a2-dr" hidden>${drawer()}</div><div class="a2-dr a2-pdr" hidden>${profMenu()}</div>${gsHtml()}</div>`;
   return {html, title:"Admin · " + sc.title, mount(r){
     setAdminBody(true); try { localStorage.setItem("nt_adminmode", "admin"); } catch {} drawNav(secOf(p));
     document.getElementById("ntBanner")?.remove();
@@ -723,6 +754,10 @@ Pages.admin = (p = []) => {
     r.querySelectorAll("[data-toapp]").forEach(x => x.onclick = toApp);
     const dr = r.querySelector(".a2-dr"), openD = on => { if (on){ dr.hidden = false; requestAnimationFrame(() => dr.classList.add("show")); } else { dr.classList.remove("show"); setTimeout(() => { dr.hidden = true; }, 220); } };
     r.querySelector("[data-menu]").onclick = () => openD(true);
+    const pdr = r.querySelector(".a2-pdr"), openP = on => { if (on){ pdr.hidden = false; requestAnimationFrame(() => pdr.classList.add("show")); } else { pdr.classList.remove("show"); setTimeout(() => { pdr.hidden = true; }, 220); } };
+    r.querySelector("[data-prof]").onclick = () => openP(true);
+    pdr.querySelectorAll("[data-pclose]").forEach(x => x.addEventListener("click", () => openP(false)));
+    r.querySelector("[data-help]").onclick = () => helpTour(Math.max(0, SECS.findIndex(s => s.k === secOf(p))));
     gsOff = bindSearch(r);
     r.addEventListener("click", e => { const t = e.target.closest("[data-ea=adj]"); if (t){ e.preventDefault(); adjustSheet(); } });
     dr.querySelectorAll("[data-dclose]").forEach(x => x.addEventListener("click", () => openD(false)));
@@ -774,6 +809,8 @@ if (A.isAdmin()){
   let m = "admin"; try { m = localStorage.getItem("nt_adminmode") || "admin"; } catch {}
   if ((!h || h === "home") && m === "admin") history.replaceState(null, "", "#/admin");
 }
-window.Admin2 = {ago, kfmt, downloadCsv, pill, kycPill, modePill, dtable, bindSort, confirmSheet, notifySheet, setFrozen, sendNote, uInfo, ownerId, drawCharts, V, A, I, P, esc, n2, n0, dstr, tstr, sgn, card, secH, kpi, empty, field, tog, kv, chips, bindChips, walletChips, tipBtn, showTip, TIPS, hbars, actRow, wic, wname, WK, WN, WI,
+/* v8.7 extension point: later admin files add their own section (menu entry + route) without editing this file */
+function addSec(sec){ if (!sec || SECS.some(x => x.k === sec.k)) return; const i = SECS.findIndex(x => x.k === "settings"); SECS.splice(i < 0 ? SECS.length : i, 0, sec); ROUTES[sec.k] = sec.route || sec.k; }
+window.Admin2 = {addSec, SECS, ROUTES, ago, kfmt, downloadCsv, pill, kycPill, modePill, dtable, bindSort, confirmSheet, notifySheet, setFrozen, sendNote, uInfo, ownerId, drawCharts, V, A, I, P, esc, n2, n0, dstr, tstr, sgn, card, secH, kpi, empty, field, tog, kv, chips, bindChips, walletChips, tipBtn, showTip, TIPS, hbars, actRow, wic, wname, WK, WN, WI,
   get view(){ return VIEW; }, setView, live, curMode, readS, run, peek, bal, totalOf, adjust, adjustSheet, walletHref, userNotify, fin, setFin, toApp, toAdmin, open:openAdmin, stats, rd, wr, events, pendCount};
 })();
