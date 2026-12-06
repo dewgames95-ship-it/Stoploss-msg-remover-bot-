@@ -27,7 +27,7 @@ These apply to every session, after /clear or /compact, and in every repo.
 - Keep giving the owner a roadmap: what is done, what is next, and alternatives.
 
 ## Portable final release (owner's requirement)
-- Current live URL (final until the project is done): https://novatrade.domainpersonal.workers.dev
+- Current live URL: https://app.signal-follow-bot.site (landing on https://signal-follow-bot.site, API on api., admin on admin.). The domain lives only in `domain.json` (see DOMAIN_SWITCH.md); the old https://novatrade.domainpersonal.workers.dev redirects to app. (its /api still works for old APKs).
 - Never use preview builds or preview URLs. Deploy only from `main`.
 - At the end, the zip must deploy to any Cloudflare account or domain with one simple setup (create D1, apply schema, deploy).
 - Old user data is not needed, but every admin setting/default the owner changes must be saved into the zip as the new defaults.
@@ -59,4 +59,4 @@ These apply to every session, after /clear or /compact, and in every repo.
 2. Run `npm run build`, `npm test` and `npm run test:dist` (all must pass).
 3. Commit to the dev branch and push.
 4. Push the same tree to `main`, then start the Cloudflare build via API (GitHub push does not auto-trigger): `POST https://api.cloudflare.com/client/v4/accounts/fc975dcfb623268e930fe866f6014e0e/builds/triggers/652d5500-a532-4bdb-b926-1c75f2c2bbb2/builds` with `{"branch":"main"}` (token is proxy-injected). Build = `npm run build`, deploy = `npx wrangler deploy`. Do not run `scripts/deploy.sh` (old GitHub Pages site stays frozen until the APK moves to the new URL).
-5. Check that the live site (https://novatrade.domainpersonal.workers.dev) shows the new version.
+5. Check that the live site (https://app.signal-follow-bot.site) shows the new version.
