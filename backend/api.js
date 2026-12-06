@@ -178,8 +178,9 @@ R["auth/login"] = async ({db, body, req, ip}) => {
   await limit(db, "emx:" + email, 60, 900e3);
   const u = await db.prepare("SELECT * FROM users WHERE email = ?").bind(email).first();
   /* v7.9: an unknown email costs the same time as a wrong password (no account discovery by timing) */
-  if (!u){ await checkPass(pass, DUMMY_HASH); throw new E("Incorrect email or password.", 401); }
-  if (!(await checkPass(pass, u.pass))) throw new E("Incorrect email or password.", 401);
+  /* v8.8.3 owner: say which field is wrong (login stays rate limited) */
+  if (!u){ await checkPass(pass, DUMMY_HASH); throw new E("No account found with this email.", 401); }
+  if (!(await checkPass(pass, u.pass))) throw new E("Incorrect password. Please try again.", 401);
   if (u.blocked) throw new E("This account has been suspended. Please contact support.", 403);
   if (oldHash(u.pass)) await db.prepare("UPDATE users SET pass = ? WHERE id = ?").bind(await hashPass(pass), u.id).run();   /* v8.6 upgrade to the peppered hash */
   await db.prepare("DELETE FROM attempts WHERE key = ?").bind("em:" + email + "|" + ip).run();

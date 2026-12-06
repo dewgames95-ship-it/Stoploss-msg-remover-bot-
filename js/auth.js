@@ -115,7 +115,7 @@ const logo = (n=44) => `<img src="favicon.svg" alt="" width="${n}" height="${n}"
 /* ---------- helpers ---------- */
 function setBody(on){ document.body.classList.toggle("auth-mode", !!on); }
 /* v8.6 password + email rules (same as the server, backend/api.js passErr) */
-const PRULES = [["len", "8+ characters", p => p.length >= 8 && p.length <= 128], ["let", "A letter", p => /[A-Za-z]/.test(p)], ["num", "A number", p => /\d/.test(p)], ["sym", "A special character like @ # $ !", p => /[^A-Za-z0-9]/.test(p)]];
+const PRULES = [["len", "8+ chars", p => p.length >= 8 && p.length <= 128], ["let", "Letter", p => /[A-Za-z]/.test(p)], ["num", "Number", p => /\d/.test(p)], ["sym", "Symbol @#$", p => /[^A-Za-z0-9]/.test(p)]];
 const passErr = p => { const r = PRULES.find(x => !x[2](String(p || ""))); return r ? "Password needs: " + r[1].toLowerCase() : ""; };
 const EMAIL_RE = /^[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}$/;
 const emailOk = e => { e = String(e || "").trim(); return e.length <= 120 && EMAIL_RE.test(e) && !/\.\./.test(e) && !/^\./.test(e) && !/\.@/.test(e); };
@@ -221,7 +221,7 @@ function authPage(mode){
       const fail = (m, el) => { btn.disabled = false; btn.classList.remove("busy"); if (el) setErr(el, m); else fe.textContent = m; U.buzz?.("err"); };
       if (CL()){
         try { setGuest(false); if (reg) await Cloud.register(ids.n.value.trim(), email, ids.p.value, (ids.r.value || "").trim().toUpperCase(), takeRet() || "#/home"); else await Cloud.login(email, ids.p.value, takeRet() || "#/home"); }
-        catch (er) { return fail(er.message || "Something went wrong. Please try again.", /email/i.test(er.message || "") && reg ? ids.e : null); }
+        catch (er) { const m = er.message || "Something went wrong. Please try again."; return fail(m, /email/i.test(m) ? ids.e : /password/i.test(m) && !reg ? ids.p : null); }
         return;
       }
       const list = accounts(), ph = await hash(email, ids.p.value);
@@ -234,7 +234,8 @@ function authPage(mode){
         setGuest(false); location.hash = takeRet() || "#/home";
       } else {
         const acc = list.find(x => norm(x.email) === email);
-        if (!acc || acc.passHash !== ph) return fail("Incorrect email or password.");
+        if (!acc) return fail("No account found with this email.", ids.e);
+        if (acc.passHash !== ph) return fail("Incorrect password. Please try again.", ids.p);
         if (acc.blocked) return fail("This account has been suspended. Please contact support.");
         wr(KS, {id:acc.id, t:Date.now()}); recLogin(acc);
         if (acc.role !== "admin"){ S().profile.name = acc.name; S().profile.email = acc.email; store.saveNow(); }
