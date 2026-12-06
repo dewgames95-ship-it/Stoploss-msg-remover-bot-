@@ -20,7 +20,7 @@ function validate(sym, amount){
   if (!(amount > 0) || isNaN(amount)) return "Enter a valid amount.";
   if (amount < 0.1) return "Minimum trade amount is 0.1 USDT.";
   if (amount > 5000) return "Maximum trade amount is 5,000 USDT.";
-  if (amount > store.wb("binary") + 1e-9) return "Insufficient Up / Down balance";
+  if (amount > store.wb("binary") + 1e-9) return "Insufficient Futures balance";
   if (S().positions.length >= C.MAX_OPEN) return `Maximum ${C.MAX_OPEN} open positions reached.`;
   return null;
 }

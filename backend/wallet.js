@@ -3,21 +3,64 @@
    - Deposit addresses, deposit scanning, withdrawals, sweeps and the hot wallet live in backend/hdw.js (Step 6, all networks).
    - Legacy v7.8 tables (deposits / withdrawals, USDT BEP20/ERC20) are still read for history; old pending withdrawals can be paid/rejected here. */
 export const WALLETS = ["spot", "funding", "futures", "binary", "options", "earn", "games", "predict", "cfd"];
+/* v8.7 wallet merge: Up / Down (binary), Options and CFD no longer have their own wallet. They all use Futures.
+   canon() maps the old names to "futures" in every money move and bonus lookup, so the engines keep saying "binary" / "options" / "cfd".
+   Old balances are moved into Futures once per user (migrateUser, run from balances()), as internal transfers in the ledger. */
+export const MERGED = ["binary", "options", "cfd"];
+export const canon = w => MERGED.includes(w) ? "futures" : w;
 export const MICRO = 1e6;
 const toM = v => Math.round((+v || 0) * MICRO), fromM = m => Math.round(+m || 0) / MICRO;
 const now = () => Date.now();
 export class WErr extends Error { constructor(m, s = 400){ super(m); this.s = s; } }
 
 export async function balances(db, uid){
-  const r = await db.prepare("SELECT w, bal FROM wallets WHERE uid = ?").bind(uid).all();
+  let r = await db.prepare("SELECT w, bal FROM wallets WHERE uid = ?").bind(uid).all();
+  if (r.results.some(x => MERGED.includes(x.w))){ try { await migrateUser(db, uid); } catch {} r = await db.prepare("SELECT w, bal FROM wallets WHERE uid = ?").bind(uid).all(); }
   const o = {}; WALLETS.forEach(w => o[w] = 0); for (const x of r.results) o[x.w] = fromM(x.bal);
   return o;
+}
+/* Moves the balance of each merged wallet into Futures. Safe to run any number of times, also in parallel:
+   - the debit only happens while the old wallet still holds the money (bal >= amount), the credit only if the debit changed a row (changes() > 0),
+     both in ONE D1 batch, so the same money can never be credited twice and never disappears;
+   - the Trading bonus rows (rw_bonus) of the old wallets are added to the Futures row and deleted in one batch (INSERT ... SELECT inserts nothing the second time);
+   - an old wallet row with 0 balance is deleted, which ends the migration for that user. */
+export async function migrateUser(db, uid){
+  const rows = (await db.prepare("SELECT w, bal FROM wallets WHERE uid = ? AND w IN ('binary','options','cfd')").bind(uid).all()).results;
+  for (const x of rows){
+    const m = Math.round(+x.bal || 0);
+    if (m > 0){
+      const ref = "wm1-" + x.w;
+      const batch = [
+        db.prepare("INSERT OR IGNORE INTO wallets (uid, w, bal) VALUES (?, 'futures', 0)").bind(uid),
+        db.prepare("UPDATE wallets SET bal = bal - ? WHERE uid = ? AND w = ? AND bal >= ?").bind(m, uid, x.w, m),
+        db.prepare("INSERT INTO ledger (uid, w, amt, bal, kind, ref, note, t) SELECT ?, ?, ?, bal, 'transfer_out', ?, ?, ? FROM wallets WHERE uid = ? AND w = ? AND changes() > 0").bind(uid, x.w, -m, ref, "Wallet merge: to Futures", now(), uid, x.w),
+        db.prepare("UPDATE wallets SET bal = bal + ? WHERE uid = ? AND w = 'futures' AND changes() > 0").bind(m, uid),
+        db.prepare("INSERT INTO ledger (uid, w, amt, bal, kind, ref, note, t) SELECT ?, 'futures', ?, bal, 'transfer_in', ?, ?, ? FROM wallets WHERE uid = ? AND w = 'futures' AND changes() > 0").bind(uid, m, ref, "Wallet merge: from " + x.w, now(), uid)];
+      await db.batch(batch);
+    }
+    await db.prepare("DELETE FROM wallets WHERE uid = ? AND w = ? AND bal = 0").bind(uid, x.w).run();
+  }
+  /* bonus bookkeeping of the old wallets follows the money */
+  for (const w of MERGED){
+    try {
+      await db.batch([
+        db.prepare("INSERT INTO rw_bonus (uid, w, b) SELECT uid, 'futures', b FROM rw_bonus WHERE uid = ? AND w = ? ON CONFLICT(uid, w) DO UPDATE SET b = b + excluded.b").bind(uid, w),
+        db.prepare("DELETE FROM rw_bonus WHERE uid = ? AND w = ?").bind(uid, w)]);
+      const old = await db.prepare("SELECT v FROM tkv WHERE k = ?").bind(`bx:${uid}:${w}`).first();
+      if (old && (await db.prepare("DELETE FROM tkv WHERE k = ? AND v = ?").bind(`bx:${uid}:${w}`, old.v).run()).meta.changes){
+        const cur = await db.prepare("SELECT v FROM tkv WHERE k = ?").bind(`bx:${uid}:futures`).first();
+        let g = []; try { g = JSON.parse(old.v) || []; } catch {} try { g = (cur ? JSON.parse(cur.v) || [] : []).concat(g); } catch {}
+        await db.prepare("INSERT OR REPLACE INTO tkv (k, v, t) VALUES (?, ?, ?)").bind(`bx:${uid}:futures`, JSON.stringify(g.slice(-60)), g.length ? Math.min(...g.map(y => y[1])) : now()).run();
+      }
+    } catch {}
+  }
 }
 /* v8.5.3 one balance change as D1 statements: {ins, upd, led}. Run together in one db.batch (one round trip, all or nothing).
    upd returns the new balance (RETURNING bal) and changes nothing when a debit is bigger than the balance; led writes the ledger row
    only when upd changed the balance. cond = true: upd also needs the statement just before it to have changed a row (e.g. "close this
    position" first, then pay), so a payout can never happen twice. */
 export function moveStmts(db, uid, w, amtUsdt, kind, ref = "", note = "", cond = false){
+  w = canon(w);
   if (!WALLETS.includes(w)) throw new WErr("Unknown wallet");
   const m = toM(amtUsdt);
   if (!m || !Number.isSafeInteger(m) || Math.abs(m) > 1e15) throw new WErr("Invalid amount");   /* v7.9: no NaN / Infinity / huge values in the ledger */
@@ -30,6 +73,7 @@ export function moveStmts(db, uid, w, amtUsdt, kind, ref = "", note = "", cond =
 const newBal = res => { const x = res && res.results && res.results[0]; return x ? fromM(x.bal) : null; };
 /* atomic: credit (amt > 0) or debit (amt < 0, only if enough balance). Returns new balance (USDT) or throws */
 export async function move(db, uid, w, amtUsdt, kind, ref = "", note = ""){
+  w = canon(w);
   if (!toM(amtUsdt)) { if (!WALLETS.includes(w)) throw new WErr("Unknown wallet"); return null; }
   const s = moveStmts(db, uid, w, amtUsdt, kind, ref, note);
   const r = await db.batch([s.ins, s.upd, s.led]);
@@ -38,6 +82,7 @@ export async function move(db, uid, w, amtUsdt, kind, ref = "", note = ""){
 }
 /* atomic transfer between two wallets of one user: both sides happen or neither */
 export async function transfer(db, uid, from, to, amtUsdt, ref, noteOut, noteIn, keepBonus = false){
+  from = canon(from); to = canon(to); if (from === to) throw new WErr("Choose two different wallets");
   const a = moveStmts(db, uid, from, -amtUsdt, "transfer_out", ref, noteOut), b = moveStmts(db, uid, to, amtUsdt, "transfer_in", ref, noteIn, true);
   /* v8.5.4 keepBonus: the Trading bonus of the source wallet must stay in it, checked inside the same statement (no parallel bypass) */
   if (keepBonus) a.upd = db.prepare("UPDATE wallets SET bal = bal + ? WHERE uid = ? AND w = ? AND bal + ? >= COALESCE((SELECT CAST(ROUND(MIN(b, ?) * 1000000) AS INTEGER) FROM rw_bonus WHERE uid = ? AND w = ?), 0) AND bal >= ? RETURNING bal")
@@ -101,7 +146,7 @@ export function walletRoutes(R, {E, limit}){
     ledger: (await rows(db.prepare("SELECT w, amt, bal, kind, ref, note, t FROM ledger WHERE uid = ? ORDER BY id DESC LIMIT 60").bind(me.id))).map(x => Object.assign(x, {amt: fromM(x.amt), bal: fromM(x.bal)}))});
   R["wallet/transfer"] = async ({db, body, me, keepBonus}) => {
     const from = String(body.from || ""), to = String(body.to || ""), a = Math.floor((+body.amount || 0) * 100) / 100;
-    if (!WALLETS.includes(from) || !WALLETS.includes(to) || from === to) throw new E("Choose two different wallets");
+    if (!WALLETS.includes(from) || !WALLETS.includes(to) || canon(from) === canon(to)) throw new E("Choose two different wallets");
     if (!(a > 0)) throw new E("Enter a valid amount");
     await limit(db, "xfer:" + me.id, 60, 60e3);   /* v7.9: no request flooding */
     const ref = "tr" + now().toString(36);

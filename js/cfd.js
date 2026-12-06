@@ -7,7 +7,7 @@
    • Pair screen (MT5 style): shared chart (CH.mount with toolbar + indicators), one-tap Lots −/+ with Sell (bid) / Buy (ask),
      confirmation on open + close ("Don't ask again" = store.s.settings.confirm.cfdOpen / cfdClose), small market slippage
      (0-2 points), own WebAudio trade tones (toggle: store.s.cfd.cfg.sound), default leverage (up to 1:1000) + default lot (Save).
-   • Margin = notional / leverage. Margin leaves the CFD wallet on open and comes back (+PnL) on close. Stop-out at 20% margin level.
+   • Margin = notional / leverage. Margin leaves the Futures wallet on open and comes back (+PnL) on close. Stop-out at 20% margin level.
    • State: U.store.s.cfd = {positions:[], history:[], cfg:{lev:{cat:x}, lot, sound}} (U.store.save()). The TP/SL + stop-out engine
      runs globally on every price tick, also while the page is not open. Notifications: U.pushNotif("trade", ...). */
 (function(){
@@ -130,7 +130,7 @@ function openPos(sym, side, lots, lev, tp, sl, slip){
   if (tp && (side === "buy" ? tp <= q.ask : tp >= q.bid)) return {err: "Take profit: Must be " + (side === "buy" ? "above" : "below") + " the " + (side === "buy" ? "buy" : "sell") + " price"};
   if (sl && (side === "buy" ? sl >= q.bid : sl <= q.ask)) return {err: "Stop loss: Must be " + (side === "buy" ? "below" : "above") + " the " + (side === "buy" ? "sell" : "buy") + " price"};
   const margin = r2(notionalOf(d, lots, entry) / lev), a = acct();
-  if (margin > bal() + 1e-9 || margin > a.free + 1e-9) return {err: "Not enough margin: Add funds to your CFD wallet", short: r2(Math.max(margin - Math.min(bal(), a.free), .01)), margin};
+  if (margin > bal() + 1e-9 || margin > a.free + 1e-9) return {err: "Not enough margin: Add funds to your Futures wallet", short: r2(Math.max(margin - Math.min(bal(), a.free), .01)), margin};
   store.addWallet(W, -margin, "cfd");
   const pos = {id: U.uid(), sym, side, lots, lev, units: unitsOf(d, lots), entry, margin, tp: tp || 0, sl: sl || 0, t: Date.now(), slip, req: side === "buy" ? q.ask : q.bid};
   P.push(pos); store.save(); emit();
@@ -227,7 +227,7 @@ function spreadSvg(d){
 }
 const H = {
   lev: d => ["Leverage", `<p><b>Leverage</b> lets you control a large position with a small deposit. At 1:1000 you lock 1 USDT of margin for every 1,000 USDT of position.</p><p>Profit and loss are calculated on the full position, so higher leverage means faster gains and faster losses. ${d ? d.sym + " allows up to 1:" + fmt(Math.max(...LEV[d.cat]), 0) + "." : ""}</p>`],
-  margin: () => ["Margin", `<p><b>Required margin = position size ÷ leverage.</b> It is locked from your CFD wallet while the trade is open and returned (plus or minus PnL) when you close.</p><p><b>Free margin</b> is what stays available for new trades.</p>`],
+  margin: () => ["Margin", `<p><b>Required margin = position size ÷ leverage.</b> It is locked from your Futures wallet while the trade is open and returned (plus or minus PnL) when you close.</p><p><b>Free margin</b> is what stays available for new trades.</p>`],
   spread: d => ["Spread", `<p>The <b>spread</b> is the gap between the Sell price (Bid) and the Buy price (Ask). It is the only cost of a trade here: no fee, no commission, no swap.</p><p>${d.sym}: <b>${spTxt(d, d.sp)}</b> vs ${typTxt(d)} at typical brokers: <b>80% tighter</b>.</p>${spreadSvg(d)}`],
   stop: () => ["Margin level", `<p><b>Margin level = equity ÷ used margin.</b> If it falls to <b>${STOP_OUT}%</b>, the position with the biggest loss is closed automatically (stop-out). This repeats until the level is back above ${STOP_OUT}%.</p><p>Use a stop loss and a lower leverage to stay far away from it.</p>`],
   pip: d => [d.cat === "forex" ? "Pip value" : "Point value", `<p>${d.cat === "forex" ? "A <b>pip</b>" : "A <b>point</b>"} is ${trim(d.pt)} in the ${d.sym} price. The value shows what 1 ${d.cat === "forex" ? "pip" : "point"} of price move is worth for your lot size, in USDT.</p>`]
@@ -478,25 +478,62 @@ async function quickClose(id){
   toast(`Closed ${r.h.sym} at ${px(r.h.close, pd.dp)} (${slipTxt(r.h.slip)}): ${sg(r.h.pnl)} USDT`, r.h.pnl >= 0 ? "ok" : "bad");
 }
 
+
+/* v8.7 Close all: choose All / Profitable / Losing, then a confirm with the live total PnL. One sound + haptic when done. */
+const floatOf = p => { const q = quote(p.sym); return q ? pnlAt(p, closePx(p, q)) : 0; };
+const pickSet = m => D().positions.filter(p => m === "win" ? floatOf(p) > .004 : m === "loss" ? floatOf(p) < -.004 : true);
+function closeAllChoice(){
+  return new Promise(res => {
+    let done = false, iv = 0; const fin = v => { if (done) return; done = true; clearInterval(iv); res(v); };
+    const row = (m, t, sub) => `<button type="button" class="cf-ca-b" data-m="${m}"><span><b>${t}</b><small>${sub}</small></span><em class="num" data-cn="${m}">--</em></button>`;
+    U.sheet("Close all positions", `<div class="cf-ca">${row("all", "Close all", "Every open CFD position")}${row("win", "Close all profitable", "Only positions in profit")}${row("loss", "Close all losing", "Only positions in loss")}<p class="cf-fine" style="text-align:left">Each position closes at its current Bid / Ask price. You see the live total PnL before you confirm.</p></div>`, el => {
+      const tickF = () => { if (!el.isConnected || done){ clearInterval(iv); return; } ["all", "win", "loss"].forEach(m => { const L = pickSet(m), t = L.reduce((a, p) => a + floatOf(p), 0), e = el.querySelector(`[data-cn="${m}"]`); if (e){ e.innerHTML = `${L.length} · <span class="${cls(t)}">${sg(t)} USDT</span>`; e.parentNode.disabled = !L.length; } }); };
+      tickF(); iv = setInterval(tickF, 500);
+      el.querySelectorAll("[data-m]").forEach(b => b.onclick = () => { if (b.disabled) return; buzz(8); fin(b.dataset.m); U.closeLayer(); });
+    }, () => fin(null));
+  });
+}
+async function closeAll(after){
+  if (!D().positions.length){ toast("No open positions", "info"); return; }
+  const m = await closeAllChoice(); if (!m) return;
+  if (!pickSet(m).length){ toast(m === "win" ? "No profitable positions" : "No losing positions", "info"); return; }
+  const nm = m === "win" ? "profitable" : m === "loss" ? "losing" : "all";
+  const sum = () => { const L = pickSet(m), t = L.reduce((a, p) => a + floatOf(p), 0); return {n: L.length, t}; };
+  const ok = await confirmSheet({kind: "cfdClose", force: true, title: m === "all" ? "Close all positions" : `Close ${nm} positions`, ok: "Close now", tone: "primary",
+    rows: [["Positions", "--", "n"], ["Est. total PnL", "--", "pl"]],
+    note: "Every position closes at the current Bid / Ask price; fills can differ by a point or two (slippage).",
+    live: () => { const v = sum(); return {n: String(v.n), pl: `<span class="${cls(v.t)}">${sg(v.t)} USDT</span>`}; }});
+  if (!ok) return;
+  /* the list is taken again after the confirm: positions that changed meanwhile are handled by what is true now */
+  const ids = pickSet(m).map(p => p.id); let n = 0, tot = 0, err = "";
+  for (const id of ids){ const r = closePos(id, "manual", slipPts()); if (r && r.h){ n++; tot += r.h.pnl; } else if (r && r.err) err = r.err; }
+  if (n){ tone("close"); buzz("close"); toast(`Closed ${n} position${n > 1 ? "s" : ""}: ${sg(tot)} USDT`, tot >= 0 ? "ok" : "bad"); }
+  if (err){ buzz("err"); toast(err, "bad"); }
+  after && after();
+}
+
 /* ======================================================================= HOME (#/cfd) ======================================================================= */
 const STRIP = `<div class="tabs pd-strip" style="gap:20px;margin:0 -16px;padding:4px 16px 0;border:0"><a class="tab" href="#/futures/BTCUSDT" style="font-size:17px">USDⓈ-M</a></div>`;
 function homePage(){
   let cat = "all"; try { const c = sessionStorage.getItem("cfd_cat"); if (c === "all" || CAT_N[c]) cat = c; } catch {}
   let root = null, offs = [], raf = 0, dead = false, banT = 0, banHold = 0, banI = 0;
   const q$ = s => root && root.querySelector(s);
+  let view = "mk"; try { const v = sessionStorage.getItem("cfd_view"); if (v === "pos" || v === "his") view = v; } catch {}
   const html = `<div class="cf-root cf-home">${STRIP}
+    <nav class="cf-vt" role="tablist" aria-label="CFD sections">${[["mk", "Markets"], ["pos", "Positions"], ["his", "History"]].map(([k, l]) => `<button type="button" role="tab" data-v="${k}">${l}</button>`).join("")}</nav>
     <section class="cf-card cf-hd">
       <div class="cf-hd-t"><h1>CFD Trade</h1>${UI.feeBadge("cfd")}<button type="button" class="ac-pill ${window.ACCT && ACCT.isReal() ? "real" : "demo"}" data-acct aria-label="Switch account">${window.ACCT ? ACCT.label() : "Demo"}${ic("chevd", 12, 2.4)}</button><button type="button" class="cf-how" data-how aria-label="How CFD Trade works">${ic("info", 15, 2)}<span>How it works</span></button></div>
-      <div class="cf-hd-b"><div class="cf-bal"><span class="cf-k">CFD wallet</span><b class="num"><span data-bal>0.00</span> <small>USDT</small></b></div><button type="button" class="cf-xf" data-xf aria-label="Transfer to CFD wallet">${ic("plus", 16, 2.4)}<span>Transfer</span></button></div>
+      <div class="cf-hd-b"><div class="cf-bal"><span class="cf-k">Futures wallet</span><b class="num"><span data-bal>0.00</span> <small>USDT</small></b></div><button type="button" class="cf-xf" data-xf aria-label="Transfer to Futures wallet">${ic("plus", 16, 2.4)}<span>Transfer</span></button></div>
     </section>
-    <section class="cf-ban" aria-label="Learn CFD trading" aria-roledescription="carousel">
+    <div id="cfvPos" hidden></div>
+    <section class="cf-ban" data-mk aria-label="Learn CFD trading" aria-roledescription="carousel">
       <div class="cf-ban-tr" id="cfBan">${LEARN.map((L, i) => `<button type="button" class="cf-sl s${i}" data-learn="${L.k}" aria-label="${esc(L.t)}"><span class="cf-sl-tx"><b>${esc(L.t)}</b><span data-ls="${L.k}"></span><em>Learn more ${ic("chev", 11, 2.4)}</em></span><span class="cf-sl-art">${ART[L.art]}</span></button>`).join("")}</div>
       <div class="cf-dots" role="tablist">${LEARN.map((L, i) => `<button type="button" data-dot="${i}" aria-label="Slide ${i + 1}"></button>`).join("")}</div>
     </section>
-    <nav class="cf-cats" role="tablist" aria-label="Markets"><button type="button" role="tab" data-cat="all">All</button>${CATS.map(([k, l]) => `<button type="button" role="tab" data-cat="${k}">${l}</button>`).join("")}</nav>
+    <nav class="cf-cats" data-mk role="tablist" aria-label="Markets"><button type="button" role="tab" data-cat="all">All</button>${CATS.map(([k, l]) => `<button type="button" role="tab" data-cat="${k}">${l}</button>`).join("")}</nav>
     <section class="cf-card cf-hpos" id="cfHPos" hidden></section>
-    <section class="cf-card cf-list" id="cfList" aria-label="Markets"></section>
-    ${guideHTML()}
+    <section class="cf-card cf-list" data-mk id="cfList" aria-label="Markets"></section>
+    <div data-mk>${guideHTML()}</div>
   </div>`;
   function setCat(c){
     cat = c; try { sessionStorage.setItem("cfd_cat", c); } catch {}
@@ -506,6 +543,23 @@ function homePage(){
   function fillBanner(){ const g = gold(); root.querySelectorAll("[data-ls]").forEach(e => { const L = LEARN.find(x => x.k === e.dataset.ls); const h = L.s(g); if (e._h !== h){ e._h = h; e.innerHTML = h; } }); }
   function dots(i){ root.querySelectorAll("[data-dot]").forEach(b => { const on = +b.dataset.dot === i; b.classList.toggle("on", on); b.setAttribute("aria-selected", on); }); }
   function goSlide(i, smooth){ const tr = q$("#cfBan"); if (!tr) return; banI = (i + LEARN.length) % LEARN.length; tr.scrollTo({left: banI * tr.clientWidth, behavior: smooth ? "smooth" : "auto"}); dots(banI); }
+  let vSig = "";
+  function setView(v, keep){
+    view = v; try { sessionStorage.setItem("cfd_view", v); } catch {}
+    root.querySelectorAll("[data-v]").forEach(b => { const on = b.dataset.v === v; b.classList.toggle("on", on); b.setAttribute("aria-selected", on); });
+    root.querySelectorAll("[data-mk]").forEach(e => { e.hidden = v !== "mk"; });
+    const hp = q$("#cfHPos"); if (hp) hp.classList.toggle("cf-vhide", v !== "mk");
+    const pv = q$("#cfvPos"); pv.hidden = v === "mk"; vSig = ""; renderV(true); if (!keep) window.scrollTo(0, 0);
+  }
+  function renderV(force){
+    if (view === "mk") return; const box = q$("#cfvPos"); if (!box) return;
+    const P = D().positions, Hs = D().history;
+    const sig = view + "|" + (view === "pos" ? P.map(p => p.id + ":" + p.tp + ":" + p.sl + ":" + p.lots).join(",") : Hs.length + ":" + (Hs[0] ? Hs[0].id : ""));
+    if (!force && sig === vSig){ if (view === "pos") updPos(box); return; } vSig = sig;
+    if (view === "pos") box.innerHTML = `<section class="cf-card"><div class="cf-eq"></div></section>${P.length ? `<div class="cf-ca-h"><b>Open positions (${P.length})</b><button type="button" class="cf-b2 cl" data-closeall>Close all</button></div><div class="cf-solo">${P.slice().reverse().map(posHTML).join("")}</div>` : `<section class="cf-card">${empty("No open positions", "Open a trade from the Markets tab.")}</section>`}`;
+    else box.innerHTML = Hs.length ? `<div class="cf-solo">${Hs.slice(0, 100).map(hisHTML).join("")}</div>` : `<section class="cf-card">${empty("No closed trades yet", "Closed trades show their close price, PnL and ROI here.")}</section>`;
+    updEq(root); updPos(box);
+  }
   let hSig = "";
   function updHPos(){
     const box = q$("#cfHPos"), P = D().positions; if (!box) return;
@@ -516,7 +570,7 @@ function homePage(){
     let fl = 0; P.forEach(p => { const q = quote(p.sym), v = q ? pnlAt(p, closePx(p, q)) : 0; fl += v; const e = box.querySelector(`[data-hp="${p.id}"] [data-hpl]`); if (e){ e.textContent = sg(v) + " USDT"; e.className = "num " + cls(v); } });
     const f = box.querySelector("[data-hfl]"); if (f){ f.textContent = sg(fl) + " USDT"; f.className = "num " + cls(fl); }
   }
-  function tick(){ raf = 0; if (dead || !root) return; updList(q$("#cfList")); updEq(root); updHPos(); }
+  function tick(){ raf = 0; if (dead || !root) return; if (view === "mk"){ updList(q$("#cfList")); updHPos(); } renderV(false); updEq(root); }
   const sched = () => { if (!raf && !dead) raf = requestAnimationFrame(tick); };
   function mount(view){
     root = (view || document).querySelector(".cf-home"); dead = false; if (!root) return;
@@ -528,6 +582,10 @@ function homePage(){
       if ((b = t.closest("[data-learn]"))) return learn(b.dataset.learn);
       if ((b = t.closest("[data-dot]"))){ buzz(6); banHold = Date.now(); return goSlide(+b.dataset.dot, true); }
       if ((b = t.closest("[data-cat]"))){ buzz(6); if (b.dataset.cat !== cat) setCat(b.dataset.cat); return; }
+      if ((b = t.closest("[data-v]"))){ buzz(6); if (b.dataset.v !== view) setView(b.dataset.v); return; }
+      if ((b = t.closest("[data-closeall]"))){ buzz(8); return closeAll(() => renderV(true)); }
+      if ((b = t.closest("[data-edit]"))){ buzz(6); return editTpSl(b.closest("[data-pid]").dataset.pid, () => renderV(true)); }
+      if ((b = t.closest("[data-close]"))){ return quickClose(b.closest("[data-pid]").dataset.pid).then(() => renderV(true)); }
       if ((b = t.closest("[data-hpx]"))){ buzz(6); return quickClose(b.dataset.hpx); }
       if ((b = t.closest("[data-sym]"))){ buzz(6); try { sessionStorage.setItem("cfd_sym", b.dataset.sym); } catch {} location.hash = "#/cfd/" + b.dataset.sym; return; }
       if ((b = t.closest(".cf-q"))){ const f = H[b.dataset.h]; if (f){ buzz(6); const r = f(SP.XAUUSD); tipFn(r[0], r[1]); } }
@@ -540,8 +598,8 @@ function homePage(){
     offs.push(() => { clearInterval(banT); clearTimeout(st); });
     offs.push(bus.on("tick", s => { if (REV[s]) sched(); }));
     offs.push(bus.on("cfd", sched)); offs.push(bus.on("balance", sched));
-    setCat(cat); fillBanner(); dots(0); tick();
-    const iv = setInterval(() => { sched(); fillBanner(); }, 3000); offs.push(() => clearInterval(iv));
+    setCat(cat); fillBanner(); dots(0); setView(view, true); tick();
+    const iv = setInterval(() => { sched(); if (view === "mk") fillBanner(); }, 3000); offs.push(() => clearInterval(iv));
   }
   function unmount(){ dead = true; if (raf) cancelAnimationFrame(raf); raf = 0; offs.forEach(f => { try { f(); } catch {} }); offs = []; root = null; }
   return {html, title: "CFD Trade", mount, unmount};
@@ -569,7 +627,7 @@ function pairPage(sym){
         <div class="cf-lots"><button type="button" data-lm aria-label="Decrease lots">${MINUS}</button><label class="cf-lotin"><span>Lots</span><input id="cfLot" type="text" inputmode="decimal" autocomplete="off" aria-label="Lots" placeholder="0.01"></label><button type="button" data-lp aria-label="Increase lots">${PLUS}</button></div>
         <div class="cf-chips" id="cfLots">${LOTS.map(v => `<button type="button" data-lot="${v}">${v}</button>`).join("")}</div>
         <div class="cf-trade"><button type="button" class="cf-go sell" data-side="sell"><small>Sell</small><b class="num" data-px="bid">--</b></button><button type="button" class="cf-sprd" data-h="spread" aria-label="Spread"><b class="num">${esc(spTxt(d, d.sp).replace(/ pips?| pts|\$/g, "").replace(/\.0+$/, ""))}</b></button><button type="button" class="cf-go buy" data-side="buy"><small>Buy</small><b class="num" data-px="ask">--</b></button></div>
-        <div class="cf-ft"><span class="cf-mg">Margin <b class="num" data-mg>--</b> <button type="button" class="cf-levb" data-golev aria-label="Change leverage">1:${st.lev}</button></span><button type="button" class="cf-fm" data-xf aria-label="Transfer to CFD wallet">Free margin <b class="num" data-fm>--</b> ${ic("plus", 12, 2.6)}</button></div>
+        <div class="cf-ft"><span class="cf-mg">Margin <b class="num" data-mg>--</b> <button type="button" class="cf-levb" data-golev aria-label="Change leverage">1:${st.lev}</button></span><button type="button" class="cf-fm" data-xf aria-label="Transfer to Futures wallet">Free margin <b class="num" data-fm>--</b> ${ic("plus", 12, 2.6)}</button></div>
         <button type="button" class="cf-tpt" data-tpt aria-expanded="false"><span>TP / SL</span><em data-tpst>Optional</em>${ic("chevd", 12, 2.2)}</button>
         <div class="cf-tpw" id="cfTpBox" hidden><div class="cf-tpm" role="radiogroup" aria-label="TP / SL input"><button type="button" data-tpm="px" role="radio">Price</button><button type="button" data-tpm="pc" role="radio">%</button><button type="button" data-tpm="pp" role="radio">${d.cat === "forex" ? "Pips" : "Points"}</button></div>
           <div class="cf-tpsl"><div class="cf-tpc"><em class="num" data-tpe="tp"></em><label class="cf-in"><span>TP</span><input id="cfTp" type="text" inputmode="decimal" autocomplete="off" placeholder="Price" aria-label="Take profit"><i class="cf-tpu" data-tpu="tp"></i></label></div><div class="cf-tpc"><em class="num" data-tpe="sl"></em><label class="cf-in"><span>SL</span><input id="cfSl" type="text" inputmode="decimal" autocomplete="off" placeholder="Price" aria-label="Stop loss"><i class="cf-tpu" data-tpu="sl"></i></label></div></div><p class="cf-pipv" data-pipv hidden></p></div>
@@ -671,7 +729,7 @@ function pairPage(sym){
     tabs.forEach(b => { b.classList.toggle("on", b.dataset.tab === st.tab); b.setAttribute("aria-selected", b.dataset.tab === st.tab); });
     const sig = st.tab + "|" + (st.tab === "pos" ? P.map(p => p.id + ":" + p.tp + ":" + p.sl + ":" + p.lots).join(",") : st.tab === "his" ? Hs.length + ":" + (Hs[0] ? Hs[0].id : "") : "");
     if (!force && sig === posSig) return; posSig = sig;
-    if (st.tab === "pos") body.innerHTML = P.length ? P.slice().reverse().map(posHTML).join("") : empty("No open positions", "Tap Buy or Sell above. Your trade opens at the live price.");
+    if (st.tab === "pos") body.innerHTML = P.length ? (P.length > 1 ? `<div class="cf-ca-h"><b>Open positions (${P.length})</b><button type="button" class="cf-b2 cl" data-closeall>Close all</button></div>` : "") + P.slice().reverse().map(posHTML).join("") : empty("No open positions", "Tap Buy or Sell above. Your trade opens at the live price.");
     else if (st.tab === "his") body.innerHTML = Hs.length ? Hs.slice(0, 30).map(hisHTML).join("") + (Hs.length > 30 ? `<button type="button" class="cf-more" data-pt="his">See all history</button>` : "") : empty("No closed trades yet", "Closed trades show their close price, PnL and ROI here.");
     else body.innerHTML = empty("No pending orders", "CFD Trade uses market orders: Buy at the Ask, Sell at the Bid, filled at once.");
     updPos(body);
@@ -693,7 +751,7 @@ function pairPage(sym){
     const P = D().positions, Hs = D().history;
     const sig = st.view + "|" + (st.view === "pos" ? P.map(p => p.id + ":" + p.tp + ":" + p.sl + ":" + p.lots).join(",") : st.view === "his" ? Hs.length + ":" + (Hs[0] ? Hs[0].id : "") : "");
     if (!force && sig === othSig) return; othSig = sig;
-    if (st.view === "pos") box.innerHTML = `<section class="cf-card"><div class="cf-eq"></div></section>${P.length ? `<div class="cf-solo">${P.slice().reverse().map(posHTML).join("")}</div>` : `<section class="cf-card">${empty("No open positions", "Open a trade from the Chart tab.")}</section>`}`;
+    if (st.view === "pos") box.innerHTML = `<section class="cf-card"><div class="cf-eq"></div></section>${P.length ? `<div class="cf-ca-h"><b>Open positions (${P.length})</b><button type="button" class="cf-b2 cl" data-closeall>Close all</button></div><div class="cf-solo">${P.slice().reverse().map(posHTML).join("")}</div>` : `<section class="cf-card">${empty("No open positions", "Open a trade from the Chart tab.")}</section>`}`;
     else if (st.view === "his") box.innerHTML = Hs.length ? `<div class="cf-solo">${Hs.slice(0, 100).map(hisHTML).join("")}</div>` : `<section class="cf-card">${empty("No closed trades yet", "Closed trades show their close price, PnL and ROI here.")}</section>`;
     else box.innerHTML = infoHTML();
     updEq(root); updPos(box);
@@ -881,6 +939,7 @@ function pairPage(sym){
       if ((b = t.closest("[data-side]"))) return trade(b.dataset.side);
       if ((b = t.closest("[data-tab]"))){ st.tab = b.dataset.tab; buzz(6); return renderBody(true); }
       if ((b = t.closest("[data-edit]"))){ buzz(6); return editTpSl(b.closest("[data-pid]").dataset.pid, () => { renderBody(true); renderOther(true); lineKey = ""; syncLines(); }); }
+      if ((b = t.closest("[data-closeall]"))){ buzz(8); return closeAll(() => { if (dead) return; renderBody(true); renderOther(true); lineKey = ""; syncLines(); updEq(root); updOne(); }); }
       if ((b = t.closest("[data-close]"))) return doClose(b.closest("[data-pid]").dataset.pid);
     });
     root.addEventListener("change", e => { const i = e.target.closest("[data-tg]"); if (!i) return; buzz(6); const k = i.dataset.tg;

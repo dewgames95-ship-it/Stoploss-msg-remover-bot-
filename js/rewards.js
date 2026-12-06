@@ -159,11 +159,11 @@ function payComm(){
 }
 
 /* ---------------- Trading bonus ---------------- */
-const BW = ["futures", "binary", "options", "cfd", "predict", "games"];
+const BW = ["futures", "predict", "games"];   /* v8.7 Up / Down, Options and CFD use the Futures wallet */
 const WN = {spot:"Spot", funding:"Funding", futures:"Futures", binary:"Up / Down", options:"Options", earn:"Earn", games:"Money Game", predict:"Prediction", cfd:"CFD Trade"};
 const EXT = /^(admin|reward|bonus|checkin|deposit|deposit-approved|withdraw|refund|bot|earn|vault|dust|convert|transfer|referral)$/;
 function BS(){ const s = S(); if (!s.bonus || typeof s.bonus !== "object") s.bonus = {w:{}, log:[]}; if (!s.bonus.w || typeof s.bonus.w !== "object") s.bonus.w = {}; if (!Array.isArray(s.bonus.log)) s.bonus.log = []; return s.bonus; }
-const bEntry = k => { const s = S(), w = s && s.bonus && s.bonus.w; return w && w[k] ? w[k] : null; };
+const bEntry = k => { k = store.canon(k); const s = S(), w = s && s.bonus && s.bonus.w; return w && w[k] ? w[k] : null; };
 const bonusOf = k => { const e = bEntry(k); return e ? Math.max(0, +e.b || 0) : 0; };
 const lockedOf = k => Math.min(bonusOf(k), store.wb(k));
 const freeOf = k => Math.max(0, fl2(store.wb(k) - lockedOf(k)));
@@ -172,7 +172,7 @@ function copiesOpen(mk){ const c = S().copies; return arr(c && c.active).filter(
 function flat(k){
   const s = S();
   try {
-    if (k === "futures") return !arr(s.fut && s.fut.positions).length && !arr(s.fut && s.fut.orders).length && !copiesOpen("fut");
+    if (k === "futures") return !arr(s.fut && s.fut.positions).length && !arr(s.fut && s.fut.orders).length && !copiesOpen("fut") && !arr(s.positions).length && !copiesOpen("bin") && !arr(s.opt && s.opt.positions).length && !arr(s.cfd && s.cfd.positions).length;
     if (k === "binary") return !arr(s.positions).length && !copiesOpen("bin");
     if (k === "options") return !arr(s.opt && s.opt.positions).length;
     if (k === "cfd") return !arr(s.cfd && s.cfd.positions).length;
@@ -199,7 +199,7 @@ function check(){
   if (ch){ store.save(); bus.emit("bonus"); }
 }
 function creditBonus(k, amt, note){
-  amt = r2(amt); if (!(amt > 0) || !BW.includes(k)) return false;
+  k = store.canon(k); amt = r2(amt); if (!(amt > 0) || !BW.includes(k)) return false;
   const b = BS(), e = b.w[k] ||= {b:0, f0:null, x:0}; e.b = r2(e.b + amt);
   b.log.unshift({t:Date.now(), k, amt, note: note || ""}); b.log = b.log.slice(0, 60);
   store.addWallet(k, amt, "bonus"); schedule(); bus.emit("bonus"); return true;
@@ -207,7 +207,7 @@ function creditBonus(k, amt, note){
 /* store hooks: external money flows are remembered so the next check only sees trading results */
 const sw0 = store.setWallet;
 store.setWallet = function(k, v, reason){
-  const e = bEntry(k), before = e ? this.wb(k) : 0, out = sw0.apply(this, arguments);
+  k = store.canon(k); const e = bEntry(k), before = e ? this.wb(k) : 0, out = sw0.apply(this, arguments);
   if (e){ if (e.f0 != null && EXT.test(String(reason || ""))) e.x = r2((+e.x || 0) + (this.wb(k) - before)); schedule(); }
   return out;
 };

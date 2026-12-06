@@ -31,7 +31,7 @@ export async function gcfg(db, k){
 }
 
 export function routes(R, ctx){
-  const {E, limit, move, balances, notify, feed, atomicMove} = ctx;
+  const {E, limit, move, balances, notify, feed, atomicMove, canon} = ctx;
   const adm = me => { if (me.role !== "admin") throw new E("Not allowed", 403); };
   const real = me => { if (me.blocked) throw new E("Account suspended", 403); let ex = P(me.extra, {}); if (ex.frozen) throw new E("Your account is frozen. Please contact support.", 403); };
 
@@ -108,6 +108,7 @@ export function routes(R, ctx){
   /* v8.2 Trading bonus: each grant expires 24 h after it was given (unused part is removed). Grants: tkv "bx:<uid>:<wallet>" = [[amount, expiry], ...] */
   const BONUS_MS = DAY, WD_MIN_DEP = 10;
   async function bonusAdd(db, uid, w, amt){
+    w = canon(w);
     await db.prepare("INSERT INTO rw_bonus (uid, w, b) VALUES (?, ?, ?) ON CONFLICT(uid, w) DO UPDATE SET b = b + excluded.b").bind(uid, w, amt).run();
     const k = `bx:${uid}:${w}`, cur = await db.prepare("SELECT v FROM tkv WHERE k = ?").bind(k).first(), g = cur ? P(cur.v, []) : [];
     g.push([r2(amt), now() + BONUS_MS]);
@@ -115,6 +116,7 @@ export function routes(R, ctx){
   }
   ctx.bonusAdd = bonusAdd;
   async function bonusExpire(db, uid, w){
+    w = canon(w);
     const k = `bx:${uid}:${w}`, cur = await db.prepare("SELECT v, t FROM tkv WHERE k = ?").bind(k).first(); if (!cur) return 0;
     const g = P(cur.v, []), t = now(), old = g.filter(x => x[1] <= t), keep = g.filter(x => x[1] > t); if (!old.length) return 0;
     const up = keep.length ? await db.prepare("UPDATE tkv SET v = ?, t = ? WHERE k = ? AND v = ?").bind(JSON.stringify(keep), Math.min(...keep.map(x => x[1])), k, cur.v).run()
@@ -696,7 +698,7 @@ export function routes(R, ctx){
         : db.prepare("INSERT OR IGNORE INTO rw_claim (uid, id, units, t) VALUES (?, ?, ?, ?)").bind(uid, tk.id, canU, now());
       day = db.prepare("INSERT INTO rw_day (uid, d, id, amt) VALUES (?, ?, ?, ?) ON CONFLICT(uid, d, id) DO UPDATE SET amt = amt + excluded.amt").bind(uid, dkey, tk.id, amt);
     }
-    const wal = c.kind === "bonus" ? (BW.includes(tk.w) ? tk.w : "futures") : tk.w;
+    const wal = c.kind === "bonus" ? (BW.includes(tk.w) ? canon(tk.w) : "futures") : canon(tk.w);
     /* v8.5.4 claim record + reward credit in one batch: a reward is paid exactly once */
     /* v8.5.4 the reward log row is written in the same batch; a cash reward for volume is written only while all such rewards stay within the fees paid */
     const logS = capFees == null ? db.prepare("INSERT INTO rw_log (uid, t, tid, amt, kind, w) VALUES (?, ?, ?, ?, ?, ?)").bind(uid, now(), tk.id, amt, c.kind, wal)
@@ -710,7 +712,7 @@ export function routes(R, ctx){
   /* Trading bonus principal is margin only: transfers out of a trading wallet may only move the part above the bonus */
   const tr0 = R["wallet/transfer"];
   if (tr0) R["wallet/transfer"] = async a => {
-    const from = String(a.body.from || "");
+    const from = canon(String(a.body.from || ""));
     if (BW.includes(from)){
       const b = await a.db.prepare("SELECT b FROM rw_bonus WHERE uid = ? AND w = ?").bind(a.me.id, from).first();
       if (b && b.b > .004){

@@ -95,11 +95,13 @@ const bus = {
 const MODE = (() => { try { return localStorage.getItem("nt_mode") === "real" ? "real" : "demo"; } catch { return "demo"; } })();
 const KEY = MODE === "real" ? "novatrade_real_v1" : "novatrade_v1";
 const START = MODE === "real" ? 0 : C.START_BALANCE;
-const WALLETS = ["spot","futures","binary","options","earn"];
+const WALLETS = ["spot","futures","earn"];
+/* v8.7 wallet merge: Up / Down (binary), Options and CFD use the Futures wallet. The old names still work in code (canon). */
+const MERGED = ["binary","options","cfd"], canon = k => MERGED.includes(k) ? "futures" : k;
 const r2 = v => Math.round(v*100)/100;
 function splitWallets(total){
   const f = r2(total*0.4), b = r2(total*0.3), o = r2(total*0.1);
-  return {spot: r2(total - f - b - o), futures: f, binary: b, options: o, earn: 0};
+  return {spot: r2(total - f - b - o), futures: r2(f + b + o), earn: 0};
 }
 const defaults = () => ({
   balance: START, wallets: splitWallets(START), walletsV1: true, positions: [], history: [], tx: [], notifs: [], unread: 0,
@@ -114,6 +116,11 @@ try { S = Object.assign(defaults(), JSON.parse(localStorage.getItem(KEY) || "{}"
 if (!S.walletsV1 || !S.wallets){   // one-time migration: legacy single balance -> separate wallets (40% futures / 30% binary / 20% spot / 10% options)
   S.wallets = splitWallets(+S.balance || 0); S.walletsV1 = true;
 }
+/* v8.7 one-time (Demo and Real device copy): old Up / Down, Options and CFD balances are added into Futures; the old wallets are removed.
+   The flag + deleting the old keys make a second run add nothing. (Real balances come from the server, which does its own merge.) */
+if (!S.wmerge87){ MERGED.forEach(k => { const v = +S.wallets[k] || 0; if (v > 0) S.wallets.futures = r2((+S.wallets.futures || 0) + v); delete S.wallets[k]; }); S.wmerge87 = true;
+  const bw = S.bonus && S.bonus.w; if (bw) MERGED.forEach(k => { const e = bw[k]; if (!e) return; const f = bw.futures; if (f) f.b = r2((+f.b || 0) + (+e.b || 0)); else bw.futures = e; delete bw[k]; }); }
+else MERGED.forEach(k => { delete S.wallets[k]; });
 WALLETS.forEach(k => { if (!(S.wallets[k] >= 0)) S.wallets[k] = 0; });
 S.balance = r2(WALLETS.reduce((a,k) => a + S.wallets[k], 0));
 S.settings = Object.assign(defaults().settings, S.settings || {});
@@ -140,9 +147,10 @@ const store = {
   save(){ clearTimeout(saveT); saveT = setTimeout(() => { try{ localStorage.setItem(KEY, JSON.stringify(S)); }catch{} }, 120); },
   saveNow(){ try{ localStorage.setItem(KEY, JSON.stringify(S)); }catch{} },
   WALLETS,
-  wb(k){ return (S.wallets && S.wallets[k]) || 0; },
+  canon,
+  wb(k){ return (S.wallets && S.wallets[canon(k)]) || 0; },
   setWallet(k, v, reason){
-    if (!(k in S.wallets)) return;
+    k = canon(k); if (!(k in S.wallets)) return;
     S.wallets[k] = Math.max(0, r2(v));
     S.balance = r2(WALLETS.reduce((a,w) => a + S.wallets[w], 0));
     S.balHist.push({t: Date.now(), b: S.balance});
@@ -151,7 +159,7 @@ const store = {
   },
   addWallet(k, d, reason){ this.setWallet(k, this.wb(k) + d, reason); },
   transfer(from, to, amt){
-    amt = r2(+amt);
+    from = canon(from); to = canon(to); amt = r2(+amt);
     if (!(from in S.wallets) || !(to in S.wallets) || from === to) return "Choose two different wallets.";
     if (!(amt > 0)) return "Enter a valid amount.";
     if (amt > this.wb(from) + 1e-9) return "Insufficient " + from[0].toUpperCase() + from.slice(1) + " balance";

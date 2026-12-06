@@ -633,7 +633,7 @@ function describe(a){
     title = `Up / Down ${a.dir === "up" ? "Up" : "Down"} ${lbl(a.sym)}`; icon = "clock"; cta = "Confirm trade";
     rows.push(["Pair", lbl(a.sym)], ["Direction", pill(a.dir === "up" ? "Up" : "Down", a.dir === "up" ? "up" : "down")], ["Amount", fmt(a.amount) + " USDT"], ["Expiry", a.expiry >= 60 ? a.expiry / 60 + " min" : a.expiry + " s"], ["Entry", "~" + pxs(a.sym)]);
     try { rows.push(["Payout if correct", "+" + fmt(a.amount * E.payoutOf(a.sym, a.expiry)) + " USDT"]); } catch {}
-    rows.push(["Up / Down balance", fmt(store.wb("binary")) + " USDT"]);
+    rows.push(["Futures balance", fmt(store.wb("binary")) + " USDT"]);
     const err = E.validate(a.sym, a.amount); if (err) warn.push(err);
   } else if (a.type === "close_updown"){
     const pos = (s.positions || []).find(x => x.id === a.pid), ev = pos && E.earlyValue ? E.earlyValue(pos) : null;
@@ -646,8 +646,8 @@ function describe(a){
     if (!q) warn.push("Waiting for the live price.");
     else {
       rows.push(["Underlying", a.base + " · ~" + pxs(a.base + "USDT", q.S)], ["Type", pill(a.otype === "call" ? "Call" : "Put", a.otype === "call" ? "up" : "down")], ["Strike", pxs(a.base + "USDT", q.K)], ["Expires", OPTX.expLabel(q.exp)], ["Quantity", q.qty + " " + a.base], ["Total cost", fmt(q.cost) + " USDT"]);
-      if (q.be) rows.push(["Breakeven", pxs(a.base + "USDT", q.be)]); rows.push(["Max loss", "The premium paid"], ["Options balance", fmt(store.wb("options")) + " USDT"]);
-      if (!(q.qty > 0)) warn.push(`Minimum is about ${fmt(q.minCost)} USDT for this option.`); else if (q.cost > store.wb("options") + 1e-9) warn.push("Insufficient Options balance");
+      if (q.be) rows.push(["Breakeven", pxs(a.base + "USDT", q.be)]); rows.push(["Max loss", "The premium paid"], ["Futures balance", fmt(store.wb("options")) + " USDT"]);
+      if (!(q.qty > 0)) warn.push(`Minimum is about ${fmt(q.minCost)} USDT for this option.`); else if (q.cost > store.wb("options") + 1e-9) warn.push("Insufficient Futures balance");
     }
   } else if (a.type === "close_option"){
     const pos = (s.opt?.positions || []).find(x => x.id === a.pid), v = pos && window.OPTX ? OPTX.value(pos) : null;
@@ -716,8 +716,8 @@ function actHtml(a, mi, ai){
   if (bad){
     const w = d.warn[0], need = (k, amt) => `<button class="ai-sg" data-suggest="Transfer ${Math.ceil(Math.max(1, amt - store.wb(k)))} from spot to ${k}">${ic("swap", 14)} Move funds to ${esc(WN(k))}</button>`;
     if (a.type === "open_futures" && /Insufficient Futures/.test(w)) sug = need("futures", a.margin * (1 + a.lev * (C.FEE || 0.0001)));
-    else if (a.type === "place_updown" && /Insufficient Up/.test(w)) sug = need("binary", a.amount);
-    else if (a.type === "open_option" && /Insufficient Options/.test(w)) sug = need("options", a.amount);
+    else if (a.type === "place_updown" && /Insufficient Futures/.test(w)) sug = need("binary", a.amount);
+    else if (a.type === "open_option" && /Insufficient Futures/.test(w)) sug = need("options", a.amount);
     else if (a.type === "earn_subscribe" && /Insufficient Earn/.test(w)) sug = need("earn", a.amount);
     else if (a.type === "prediction_buy" && /Insufficient Prediction/.test(w) && WKEYS().includes("predict")) sug = need("predict", a.amount);
     else if (a.type === "copy_start" && /Insufficient/.test(w)) sug = need(a.bin ? "binary" : "futures", a.amount);
@@ -863,8 +863,8 @@ const GLOSS = [
     "Up / Down me pair chuno, Up ya Down select karo aur 30 sec se 15 min ka expiry. Sahi hue to stake wapas plus lagbhag 80-95% milta hai, galat hue to stake jaata hai, aur price same rahe to refund."],
   [/\boptions?\b|strike|premium|\bcall\b|\bput\b/, "#/options", "An option lets you profit from a move without owning the coin. A call gains when the price rises, a put when it falls. The strike is the target price, the premium is what you pay, and that premium is the most you can lose.",
     "Option se aap coin rakhe bina move se profit le sakte ho. Call price upar jaane pe, put neeche jaane pe kamata hai. Strike target price hai, premium jo aap pay karte ho, aur maximum loss wahi premium hai."],
-  [/\bcfd\b/, "#/cfd", "A CFD lets you trade the price of forex, gold, indices or crypto in lots, buying or selling with leverage. Margin leaves your CFD wallet when you open and comes back with the PnL when you close.",
-    "CFD me aap forex, gold, indices ya crypto ka price lots me trade karte ho, leverage ke saath buy ya sell. Open karte waqt margin CFD wallet se jaata hai aur close pe PnL ke saath wapas aata hai."],
+  [/\bcfd\b/, "#/cfd", "A CFD lets you trade the price of forex, gold, indices or crypto in lots, buying or selling with leverage. Margin leaves your Futures wallet when you open and comes back with the PnL when you close.",
+    "CFD me aap forex, gold, indices ya crypto ka price lots me trade karte ho, leverage ke saath buy ya sell. Open karte waqt margin Futures wallet se jaata hai aur close pe PnL ke saath wapas aata hai."],
   [/\bspot\b/, "#/spot", "Spot means you actually buy the coin with USDT. There's no leverage and no liquidation, you simply hold it until you sell.",
     "Spot matlab aap asli coin USDT se khareedte ho. Na leverage, na liquidation, jab tak becho nahi aapke paas rehta hai."],
   [/\bfutures?\b|perp/, "#/futures", "Futures (perpetuals) let you go long if you think the price will rise or short if you think it will fall, with leverage up to 125x and no expiry date.",

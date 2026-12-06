@@ -6,7 +6,8 @@ import fs from "node:fs";
 import {CTX} from "../backend/api.js";
 import {routes, cron} from "../backend/eng_trade.js";
 import {routes as moreRoutes} from "../backend/eng_more.js";
-import {move, balances} from "../backend/wallet.js";
+import {routes as hdwRoutes} from "../backend/hdw.js";
+import {move, balances, canon, migrateUser} from "../backend/wallet.js";
 import {C} from "../backend/prices.js";
 const FEE = C.FEE;
 
@@ -24,7 +25,7 @@ const R = {}; routes(R, CTX);
 const me = {id: "u1", role: "user", name: "U1"}, admin = {id: "a1", role: "admin", name: "A"};
 const call = (name, body, who = me) => R["trade/" + name]({db: DB, env, me: who, body});
 const setPx = (sym, p) => DB.prepare("INSERT OR REPLACE INTO tkv (k, v, t) VALUES (?, ?, ?)").bind("tp:" + sym, String(p), Date.now()).run();
-const bal = async w => (await balances(DB, "u1"))[w];
+const bal = async w => (await balances(DB, "u1"))[canon(w)];   /* v8.7: Up / Down, Options and CFD use the Futures wallet */
 /* the ledger must always add up to each balance */
 async function inStep(msg){
   const r = (await DB.prepare("SELECT w.w, w.bal, COALESCE((SELECT SUM(amt) FROM ledger l WHERE l.uid = w.uid AND l.w = w.w), 0) AS led FROM wallets w WHERE uid = 'u1'").all()).results;
@@ -33,10 +34,8 @@ async function inStep(msg){
 const throws = async (fn, re, msg) => { try { await fn(); ok(false, msg + " (no error)"); } catch (e) { ok(re.test(e.message), msg + " -> " + e.message); } };
 
 await setPx("BTCUSDT", 100);
-await move(DB, "u1", "binary", 1000, "test");
 await move(DB, "u1", "futures", 1000, "test");
 await move(DB, "u1", "spot", 1000, "test");
-await move(DB, "u1", "options", 1000, "test");
 
 /* ---------- Up / Down ---------- */
 const o1 = await call("bin/open", {sym: "BTCUSDT", dir: "up", amount: 10, expiry: 60});
@@ -323,6 +322,65 @@ try {
   ok(await code(() => go("admin/kyc/list", {}, u9)) === 403, "users can't list KYC");
   await throws(() => go("admin/kyc/decide", {uid: "u9", ok: false}, a9), /reason/i, "reject needs a reason");
   await go("admin/kyc/decide", {uid: "u9", ok: true}, a9); ok((await go("kyc/state", {})).st === "verified", "KYC approved");
+}
+
+/* ---------- v8.7 wallet merge: old Up/Down, Options and CFD balances move into Futures once ---------- */
+{
+  await DB.prepare("INSERT INTO users (id, email, name, pass, created, updated) VALUES ('u7', 'u7@test.local', 'U7', 'x', 0, 0)").run().catch(() => {});
+  const seed = {binary: 100000000, options: 50500000, cfd: 25250000, futures: 10000000, spot: 5000000};   /* micro-USDT, as the old server stored them */
+  for (const [w, m] of Object.entries(seed)){
+    await DB.prepare("INSERT INTO wallets (uid, w, bal) VALUES ('u7', ?, ?)").bind(w, m).run();
+    await DB.prepare("INSERT INTO ledger (uid, w, amt, bal, kind, ref, note, t) VALUES ('u7', ?, ?, ?, 'test', '', '', 1)").bind(w, m, m).run();
+  }
+  await DB.prepare("INSERT INTO rw_bonus (uid, w, b) VALUES ('u7', 'cfd', 3), ('u7', 'futures', 2)").run();
+  const tot = async () => (await DB.prepare("SELECT SUM(bal) s FROM wallets WHERE uid = 'u7'").first()).s;
+  const before = await tot();
+  /* 8 syncs at the same time + a direct call: the money is moved exactly once */
+  await Promise.all([...Array(8)].map(() => balances(DB, "u7")).concat([migrateUser(DB, "u7")]));
+  const b1 = await balances(DB, "u7");
+  ok(Math.abs(b1.futures - 185.75) < 1e-9, "merge: Futures = 10 + 100 + 50.5 + 25.25, got " + b1.futures);
+  ok(b1.binary === 0 && b1.options === 0 && b1.cfd === 0 && b1.spot === 5, "merge: old wallets empty, Spot untouched");
+  ok(await tot() === before, "merge: total of all wallets unchanged");
+  ok((await DB.prepare("SELECT COUNT(*) n FROM wallets WHERE uid = 'u7' AND w IN ('binary','options','cfd')").first()).n === 0, "merge: old wallet rows removed");
+  await inStepU("u7", "wallet merge");
+  const led = (await DB.prepare("SELECT kind, COUNT(*) n FROM ledger WHERE uid = 'u7' AND ref LIKE 'wm1-%' GROUP BY kind").all()).results;
+  ok(led.length === 2 && led.every(x => x.n === 3), "merge: 3 transfer_out + 3 transfer_in rows (one pair per old wallet), got " + JSON.stringify(led));
+  const bn = (await DB.prepare("SELECT w, b FROM rw_bonus WHERE uid = 'u7'").all()).results;
+  ok(bn.length === 1 && bn[0].w === "futures" && Math.abs(bn[0].b - 5) < 1e-9, "merge: Trading bonus rows added into Futures " + JSON.stringify(bn));
+  /* running it again (a later sync, a retry) changes nothing */
+  await balances(DB, "u7"); await migrateUser(DB, "u7"); await balances(DB, "u7");
+  ok(Math.abs((await balances(DB, "u7")).futures - 185.75) < 1e-9 && await tot() === before, "merge: second run credits nothing");
+  ok((await DB.prepare("SELECT COUNT(*) n FROM ledger WHERE uid = 'u7' AND ref LIKE 'wm1-%'").first()).n === 6, "merge: no extra ledger rows on a second run");
+  /* old product names still work on the engines and the transfer route, all on the Futures wallet */
+  await move(DB, "u7", "cfd", 10, "test"); await move(DB, "u7", "binary", -5, "test");
+  ok(Math.abs((await balances(DB, "u7")).futures - 190.75) < 1e-9, "merge: cfd/binary moves land on Futures");
+  await throws(() => move(DB, "u7", "options", -1000, "test"), /Insufficient/, "merge: options debit can't exceed Futures");
+  /* a stale old-wallet row that gets money in between is still merged once */
+  await DB.prepare("INSERT INTO wallets (uid, w, bal) VALUES ('u7', 'cfd', 2000000)").run();
+  await DB.prepare("INSERT INTO ledger (uid, w, amt, bal, kind, ref, note, t) VALUES ('u7', 'cfd', 2000000, 2000000, 'test', '', '', 2)").run();
+  await Promise.all([balances(DB, "u7"), balances(DB, "u7")]);
+  ok(Math.abs((await balances(DB, "u7")).futures - 192.75) < 1e-9, "merge: late old balance merged exactly once");
+  await inStepU("u7", "late merge");
+}
+async function inStepU(uid, msg){
+  const r = (await DB.prepare("SELECT w.w, w.bal, COALESCE((SELECT SUM(amt) FROM ledger l WHERE l.uid = w.uid AND l.w = w.w), 0) AS led FROM wallets w WHERE uid = ?").bind(uid).all()).results;
+  ok(r.every(x => x.bal === x.led && x.bal >= 0), "ledger = balance after " + msg + " " + JSON.stringify(r.filter(x => x.bal !== x.led || x.bal < 0)));
+}
+
+/* ---------- v8.7 deposit watch: only the caller's own recent deposits, rate limited ---------- */
+{
+  const H = {}; hdwRoutes(H, CTX);
+  await DB.prepare("INSERT INTO users (id, email, name, pass, created, updated) VALUES ('u8', 'u8@test.local', 'U8', 'x', 0, 0)").run().catch(() => {});
+  const t0 = Date.now();
+  const w = body => H["wallet/hdw/depwatch"]({db: DB, me: {id: "u7", role: "user", name: "U7"}, body});
+  ok((await w({since: t0 - 1000})).deposits.length === 0, "depwatch: nothing yet");
+  await DB.prepare("INSERT INTO hd_dep (id, uid, net, coin, addr, raw, amt, usd, tx, status, t) VALUES ('dw1', 'u7', 'bsc', 'USDT', '0xabc', '25000000', 25, 25000000, '0xtx', 'credited', ?)").bind(Date.now()).run().catch(e => console.log("hd_dep", e.message));
+  await DB.prepare("INSERT INTO hd_dep (id, uid, net, coin, addr, raw, amt, usd, tx, status, t) VALUES ('dw2', 'u8', 'bsc', 'USDT', '0xdef', '9000000', 9, 9000000, '0xty', 'credited', ?)").bind(Date.now()).run().catch(() => {});
+  const r = await w({since: t0 - 1000});
+  ok(r.deposits.length === 1 && r.deposits[0].id === "dw1" && r.deposits[0].code === "BSC" && r.deposits[0].amt === 25, "depwatch: sees its own new deposit only " + JSON.stringify(r.deposits.map(x => x.id)));
+  ok((await w({since: 1})).deposits.length === 1 && (await w({since: Date.now() + 60000})).deposits.length === 0, "depwatch: 'since' is clamped to the last hour .. now");
+  let blocked = false; try { for (let i = 0; i < 160; i++) await w({since: t0}); } catch (e) { blocked = /many|wait|limit|slow/i.test(e.message); if (!blocked) console.log("rate msg:", e.message); }
+  ok(blocked, "depwatch: rate limited after 150 calls / 10 min");
 }
 
 console.log(`money: ${pass}/${pass + fail} passed`);

@@ -268,7 +268,7 @@ function relabel(){
   v.querySelectorAll("[data-xfer]:not([data-gl]), [data-xf]:not([data-gl])").forEach(b => { b.setAttribute("data-gl", ""); if (/^transfer$/i.test(b.textContent.trim())) b.textContent = "Log in to transfer"; });
 }
 document.addEventListener("click", e => {
-  if (isGuest()){ const d = e.target.closest("a[href^='#/deposit']"); if (d){ e.preventDefault(); e.stopImmediatePropagation(); setRet(location.hash || "#/home"); U.buzz && U.buzz(10); location.hash = "#/register"; return; } }
+  if (isGuest()){ const d = e.target.closest("a[href^='#/deposit'], a[href^='#/withdraw']"); if (d){   /* v8.7 Deposit AND Withdraw open the sign up window for any guest */ e.preventDefault(); e.stopImmediatePropagation(); setRet(location.hash || "#/home"); U.buzz && U.buzz(10); location.hash = "#/register"; return; } }
   if (!realGuest()) return;
   const t = e.target.closest("[data-gl], a[href^='#/deposit'], a[href^='#/withdraw'], [data-xfer], [data-xf]");
   if (!t) return;
@@ -280,7 +280,7 @@ document.addEventListener("click", e => {
 { const v = document.getElementById("view"); if (v) new MutationObserver(relabel).observe(v, {childList:true, subtree:true}); else addEventListener("DOMContentLoaded", () => { const w = document.getElementById("view"); if (w) new MutationObserver(relabel).observe(w, {childList:true, subtree:true}); guestUI(); relabel(); }); }
 guestUI();
 /* deposit/withdraw routes themselves */
-addEventListener("hashchange", () => { if (isGuest() && !realGuest() && /^#\/deposit/.test(location.hash)){ history.replaceState(null, "", "#/home"); setRet("#/home"); location.hash = "#/register"; return; }
+addEventListener("hashchange", () => { if (isGuest() && /^#\/(deposit|withdraw)/.test(location.hash)){ history.replaceState(null, "", "#/home"); setRet("#/home"); location.hash = "#/register"; return; }
   if (realGuest() && /^#\/(deposit|withdraw)/.test(location.hash)){ history.replaceState(null, "", "#/home"); needAcctRoute(); } }, true);
 function needAcctRoute(){ setRet("#/home"); location.hash = "#/login"; }
 

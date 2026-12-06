@@ -16,7 +16,7 @@ const JP = s => { try { return JSON.parse(s); } catch { return null; } };
 const gid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
 const ID_RE = /^[\w-]{4,40}$/;
 const FUND_MS = 8 * 3600e3, FUND_RATE = 0.0001;
-const WMSG = {binary: "Insufficient Up / Down balance", futures: "Insufficient Futures balance", spot: "Insufficient Spot balance", options: "Insufficient Options balance", cfd: "Not enough margin: Add funds to your CFD wallet"};
+const WMSG = {binary: "Insufficient Futures balance", futures: "Insufficient Futures balance", spot: "Insufficient Spot balance", options: "Insufficient Futures balance", cfd: "Not enough margin: Add funds to your Futures wallet"};
 
 /* ---------- admin settings (gcfg nt_admin, saved by the app, may be gzip "z:" encoded) ---------- */
 async function gunz(v){
@@ -103,7 +103,7 @@ function engine(env, ctx, uid, P, adm){
   const db = env.DB, E = ctx.E, now = () => Date.now();
   let balC = null;
   const X = {uid, P};
-  X.bal = async w => { if (!balC) balC = await ctx.balances(db, uid); return +balC[w] || 0; };
+  X.bal = async w => { if (!balC) balC = await ctx.balances(db, uid); return +balC[ctx.canon(w)] || 0; };
   X.move = async (w, amt, kind, ref, note) => {
     amt = r6(amt); if (!amt) return; balC = null;
     let r; try { r = await ctx.move(db, uid, w, amt, kind, ref, note); }
@@ -115,6 +115,7 @@ function engine(env, ctx, uid, P, adm){
   X.act = async (p, vol, fee) => { if (ctx.recordActivity && vol > 0) try { await ctx.recordActivity(db, uid, p, r6(vol), r6(fee)); } catch {} };
   /* v8.2 Trading bonus rules (check-in / reward bonus in the Futures wallet): while a bonus is active, a trade that uses it must be BTCUSDT and max 5x */
   X.bonusRule = async (w, need, sym, lev) => {
+    w = ctx.canon(w);
     const b = await db.prepare("SELECT b FROM rw_bonus WHERE uid = ? AND w = ?").bind(uid, w).first().catch(() => null);
     if (!b || !(b.b > .004)) return;
     const free = (await X.bal(w)) - b.b;
@@ -477,7 +478,7 @@ function engine(env, ctx, uid, P, adm){
     const g = bs(base, type, S, K, exp, t), prem = g.price * qty * OSPREAD, fee = Math.min(qty * S * OFEE, prem * .1), cost = r2(prem + fee);
     if (!(cost >= 0.01)) throw new E("Premium too small: pick a strike closer to the price or a bigger amount.");
     const no = await db.prepare("SELECT COUNT(*) AS n FROM tpos WHERE uid = ? AND k = 'opt' AND st = 0").bind(uid).first(); if (no.n >= 50) throw new E("Maximum 50 open options.");
-    if (cost > (await X.bal("options")) + 1e-9) throw new E("Insufficient Options balance");
+    if (cost > (await X.bal("options")) + 1e-9) throw new E("Insufficient Futures balance");
     const id = await X.newId(b.cid), pos = {id, base, type, strike: K, exp, qty, cost, entryMark: g.price, entrySpot: S, iv: g.iv, open: t};
     if (!(await X.atomic(X.sIns("opt", id, base + "USDT", pos, exp), "options", -cost, "option", id))) throw busy();
     await X.act("opt", cost, cost * .01);
@@ -535,7 +536,7 @@ function engine(env, ctx, uid, P, adm){
     if (tp && (side === "buy" ? tp <= q.ask : tp >= q.bid)) throw new E("Take profit: Must be " + (side === "buy" ? "above" : "below") + " the " + (side === "buy" ? "buy" : "sell") + " price");
     if (sl && (side === "buy" ? sl >= q.bid : sl <= q.ask)) throw new E("Stop loss: Must be " + (side === "buy" ? "below" : "above") + " the " + (side === "buy" ? "sell" : "buy") + " price");
     const margin = r2(notionalOf(d, lots, entry) / lev), a = await X.cacct(rows);
-    if (margin > a.bal + 1e-9 || margin > a.free + 1e-9) throw new E("Not enough margin: Add funds to your CFD wallet");
+    if (margin > a.bal + 1e-9 || margin > a.free + 1e-9) throw new E("Not enough margin: Add funds to your Futures wallet");
     const id = await X.newId(b.cid), pos = {id, sym, side, lots, lev, units: unitsOf(d, lots), entry, margin, tp, sl, t: now(), slip, req: side === "buy" ? q.ask : q.bid};
     if (!(await X.atomic(X.sIns("cfd", id, sym, pos), "cfd", -margin, "cfd", id))) throw busy();
     await X.act("cfd", margin, margin * .001);

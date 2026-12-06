@@ -1,9 +1,9 @@
 /* ===== Wallets: Binance-style Transfer sheet + insufficient-balance helper (v6.3) ===== */
 (function(){
 const {esc, ic, store, money, toast} = U;
-const NAMES = {spot:"Spot", funding:"Funding", futures:"Futures", binary:"Up / Down", options:"Options", earn:"Earn", games:"Money Game", predict:"Prediction", cfd:"CFD Trade"};
-const LONG = {spot:"Spot Wallet", funding:"Funding Wallet", futures:"Futures", binary:"Up / Down", options:"Options", earn:"Earn", games:"Money Game", predict:"Prediction", cfd:"CFD Trade"};
-const ORDER = ["spot","funding","futures","binary","options","earn","games","predict","cfd"];
+const NAMES = {spot:"Spot", funding:"Funding", futures:"Futures", binary:"Futures", options:"Futures", earn:"Earn", games:"Money Game", predict:"Prediction", cfd:"Futures"};
+const LONG = {spot:"Spot Wallet", funding:"Funding Wallet", futures:"Futures", binary:"Futures", options:"Futures", earn:"Earn", games:"Money Game", predict:"Prediction", cfd:"Futures"};
+const ORDER = ["spot","funding","futures","earn","games","predict"];   /* v8.7: Up / Down, Options and CFD use the Futures wallet */
 const nm = k => NAMES[k] || k;
 /* same icon names the Home screen uses for each product (Spot "chart", Futures "layers", Options "target", Earn "earn", Money Game "car", Prediction "predict"; Binary "clock", Funding "wallet" from the all-shortcuts sheet) */
 const WIC = {spot:"chart", funding:"wallet", futures:"layers", binary:"clock", options:"target", earn:"earn", games:"car", predict:"predict", cfd:"candle"};
@@ -13,8 +13,8 @@ const floor2 = v => Math.floor((v + 1e-9) * 100) / 100;
 /* v6.6: Funding wallet. store.WALLETS is the same array core.js sums over, so pushing is enough. */
 (function(){
   const S0 = () => store.s;
-  ["funding","games","predict","cfd"].forEach(k => { if (!store.WALLETS.includes(k)) store.WALLETS.push(k); });   // v6.8: games = Money Racer, predict = Prediction market
-  const fix = () => { const S = S0(); if (S.wallets) ["funding","games","predict","cfd"].forEach(k => { if (!(S.wallets[k] >= 0)) S.wallets[k] = 0; }); S.balance = Math.round(store.WALLETS.reduce((a, k) => a + (S.wallets[k] || 0), 0) * 100) / 100; };
+  ["funding","games","predict"].forEach(k => { if (!store.WALLETS.includes(k)) store.WALLETS.push(k); });   // v6.8: games = Money Racer, predict = Prediction market
+  const fix = () => { const S = S0(); if (S.wallets) ["funding","games","predict"].forEach(k => { if (!(S.wallets[k] >= 0)) S.wallets[k] = 0; }); S.balance = Math.round(store.WALLETS.reduce((a, k) => a + (S.wallets[k] || 0), 0) * 100) / 100; };
   /* v7.0: demo account = 1,000 USDT in every wallet (new accounts, resets, and a one-time top-up of existing demo accounts) */
   const isDemo = () => { try { return (localStorage.getItem("nt_mode") || "demo") !== "real"; } catch { return true; } };
   const fill = force => { const S = S0(); if (!isDemo() || !S.wallets || (S.w1000 && !force)) return; const first = !S.w1000; store.WALLETS.forEach(k => { if (force || first || !(S.wallets[k] >= 1000)) S.wallets[k] = 1000; }); S.w1000 = 1; }; /* v7.2: a new demo account starts at exactly 1,000 in every wallet */
@@ -33,6 +33,7 @@ function walletPicker(title, cur, other, onPick, back){
   }, back);
 }
 function transferSheet(o = {}){
+  o = Object.assign({}, o, {to: store.canon(o.to), from: store.canon(o.from)});
   const st = {to: ORDER.includes(o.to) ? o.to : "futures", from: null, amount: o.amount || ""};
   st.from = ORDER.includes(o.from) && o.from !== st.to ? o.from : pickFrom(st.to);
   const open = () => {
