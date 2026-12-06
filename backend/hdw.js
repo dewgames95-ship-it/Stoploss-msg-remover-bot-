@@ -11,7 +11,7 @@ import * as K from "./hdw_crypto.js";
 
 const MICRO = 1e6, now = () => Date.now(), GWEI = 10n ** 9n;
 export const NETS = {
-  eth:  {fam: "evm", code: "ETH", name: "Ethereum (ERC20)", chainId: 1, rpc: ["https://ethereum-rpc.publicnode.com"], eip1559: true, conf: 12, bps: 1 / 12, eta: 5, native: "ETH", range: 400},
+  /* v8.8 owner: Ethereum mainnet (ERC20) network and the ETH coin are not offered (removed from deposits, withdrawals and scans) */
   bsc:  {fam: "evm", code: "BSC", name: "BNB Smart Chain (BEP20)", chainId: 56, rpc: ["https://bsc-rpc.publicnode.com"], eip1559: false, conf: 20, bps: 1.4, eta: 1, native: "BNB", range: 3000},
   pol:  {fam: "evm", code: "POL", name: "Polygon POS", chainId: 137, rpc: ["https://polygon-bor-rpc.publicnode.com"], eip1559: true, conf: 64, bps: 0.5, eta: 3, native: "POL", range: 3000, minTip: 30n * GWEI},
   arb:  {fam: "evm", code: "ARBITRUM", name: "Arbitrum One", chainId: 42161, rpc: ["https://arb1.arbitrum.io/rpc", "https://arbitrum-one-rpc.publicnode.com"], eip1559: true, conf: 40, bps: 4, eta: 2, native: "ETH", range: 3000},
@@ -26,12 +26,11 @@ const EVM_NETS = Object.keys(NETS).filter(k => NETS[k].fam === "evm");
 /* default coins: c, net, contract ("" = native coin), decimals, withdrawal fee, min withdrawal, min deposit (coin units), sweep minimum (USDT value) */
 const T = (c, net, contract, dec, fee, minWd, minDep, sweepMin, off) => ({c, net, contract, dec, fee, minWd, minDep, sweepMin, stable: c === "USDT" || c === "USDC", dep: !off, wd: !off});
 export const DEF_COINS = [
-  T("USDT", "eth", "0xdAC17F958D2ee523a2206206994597C13D831ec7", 6, 1.5, 10, 1, 100), T("USDC", "eth", "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48", 6, 1.5, 10, 1, 100), T("ETH", "eth", "", 18, 0.0004, 0.002, 0.0005, 100),
   T("USDT", "bsc", "0x55d398326f99059fF775485246999027B3197955", 18, 0.1, 10, 1, 10), T("USDC", "bsc", "0x8AC76a51cc950d9822D68b83fE1Ad97B32Cd580d", 18, 0.1, 10, 1, 10), T("BNB", "bsc", "", 18, 0.0005, 0.01, 0.001, 10),
   T("USDT", "pol", "0xc2132D05D31c914a87C6611C10748AEb04B58e8F", 6, 0.1, 10, 1, 10), T("USDC", "pol", "0x3c499c542cEF5E3811e1192ce70d8cC03d5c3359", 6, 0.1, 10, 1, 10), T("POL", "pol", "", 18, 0.1, 2, 1, 10),
-  T("USDT", "arb", "0xFd086bC7CD5C481DCC9C85ebE478A1C0b69FCbb9", 6, 0.1, 10, 1, 10), T("USDC", "arb", "0xaf88d065e77c8cC2239327C5EDb3A432268e5831", 6, 0.1, 10, 1, 10), T("ETH", "arb", "", 18, 0.0001, 0.002, 0.0005, 10),
-  T("USDT", "op", "0x94b008aA00579c1307B0EF2c499aD98a8ce58e58", 6, 0.1, 10, 1, 10), T("USDC", "op", "0x0b2C639c533813f4Aa9D7837CAf62653d097Ff85", 6, 0.1, 10, 1, 10), T("ETH", "op", "", 18, 0.0001, 0.002, 0.0005, 10),
-  T("USDC", "base", "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913", 6, 0.1, 10, 1, 10), T("USDT", "base", "0xfde4C96c8593536E31F229EA8f37b2ADa2699bb2", 6, 0.1, 10, 1, 10, true), T("ETH", "base", "", 18, 0.0001, 0.002, 0.0005, 10),
+  T("USDT", "arb", "0xFd086bC7CD5C481DCC9C85ebE478A1C0b69FCbb9", 6, 0.1, 10, 1, 10), T("USDC", "arb", "0xaf88d065e77c8cC2239327C5EDb3A432268e5831", 6, 0.1, 10, 1, 10),
+  T("USDT", "op", "0x94b008aA00579c1307B0EF2c499aD98a8ce58e58", 6, 0.1, 10, 1, 10), T("USDC", "op", "0x0b2C639c533813f4Aa9D7837CAf62653d097Ff85", 6, 0.1, 10, 1, 10),
+  T("USDC", "base", "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913", 6, 0.1, 10, 1, 10), T("USDT", "base", "0xfde4C96c8593536E31F229EA8f37b2ADa2699bb2", 6, 0.1, 10, 1, 10, true),
   T("USDT", "avax", "0x9702230A8Ea53601f5cD2dc00fDBc13d4dF4A8c7", 6, 0.1, 10, 1, 10), T("USDC", "avax", "0xB97EF9Ef8734C71904D8002F8b6Bc66Dd9c48a6E", 6, 0.1, 10, 1, 10), T("AVAX", "avax", "", 18, 0.01, 0.1, 0.01, 10),
   T("USDT", "tron", "TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t", 6, 1, 10, 1, 50), Object.assign(T("TRX", "tron", "", 6, 1, 10, 1, 10), {wd: false}),   /* v8.2: TRX = deposit only */
   Object.assign(T("SOL", "sol", "", 9, 0.01, 0.1, 0.01, 10), {wd: false})                                                                        /* v8.2: SOL = deposit only */

@@ -66,7 +66,6 @@ const EVM = /^0x[a-fA-F0-9]{40}$/, B58 = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
 const NETS = [
   {k:"BSC", n:"BNB Smart Chain (BEP20)", fee:0.15, min:1, eta:1, re:EVM, ex:"0x…"},
   {k:"TRX", n:"Tron (TRC20)", fee:0.5, min:1, eta:1, re:/^T[1-9A-HJ-NP-Za-km-z]{33}$/, ex:"T…"},
-  {k:"ETH", n:"Ethereum (ERC20)", fee:0.8, min:1, eta:3, re:EVM, ex:"0x…"},
   {k:"APT", n:"Aptos", fee:0.01, min:1, eta:1, re:/^0x[a-fA-F0-9]{1,64}$/, ex:"0x…"},
   {k:"TON", n:"TON", fee:0.15, min:1, eta:1, re:/^[UE]Q[A-Za-z0-9_-]{46}$/, ex:"UQ…"},
   {k:"POL", n:"Polygon", fee:0.5, min:1, eta:5, re:EVM, ex:"0x…"},
@@ -98,7 +97,6 @@ const FAM = {BSC:"evm", TRX:"trx", ETH:"evm", APT:"apt", TON:"ton", POL:"evm", S
 NETS.forEach(n => { n.fam = FAM[n.k]; });
 const COIN_NETS = {
   BTC:[mk("BTC", "Bitcoin", "btc", .00001, .00005, 20, RE.btc, "bc1…")],
-  ETH:[mk("ETH", "Ethereum (ERC20)", "evm", .0004, .001, 3, EVM, "0x…"), mk("ARB", "Arbitrum One", "evm", .00004, .0001, 2, EVM, "0x…"), mk("OP", "Optimism", "evm", .00004, .0001, 2, EVM, "0x…"), mk("BSC", "BNB Smart Chain (BEP20)", "evm", .00005, .0001, 1, EVM, "0x…")],
   BNB:[mk("BSC", "BNB Smart Chain (BEP20)", "evm", .0005, .01, 1, EVM, "0x…")],
   SOL:[mk("SOL", "Solana", "sol", .01, .02, 1, B58, "base58")],
   XRP:[mk("XRP", "XRP Ledger", "xrp", .2, 25, 1, RE.xrp, "r…")],
@@ -111,7 +109,7 @@ const netsOf = c => c === "USDT" ? NETS : (COIN_NETS[c] || []);
 const WD_COINS = ["USDT", ...Object.keys(COIN_NETS)];
 const dpOf = c => c === "USDT" ? 2 : c === "BTC" ? 6 : c === "ETH" ? 5 : c === "DOGE" || c === "XRP" || c === "TRX" ? 2 : 4;
 const coinAvail = c => { try { const h = (window.SPOT && SPOT.holdings() || []).find(x => x.coin === c); return h ? (+h.avail || 0) : 0; } catch { return 0; } };
-const FAM_DEFAULT = {btc:"BTC", ltc:"LTC", doge:"DOGE", xrp:"XRP", trx:"TRX", evm:"ETH", sol:"SOL", ton:"TON"};
+const FAM_DEFAULT = {btc:"BTC", ltc:"LTC", doge:"DOGE", xrp:"XRP", trx:"TRX", evm:"USDT", sol:"SOL", ton:"TON"};
 const SCHEMES = {bitcoin:["BTC","btc"], litecoin:["LTC","ltc"], dogecoin:["DOGE","doge"], ripple:["XRP","xrp"], xrp:["XRP","xrp"], solana:["SOL","sol"], tron:["TRX","trx"], ton:["TON","ton"], ethereum:[null,"evm"], binancesmartchain:["BNB","evm"], bnb:["BNB","evm"]};
 const CHAIN_ID = {1:"ETH", 56:"BSC", 137:"POL", 42161:"ARB", 10:"OP"};
 /* text -> {fam, coin?, net?, addr} or null (only crypto deposit addresses are accepted) */
@@ -207,8 +205,8 @@ function pickPage(){
     const hold = (() => { try { return (window.SPOT && SPOT.holdings() || []); } catch { return []; } })();
     const rows = [{c:"USDT", n:"TetherUS", a:fundBal() + spotBal(), v:(fundBal() + spotBal()) * M.usdtUsd()}];
     hold.forEach(h => { if (h.coin !== "USDT") rows.push({c:h.coin, n:(window.COIN_NAMES && COIN_NAMES[h.coin]) || h.coin, a:+h.amount || +h.qty || 0, v:+h.value || 0}); });
-    ["BTC","ETH","BNB","SOL","XRP","DOGE","TRX","TON","ADA","LINK"].forEach(c => { if (!rows.some(r => r.c === c)) rows.push({c, n:(window.COIN_NAMES && COIN_NAMES[c]) || c, a:0, v:0}); });
-    return rows.filter(r => (!hide0 || r.a > 0) && (!q || (r.c + r.n).toUpperCase().includes(q.toUpperCase())));
+    WD_COINS.forEach(c => { if (!rows.some(r => r.c === c)) rows.push({c, n:(window.COIN_NAMES && COIN_NAMES[c]) || c, a:0, v:0}); });
+    return rows.filter(r => WD_COINS.includes(r.c) && (!hide0 || r.a > 0) && (!q || (r.c + r.n).toUpperCase().includes(q.toUpperCase())));
   };
   const html = head("Select Assets", histBtn) + `<div class="wd-pg"><label class="wd-search">${ic("search",16)}<input id="wq" placeholder="Search" autocomplete="off" aria-label="Search coins"></label>
     <label class="wd-chk"><input type="checkbox" id="wz"><i></i><span>Hide 0 balances</span></label><div id="wl"></div></div>`;

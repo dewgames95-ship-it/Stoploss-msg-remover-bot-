@@ -103,8 +103,10 @@ function splitWallets(total){
   const f = r2(total*0.4), b = r2(total*0.3), o = r2(total*0.1);
   return {spot: r2(total - f - b - o), futures: r2(f + b + o), earn: 0};
 }
+/* v8.8 new Demo account: 10,000 USDT in Futures (also used by Up / Down, Options, CFD and Copy) and 1,000 in every other wallet */
+const DEMO_W = () => ({futures: START, spot: 1000, funding: 1000, earn: 1000, games: 1000, predict: 1000});
 const defaults = () => ({
-  balance: START, wallets: splitWallets(START), walletsV1: true, positions: [], history: [], tx: [], notifs: [], unread: 0,
+  balance: START, wallets: MODE === "real" ? splitWallets(0) : DEMO_W(), walletsV1: true, wdemo88: true, positions: [], history: [], tx: [], notifs: [], unread: 0,
   settings: {theme: "light", lang:"en", sound:true, haptic:true, hideBal:false, defAmt:10, defExp:30, lev:20, inds:[], chartType:"candle"},
   fut: {positions:[], orders:[], history:[]}, alerts: [], favs: ["BTCUSDT","ETHUSDT","XAUUSD"], rewards: {checkins:[], claimed:{}, xp:0, used:{}}, vault: {bal:0, since:Date.now()},
   balHist: [],
@@ -121,6 +123,8 @@ if (!S.walletsV1 || !S.wallets){   // one-time migration: legacy single balance 
 if (!S.wmerge87){ MERGED.forEach(k => { const v = +S.wallets[k] || 0; if (v > 0) S.wallets.futures = r2((+S.wallets.futures || 0) + v); delete S.wallets[k]; }); S.wmerge87 = true;
   const bw = S.bonus && S.bonus.w; if (bw) MERGED.forEach(k => { const e = bw[k]; if (!e) return; const f = bw.futures; if (f) f.b = r2((+f.b || 0) + (+e.b || 0)); else bw.futures = e; delete bw[k]; }); }
 else MERGED.forEach(k => { delete S.wallets[k]; });
+/* v8.8 one time for existing Demo accounts: same start as a new Demo account (Futures 10,000, every other wallet 1,000) */
+if (MODE !== "real" && !S.wdemo88){ Object.assign(S.wallets, DEMO_W()); S.wdemo88 = true; }
 WALLETS.forEach(k => { if (!(S.wallets[k] >= 0)) S.wallets[k] = 0; });
 S.balance = r2(WALLETS.reduce((a,k) => a + S.wallets[k], 0));
 S.settings = Object.assign(defaults().settings, S.settings || {});
