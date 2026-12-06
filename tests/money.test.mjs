@@ -118,14 +118,15 @@ await inStep("Earn");
 await move(DB, "u1", "futures", 100, "test");
 const c0 = await bal("futures");
 try {
-  const cs = await more("copy/start", {lid: "p_test1", amt: 50, name: "Test", sizing: "ratio", modeVal: 1});
+  const {ROUTES_TEST: RT} = await import("../backend/api.js"), AR = RT(), cp = (n, body) => AR[n]({db: DB, env, me, body, req: {headers: new Headers()}, ip: "1.1.1.1"});
+  const cs = await cp("copy/start", {lid: "p_gpt", amt: 50, name: "Test"});
   ok(Math.abs(c0 - await bal("futures") - 50) < 1e-9, "Copy start takes 50");
   await inStep("Copy start");
-  const cst = await more("copy/state", {}), cc = cst.active.find(x => x.id === cs.copy.id);
-  ok(cc && !cc.ks && !cc.seed && Array.isArray(cc.pts) && cc.pts.length === 30 && !cs.copy.ks, "Copy: the app gets no seed, only values up to now");
-  await more("copy/stop", {id: cs.copy.id});
+  const cst = await cp("copy/state", {}), cc = cst.active.find(x => x.id === cs.copy);
+  ok(cc && cc.pe === 1 && !cc.ks && !cc.seed && cc.equity === 50 && Array.isArray(cc.open), "Copy: position-engine state, no secret seed");
+  await cp("copy/stop", {id: cs.copy});
   ok(await bal("futures") > c0 - 50, "Copy stop pays back"); await inStep("Copy stop");
-  await throws(() => more("copy/stop", {id: cs.copy.id}), /no longer active/i, "Copy stop twice");
+  await throws(() => cp("copy/stop", {id: cs.copy}), /no longer active/i, "Copy stop twice");
 } catch (e) { ok(false, "copy flow: " + e.message); }
 
 /* ---------- transfer ---------- */
