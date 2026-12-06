@@ -168,7 +168,6 @@ function authPage(mode){
       <button class="btn btn-primary au-btn au-main" type="submit"><span>${reg ? "Create Account" : "Log In"}</span></button>
     </form>
     <div class="au-or"><span>or</span></div>
-    <button class="au-alt" data-g>${SV.google}<span>Continue with Google</span></button>
     <button class="au-alt" data-w>${SV.wallet}<span>Connect Wallet</span></button>
     <button type="button" class="au-guest" data-guest>Continue as guest</button>
     <p class="au-sw">${reg ? 'Already have an account? <a href="#/login">Log In</a>' : 'New to NovaTrade? <a href="#/register">Create an account</a>'}</p>
@@ -178,7 +177,7 @@ function authPage(mode){
     /* v8.8: "Home" = back to the landing site (only on app.<domain> in a browser) */
     DOMI.then(di => { const w = r.querySelector(".au-wrap"); if (!di || !di.app || !w || w.querySelector(".au-home")) return; const k = fromSec();
       const a = document.createElement("a"); a.className = "au-home"; a.href = "https://" + di.domain + "/" + (k ? "#" + k : ""); a.setAttribute("aria-label", "Back to home");
-      a.innerHTML = ic("back", 18, 2) + "<span>Go to home page</span>"; w.appendChild(a); });
+      a.innerHTML = ic("back", 15, 2.2) + "<span>Go to home page</span>"; w.appendChild(a); });
     const f = r.querySelector("#auF"), q = s => r.querySelector(s);
     /* v7.6.5: language (shared LangPicker) and light / dark theme (the app's own setting), top-right of Log in and Sign up */
     q("[data-au-lang]").onclick = () => { U.buzz && U.buzz(8); window.LangPicker ? LangPicker.open() : toast("Language options are loading", "info"); };
@@ -187,7 +186,6 @@ function authPage(mode){
     syncTh();
     r.querySelectorAll("[data-eye]").forEach(b => b.onclick = () => { const i = b.parentNode.querySelector("input"), sh = i.type === "password"; i.type = sh ? "text" : "password"; b.innerHTML = sh ? SV.eyeoff : SV.eye; b.setAttribute("aria-label", sh ? "Hide password" : "Show password"); });
     r.querySelectorAll("[data-guest]").forEach(b => b.onclick = () => { setGuest(true); U.buzz && U.buzz(10); location.hash = takeRet() || "#/home"; });
-    r.querySelector("[data-g]").onclick = () => demoSheet("Google login");
     r.querySelector("[data-w]").onclick = () => demoSheet("Wallet connect");
     r.querySelectorAll("[data-terms]").forEach(a => a.onclick = e => { e.preventDefault(); U.sheet("Terms & Privacy", `<p class="au-p">Your account has a <b>Demo</b> account (virtual funds for practice) and a <b>Real</b> account (real funds you deposit and withdraw). Trading involves risk and you can lose money in the Real account.</p><div class="a2-btns" style="display:grid;gap:8px;margin-top:12px"><a class="btn pm-cta" href="#/terms">Terms of Use</a><a class="btn pm-cta" href="#/privacy">Privacy Notice</a><a class="btn pm-cta" href="#/risk">Risk Disclosure</a></div>`, el => el.querySelectorAll("a").forEach(x => x.addEventListener("click", () => U.closeLayer()))); });   /* v8.0: real legal pages (js/legal.js) */
     const fg = q("[data-forgot]"); if (fg) fg.addEventListener("mousedown", e => e.preventDefault());   /* v8.0: keep focus in the email field, so its error text does not push this link down mid-tap */
