@@ -532,7 +532,7 @@ function cpNorm(c){
   if (!c || !c.pe) return c;
   c.srv = true; c.mk = "futures"; c.sizing = c.sizing || "ratio"; c.modeVal = c.modeVal || 1; c.at = Date.now();
   if (+c.inv > 0) c.amt = +c.inv;
-  c.mir = {open: (c.open || []).map(o => Object.assign({}, o)), closed: (c.closed || []).slice(0, 40), realized: +c.realized || 0, fl: (c.fl || []).slice(0, 26), fees: +c.fees || 0};
+  c.mir = {open: (c.open || []).map(o => Object.assign({}, o)), closed: (c.closed || []).slice(0, 40), realized: +c.realized || 0, fl: (c.fl || (c.feeInfo && c.feeInfo.list) || []).slice(0, 26), fees: +c.fees || 0};
   delete c.open; delete c.closed; delete c.fl;
   if (c.id){ const a = PEH[c.id] ||= []; a.push([c.at, +c.pct || 0]); if (a.length > 300) a.splice(0, a.length - 300); }
   return c;
@@ -559,7 +559,7 @@ function cpLoad(force, gap){ if (!cpSrvOn() || cpBusy || (!force && Date.now() -
 const LSRV = {t: 0, map: null, busy: false};
 const useSrvLead = () => isRealAcct() && cpSrvOn();
 function lsrvLoad(){ if (!useSrvLead() || LSRV.busy || Date.now() - LSRV.t < 4500) return Promise.resolve(); LSRV.busy = true; LSRV.t = Date.now();
-  return Cloud.call("copy/leaders", {}).then(j => { const m = {}; ((j && j.leaders) || []).forEach(x => { if (x && x.lid) m[x.lid] = x; }); LSRV.map = m; }).catch(() => {}).then(() => { LSRV.busy = false; }); }
+  return Cloud.call("copy/leaders", {}).then(j => { const m = {}; ((j && j.leaders) || []).forEach(x => { if (x && (x.lid || x.id)) m[x.lid || x.id] = x; }); LSRV.map = m; }).catch(() => {}).then(() => { LSRV.busy = false; }); }
 const lsrvOf = lid => LSRV.map ? (LSRV.map[lid] || {open: [], closed: []}) : null;
 COPYX.load = cpLoad;
 /* the AI copy page also opens in Real (Mock copies stay on the device, real copies run on the server) */
@@ -1165,7 +1165,7 @@ function adjustSheet(c, after){
       btn.disabled = true;
       try {
         let msg;
-        if (c.pe){ const j = await Cloud.call("copy/adjust", {id: c.id, delta}); cpApply(j); const d = (j && j.done) || {}; msg = delta > 0 ? `Added ${money(d.debit != null ? d.debit : x)} USDT to the copy` : `Paid ${money(d.payout != null ? d.payout : pv.payout || 0)} USDT to Futures (realized ${sgn2(d.realized != null ? d.realized : pv.realized || 0)})`; }
+        if (c.pe){ const j = await Cloud.call("copy/adjust", {id: c.id, delta, sig: pv && pv.sig}); cpApply(j); const d = (j && j.done) || {}; msg = delta > 0 ? `Added ${money(d.debit != null ? d.debit : x)} USDT to the copy` : `Paid ${money(d.payout != null ? d.payout : pv.payout || 0)} USDT to Futures (realized ${sgn2(d.realized != null ? d.realized : pv.realized || 0)})`; }
         else { localAdjApply(c, delta, pv); msg = delta > 0 ? `Added ${money(x)} USDT to the copy` : `Paid ${money(pv.payout)} USDT to ${c.mock ? "Mock wallet" : "Futures"} (realized ${sgn2(pv.realized)})`; }
         U.fx("claim"); U.closeLayer(); toast(msg, "ok"); after && after();
       } catch (er){ btn.disabled = false; if (!(er && er.cancel)){ q("#aer").textContent = (er && er.message) || "Could not adjust the copy"; toast((er && er.message) || "Could not adjust the copy", "bad"); } cpLoad(true); }
@@ -1422,7 +1422,7 @@ Pages.copy = (params) => {
       const mc = T("[data-mcl]"); if (mc){ const [cid, pid] = mc.dataset.mcl.split("|"), c = cstate().active.find(x => x.id === cid), o = c && c.mir && c.mir.open.find(x => x.pid === pid); if (!o || o.bin) return; const L = mirLive(c, o);
         const ok = await U.confirmBox("Close position?", `Close ${symLabel(o.sym)} ${o.long ? "Long" : "Short"} ${o.lev}x at market now. Estimated PnL ${sgn2(L.est)} USDT.`, "Close", true);
         if (!ok) return;
-        if (c.pe){ try { const j = await Cloud.call("copy/close", {id: cid, pid}); cpApply(j); const pn = j && j.done && j.done.pnl != null ? +j.done.pnl : L.est; U.fx("close"); toast(`Position closed: ${sgn2(pn)} USDT`, pn >= 0 ? "ok" : "bad"); } catch (er){ if (!(er && er.cancel)) toast((er && er.message) || "Could not close the position", "bad"); cpLoad(true); } renderMy(); return; }
+        if (c.pe){ try { const j = await Cloud.call("copy/close", {id: cid, pid}); cpApply(j); const pn = j && j.pnl != null ? +j.pnl : j && j.done && j.done.pnl != null ? +j.done.pnl : L.est; U.fx("close"); toast(`Position closed: ${sgn2(pn)} USDT`, pn >= 0 ? "ok" : "bad"); } catch (er){ if (!(er && er.cancel)) toast((er && er.message) || "Could not close the position", "bad"); cpLoad(true); } renderMy(); return; }
         const x = window.SIM && SIM.closeMirPos(cid, pid, "Manual"); if (!x){ toast("Position already closed", "info"); renderMy(); return; }
         U.fx("close"); toast(`Position closed: ${sgn2(x.pnl)} USDT`, x.pnl >= 0 ? "ok" : "bad"); renderMy(); return; }
       const sp = T("[data-stop]"); if (sp){ const c = cstate().active.find(x => x.id === sp.dataset.stop); if (!c) return;
