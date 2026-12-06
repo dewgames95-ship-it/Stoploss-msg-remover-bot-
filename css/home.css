@@ -146,7 +146,7 @@ a.hm-ar small{color:var(--muted);font-size:11px;flex-shrink:0}
 .hm-sh{display:flex;align-items:center;justify-content:space-between;color:var(--text);margin-bottom:10px}
 .hm-sh h2{margin:0;font-size:15px;font-weight:700}
 .hm-sh svg{color:var(--text-2)}
-.hm-cps{display:flex;gap:10px;overflow-x:auto;margin:0 -16px;padding:0 16px 4px;scroll-snap-type:x proximity;scrollbar-width:none}
+.hm-cps{display:flex;gap:10px;overflow-x:auto;margin:0 -16px;padding:0 20px 4px;scroll-padding:0 20px;scroll-snap-type:x proximity;scrollbar-width:none}
 .hm-cps::-webkit-scrollbar{display:none}
 .hm-cp{flex:0 0 78%;max-width:280px;scroll-snap-align:start;padding:14px;border-radius:16px;background:linear-gradient(180deg,var(--card-2),var(--card));border:1px solid var(--line);cursor:pointer;min-width:0}
 .hm-cp:active{background:var(--hover)}
@@ -162,7 +162,7 @@ a.hm-ar small{color:var(--muted);font-size:11px;flex-shrink:0}
 .hm-cp .sp{height:40px;margin:6px 0 8px}
 .hm-cp .ft{display:flex;align-items:center;justify-content:space-between;font-size:11.5px;color:var(--text-2)}
 .hm-cp .ft b{color:var(--text);font-weight:700;margin-left:2px}
-.hm-cp .cp{height:30px;padding:0 18px;border-radius:999px;background:var(--text);color:var(--bg);font-size:12.5px;font-weight:700;pointer-events:none}
+.hm-cp .cp{height:30px;padding:0 18px;border-radius:999px;background:var(--text);color:var(--bg);font-size:12.5px;font-weight:700}
 .hm-bi{display:grid;place-items:center;width:30px;height:30px;border-radius:10px;border:1px solid var(--line);color:var(--text);margin-bottom:4px}
 /* dark-mode contrast */
 :root[data-theme="dark"] .hm-s2,:root[data-theme="dark"] .hm-px span,:root[data-theme="dark"] .hm-hd,:root[data-theme="dark"] .hm-hd button,:root[data-theme="dark"] .hm-al,:root[data-theme="dark"] .hm-pnl,:root[data-theme="dark"] .hm-chips button,:root[data-theme="dark"] .hm-sub button,:root[data-theme="dark"] .hm-kp span,:root[data-theme="dark"] .hm-fc .m,:root[data-theme="dark"] .hm-fc p,:root[data-theme="dark"] .hm-ev span,:root[data-theme="dark"] a.hm-ar small,:root[data-theme="dark"] .hm-st-t button,:root[data-theme="dark"] .hm-rot-in span{color:#9AA0AA}
@@ -302,7 +302,9 @@ body.gs-open{overflow:hidden}
 .hm-cp .ft{gap:8px}
 .hm-cp .ft .mk,.hm-cp .ft .cp{flex:1 1 0;height:30px;padding:0 10px;border-radius:999px;font-size:12.5px;font-weight:700;text-align:center}
 .hm-cp .ft .mk{border:1px solid var(--brand);color:var(--brand);background:transparent}
-.hm-cp .ft .cp{pointer-events:none}
+.hm-cp .ft .cp{cursor:pointer}
 /* v7.9: long symbols (PEPEUSDT) shrink with an ellipsis, the Perp badge stays whole */
 .hm-sym .hm-sy{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .hm-sym em{flex-shrink:0}
+
+.spk-static{pointer-events:none}

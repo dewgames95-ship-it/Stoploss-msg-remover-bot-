@@ -527,8 +527,9 @@ export function routes(R, ctx){
 
   /* ================= Earn ================= */
   const EARN_COINS = ["BTC", "ETH", "SOL", "USDT"], TERMS = [30, 60, 90, 120];
-  const EARN_FLEX = {BTC: 2.70, ETH: 8.40, SOL: 18.00, USDT: 24.00}, EARN_LM = {30: 1.35, 60: 1.5, 90: 1.65, 120: 1.8};
-  const eApr = (c, d) => (d ? Math.round(EARN_FLEX[c] * EARN_LM[d] * 100) / 100 : EARN_FLEX[c]) / 100;
+  const EARN_FLEX = {BTC: 5.40, ETH: 16.80, SOL: 36.00, USDT: 48.00}, EARN_LM = {30: 1.35, 60: 1.5, 90: 1.65, 120: 1.8};   /* v8.7: rates doubled (2x) */
+  /* v8.7 admin override: nt_admin.earn.apr[coin][0 | 30 | 60 | 90 | 120] = % per year (Admin -> Trading -> Earn). Missing / invalid = default. */
+  const eApr = (c, d, adm) => { const o = adm && adm.earn && adm.earn.apr && adm.earn.apr[c], v = o && o[d || 0]; if (v != null && v !== "" && isFinite(+v) && +v >= 0 && +v <= 500) return +v / 100; return (d ? Math.round(EARN_FLEX[c] * EARN_LM[d] * 100) / 100 : EARN_FLEX[c]) / 100; };
   const eDp = c => c === "BTC" ? 6 : c === "ETH" ? 5 : c === "SOL" ? 3 : 2;
   const eFloor = (v, c) => { const k = Math.pow(10, eDp(c)); return Math.floor(v * k + 1e-9) / k; };
   const PC = new Map();
@@ -557,7 +558,7 @@ export function routes(R, ctx){
     const px = await price(coin), qty = eFloor(usd / px, coin); if (!(qty > 0)) throw new E("Enter a valid amount.");
     const id = "e" + uid6(), t = now();
     /* v8.5.3 payment + position in one batch */
-    if (!(await atomicMove(db, db.prepare("INSERT INTO earn_pos (id, uid, coin, days, flex, apr, amount, qty, start, last, auto) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").bind(id, me.id, coin, d || 36500, d ? 0 : 1, eApr(coin, d), usd, qty, t, t, body.auto ? 1 : 0),
+    if (!(await atomicMove(db, db.prepare("INSERT INTO earn_pos (id, uid, coin, days, flex, apr, amount, qty, start, last, auto) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").bind(id, me.id, coin, d || 36500, d ? 0 : 1, eApr(coin, d, await gcfg(db, "nt_admin")), usd, qty, t, t, body.auto ? 1 : 0),
       [{uid: me.id, w: "earn", amt: -usd, kind: "earn_sub", ref: coin, note: `Earn ${coin} ${d ? d + "D Locked" : "Flexible"}`}]))) throw new E("Busy, please try again.", 409);
     /* v8.5.4 Staking volume for Rewards is counted when a Locked position finishes (earnCron), not at subscribe: subscribe + redeem can't farm rewards */
     return Object.assign(await earnState(db, me.id), {id, qty});

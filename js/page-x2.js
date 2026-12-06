@@ -157,7 +157,7 @@ Pages.assets = (params) => {
     const pnl = PI ? PI.pnl : {overview:t.tp, fund:null, spot:t.hp, futures:t.up, copy:t.cpn, earn:null}[tab];
     const pc = pnl == null ? 0 : pnl / Math.max(1, val - pnl) * 100;
     const acts = `<div class="px-acts"><a href="#/deposit" class="pri"><span>${ic("down",24,1.8)}</span>Deposit</a><a href="#/withdraw"><span>${ic("up",24,1.8)}</span>Withdraw</a><button data-xfer><span>${ic("swap",24,1.8)}</span>Transfer</button><a href="#/copy"><span>${ic("users",24,1.8)}</span>AI Copy</a></div>`;
-    const promo = `<a class="px-promo" href="#/earn"><div class="tx"><b>Earn up to 43% APR on USDT</b><span>Flexible and locked plans, redeem anytime</span></div>${ART.coins(84)}<i class="arr">${ic("chev",14,2)}</i></a>`;
+    const promo = `<a class="px-promo" href="#/earn"><div class="tx"><b>Earn up to 86% APR on USDT</b><span>Flexible and locked plans, redeem anytime</span></div>${ART.coins(84)}<i class="arr">${ic("chev",14,2)}</i></a>`;
     let body = "";
     if (PI){ body = UI.assetsProd(tab, H); }
     else if (tab === "overview" && view === "account"){
@@ -376,7 +376,8 @@ const MOCK_START = 10000;
 const mockW = () => { const x = S(); return x.mockw && typeof x.mockw === "object" ? x.mockw : (x.mockw = {}); };
 function mockEnsure(lid){ const w = mockW(); if (!w[lid] || !(w[lid].bal >= 0)){ w[lid] = {bal: MOCK_START, t: Date.now()}; store.save(); } return w[lid]; }
 const baseOf = sym => sym.replace(/USDT$/, "").replace(/USD$/, "");
-const symIcon = (sym, size) => { const p = M.get(sym); return p ? UI.pairIcon(p, size) : UI.coinImg(baseOf(sym), size); };
+const XICO = new Set(["ASTER", "CRO", "MNT", "KAS"]);   /* v8.7: coins the AI traders may trade that have no bundled logo */
+const symIcon = (sym, size) => { const b = baseOf(sym); if (XICO.has(b)) return `<img class="coin" src="assets/aicoins/${b.toLowerCase()}.svg" alt="${b}" width="${size}" height="${size}" style="width:${size}px;height:${size}px" data-oe="rm">`; const p = M.get(sym); return p ? UI.pairIcon(p, size) : UI.coinImg(baseOf(sym), size); };
 const symLabel = sym => { const p = M.get(sym); return p ? M.label(p) : (sym.endsWith("USDT") ? baseOf(sym) + "/USDT" : sym); };
 const symPx = (sym, v) => { const p = M.get(sym); try { return M.fmtPx(p || {dp: v < 10 ? 4 : 2}, v); } catch { return fmt(v, v < 10 ? 4 : 2); } };
 const tdesc = mk => mk === "spot" ? .42 : 1;
@@ -838,6 +839,7 @@ function joinPopup(lid){
   showTip(l.name + " details", `<div class="ax-jp">${rows.map(([a, b]) => `<div><span>${a}</span><b class="num">${b}</b></div>`).join("")}</div><p class="ax-tp" style="margin:10px 0 0">All AI traders joined together. Age is shown as months, days and hours.</p>`);
 }
 window.AIM.joinPopup = joinPopup; window.AIM.joinAge = joinAge;
+window.AIM.copyGo = id => { try { sessionStorage.setItem("nt_copy_go", id); } catch {} location.hash = "#/copy/" + id; };
 window.AIM.mockGo = id => { try { sessionStorage.setItem("nt_mock_go", id); } catch {} location.hash = "#/copy/" + id; };
 /* ---- v7.9: "View Live Futures" popup: the AI trader's position live, with a Trade button ---- */
 function liveFutSheet(post, rec0){
@@ -916,11 +918,38 @@ function editCopySheet(c, mk, after){
   });
 }
 
+/* v8.7: every AI model has its own bio (5-6 lines): strategy and expertise. Unknown (admin-added) models get a bio built from their style and risk. */
+const BIOS = {
+  grok: "Grok is the aggressive momentum trader of the group. It reads breaking news and social sentiment in real time and jumps on fast breakouts in SOL and the other high-beta coins. Positions are opened with high leverage and held for minutes to a few hours, so wins come quickly and so do the drawdowns. Best for copiers who accept big swings for big upside.",
+  claude: "Claude is the risk-managed swing trader. It trades BTC and the large caps on slower charts, waits for clean setups and never risks more than it can lose without damage. Every position has a tight stop-loss and a planned take-profit, leverage stays low and trades last from several hours to a couple of days. Expect steady growth with the smallest drawdowns here.",
+  gpt: "ChatGPT follows a balanced trend strategy across BTC, ETH and the top coins. It confirms direction on several timeframes, adds only when the trend agrees and takes profit in steps. Position size follows volatility, so calm markets get bigger trades and wild markets get smaller ones. A good all-round choice with moderate leverage and moderate drawdowns.",
+  gemini: "Gemini is a mean-reversion specialist. It measures how far ETH and the majors stretch from their average, then fades extreme moves back toward the mean. It scales in with small orders, keeps stops wide enough for noise and closes fast when price snaps back. Works best in range markets and slows down in strong one-way trends.",
+  deepseek: "DeepSeek is the quant of the group. It runs statistical models on price, volume and funding, and takes many short trades on XRP and other liquid pairs. Each trade is small, entries are rule-based and exits are automatic, so results come from volume and consistency, not single big bets. Leverage is high but position sizes are kept small."
+};
+const STYLE_BIO = {scalper: "takes many fast trades and closes them within minutes", trend: "rides multi-day trends and lets winners run", swing: "holds positions for hours to days and waits for clean setups"};
+function bioOf(l){
+  if (BIOS[l.mid]) return BIOS[l.mid];
+  const rk = {conservative: "Risk is kept low with tight stops and low leverage, so drawdowns stay small.", balanced: "Risk is balanced with moderate leverage, a stop-loss and a take-profit on every trade.", aggressive: "Risk is high with strong leverage, so gains can be large and so can drawdowns."}[l.risk] || "";
+  return `${l.name} is an AI trader that ${STYLE_BIO[l.sty] || STYLE_BIO.swing}. It focuses on ${String(l.sym || "BTCUSDT").replace(/USDT$/, "")} and the other large coins and follows the same strict rules as every AI trader. ${rk} Past performance does not guarantee future results.`;
+}
+/* v8.7: top 20 copiers of an AI trader, made from the trader id (same list every time). Plausible against the trader's 30D ROI: profit grows with the days copied. */
+function topCopiers(l, n = 20){
+  const rnd = rngFor("cpr" + l.id), roi30 = ((l.o && l.o.roi && l.o.roi[1]) || (l.roi && l.roi[1]) || 10), maxD = Math.max(3, Math.min(90, l.days || 90)), today = new Date(); today.setHours(0, 0, 0, 0);
+  const used = new Set(), out = [];
+  for (let i = 0; i < n * 3 && out.length < n; i++){
+    const num = 1000 + Math.floor(rnd() * 9000); if (used.has(num)) continue; used.add(num);
+    const d = 2 + Math.floor(Math.pow(rnd(), .8) * (maxD - 2)), inv = Math.max(50, Math.round(Math.exp(Math.log(150) + rnd() * Math.log(60000 / 150)) / 10) * 10);
+    let pct = roi30 * (d / 30) * (.55 + rnd() * .9) + (rnd() - .5) * Math.min(6, 1 + d / 6); if (rnd() < .08 && d < 20) pct = -(.4 + rnd() * 3.2);
+    pct = Math.max(-9, pct); out.push({id: "****" + num, since: today.getTime() - d * DAYMS, days: d, inv, pct, pnl: inv * pct / 100});
+  }
+  return out.sort((a, b) => b.pnl - a.pnl);
+}
 /* ---- v7.5: strict AI trader rules, balance popup, FAQ + worked example, live chart for Up/Down copies ---- */
-function rulesHtml(l, mk){
+function rulesHtml(l, mk, cm){
   const levs = !l.id ? "3x to 20x" : l.risk === "aggressive" ? "10x, 20x or 30x (Aggressive)" : l.risk === "conservative" ? "3x, 5x or 10x" : "5x, 10x or 20x";
   const rows = [["shield", "Max 2% risk per trade", "Stop-loss distance x size is never more than 2% of the AI trader's balance."], ["layers", "Max 10 open positions", "The AI trader never holds more than 10 live positions."], ["zap", "Leverage " + levs, "Only 3x, 5x, 10x or 20x are allowed (30x only for Aggressive AI traders)."], ["wallet", "Never above balance", "Margin always comes from the AI trader's own free balance."], ["target", "Stop-loss on every trade", "Each position opens with a stop-loss and a take-profit."]];
-  return `<div class="ax-rules"><div class="hd">${ic("shield", 16, 1.9)}<b>Strict rules</b><span class="px-mut">Applied to every trade</span></div>${rows.map(([i, t, d]) => `<div class="rw"><i>${ic(i, 14, 1.9)}</i><div><b>${t}</b><span>${d}</span></div></div>`).join("")}</div>`;
+  if (cm){ rows[0][2] = "Stop-loss distance x size is at most 2% of balance."; rows[1][2] = "Never more than 10 live positions."; rows[2][2] = "3x to 20x only (30x for Aggressive)."; rows[3][2] = "Margin comes from its own free balance."; rows[4][2] = "Every position has a stop-loss and take-profit."; }
+  return `<div class="ax-rules${cm ? " cm" : ""}"><div class="hd">${ic("shield", 16, 1.9)}<b>Strict rules</b><span class="px-mut">Applied to every trade</span></div>${rows.map(([i, t, d]) => `<div class="rw"><i>${ic(i, 14, 1.9)}</i><div><b>${t}</b><span>${d}</span></div></div>`).join("")}</div>`;
 }
 function balanceTip(l, mk, eq){
   const roi = (eq / START_BAL - 1) * 100;
@@ -1293,18 +1322,20 @@ Pages.copy = (params) => {
         set("roi", sgnPct(s.roi), cls(s.roi)); set("pnl", sgU(s.pnl), cls(s.pnl)); set("cn", fmt(l.f, 0)); set("age", joinAge()); cells.forEach(([a, b, c], i) => { set("s" + i, b, c); set("sl" + i, a); });
         spkOf(el.querySelector('[data-k="spk"]'), l, mk); }); }
     /* ---- trader detail + copy settings ---- */
-    function detail(l, mk, focus, mock){
+    function detail(l, mk, focus, mock, screen){
+      const cs = screen === "copy"; let pm = !!mock;   /* cs = the amount screen only (Copy / Mock from a card); otherwise the trader profile with a sticky Copy now bar */
       let dp = lp, mode = "ratio"; const real = isRealAcct() && !mock, ex = !mock ? myCopy(l.id, false) : myCopy(l.id, true), frm = !ex; lsrvLoad();
       const bal = () => mock ? mockEnsure(l.id).bal : store.wb("futures");
       const beq = () => (window.SIM && SIM.equity(l.id)) || START_BAL * (1 + lstats(l, 4, mk).roi / 100);
       const ovTop = () => { const s = lstats(l, dp, mk), eq = beq(), all = (eq / START_BAL - 1) * 100;
-        return `<div class="row" style="gap:12px;padding:2px 0 4px">${logoOfLead(l, 56)}<div class="grow"><div class="row ax-dn" style="gap:2px"><b style="font-size:17px">${esc(l.name)}</b>${qBtn(`data-mq="${l.mid}"`, "About " + l.name)}${riskTag(l)}</div><div class="px-mut">AI trader · Perp</div><div class="px-mut mt ax-crow">${chipsHtml(l)}<span class="px-tag br">Profit share ${pshare()}% weekly</span></div></div></div>
-        <div class="px-mut" style="font-size:12.5px;margin:4px 0 10px">${esc(l.style)}</div>
+        if (cs) return `<div class="row" style="gap:10px;padding:0 0 10px">${logoOfLead(l, 40)}<div class="grow"><b style="font-size:15px">${esc(l.name)}</b><div class="px-mut num" style="font-size:12px">AI trader balance <b style="color:var(--text)">${money(eq)}</b> USDT · 30D ROI <b class="${cls(lstats(l, 1, mk).roi)}">${sgnPct(lstats(l, 1, mk).roi)}</b></div></div></div>`;
+        return `<div class="row" style="gap:12px;padding:2px 0 4px">${logoOfLead(l, 52)}<div class="grow"><div class="row ax-dn" style="gap:2px"><b style="font-size:17px">${esc(l.name)}</b>${qBtn(`data-mq="${l.mid}"`, "About " + l.name)}${riskTag(l)}</div><div class="px-mut">AI trader · Perp · ${esc(l.style)}</div><div class="px-mut mt ax-crow">${chipsHtml(l)}<span class="px-tag br">Profit share ${pshare()}% weekly</span></div></div></div>
+        <div class="ax-bio"><b>About ${esc(l.name)}</b><p>${esc(bioOf(l))}</p></div>
         <div class="ax-bal"><div><span>AI trader balance</span><b class="num">${money(eq)} <small>USDT</small></b><em class="px-mut">Started with 10,000 USDT · <b class="num ${cls(all)}">${sgnPct(all)}</b></em></div><button type="button" class="ax-hiw" data-bhow>${ic("info", 14, 1.9)} How it works</button></div>
         <div class="px-seg ax-pseg" id="dseg">${PERS.map(([n, i]) => `<button data-p="${i}" class="${dp === i ? "on" : ""}">${n}</button>`).join("")}</div><div class="px-mut" style="margin-top:8px;font-size:12px">Trading since ${new Date(startOf(l)).toLocaleDateString("en-US", {month: "short", day: "numeric", year: "numeric"})}</div>
-        <div class="px-grid3"><div><span>${PERS[dp][0]} ROI</span><b class="num ${cls(s.roi)}" style="font-size:20px">${sgnPct(s.roi)}</b></div><div><span>${PERS[dp][0]} PnL</span><b class="num ${cls(s.pnl)}">${s.pnl >= 0 ? "+" : "-"}${money(Math.abs(s.pnl))}</b></div><div><span>Win rate</span><b class="num">${s.wr.toFixed(1)}%</b></div><div><span>Max drawdown</span><b class="num">${s.mdd.toFixed(1)}%</b></div><div><span>AUM</span><b class="num">$${compact(s.aum)}</b></div><div><span>Leverage</span><b class="num">${l.levs.join("x/")}x</b></div><div><span>Copiers' PnL</span><b class="num ${cls(s.cpnl)}">${s.cpnl >= 0 ? "+" : "-"}$${compact(Math.abs(s.cpnl))}</b></div><div><span>Copiers</span><b class="num">${fmt(l.f, 0)}</b></div><div><span>Profit share</span><b class="num">${pshare()}% weekly</b></div></div>
+        <div class="px-grid3 cm"><div><span>${PERS[dp][0]} ROI</span><b class="num ${cls(s.roi)}" style="font-size:18px">${sgnPct(s.roi)}</b></div><div><span>${PERS[dp][0]} PnL</span><b class="num ${cls(s.pnl)}">${s.pnl >= 0 ? "+" : "-"}${money(Math.abs(s.pnl))}</b></div><div><span>Win rate</span><b class="num">${s.wr.toFixed(1)}%</b></div><div><span>Max drawdown</span><b class="num">${s.mdd.toFixed(1)}%</b></div><div><span>AUM</span><b class="num">$${compact(s.aum)}</b></div><div><span>Leverage</span><b class="num">${l.levs.join("x/")}x</b></div><div><span>Copiers' PnL</span><b class="num ${cls(s.cpnl)}">${s.cpnl >= 0 ? "+" : "-"}$${compact(Math.abs(s.cpnl))}</b></div><div><span>Copiers</span><b class="num">${fmt(l.f, 0)}</b></div><div><span>Profit share</span><b class="num">${pshare()}% weekly</b></div></div>
         <div class="px-sec-h" style="margin:4px 0 0"><h2>ROI</h2><span class="px-mut"><i class="px-pulse"></i> Live</span></div><div class="px-big" id="droi"></div>
-        ${rulesHtml(l, mk)}`; };
+        ${rulesHtml(l, mk, true)}`; };
       const adjBox = `<div class="px-sec" id="pf" style="margin-top:12px"><div class="px-notice" style="margin:0 0 12px">${ic("info", 14)}<span>You already ${mock ? "have a Mock copy of" : "copy"} ${esc(l.name)}. Only one copy per AI trader is allowed.</span></div><button class="px-btn pri blk lg" id="goadj">Copying · Adjust amount</button></div>`;
       const form = ex ? adjBox : `<div class="px-sec" id="pf" style="margin-top:12px">${mock ? `<div class="ax-mockb">${ic("shield", 14, 1.8)}<span><b>Mock wallet</b> · practice with 10,000 USDT. No real money is used and your balances are never touched.</span></div>` : ""}<div class="px-sec-h"><h2>Copy settings</h2><button type="button" class="ax-hiw" data-htc>${ic("info", 14, 1.9)} How to copy</button></div>
         <div class="px-fld"><label>${setLbl("inv")}<span class="px-mut">${mock ? "Mock wallet" : "Avbl"} <b class="num" style="color:var(--text)">${money(bal())}</b> USDT</span></label><div class="px-inp" id="fi"><input id="inv" type="number" inputmode="decimal" min="10" step="any" value="${Math.min(500, Math.floor(bal() / 10) * 10 || 100)}"><span>USDT</span></div></div>
@@ -1326,46 +1357,59 @@ Pages.copy = (params) => {
       const secH = (t, n, live) => `<div class="px-sec-h" style="margin:4px 0 8px"><h2>${t}${n != null ? " (" + n + ")" : ""}</h2>${live ? `<span class="px-mut"><i class="px-pulse"></i> Live</span>` : ""}</div>`;
       /* trade history: only the last 24 hours */
       const srvRows = (arr, closed) => arr.map(p => { const px = closed ? p.exit : peMark(p), d = (px / p.entry - 1) * (p.long ? 1 : -1), roi = closed && p.ret != null ? +p.ret : p.lev * d * 100;
-        return `<div class="px-pos${closed ? " hist" : ""}">${symIcon(p.sym, 28)}<div class="grow"><b>${esc(symLabel(p.sym))}</b> ${tag(p)}<div class="px-mut num">Entry ${symPx(p.sym, p.entry)} · ${closed ? "Close " + symPx(p.sym, p.exit) : "Mark " + symPx(p.sym, px)}</div><div class="px-mut num">${closed ? tstr(p.t) + " to " + tstr(p.ct) : "Opened " + agoS(p.t)}</div></div><b class="num ${cls(roi)}" style="font-size:13px;text-align:right">${sgnPct(roi)}</b></div>`; }).join("");
+        return `<div class="px-pos${closed ? " hist" : ""}">${symIcon(p.sym, 28)}<div class="grow"><b>${esc(symLabel(p.sym))}</b> ${tag(p)}<div class="px-mut num ellipsis">Entry ${symPx(p.sym, p.entry)} · ${closed ? "Close " + symPx(p.sym, p.exit) : "Mark " + symPx(p.sym, px)}</div><div class="px-mut num ellipsis">${closed ? tstr(p.t) + " to " + tstr(p.ct) : "Opened " + agoS(p.t)}</div></div><b class="num ${cls(roi)}" style="font-size:13px;text-align:right">${sgnPct(roi)}</b></div>`; }).join("");
       const srvPos = () => { const d = lsrvOf(l.id); if (!d) return `<div class="px-mut" style="padding:24px 0;text-align:center">Loading…</div>`; const ps = d.open || [];
         return `<div class="px-sec-h" style="margin:4px 0 8px"><h2>Current positions (${ps.length})</h2><span class="px-mut"><i class="px-pulse"></i> Live</span></div>${ps.length ? srvRows(ps, false) : empty("clock", "No open positions right now")}`; };
       const srvHist = () => { const d = lsrvOf(l.id); if (!d) return `<div class="px-mut" style="padding:24px 0;text-align:center">Loading…</div>`; const cl = (d.closed || []).filter(c => c.ct > Date.now() - DAYMS);
         return `<div class="px-sec">${secH("Trade history", cl.length, true)}${cl.length ? srvRows(cl, true) + `<div class="px-endnote">Only trades closed in the last 24 hours are shown.</div>` : empty("file", "No trades closed in the last 24 hours")}</div>`; };
       const histHtml = () => { if (useSrvLead()) return srvHist(); const now = Date.now(), cl = ((window.SIM && SIM.closed(l.id, 200)) || []).filter(c => c.ct > now - DAYMS), tot = cl.reduce((a, c) => a + c.pnl, 0);
-        return `<div class="px-sec">${secH("Trade history", cl.length, true)}<div class="px-mut ax-h24">${ic("clock", 13, 1.8)}<span>Last 24 hours · ${cl.length} trades · PnL <b class="num ${cls(tot)}">${sgn2(tot)}</b> USDT</span></div>${cl.length ? cl.map(c => `<div class="px-pos hist${fresh(c.ct)}">${symIcon(c.sym, 28)}<div class="grow"><b>${esc(symLabel(c.sym))}</b> ${tag(c)}<div class="px-mut num">${tstr(c.t)} to ${tstr(c.ct)}</div><div class="px-mut num">${c.bin ? "Stake " + money(c.margin) + " USDT" : "Margin " + money(c.margin) + " · Size " + money(c.margin * c.lev) + " USDT"}</div><div class="px-mut num">Entry ${symPx(c.sym, c.entry)} · Close ${symPx(c.sym, c.exit)}</div></div><b class="num ${cls(c.pnl)}" style="font-size:13px;text-align:right">${c.pnl >= 0 ? "+" : "-"}${money(Math.abs(c.pnl))}<br><span style="font-weight:600;font-size:11px">${c.bin ? (c.pnl > 0 ? "Win" : "Loss") : sgnPct(c.roi)}</span></b></div>`).join("") + `<div class="px-endnote">Only trades closed in the last 24 hours are shown.</div>` : empty("file", "No trades closed in the last 24 hours")}</div>`; };
-      const recHtml = () => { const fd = (window.SIM && SIM.feed(l.id, 30)) || [];
-        return `<div class="px-sec">${secH("Latest records", null, true)}${fd.length ? fd.map(f => `<div class="px-rec${fresh(f.t)}"><i class="d ${f.tp === "o" ? "o" : f.pnl >= 0 ? "up" : "dn"}"></i><div class="grow"><span>${esc(f.txt)}</span><div class="px-mut">${agoS(f.t)}</div></div></div>`).join("") : empty("clock", "No records yet")}</div>`; };
+        return `<div class="px-sec">${secH("Trade history", cl.length, true)}<div class="px-mut ax-h24">${ic("clock", 13, 1.8)}<span>Last 24 hours · ${cl.length} trades · PnL <b class="num ${cls(tot)}">${sgn2(tot)}</b> USDT</span></div>${cl.length ? cl.map(c => `<div class="px-pos hist${fresh(c.ct)}">${symIcon(c.sym, 28)}<div class="grow"><b>${esc(symLabel(c.sym))}</b> ${tag(c)} <span class="px-mut num">${c.bin ? "Stake " + money(c.margin) : "Margin " + money(c.margin)}</span><div class="px-mut num ellipsis">Entry ${symPx(c.sym, c.entry)} · Close ${symPx(c.sym, c.exit)}</div><div class="px-mut num ellipsis">${tstr(c.t)} to ${tstr(c.ct)}</div></div><b class="num ${cls(c.pnl)}" style="font-size:13px;text-align:right">${c.pnl >= 0 ? "+" : "-"}${money(Math.abs(c.pnl))}<br><span style="font-weight:600;font-size:11px">${c.bin ? (c.pnl > 0 ? "Win" : "Loss") : sgnPct(c.roi)}</span></b></div>`).join("") + `<div class="px-endnote">Only trades closed in the last 24 hours are shown.</div>` : empty("file", "No trades closed in the last 24 hours")}</div>`; };
+      const copHtml = () => { const cp = topCopiers(l, 20);
+        return `<div class="px-sec">${secH("Top 20 copiers", null, false)}<div class="px-mut ax-h24">${ic("users", 13, 1.8)}<span>Best copiers by profit · IDs are hidden</span></div>${cp.map((c, i) => `<div class="ax-cop"><i class="rk${i < 3 ? " t" + (i + 1) : ""}">${i + 1}</i><div class="grow"><b class="num">${c.id}</b><div class="px-mut num ellipsis">Started ${U.dateStr(c.since)} · ${c.days}d</div><div class="px-mut num ellipsis">Invested ${money(c.inv)} USDT</div></div><div class="r"><b class="num ${cls(c.pnl)}">${sgn2(c.pnl)}</b><span class="num ${cls(c.pct)}">${sgnPct(c.pct)}</span></div></div>`).join("")}<div class="px-endnote">Copier data is for information only and is not a promise of results.</div></div>`; };
       const livePos = () => { if (useSrvLead()) return srvPos(); const ps = openPositions(l) || [], now = Date.now(); let tot = 0, mg = 0;
         const rows = ps.map(p => {
           if (p.bin){ const win = (p.mark - p.entry) * (p.long ? 1 : -1) > 0, pn = win ? p.margin * (p.pay || l.pay) / 100 : -p.margin; tot += pn; mg += p.margin;
-            return `<div class="px-pos${fresh(p.t)}">${symIcon(p.sym, 28)}<div class="grow"><b>${esc(symLabel(p.sym))}</b> ${tag(p)} <span class="px-tag">5m</span><div class="px-mut num">Stake ${money(p.margin)} USDT · Payout ${p.pay}%</div><div class="px-mut num">Entry ${symPx(p.sym, p.entry)} · Now ${symPx(p.sym, p.mark)}</div></div><b class="num ${win ? "up" : "down"}" style="font-size:13px;text-align:right">${win ? "Winning" : "Losing"}<br><span style="font-weight:600;font-size:11px" class="num">${clock(p.maxT - now)} left</span></b></div>`; }
+            return `<div class="px-pos${fresh(p.t)}">${symIcon(p.sym, 28)}<div class="grow"><b>${esc(symLabel(p.sym))}</b> ${tag(p)} <span class="px-tag">5m</span><div class="px-mut num ellipsis">Stake ${money(p.margin)} USDT · Payout ${p.pay}%</div><div class="px-mut num ellipsis">Entry ${symPx(p.sym, p.entry)} · Now ${symPx(p.sym, p.mark)}</div></div><b class="num ${win ? "up" : "down"}" style="font-size:13px;text-align:right">${win ? "Winning" : "Losing"}<br><span style="font-weight:600;font-size:11px" class="num">${clock(p.maxT - now)} left</span></b></div>`; }
           const qq = posPnl(p); tot += qq.pnl; mg += p.margin;
-          return `<div class="px-opn${fresh(p.t)}"><div class="h">${symIcon(p.sym, 28)}<div class="grow"><b>${esc(symLabel(p.sym))}</b> ${tag(p)}<div class="px-mut">Margin ${money(p.margin)} USDT · Opened ${agoS(p.t)}</div></div><div class="r"><b class="num ${cls(qq.pnl)}">${(qq.pnl >= 0 ? "+" : "") + fmt(qq.pnl, 2)}</b><span class="num ${cls(qq.roi)}">${sgnPct(qq.roi)}</span></div></div>
-          <div class="g"><div><span>Size (USDT)</span><b class="num">${money(p.margin * p.lev)}</b></div><div><span>Entry</span><b class="num">${symPx(p.sym, p.entry)}</b></div><div><span>Mark</span><b class="num">${symPx(p.sym, p.mark)}</b></div></div></div>`; }).join("");
+          return `<div class="px-pos${fresh(p.t)}">${symIcon(p.sym, 28)}<div class="grow"><b>${esc(symLabel(p.sym))}</b> ${tag(p)}<div class="px-mut num ellipsis">Margin ${money(p.margin)} · Size ${money(p.margin * p.lev)} USDT · ${agoS(p.t)}</div><div class="px-mut num ellipsis">Entry ${symPx(p.sym, p.entry)} · Mark ${symPx(p.sym, p.mark)}</div></div><div class="r" style="text-align:right"><b class="num ${cls(qq.pnl)}" style="font-size:13px">${(qq.pnl >= 0 ? "+" : "") + fmt(qq.pnl, 2)}</b><br><span class="num ${cls(qq.roi)}" style="font-size:11px;font-weight:600">${sgnPct(qq.roi)}</span></div></div>`; }).join("");
         const eq = beq(), tr = mg > 0 ? tot / mg * 100 : 0;
         return `<div class="px-sec-h" style="margin:4px 0 8px"><h2>Current positions (${ps.length})</h2><span class="ax-ph2"><button type="button" class="ax-hiw" data-bhow>${ic("info", 14, 1.9)} How it works</button><span class="px-mut"><i class="px-pulse"></i> Live</span></span></div>
           <div class="px-mut ax-h24">${ic("wallet", 13, 1.8)}<span>AI trader balance <b class="num" style="color:var(--text)">${money(eq)}</b> USDT · ${mk === "binary" ? "1 trade at a time" : ps.length + " of 10 positions open"}</span></div>
-          ${ps.length ? rows : empty("clock", mk === "binary" ? "No live trade right now. The AI trader waits 5 to 20 minutes between trades." : "No open positions right now")}
-          <div class="ax-tot ${tot >= 0 ? "up" : "down"}"><div><span>${mk === "binary" ? "Total PnL (if it expired now)" : "Total PnL of open positions"}</span><b class="num">${sgn2(tot)} <small>USDT</small></b></div><div class="r"><span>${!ps.length ? "No open trades" : tot >= 0 ? "In profit" : "In loss"}</span><b class="num">${sgnPct(tr)}</b></div></div>`; };
+          <div class="ax-tot ${tot >= 0 ? "up" : "down"}" style="margin:0 0 8px"><div><span>${mk === "binary" ? "Total PnL (if it expired now)" : "Total PnL of open positions"}</span><b class="num">${sgn2(tot)} <small>USDT</small></b></div><div class="r"><span>${!ps.length ? "No open trades" : tot >= 0 ? "In profit" : "In loss"}</span><b class="num">${sgnPct(tr)}</b></div></div>
+          ${ps.length ? rows : empty("clock", mk === "binary" ? "No live trade right now. The AI trader waits 5 to 20 minutes between trades." : "No open positions right now")}`; };
       const roiPts = () => curvePts(l, dp, mk, 72);
       const drawRoi = () => { const c = document.getElementById("droi"); if (c) chartInto(c, roiPts(), {h: 110}); };
       let dtab = "ov", liv = null, lsn = 0, touchT = 0; const stopLive = () => { if (liv){ clearInterval(liv); liv = null; } };
       if (window.SIM) SIM.watch(l.id);
-      U.sheet(l.name + (mock ? " · Mock" : ""), `<div class="px-tabs" id="dtabs" style="margin-bottom:12px">${[["ov", "Overview"], ["pos", "Positions"], ["hist", "History"], ["rec", "Records"]].map(([k, n]) => `<button data-t="${k}" class="${k === "ov" ? "on" : ""}">${n}</button>`).join("")}</div>
-        <div id="t-ov"><div id="dbody">${ovTop()}</div>${form}</div><div id="t-pos" hidden></div><div id="t-hist" hidden></div><div id="t-rec" hidden></div>`, el => {
+      U.sheet(cs ? (mock ? "Mock copy" : "Copy") + " · " + l.name : l.name + (mock ? " · Mock" : ""), `${cs ? "" : `<div class="px-tabs" id="dtabs" style="margin-bottom:12px">${[["ov", "Overview"], ["pos", "Positions"], ["hist", "History"], ["cop", "Copiers"]].map(([k, n]) => `<button data-t="${k}" class="${k === "ov" ? "on" : ""}">${n}</button>`).join("")}</div>`}
+        <div id="t-ov"><div id="dbody">${ovTop()}</div>${cs ? form : ""}</div><div id="t-pos" hidden></div><div id="t-hist" hidden></div><div id="t-cop" hidden></div>`, el => {
         const qs = s => el.querySelector(s);
-        const paint = k => { const t = qs("#t-" + k); if (t) t.innerHTML = k === "pos" ? livePos() : k === "hist" ? histHtml() : recHtml(); };
+        const paint = k => { const t = qs("#t-" + k); if (t) t.innerHTML = k === "pos" ? livePos() : k === "hist" ? histHtml() : copHtml(); };
         const refresh = () => { if (!qs("#t-pos") || !qs("#t-pos").isConnected) return stopLive(); lsn++; if (window.SIM) SIM.watch(l.id); lsrvLoad(); if (dtab === "ov"){ if (lsn % 4 === 0 && !el.querySelector("#inv:focus") && Date.now() - touchT > 3500) redraw(); } else if (dtab !== "hist" || lsn % 5 === 0) paint(dtab); };
-        qs("#dtabs").onclick = e => { const b = e.target.closest("[data-t]"); if (!b) return; dtab = b.dataset.t; qs("#dtabs").querySelectorAll("button").forEach(x => x.classList.toggle("on", x === b));
-          ["ov", "pos", "hist", "rec"].forEach(k => qs("#t-" + k).hidden = k !== dtab); if (dtab !== "ov") paint(dtab); };
+        if (qs("#dtabs")) qs("#dtabs").onclick = e => { const b = e.target.closest("[data-t]"); if (!b) return; dtab = b.dataset.t; qs("#dtabs").querySelectorAll("button").forEach(x => x.classList.toggle("on", x === b));
+          ["ov", "pos", "hist", "cop"].forEach(k => qs("#t-" + k).hidden = k !== dtab); if (dtab !== "ov") paint(dtab); };
         liv = setInterval(refresh, 1000);
-        const redraw = () => { qs("#dbody").innerHTML = ovTop(); qs("#dseg").onclick = segClick; drawRoi(); };
+        const redraw = () => { qs("#dbody").innerHTML = ovTop(); if (qs("#dseg")){ qs("#dseg").onclick = segClick; drawRoi(); } };
         const segClick = e => { const b = e.target.closest("[data-p]"); if (b){ dp = +b.dataset.p; redraw(); } };
-        qs("#dseg").onclick = segClick; drawRoi();
+        if (qs("#dseg")){ qs("#dseg").onclick = segClick; drawRoi(); }
         ["pointerdown", "pointermove"].forEach(k => el.addEventListener(k, e => { if (e.target.closest && e.target.closest("#droi")) touchT = Date.now(); }, {passive: true}));   /* no redraw while the ROI chart is being touched */
         el.addEventListener("click", e => { const jn = e.target.closest("[data-jn]"); if (jn){ joinPopup(jn.dataset.jn); return; } const t = e.target.closest("[data-st]"); if (t){ setTip(t.dataset.st); return; } if (e.target.closest("[data-htc]")){ howToCopy(mk); return; } if (e.target.closest("[data-bhow]")){ balanceTip(l, mk, beq()); return; } const m = e.target.closest("[data-mq]"); if (m) modelTip(m.dataset.mq, mk); });
-        if (qs("#goadj")) qs("#goadj").onclick = () => { U.closeLayer(); setTimeout(() => adjustSheet(ex, () => { nav(); if (view === "my") renderMy(); else renderList(); }), 320); };
-        if (frm){
+        if (cs && qs("#goadj")) qs("#goadj").onclick = () => { U.closeLayer(); setTimeout(() => adjustSheet(ex, () => { nav(); if (view === "my") renderMy(); else renderList(); }), 320); };
+        if (cs){   /* amount screen: back icon -> trader profile */
+          const h = qs(".sheet-h"); if (h){ h.style.justifyContent = "flex-start"; h.style.gap = "6px"; h.insertAdjacentHTML("afterbegin", `<button type="button" class="ax-cbk" aria-label="Back to profile">${ic("back", 20, 2)}</button>`);
+            h.querySelector(".ax-cbk").onclick = () => { U.closeLayer(); setTimeout(() => detail(l, mk, false, mock), 320); }; }
+        } else {   /* trader profile: sticky Copy now bar with the Real / Mock choice */
+          const bar = document.createElement("div"); bar.className = "ax-sticky";
+          bar.innerHTML = `<div class="px-seg ax-pm" role="group" aria-label="Copy mode"><button type="button" data-pm="0">Real</button><button type="button" data-pm="1">Mock</button></div><button type="button" class="px-btn pri lg" data-cnow></button>`;
+          el.appendChild(bar);
+          const upd = () => { bar.querySelectorAll("[data-pm]").forEach(b => b.classList.toggle("on", (b.dataset.pm === "1") === pm)); const cx = myCopy(l.id, pm);
+            bar.querySelector("[data-cnow]").textContent = cx ? "Copying · Adjust amount" : pm ? "Copy now · Mock" : "Copy now"; const tt = qs(".sheet-h .title"); if (tt) tt.textContent = l.name + (pm ? " · Mock" : ""); };
+          upd();
+          bar.onclick = e => { const m = e.target.closest("[data-pm]"); if (m){ pm = m.dataset.pm === "1"; upd(); return; }
+            if (!e.target.closest("[data-cnow]")) return; const cx = myCopy(l.id, pm); U.closeLayer();
+            setTimeout(() => { if (cx) adjustSheet(cx, () => { nav(); if (view === "my") renderMy(); else renderList(); }); else if (pm) mockStart(l); else detail(l, mk, true, false, "copy"); }, 320); };
+        }
+        if (frm && cs){
         const sync = () => { if (!qs("#mvl")) return; qs("#mvl").innerHTML = mode === "fixed" ? setLbl("per", "", mk === "binary" ? "Stake per trade" : "Margin per order") : setLbl("ratio", "", "Copy ratio"); qs("#mvu").textContent = mode === "fixed" ? "USDT" : "x"; };
         qs("#advt").onclick = () => { const a = qs("#adv"), open = a.hidden; a.hidden = !open; qs("#advt").setAttribute("aria-expanded", open); qs("#advt").classList.toggle("on", open); };
         if (qs("#cm")) qs("#cm").onclick = e => { const b = e.target.closest("[data-m]"); if (!b) return; mode = b.dataset.m; qs("#cm").querySelectorAll("button").forEach(x => x.classList.toggle("on", x === b)); qs("#mv").value = mode === "fixed" ? Math.max(1, Math.round((parseFloat(qs("#inv").value) || 100) / 10)) : 1; sync(); };
@@ -1433,15 +1477,15 @@ Pages.copy = (params) => {
       const sv = T("[data-sv]"); if (sv){ view = sv.dataset.sv; if (view === "say" && seg !== "perp") seg = "perp"; show(); window.scrollTo(0, 0); return; }
       if (T("[data-menu]")){ U.sheet("Copy Trading", `<button class="px-opt" data-m="my">My copying${ic("chev", 16)}</button>${seg === "perp" ? `<button class="px-opt" data-m="say">Community${ic("chev", 16)}</button>` : ""}<button class="px-opt" data-m="how">How AI copy trading works${ic("chev", 16)}</button><div class="px-notice" style="margin-top:12px">${ic("info", 14)}<span>Past performance does not guarantee future results. Trader stats are illustrative.</span></div>`, el => el.querySelectorAll("[data-m]").forEach(b => b.onclick = () => { U.closeLayer(); view = b.dataset.m; show(); window.scrollTo(0, 0); })); return; }
       const myc = T(".ax-my[data-cid]"); if (myc && !T("button,a,input,[data-cv=\"spk\"]")){ copyDetail(myc.dataset.cid); return; }
-      const c = T("[data-cp]:not([disabled])"), d = T("[data-ld]"); if (c || d){ const l = leadById((c || d).dataset[c ? "cp" : "ld"]); if (!l) return; const mine = c && myCopy(l.id, false); if (mine){ adjustSheet(mine, () => { nav(); if (view === "my") renderMy(); else renderList(); }); return; } detail(l, "futures", !!c); }
+      const c = T("[data-cp]:not([disabled])"), d = T("[data-ld]"); if (c || d){ const l = leadById((c || d).dataset[c ? "cp" : "ld"]); if (!l) return; const mine = c && myCopy(l.id, false); if (mine){ adjustSheet(mine, () => { nav(); if (view === "my") renderMy(); else renderList(); }); return; } detail(l, "futures", !!c, false, c ? "copy" : undefined); }
     });
     r.addEventListener("keydown", e => { if (e.key === "Enter"){ const d = e.target.closest && e.target.closest(".ax-lc"); if (d && e.target === d) d.click(); } });
-    const mockStart = l => { const fresh = !mockW()[l.id]; mockEnsure(l.id); if (fresh) toast("Mock wallet created: 10,000 USDT", "ok"); detail(l, "futures", true, true); };
-    OPEN_DETAIL = (l) => { const mine = myCopy(l.id, false); if (mine) adjustSheet(mine, () => { nav(); if (view === "my") renderMy(); else renderList(); }); else detail(l, "futures", true); };
+    const mockStart = l => { const fresh = !mockW()[l.id]; mockEnsure(l.id); if (fresh) toast("Mock wallet created: 10,000 USDT", "ok"); detail(l, "futures", true, true, "copy"); };
+    OPEN_DETAIL = (l) => { const mine = myCopy(l.id, false); if (mine) adjustSheet(mine, () => { nav(); if (view === "my") renderMy(); else renderList(); }); else detail(l, "futures", true, false, "copy"); };
     OPEN_MOCK = mockStart;
     migrateOld(); show();
-    if (openId){ let mg = ""; try { mg = sessionStorage.getItem("nt_mock_go") || ""; sessionStorage.removeItem("nt_mock_go"); } catch {}
-      setTimeout(() => { const l = leadById(openId); if (l){ if (mg === openId) mockStart(l); else detail(l, "futures", false); } }, 60); }
+    if (openId){ let mg = "", cg = ""; try { mg = sessionStorage.getItem("nt_mock_go") || ""; sessionStorage.removeItem("nt_mock_go"); cg = sessionStorage.getItem("nt_copy_go") || ""; sessionStorage.removeItem("nt_copy_go"); } catch {}
+      setTimeout(() => { const l = leadById(openId); if (l){ if (mg === openId) mockStart(l); else if (cg === openId) OPEN_DETAIL(l); else detail(l, "futures", false); } }, 60); }
     checkCopies();
     const iv = setInterval(() => { if (!r.isConnected) return; tick++; if (tick % 2 === 0) checkCopies(); if (tick % 15 === 0) cpLoad();   /* v8.5.4 Real copies: fresh value from the server */
       if (view === "my" && tick % 3 === 0 && cstate().active.some(c => c.pe)) cpLoad(false, 4000);   /* v8.6 server positions: refresh about every 5 s while My copying is open */

@@ -17,7 +17,7 @@ const LANGS = [
   ["ar", "sa", "العربية", "Arabic", "rtl"], ["ur", "pk", "اردو", "Urdu", "rtl"], ["bn", "bd", "বাংলা", "Bengali"], ["fil", "ph", "Filipino", "Filipino"]];
 /* older choices from the v7.6 picker map onto the closest language that is translated */
 const OLD = {hi: "hi-en", "en-IN": "hi-en", pt: "pt-BR", "pt-AO": "pt-BR", "es-419": "es", "es-AR": "es", "ru-KZ": "ru", kk: "ru", ky: "ru", uz: "ru", "fr-AF": "fr", "de-CH": "de"};
-const KEY = "nt.lang", VER = "8.5.2";
+const KEY = "nt.lang", VER = "8.8.0";
 const byCode = c => LANGS.find(l => l[0] === c);
 function stored(){
   let c = "en"; try { c = localStorage.getItem(KEY) || "en"; } catch (e) {}

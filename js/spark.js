@@ -47,9 +47,12 @@ function attach(el, pts, opts = {}){
   const move = e => { if (e.pointerType === "mouse" && !down && e.type === "pointermove"){ const i = idxAt(e.clientX); if (i !== cur) show(i); return; } if (!down) return; const i = idxAt(e.clientX); if (i !== cur) show(i); };
   const start = e => { down = true; clearTimeout(hideT); const i = idxAt(e.clientX); show(i, i === cur); };
   const end = e => { down = false; clearTimeout(hideT); if (e.pointerType !== "mouse") hideT = setTimeout(hide, 2500); };
+  if (opts.static) el.classList.add("spk-static");   /* display only: no tap / hover tooltip (home cards) */
+  else {
   el.addEventListener("pointerdown", start); el.addEventListener("pointermove", move);
   el.addEventListener("pointerup", end); el.addEventListener("pointercancel", end);
   el.addEventListener("pointerleave", e => { if (e.pointerType === "mouse"){ down = false; hide(); } });
+  }
   const ro = window.ResizeObserver ? new ResizeObserver(() => { if (el.clientWidth !== W) draw(); }) : null; if (ro) ro.observe(el);
   draw(); if (!W) requestAnimationFrame(draw);
   const api = {

@@ -557,9 +557,12 @@ html:root[data-theme] body .ax-lc .nm>.ellipsis{flex:0 1 auto;max-width:100%}
 .ax-endl span{position:absolute;top:8px;left:4px;white-space:nowrap;padding:2px 6px;border-radius:5px;background:#F7B500;color:#1B1B1B;font-size:10.5px;font-weight:800}
 .ax-endl.far{border-left-color:transparent}.ax-endl.far span{left:auto;right:4px}.ax-endl.far i{display:none}
 /* how it works (bottom of the list) */
-.ax-gd{margin-top:4px}
-.ax-gs{display:flex;flex-direction:column;gap:8px}
-.ax-gi{display:grid;grid-template-columns:24px minmax(0,1fr) minmax(0,1fr);gap:10px;align-items:center;padding:10px 12px;border-radius:var(--r-card,12px);border:1px solid var(--card-bd,var(--line));background:linear-gradient(180deg,var(--card-g1,var(--card)),var(--card-g2,var(--card)))}
+.ax-gd{margin:18px -16px 0;padding:6px 16px 16px;background:var(--card-2);border-top:1px solid var(--line);border-radius:18px 18px 0 0}
+.ax-gd .px-sec-h{margin-top:12px!important}
+.ax-gs{display:flex;flex-direction:column;gap:0}
+.ax-gi{display:grid;grid-template-columns:24px minmax(0,1fr) minmax(0,1fr);gap:10px;align-items:center;padding:12px 2px;border-top:1px solid var(--line);background:none}
+.ax-gi:first-child{border-top:0}
+.ax-gd .ax-mk{background:var(--card)}
 .ax-gi>i{display:grid;place-items:center;width:24px;height:24px;border-radius:50%;background:var(--grad-brand,var(--brand));color:#fff;font-style:normal;font-weight:800;font-size:12px}
 .ax-gi .tx b{display:block;font-size:13px}.ax-gi .tx span{display:block;font-size:11.5px;line-height:1.4;color:var(--muted);margin-top:2px}
 .ax-mk{padding:8px;border-radius:10px;background:var(--card-2);font-size:11px;display:flex;flex-direction:column;gap:6px;pointer-events:none}
@@ -644,3 +647,26 @@ html:root[data-theme] body .ax-lc .nm>.ellipsis{flex:0 1 auto;max-width:100%}
 .ax-adp .g{display:grid;grid-template-columns:auto 1fr;gap:3px 10px;margin-top:5px;font-size:12px}.ax-adp .g span{color:var(--muted)}.ax-adp .g b{text-align:right;font-weight:600}
 .ax-adb{display:flex;gap:10px;margin-top:12px}.ax-adb .px-btn{flex:1}
 .ax-act .px-btn[data-adj],.ax-act .px-btn[data-adjd]{flex:1 1 100%}
+
+/* v8.7 AI trader profile: bio, sticky Copy now bar, copiers list, compact rows */
+.ax-bio{margin:10px 0 10px;padding:12px 14px;border-radius:12px;background:var(--card-2)}
+.ax-bio b{display:block;font-size:13px;margin-bottom:4px}
+.ax-bio p{margin:0;font-size:12.5px;line-height:1.5;color:var(--text-2,var(--muted))}
+.ax-sticky{flex:none;display:flex;align-items:center;gap:10px;padding:10px 16px;border-top:1px solid var(--line);background:var(--card)}
+.ax-sticky .px-btn{flex:1;min-width:0;white-space:nowrap}
+.ax-pm{display:flex;flex:none;width:auto;margin:0}
+.ax-pm button{flex:none;padding:0 12px}
+.ax-cbk{flex:none;display:grid;place-items:center;width:34px;height:34px;margin-left:-8px;border:0;border-radius:50%;background:none;color:var(--text);cursor:pointer}
+.ax-cbk:active{background:var(--hover,var(--card-2))}
+.px-grid3.cm{gap:10px 8px;padding:10px 0}
+.ax-rules.cm{margin:10px 0 4px;padding:10px 12px}
+.ax-rules.cm .rw{padding:5px 0;align-items:center}
+.ax-rules.cm .rw span{font-size:11px;line-height:1.3;margin-top:0}
+.ax-cop{display:flex;align-items:center;gap:10px;padding:9px 0;border-bottom:1px solid var(--line)}
+.ax-cop:last-of-type{border-bottom:0}
+.ax-cop .grow{min-width:0}.ax-cop .grow>b{font-size:13px}.ax-cop .px-mut{font-size:11px;margin-top:1px}
+.ax-cop .rk{flex:none;display:grid;place-items:center;width:24px;height:24px;border-radius:50%;background:var(--card-2);color:var(--muted);font-style:normal;font-size:11.5px;font-weight:800}
+.ax-cop .rk.t1{background:#F7B500;color:#1B1B1B}.ax-cop .rk.t2{background:#B9C2CF;color:#1B1B1B}.ax-cop .rk.t3{background:#D9955B;color:#1B1B1B}
+.ax-cop .r{display:flex;flex-direction:column;align-items:flex-end;gap:2px;flex:none}.ax-cop .r b{font-size:13.5px;font-weight:800}.ax-cop .r span{font-size:11px;font-weight:600}
+.px-pos .grow{min-width:0}.px-pos .ellipsis{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.famt .stp{flex:none;width:28px;height:28px;margin:0 2px;border:0;border-radius:8px;background:var(--input);color:var(--text);font-size:18px;line-height:1;cursor:pointer}

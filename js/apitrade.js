@@ -191,7 +191,7 @@ const GLY = {
   coin:'<circle cx="12" cy="12" r="8.4" fill="none" stroke="#fff" stroke-width="2.2"/><path d="M12 7.6v8.8M9.4 10h3.5a1.6 1.6 0 010 3.2H10a1.6 1.6 0 000 3.2h4" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/>',
   rocket:'<path d="M12 2.6c3.4 2.2 4.8 6 4.2 10.4l-2.4 1.6h-3.6L7.8 13C7.2 8.6 8.6 4.8 12 2.6z"/><path d="M8.6 15.6L6 18.8l3.2-.4M15.4 15.6l2.6 3.2-3.2-.4M12 16.6v4.4" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/>',
 };
-const avatar = (c, size = 44) => `<span class="at-av" style="width:${size}px;height:${size}px;background:linear-gradient(145deg,hsl(${c.hue} 78% 62%),hsl(${(c.hue + 28) % 360} 70% 42%))"><svg viewBox="0 0 24 24" width="${Math.round(size * .56)}" height="${Math.round(size * .56)}" fill="#fff" aria-hidden="true">${GLY[c.g]}</svg></span>`;
+const avatar = (c, size = 44) => `<img class="at-av" src="assets/channels/${c.id}.svg" alt="" width="${size}" height="${size}" style="width:${size}px;height:${size}px;border-radius:50%;display:block;flex:none" data-oe="rm">`;   /* v8.7: every channel has its own logo file */
 function roiSeries(c){
   const r = rngFor(c.id + "sp" + Math.floor(now() / 864e5)), n = 30, raw = []; let v = 0;
   for (let i = 0; i < n; i++){ v += (r() - .36) * 2 + .5; raw.push(v); }

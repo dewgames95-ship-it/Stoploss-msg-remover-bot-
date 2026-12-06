@@ -310,7 +310,7 @@ Pages.spot = (params) => {
     $("#spp").addEventListener("input", () => { if (side === "buy" && sliderPct) setPct(sliderPct); else renderForm(); });
     $("#spgo").onclick = submit;
     $("#spbook").addEventListener("click", e => { if (e.target.closest("[data-prec]")) precSheet(); });
-    TX.tapPrice($("#spbook"), px => { if (!(px > 0)) return; otype = "limit"; $("#spp").value = +(+px).toFixed(P().dp ?? 2); if (side === "buy" && sliderPct) setPct(sliderPct); else renderForm(); TX.buzz(8); });
+    TX.tapPrice($("#spbook"), px => { if (!(px > 0) || (((store.s.settings || {}).futp || {}).tapFill === false)) return; otype = "limit"; $("#spp").value = +(+px).toFixed(P().dp ?? 2); if (side === "buy" && sliderPct) setPct(sliderPct); else renderForm(); TX.buzz(8); });
     $("[data-unit]").onclick = () => TX.unitSheet(unit, unitMode, k => { const q = qtyOf(); unitMode = k; s.settings.spotUnit = k; store.save(); setQty(q); renderForm(); });
     $("#sptpc").onchange = renderForm;
     $("#sptsm").onclick = () => { tsM = tsM === "roi" ? "price" : "roi"; $("#sptsm span").textContent = tsM === "roi" ? "Price" : "ROI %"; $("#sptp").placeholder = tsM === "roi" ? "TP ROI %" : "TP price"; $("#spsl2").placeholder = tsM === "roi" ? "SL ROI %" : "SL price"; root.querySelectorAll("#sptpsl .tpu").forEach(x => x.textContent = tsM === "roi" ? "%" : Q); $("#sptp").value = $("#spsl2").value = ""; renderForm(); };

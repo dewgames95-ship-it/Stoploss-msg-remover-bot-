@@ -93,6 +93,7 @@ function fundingTick(now){
     pos.fEp = ep; pos.realized = (pos.realized || 0) - pay;
     pos.rz = pos.rz || {openFee:pos.fee || 0, closeFee:0, closePnl:0, funding:0}; pos.rz.funding -= pay;
     store.addWallet("futures", -pay, "funding"); any = true;
+    try { store.notify("Funding fee", `${M.label(M.get(pos.sym))} ${pos.side === "long" ? "Long" : "Short"} · ${pay >= 0 ? "Paid" : "Received"} ${Math.abs(pay).toFixed(4)} USDT`, "info"); } catch {}   /* shown only when Preferences > Notifications > Funding fee is on */
   });
   if (any){ store.save(); bus.emit("positions"); }
 }
@@ -283,6 +284,7 @@ bus.on("tick", (sym, px) => {
   if (!(window.SRVT && SRVT.on())) F().positions.filter(p => p.sym === sym).forEach(p => {
     const L = p.side === "long";
     if (p.liq > 0 && (L ? px <= p.liq : px >= p.liq)) closeFut(p.id, "liquidated", p.liq);
+    else if (p.liq > 0 && Math.abs(px / p.liq - 1) < .06 && !p.lw){ p.lw = 1; store.notify("Liquidation warning", `${M.label(M.get(p.sym))} ${L ? "Long" : "Short"} ${p.lev}x is close to its liquidation price ${M.fmtPx(M.get(p.sym), p.liq)}`, "bad"); }
     else if (p.tp && (L ? px >= p.tp : px <= p.tp)) closeFut(p.id, "tp", px);
     else if (p.sl && (L ? px <= p.sl : px >= p.sl)) closeFut(p.id, "sl", px);
   });
@@ -353,10 +355,11 @@ function checkIn(){
 const level = () => { const xp = S().rewards.xp; return {lvl: Math.floor(xp/200) + 1, cur: xp % 200, need:200, xp}; };
 
 /* ---- Vault (Earn) ---- */
-const APR = 0.24;
+const APR_DEF = 0.48;   /* v8.7: 2x. Admin can change USDT Flexible (nt_admin.earn.apr.USDT[0], % per year) */
+const aprV = () => { try { const a = JSON.parse(localStorage.getItem("nt_admin") || "{}"), v = a.earn && a.earn.apr && a.earn.apr.USDT && a.earn.apr.USDT[0]; if (v != null && v !== "" && isFinite(+v) && +v >= 0 && +v <= 500) return +v / 100; } catch {} return APR_DEF; };
 /* Earn total = flexible vault + locked products (principal + accrued simple interest) */
 function earnValue(){ const L = (S().earn?.locked || []), now = Date.now(); return vaultValue() + L.reduce((a, x) => a + x.amount * (1 + x.apr * Math.max(0, Math.min(now, x.flex ? Infinity : x.start + x.days * 864e5) - (x.last || x.start)) / 31536e6), 0); }
-function vaultValue(){ const v = S().vault; return v.bal * (1 + APR * (Date.now() - v.since) / 31536e6); }
+function vaultValue(){ const v = S().vault; return v.bal * (1 + aprV() * (Date.now() - v.since) / 31536e6); }
 function vaultMove(amount, dir){
   const v = S().vault, cur = vaultValue();
   if (dir === "in"){ if (amount > store.wb("earn") + 1e-9) return "Insufficient Earn balance"; v.bal = cur + amount; v.since = Date.now(); store.addWallet("earn", -amount, "vault"); }
@@ -364,7 +367,7 @@ function vaultMove(amount, dir){
   store.save(); bus.emit("vault"); return null;
 }
 
-window.E = {alignedExpiry, payoutOf, earnValue, marginInfo, adjustMargin, setPosLev, refreshLiq, liqPrice, maxLev, futValidate, openFut, futPnl, closeFut, cancelOrder, setTpSl, TASKS, BADGES, award, taskDone, claim, streak, checkIn, CHECKIN, level, dayKey, vaultValue, vaultMove, APR, validate, place, livePnl, stats, todaySeries, RATIO};
+window.E = {alignedExpiry, payoutOf, earnValue, marginInfo, adjustMargin, setPosLev, refreshLiq, liqPrice, maxLev, futValidate, openFut, futPnl, closeFut, cancelOrder, setTpSl, TASKS, BADGES, award, taskDone, claim, streak, checkIn, CHECKIN, level, dayKey, vaultValue, vaultMove, get APR(){ return aprV(); }, validate, place, livePnl, stats, todaySeries, RATIO};
 /* ---- Binary early close (like Quotex / Olymp): allowed during the first half of the period, priced like an option. No slippage: uses the live mark price. ---- */
 function earlyValue(pos, now=Date.now()){
   const total = pos.exp - pos.open, left = pos.exp - now, f = total > 0 ? Math.max(0, Math.min(1, left / total)) : 0;

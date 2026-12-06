@@ -303,6 +303,7 @@ function deliver(){
       if (bc.includes(m.id)) return;
       bc.push(m.id); if (bc.length > 100) bc.splice(0, bc.length - 100); store.save();
       if (born && m.t < born - 864e5) return;
+      if (((store.s.settings || {}).notif || {}).news === false) return;   /* v8.7 Preferences > Notifications > Announcements off */
       NOMIRROR.v++; try { U.pushNotif("system", m.title, m.body, m.tone, m.link || (m.popup ? "msg:" + m.id : "")); } catch {} NOMIRROR.v--;
       if (m.popup && !pop) pop = Object.assign({}, m);
       return;

@@ -171,7 +171,7 @@ function moreSheet(){
 }
 const SLIDES = [
   ["Join the Rewards Hub and claim up to 500 USDT","Daily check-in, tasks and badges","#/rewards","trophy"],
-  ["Earn up to 43% APR on idle USDT","Flexible and locked Earn products","#/earn","coins"],
+  ["Earn up to 86% APR on idle USDT","Flexible and locked Earn products","#/earn","coins"],
   ["Futures Trading Competition: share 100,000 USDT","Trade perpetuals and climb the board","#/futures","podium"],
   ["Copy top traders with a single tap","Follow verified strategies","#/copy","rocket"],
   ["Options are live: calls and puts on BTC, ETH and more","Max loss is limited to the premium","#/options","shield"],
@@ -216,16 +216,17 @@ function drawCopy(root){
     <div class="hd">${window.ART && ART.avatar ? ART.avatar(l.id, 40) : avatar(l.name, 40)}<div class="nm"><b class="ellipsis">${esc(l.name)}</b><span>${esc(l.tag)} <i></i> <button type="button" class="hm-chip" data-jn="${l.id}">${ic("users",11,1.7)}<span class="num">${Number(l.f || 0).toLocaleString("en-US")}</span></button><button type="button" class="hm-chip" data-jn="${l.id}">${ic("clock",11,1.7)}<span class="num">${ch}</span></button></span></div></div>
     <div class="lb">30D ROI${riskTag(l.id)}</div><div class="rw"><span class="roi num ${s.roi < 0 ? "dn" : ""}">${sgP(s.roi)}</span><span class="rp num ${s.pnl < 0 ? "dn" : ""}">${sgU(s.pnl)}</span></div><div class="mdd">30D MDD <b class="num">${(+s.mdd || 0).toFixed(1)}%</b></div><div class="sp" data-sp="${l.id}"></div>
     <div class="ft2"><span>AUM <b class="num">${cmp(s.aum != null ? s.aum : l.aum)}</b></span><span class="cpn">Copiers PnL <b class="num ${s.cpnl < 0 ? "dn" : "upc"}">${sgU(s.cpnl)}</b></span></div>
-    <div class="ft"><button type="button" class="mk" data-mk="${l.id}">Mock</button><button class="cp" tabindex="-1">Copy</button></div></div>`; }).join("")}</div>`;
+    <div class="ft"><button type="button" class="mk" data-mk="${l.id}">Mock</button><button type="button" class="cp" data-cpg="${l.id}">Copy</button></div></div>`; }).join("")}</div>`;
   box.querySelectorAll("[data-sp]").forEach(el => { const l = L.find(x => x.id === el.dataset.sp); if (!l) return;
-    if (window.SPARK && l.getPts){ const pts = l.getPts(40, 1), up = (pts[pts.length - 1].roi || 0) >= 0; SPARK.attach(el, pts, {h: 40, color: up ? "var(--up)" : "var(--down)"}); } else el.innerHTML = areaSpark(l.getSpark(28)); });
+    if (window.SPARK && l.getPts){ const pts = l.getPts(40, 1), up = (pts[pts.length - 1].roi || 0) >= 0; SPARK.attach(el, pts, {h: 40, color: up ? "var(--up)" : "var(--down)", static: true}); } else el.innerHTML = areaSpark(l.getSpark(28)); });
   box.onclick = e => { if (e.target.closest(".sp")) return; const j = e.target.closest("[data-jn]"); if (j){ e.stopPropagation(); if (window.AIM && AIM.joinPopup) AIM.joinPopup(j.dataset.jn); return; }
     const m = e.target.closest("[data-mk]"); if (m){ e.stopPropagation(); if (window.AIM && AIM.mockGo) AIM.mockGo(m.dataset.mk); else location.hash = "#/copy/" + m.dataset.mk; return; }
+    const g = e.target.closest("[data-cpg]"); if (g){ e.stopPropagation(); if (window.AIM && AIM.copyGo) AIM.copyGo(g.dataset.cpg); else location.hash = "#/copy/" + g.dataset.cpg; return; }
     const c = e.target.closest("[data-ld]"); if (c) location.hash = "#/copy/" + c.dataset.ld; };
   box.onkeydown = e => { const c = e.target.closest("[data-ld]"); if (c && e.key === "Enter") c.click(); };
 }
 const HOT = ["BTC","SOL","ETH","XRP","DOGE","BNB"];
-const EVENTS = [["Futures Trading Competition","Share a 100,000 USDT prize pool","#/futures","Live","podium"],["Rewards Hub","Daily check-in, tasks and badges","#/rewards","Daily","trophy"],["AI Copy Trading Carnival","Follow top traders and share profit bonuses","#/copy","Hot","rocket"],["Invite Friends","Earn up to 40% commission","#/referral","Ongoing","gift"],["Earn Boost","Up to 43% APR on idle USDT","#/earn","New","coins"],["Options Launch","Calls and puts with capped risk","#/options","New","shield"]];
+const EVENTS = [["Futures Trading Competition","Share a 100,000 USDT prize pool","#/futures","Live","podium"],["Rewards Hub","Daily check-in, tasks and badges","#/rewards","Daily","trophy"],["AI Copy Trading Carnival","Follow top traders and share profit bonuses","#/copy","Hot","rocket"],["Invite Friends","Earn up to 40% commission","#/referral","Ongoing","gift"],["Earn Boost","Up to 86% APR on idle USDT","#/earn","New","coins"],["Options Launch","Calls and puts with capped risk","#/options","New","shield"]];
 const LG = {up:"#12B886", dn:"#F0435A", b:"#2E6BFF", l:"#5AA9FF"};
 const candles = (n = 5) => [[8,22,14,LG.up],[22,18,12,LG.dn],[36,14,16,LG.up],[50,20,10,LG.dn],[64,8,20,LG.up]].slice(0, n).map(([x,y,h,c]) => `<line x1="${x+3}" x2="${x+3}" y1="${y-5}" y2="${y+h+5}" stroke="${c}" stroke-width="1.5"/><rect x="${x}" y="${y}" width="6" height="${h}" rx="1.5" fill="${c}"/>`).join("");
 const LGX = {

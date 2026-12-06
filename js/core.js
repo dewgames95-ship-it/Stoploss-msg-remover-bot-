@@ -124,10 +124,11 @@ const PREF_DEF = {
   chart: {bs:true, pos:true, ord:true, hilo:true, cd:true},                     // B/S markers, position lines, order lines, high/low, candle countdown
   hideSmall:false, pnlBasis:"24h",
   layout: {kline:"bottom", order:"left", bstab:true, step:false, slideVib:true},   // Binance Preferences > Layout
-  futp: {mode:"classic", posMode:"oneway", asset:"single", unit:"USDT", trig:"last", protect:true, tapFill:false, showRz:true, levSet:false},   // Preferences > Trading Mode
+  futp: {mode:"classic", posMode:"oneway", asset:"single", unit:"USDT", trig:"last", protect:true, tapFill:true, showRz:true, levSet:false},   // Preferences > Trading Mode
   notif: {fill:true, tpsl:true, liq:true, funding:false, binary:true, news:true}
 };
 for (const k in PREF_DEF){ const d = PREF_DEF[k]; S.settings[k] = typeof d === "object" ? Object.assign({}, d, S.settings[k] || {}) : (S.settings[k] ?? d); }
+if (!S.settings.tf87){ S.settings.tf87 = true; S.settings.futp.tapFill = true; }   // v8.7 one-time: tapping an order book price fills it (Preferences switch now really controls it)
 if (!S.settings.klBot741){ S.settings.klBot741 = true; S.settings.layout.kline = "bottom"; }   // v7.4.1 one-time: chart back at the bottom (collapsed) for everyone; Preferences can still move it
 if (!S.settings.ind79){ S.settings.ind79 = true; if (JSON.stringify(S.settings.inds || []) === '["EMA","VOL"]') S.settings.inds = []; }   // v7.9 one-time: the old default (EMA + VOL) is removed, no indicator is on by default
 if (!S.settings.v5){ Object.assign(S.settings, {v5:true, theme:"light", sound:true, haptic:true}); }
@@ -164,10 +165,15 @@ const store = {
   reset(){ const keep = {settings:S.settings, profile:S.profile}; S = Object.assign(defaults(), keep); this.saveNow(); bus.emit("balance", S.balance); bus.emit("positions"); bus.emit("history"); },
   wipe(){ localStorage.removeItem(KEY); location.reload(); },
   notify(title, body, kind="info"){
+    if (!notifOn(title)) return;   /* v8.7 Preferences > Notifications: switched-off event types create no notification */
     S.notifs.unshift({id:uid(), t:Date.now(), title, body, kind}); S.notifs = S.notifs.slice(0, 60);
     S.unread++; this.save(); bus.emit("notifs");
   }
 };
+
+/* v8.7 Preferences > Notifications: which event a notification belongs to (by its title) and whether the user switched it off */
+const NOTIF_CAT = [["fill", /\b(order )?(filled|executed)\b/i], ["tpsl", /take profit triggered|stop loss triggered/i], ["liq", /liquidat/i], ["funding", /^funding fee/i], ["binary", /^trade (won|lost|refunded|closed)/i]];
+function notifOn(title){ try { const n = S.settings.notif || {}, t = String(title || ""); for (const [k, re] of NOTIF_CAT) if (re.test(t)) return n[k] !== false; } catch {} return true; }
 
 /* ----- i18n ----- */
 const t = k => k; // English only

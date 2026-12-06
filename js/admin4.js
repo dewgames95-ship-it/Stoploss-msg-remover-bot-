@@ -91,9 +91,12 @@ V.promo = () => {
 /* ======================= Banners ======================= */
 const readFile = f => new Promise((res, rej) => { const rd = new FileReader(); rd.onload = () => res(rd.result); rd.onerror = rej; rd.readAsDataURL(f); });
 /* uploads are scaled to max 1200 px wide (JPEG) so the banner list fits in device storage */
-function shrink(dataUrl){
-  return new Promise(res => { const im = new Image(); im.onload = () => { try { const k = Math.min(1, 1200 / (im.naturalWidth || 1)), w = Math.max(1, Math.round(im.naturalWidth * k)), h = Math.max(1, Math.round(im.naturalHeight * k));
-    const c = document.createElement("canvas"); c.width = w; c.height = h; const g = c.getContext("2d"); g.fillStyle = "#000"; g.fillRect(0, 0, w, h); g.drawImage(im, 0, 0, w, h); res(c.toDataURL("image/jpeg", .85)); } catch { res(dataUrl); } };
+/* v8.7: with ar (the banner frame's width / height) the image is centre-cropped to exactly that ratio (same as object-fit: cover), so what the admin sees is what users get */
+function shrink(dataUrl, ar){
+  return new Promise(res => { const im = new Image(); im.onload = () => { try { let sx = 0, sy = 0, sw = im.naturalWidth || 1, sh = im.naturalHeight || 1;
+    if (ar > 0){ if (sw / sh > ar){ const nw = Math.round(sh * ar); sx = Math.round((sw - nw) / 2); sw = nw; } else { const nh = Math.round(sw / ar); sy = Math.round((sh - nh) / 2); sh = nh; } }
+    const k = Math.min(1, 1200 / sw), w = Math.max(1, Math.round(sw * k)), h = Math.max(1, Math.round(sh * k));
+    const c = document.createElement("canvas"); c.width = w; c.height = h; const g = c.getContext("2d"); g.fillStyle = "#000"; g.fillRect(0, 0, w, h); g.drawImage(im, sx, sy, sw, sh, 0, 0, w, h); res(c.toDataURL("image/jpeg", .85)); } catch { res(dataUrl); } };
     im.onerror = () => res(""); im.src = dataUrl; });
 }
 /* v8.7 banners per language: BNF = the "Show" filter of the list ("all", "*" = only all-languages banners, or a language code) */
@@ -138,8 +141,8 @@ V.banners = sub => {
       const src = i >= 0 ? list[i] : null, d = src && src.b != null ? BN.DEF[cur.id][src.b] || [] : null;
       const st = src && src.b == null ? Object.assign({}, src) : {id: "c" + Date.now().toString(36), t: d ? d[0] : "", s: d ? d[1] : "", link: d ? d[2] || "" : "", img: "", bg: d && d[3] ? d[3].slice() : BN.BGS[0].slice(), lang: BNF !== "all" && BNF !== "*" ? BNF : ""};
       U.sheet(i >= 0 ? "Edit banner" : "Add banner", `<div class="a2-sh">
-        <div class="a4-ratio">${I("image", 16)}<span>${esc(cur.n)}: recommended ${cur.rec} (${cur.px} px). Any image auto-fits the rounded card.</span></div>
-        <div class="a4-pv" id="a4pv" style="--bnx-h:${Math.round(320 / cur.ar)}px"></div>
+        <div class="a4-ratio">${I("image", 16)}<span>${esc(cur.n)}: Recommended ${cur.px.replace(/ /g, "")} px (${cur.rec}). The image is cropped to the banner frame (centre), so keep the important part in the middle. This preview is the real frame.</span></div>
+        <div class="a4-pv" id="a4pv" style="--bnx-ar:${cur.ar}"></div>
         ${d ? `<p class="a4-hint">Saving replaces the original artwork of this slide with your text, background and image.</p>` : ""}
         ${field("Title", "a4bt", st.t, {type: "text", max: 80, ph: "e.g. Trade gold with 1:1000"})}${field("Subtitle", "a4bs", st.s, {type: "text", max: 140, ph: "Optional short line"})}
         ${field("Link", "a4bl", st.link, {type: "text", max: 300, ph: "#/futures or https://..."})}
@@ -157,7 +160,7 @@ V.banners = sub => {
         q("#a4bx").onclick = () => { st.img = ""; q("#a4bu").value = ""; q("#a4bf").value = ""; paint(); };
         q("#a4bf").onchange = async e => { const f = e.target.files && e.target.files[0]; if (!f) return; if (!/^image\/(png|jpeg|webp|gif)$/.test(f.type)) return q("#a4be").textContent = "Use a PNG, JPG, WebP or GIF image.";
           if (f.size > 8e6) return q("#a4be").textContent = "Image is larger than 8 MB.";
-          q("#a4be").textContent = ""; const raw = await readFile(f).catch(() => ""); const sm = raw ? await shrink(raw) : ""; if (!sm || !BN.safeImg(sm)) return q("#a4be").textContent = "This image could not be read."; st.img = sm; q("#a4bu").value = ""; paint(); };
+          q("#a4be").textContent = ""; const raw = await readFile(f).catch(() => ""); const sm = raw ? await shrink(raw, cur.ar) : ""; if (!sm || !BN.safeImg(sm)) return q("#a4be").textContent = "This image could not be read."; st.img = sm; q("#a4bu").value = ""; paint(); };
         el.querySelectorAll("[data-bg]").forEach(b => b.onclick = () => { st.bg = BN.BGS[+b.dataset.bg].slice(); paint(); });
         q("#a4bsv").onclick = () => {
           st.t = q("#a4bt").value.trim(); st.s = q("#a4bs").value.trim(); st.link = q("#a4bl").value.trim();

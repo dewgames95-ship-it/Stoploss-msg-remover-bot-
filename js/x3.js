@@ -59,7 +59,7 @@ window.TRADER_AVATAR = avatar;
 /* v7.5 rules (shown to users as "Strict rules"): every AI trader started with START (10,000) USDT of its own balance; max 2% of its
    balance is risked per trade (stop-loss distance x size); max 10 open positions; leverage only 3x/5x/10x/20x (30x for
    Aggressive AI traders); margin never exceeds the free balance. Up/Down traders: 5-minute contracts, one at a time, 5-20 min pause. */
-const KEY = "nt_sim_v3", FEE = .0001, START = 10000, MAXOPEN = 10, MAXRISK = .02, BIN_HOLD = 5 * MIN, ANCHOR = Date.UTC(2026, 10, 27);
+const KEY = "nt_sim_v4", FEE = .0001, START = 10000, MAXOPEN = 10, MAXRISK = .02, BIN_HOLD = 5 * MIN, ANCHOR = Date.UTC(2026, 10, 27);
 const PFB = {BTC:67000, ETH:3300, SOL:160, BNB:600, XRP:.55, DOGE:.15, AVAX:35, LINK:15, XAU:2350, EUR:1.08, ASTER:1.2};
 const VOLH = {BTC:.0045, ETH:.006, SOL:.009, BNB:.005, XRP:.008, DOGE:.011, AVAX:.009, LINK:.009, XAU:.0018, EUR:.0006, ASTER:.014};
 /* v7.6: every AI model gets the same instructions and may only trade SOL, BNB, ASTER, ETH, BTC and the top 50 coins by market cap (no stablecoins) */
@@ -88,7 +88,7 @@ const priorPct = l => { const days = (l.o && l.o.days) || l.days || 0; if (days 
   return clamp(((l.o && l.o.roi[1]) || 10) * (.22 + hash01(l.id + "pr") * .18) * (days - 92) / 30, 8, 420); };
 
 let ST = null, LD = [], BYID = {}, SER = {}, FB = {}, FBT = {}, PH = {}, dirty = false, lastSave = 0, booted = false, ready = false, readyCbs = [], watched = {}, lastCurve = 0, fresh = false;
-const lsGet = () => { try { const v = JSON.parse(localStorage.getItem(KEY)); return v && v.v === 3 ? v : null; } catch { return null; } };
+const lsGet = () => { try { const v = JSON.parse(localStorage.getItem(KEY)); return v && v.v === 4 ? v : null; } catch { return null; } };
 function save(force){
   if (!ST || (!dirty && !force)) return; const now = Date.now(); if (!force && now - lastSave < 15000) return; lastSave = now; dirty = false;
   const put = () => { try { localStorage.setItem(KEY, JSON.stringify(ST)); return true; } catch { return false; } };
@@ -146,6 +146,13 @@ function pxAt(sym, t){
   return clamp(base + nz, b.l, b.h);
 }
 
+/* v8.7: a price the market really touched: the candle that contains time t, high/low of that candle. Used so backfilled entry / exit prices never leave the real high-low range. */
+function barAt(sym, t){
+  const s = SER[sym]; if (!s || !s.length) return null; const L = s.length - 1; if (t >= s[L].t + s[L].ms) return s[L]; if (t <= s[0].t) return s[0];
+  let lo = 0, hi = L; while (lo < hi){ const m = (lo + hi + 1) >> 1; if (s[m].t <= t) lo = m; else hi = m - 1; } return s[lo];
+}
+const inBar = (sym, t, px) => { const b = barAt(sym, t); return b ? clamp(px, b.l, b.h) : px; };
+
 /* ---- per-trader state ---- */
 function newTr(l, now){
   const days = Math.min(90, l.o.days), e0 = r2(START * (1 + priorPct(l) / 100)), d0 = Math.floor((now - 92 * DAY) / DAY) * DAY;
@@ -187,8 +194,8 @@ function genRange(l, tr, from, to){
         const slP = pr.sl * (.7 + .6 * rng()), margin = marginFor(l, {open:[]}, eq, lev, slP, rng(), 1), dir = long ? 1 : -1;
         let ret = Math.abs(r) * (win ? rr : -1); ret = win ? Math.min(ret, slP * rr * 1.6) : Math.max(ret, -slP);
         if (Math.abs(ret) < .0004) ret = win ? .0004 + rng() * .0012 : -(.0004 + rng() * .0012);
-        const pnl = margin * lev * ret - margin * lev * FEE;
-        ev.push({id:"h" + ev.length + t, sym, long, lev, entry:p0, exit:p0 * (1 + dir * ret), margin, t, ct, pnl, bin:0, slP});
+        let ex = inBar(sym, ct, p0 * (1 + dir * ret)); ret = (ex / p0 - 1) * dir; const pnl2 = margin * lev * ret - margin * lev * FEE;   /* exit stays inside the real candle at close time */
+        ev.push({id:"h" + ev.length + t, sym, long, lev, entry:p0, exit:ex, margin, t, ct, pnl:pnl2, bin:0, slP});
       }
     }
     t = bin ? ct + binGap(rng()) : t + Math.max(2 * MIN, -Math.log(1 - rng()) * pr.bgap);
@@ -219,7 +226,7 @@ function mkOpen(l, tr, t, hold, sym, p0, rn, k){
 async function boot(){
   if (booted) return; booted = true;
   LD = window.SIMLEADS || []; LD.forEach(l => { if (!l.o) l.o = {roi:l.roi.slice(), pnl30:l.pnl30, wr:l.wr, mdd:l.mdd, aum:l.aum, f:l.f, days:l.days}; BYID[l.id] = l; });
-  const saved = lsGet(); fresh = !saved; ST = saved || {v:3, T:{}};
+  const saved = lsGet(); fresh = !saved; ST = saved || {v:4, T:{}};
   try { localStorage.removeItem("nt_sim_v2"); } catch {}
   const now = Date.now(); for (let i = 0; i < 30 && !(window.M && M.get("BTCUSDT") && M.get("BTCUSDT").price > 0); i++) await new Promise(r => setTimeout(r, 300));
   const missing = LD.filter(l => !ST.T[l.id]), catchup = LD.filter(l => ST.T[l.id] && now - ST.T[l.id].lastT > 10 * MIN);
@@ -239,7 +246,7 @@ async function boot(){
   catchup.forEach(l => { try {
     const tr = ST.T[l.id]; const stale = tr.open.filter(p => p.maxT <= t1); tr.open = tr.open.filter(p => p.maxT > t1);
     const evs = stale.map(p => { const ex = pxAt(p.sym, p.maxT), s = p.long ? 1 : -1, ret = p.bin ? 0 : clamp((ex / p.entry - 1) * s, -Math.abs(p.sl / p.entry - 1), Math.abs(p.tp / p.entry - 1)), win = p.bin ? (ex - p.entry) * s > 0 : ret > 0;
-      return {id:p.id, sym:p.sym, long:p.long, lev:p.lev, entry:p.entry, exit: p.bin ? ex : p.entry * (1 + s * ret), margin:p.margin, t:p.t, ct:p.maxT, bin:p.bin, pay:p.pay, pnl: p.bin ? (win ? p.margin * p.pay / 100 : -p.margin) : p.margin * p.lev * ret - p.margin * p.lev * FEE}; });
+      return {id:p.id, sym:p.sym, long:p.long, lev:p.lev, entry:p.entry, exit: p.bin ? ex : inBar(p.sym, p.maxT, p.entry * (1 + s * ret)), margin:p.margin, t:p.t, ct:p.maxT, bin:p.bin, pay:p.pay, pnl: p.bin ? (win ? p.margin * p.pay / 100 : -p.margin) : p.margin * p.lev * ret - p.margin * p.lev * FEE}; });
     const lastC = evs.reduce((a, e) => Math.max(a, e.ct), tr.lc || 0), g = genRange(l, tr, l.bin ? Math.max(tr.lastT, lastC) : tr.lastT, t1); g.ev.forEach(e => scaleEv(l, tr, e, tr.k));
     applyEvs(tr, evs.concat(g.ev), t1); const cap = l.bin ? 1 : Math.min(MAXOPEN, profOf(l).cap); g.tail.forEach(x => { if (tr.open.length < cap) tr.open.push(mkOpen(l, tr, x.t, x.hold, x.sym, x.p0, x.rn)); });
     tr.lastT = t1; tr.nextAt = l.bin ? Math.max(t1 + 15e3, (tr.lc || t1) + binGap(Math.random())) : t1 + 15e3 + Math.random() * 90e3; trim(tr);
