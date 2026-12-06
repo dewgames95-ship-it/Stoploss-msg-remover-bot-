@@ -79,8 +79,11 @@ setTimeout(() => { if (S().settings.theme === "system") applyTheme("system"); },
 /* ---------- Earn (Simple Earn: Flexible + Locked, BTC / ETH / SOL / USDT) ----------
    Flexible APRs in % per year; locked terms pay a clearly higher multiple of the flexible rate. */
 const EARN_COINS = ["BTC","ETH","SOL","USDT"], TERMS = [30, 60, 90, 120];
-const EARN_FLEX = {BTC:2.70, ETH:8.40, SOL:18.00, USDT:24.00}, EARN_LM = {30:1.35, 60:1.5, 90:1.65, 120:1.8};
-const eApr = (c, d) => (d ? Math.round(EARN_FLEX[c] * EARN_LM[d] * 100) / 100 : EARN_FLEX[c]) / 100;
+const EARN_FLEX = {BTC:5.40, ETH:16.80, SOL:36.00, USDT:48.00}, EARN_LM = {30:1.35, 60:1.5, 90:1.65, 120:1.8};   /* v8.7: rates doubled (2x) */
+const eAprDef = (c, d) => (d ? Math.round(EARN_FLEX[c] * EARN_LM[d] * 100) / 100 : EARN_FLEX[c]) / 100;
+/* v8.7 admin override (Admin -> Trading -> Earn -> Earn rates): nt_admin.earn.apr[coin][0 | 30 | 60 | 90 | 120] in % per year. The server reads the same value for Real. */
+const eAprAdm = (c, d) => { try { const a = JSON.parse(localStorage.getItem("nt_admin") || "{}"), o = a.earn && a.earn.apr && a.earn.apr[c], v = o && o[d || 0]; if (v != null && v !== "" && isFinite(+v) && +v >= 0 && +v <= 500) return +v / 100; } catch {} return null; };
+const eApr = (c, d) => { const v = eAprAdm(c, d); return v != null ? v : eAprDef(c, d); };
 const ePrice = c => { if (c === "USDT") return 1; const p = M.get(c + "USDT"); return p && p.price > 0 ? p.price : 0; };
 const eDp = c => c === "BTC" ? 6 : c === "ETH" ? 5 : c === "SOL" ? 3 : 2;
 const eFmt = (v, c) => (+v || 0).toLocaleString("en-US", {minimumFractionDigits:0, maximumFractionDigits:eDp(c)});
@@ -208,7 +211,7 @@ function earnRow(c, d){
 function earnProductsHtml(){
   return `<div class="ea-ph">Flexible</div>${EARN_COINS.map(c => earnRow(c, 0)).join("")}<div class="ea-ph">Locked</div>${TERMS.map(d => EARN_COINS.map(c => earnRow(c, d)).join("")).join("")}`;
 }
-window.EarnUI = {productsHtml: earnProductsHtml, subscribe: earnSubscribe};
+window.EarnUI = {productsHtml: earnProductsHtml, subscribe: earnSubscribe, apr: eApr, defApr: eAprDef, coins: EARN_COINS, terms: TERMS};
 function earnYieldHelp(){
   const P = 1000, d = 30, aL = eApr("USDT", d), aF = eApr("USDT", 0), daily = P * aL / 365, tot = daily * d, fl = P * aF * d / 365;
   const comp = P * Math.pow(1 + aL / 365, d) - P;
@@ -799,16 +802,12 @@ Pages.preferences = Pages.prefs = () => {
       <div class="pr-h" style="margin:4px 0 8px">Futures Mode</div>
       <div class="pr-cards two">${[["classic", "Classic"], ["easy", "Easy"]].map(([k, n]) => card("data-fm", k, F().mode === "easy" ? "easy" : "classic", n, fmSvg(k))).join("")}</div>
       <p class="pr-p" style="margin:8px 2px 12px">${F().mode === "easy" ? "Easy: a simpler order form with Market and Limit only, big Long and Short buttons, and no margin mode, TP/SL or fee rows." : "Classic: the full order form with margin mode, TP/SL, fees and every detail."}</p>
-      ${vrow("acct", "Account Mode", "Classic Trading")}
-      ${vrow("pos", "Position Mode", nameOf[F().posMode])}
       ${vrow("asset", "Asset Mode", nameOf[F().asset || "single"])}
       ${vrow("unit", "Unit Preference", nameOf[F().unit])}
       ${vrow("lev", "Default Leverage & Margin Mode", levVal())}
-      ${vrow("trig", "Default Trigger Type", nameOf[F().trig], "trig")}
     </div>
     <div class="pr-sec">
-      ${trow("Price Protection", "Rejects orders that would fill too far from the mark price.", "futp.protect", F().protect !== false, "protect")}
-      ${trow("Tap to fill in Price", "Tap an order book price to fill it into your order.", "futp.tapFill", !!F().tapFill, "tapFill")}
+      ${trow("Tap to fill in Price", "Tap an order book price to fill it into your order (Futures and Spot).", "futp.tapFill", F().tapFill !== false, "tapFill")}
     </div>`;
 
   const preview = () => {
@@ -841,7 +840,7 @@ Pages.preferences = Pages.prefs = () => {
       <div class="pr-h">Buy/Sell Tab Setting</div>
       <div class="pr-cards two">${card("data-bs", "1", L().bstab !== false ? "1" : "0", "Display Buy/Sell tab", `<svg viewBox="0 0 84 40" class="pr-ill"><rect x=".5" y=".5" width="83" height="39" rx="7" fill="var(--card)" stroke="var(--line)"/><rect x="8" y="8" width="30" height="9" rx="4.5" fill="var(--up)" opacity=".85"/><rect x="42" y="8" width="30" height="9" rx="4.5" fill="var(--input)"/>${lineSvg(8, 24, 64)}${lineSvg(8, 30, 40)}</svg>`)}${card("data-bs", "0", L().bstab !== false ? "1" : "0", "Hide Buy/Sell tab", `<svg viewBox="0 0 84 40" class="pr-ill"><rect x=".5" y=".5" width="83" height="39" rx="7" fill="var(--card)" stroke="var(--line)"/>${lineSvg(8, 10, 64)}${lineSvg(8, 17, 40)}<rect x="8" y="25" width="30" height="8" rx="4" fill="var(--up)" opacity=".85"/><rect x="42" y="25" width="30" height="8" rx="4" fill="var(--down)" opacity=".85"/></svg>`)}</div>
       <div class="pr-sec">
-        ${trow("Input Step Increment", "Show +/- steppers on the price and amount fields.", "layout.step", !!L().step)}
+        ${trow("Input Step Increment", "Show +/- steppers on the price and amount fields of the Futures order form.", "layout.step", !!L().step)}
         ${trow("Slider Vibration", "Vibrate lightly as the order slider passes each mark (Android only).", "layout.slideVib", L().slideVib !== false)}
       </div>`;
     const CH = [["bs", "Buy / Sell markers", "Show your fills on the chart"], ["pos", "Position lines", "Entry price and liquidation lines"], ["ord", "Order lines", "Open limit orders on the chart"], ["hilo", "High / Low labels", "Highest and lowest visible price"], ["cd", "Candle countdown", "Time left on the current candle"]];

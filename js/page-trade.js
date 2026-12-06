@@ -888,6 +888,11 @@ Pages.futures = (params) => {
         $("#amt").value = usd ? (coinU ? +(usd / px).toFixed(5) : +usd.toFixed(2)) : ""; renderForm(); }); };
     $("#amt").addEventListener("input", () => { $("#ferr").textContent = ""; $("#af").classList.remove("err"); const v = inputs().amt; sliderPct = oc === "open" ? U.clamp(v / (store.wb("futures") / (1/lev + C.FEE)) * 100, 0, 100) : U.clamp(v, 0, 100); renderForm(); });
     $("#lp").addEventListener("input", renderForm);
+    if (LY.step) [["#lp", () => Math.pow(10, -(P().dp ?? 2))], ["#amt", () => coinU ? Math.pow(10, Math.floor(Math.log10(10 / (P().price || 1)))) : 10]].forEach(([sel, stf]) => {   /* Preferences > Layout > Input Step Increment */
+      const inp = $(sel); if (!inp) return;
+      const mk = d => { const b = document.createElement("button"); b.type = "button"; b.className = "stp"; b.textContent = d < 0 ? "\u2212" : "+"; b.setAttribute("aria-label", d < 0 ? "Decrease" : "Increase");
+        b.onclick = () => { const v = parseFloat(inp.value) || (sel === "#lp" ? P().price : 0), nv = Math.max(0, +(v + d * stf()).toFixed(8)); inp.value = sel === "#lp" ? +nv.toFixed(P().dp ?? 2) : nv; inp.dispatchEvent(new Event("input", {bubbles: true})); }; return b; };
+      inp.before(mk(-1)); inp.after(mk(1)); });
     $("#tpc").onchange = e => { tpsl = e.target.checked; $("#tpsl").classList.toggle("hide", !tpsl); $("#tsm").classList.toggle("hide", !tpsl); tsHint(); };
     $("#tsm").onclick = () => { tsMode = tsMode === "roi" ? "price" : "roi"; $("#tsm span").textContent = tsMode === "roi" ? "Price" : "ROI %"; $("#tp").placeholder = tsMode === "roi" ? "TP ROI %" : "TP price"; $("#sl2").placeholder = tsMode === "roi" ? "SL ROI %" : "SL price"; $("#tpsl").querySelectorAll(".famt span").forEach(x => x.textContent = tsMode === "roi" ? "%" : "Mark"); $("#tp").value = $("#sl2").value = ""; tsHint(); };
     $("#tp").addEventListener("input", tsHint); $("#sl2").addEventListener("input", tsHint);
@@ -898,7 +903,7 @@ Pages.futures = (params) => {
     $("[data-closeall]").onclick = async () => { if (!s.fut.positions.length) return toast("No open positions", "info"); if (await U.confirmTrade({kind:"close", title:"Close All Positions", tone:"down", okText:"Close All", rows:[["Positions", String(s.fut.positions.filter(x => !hideOther || x.sym === sym).length)], ["Price", "Market"], ["Total est. PNL", (() => { const v = s.fut.positions.filter(x => !hideOther || x.sym === sym).reduce((a, x) => a + E.futPnl(x).pnl, 0); return `<span class="${v >= 0 ? "up" : "down"}">${signed(v)} USDT</span>`; })()]]})){ [...s.fut.positions].filter(x => !hideOther || x.sym === sym).forEach(x => E.closeFut(x.id)); U.fx("open"); toast("All positions closed", "ok"); } };
 
     $("#fbook").addEventListener("click", e => { if (e.target.closest("[data-prec]")) precSheet(); });
-    TX.tapPrice($("#fbook"), px => { if (!(px > 0)) return; if (oc === "close") root.querySelector('[data-oc="open"]').click(); otype = "limit"; $("#lp").value = +(+px).toFixed(P().dp ?? 2); renderForm(); TX.buzz(8); });
+    TX.tapPrice($("#fbook"), px => { if (!(px > 0) || FP.tapFill === false) return; if (oc === "close") root.querySelector('[data-oc="open"]').click(); otype = "limit"; $("#lp").value = +(+px).toFixed(P().dp ?? 2); renderForm(); TX.buzz(8); });
     $("#plist").addEventListener("click", e => {
       const g = (k) => e.target.closest(`[data-${k}]`)?.dataset[k];
       if (g("open")) return location.hash = "#/futures/" + g("open");

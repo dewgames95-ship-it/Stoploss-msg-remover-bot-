@@ -358,11 +358,17 @@ const copyForm = () => { const c = A.adminSettings().copy || {}, sh = c.share ==
   return `<div class="a2-kpis c3" id="a3cs">${kpi("Active copies", "…", "users")}${kpi("Invested (USDT)", "…", "wallet")}${kpi("Profit share earned", "…", "chart")}</div>
     <p class="a2-hint">Profit share is taken weekly from new profit only (high-water mark), and when a user reduces or stops a copy. 0 = no fee. Applies to Real copies.</p>
     ${field("Profit share %", "a3cp", sh, {min:0, step:"any"})}<button class="a2-b pri" id="a3scp">Save AI Copy settings</button>`; };
+/* v8.7 Earn rates: % per year for every Earn product (nt_admin.earn.apr[coin][0 = Flexible | 30 | 60 | 90 | 120]); the server uses the same values for Real */
+const earnForm = () => { const U_ = window.EarnUI; if (!U_) return `<p class="a2-hint">Open the Earn page once to load the rates.</p>`;
+  const T = [0, ...U_.terms], nm = d => d ? d + "D Locked" : "Flexible";
+  return `<p class="a2-hint">APR in % per year for each product. Empty = default (2x the old rates). New subscriptions use the new rate at once; running positions keep the rate they started with.</p>` +
+    U_.coins.map(c => `<div class="a2-lbl">${c}</div><div class="a2-g3">${T.map(d => field(nm(d), "a3ea_" + c + "_" + d, +(U_.apr(c, d) * 100).toFixed(2), {min:0, step:"any"})).join("")}</div>`).join("") +
+    `<div class="a2-btns"><button class="a2-b pri" id="a3sea">Save Earn rates</button><button class="a2-b" id="a3rea">Reset to defaults</button></div>`; };
 const predForm = () => { const a = A.adminSettings().predict; return tog("a3pe", a.enabled, "Prediction enabled", "Players can open Prediction markets") + `<div class="a2-g2">${field("Max bet (USDT)", "a3pm", a.maxBet, {min:1, step:"any"})}${field("Fee %", "a3pf", a.feePct, {min:0, step:"any"})}</div><button class="a2-b pri" id="a3sp">Save Prediction settings</button>`; };
 const binForm = () => { const a = A.adminSettings(), pin = (g, l) => field(l + " payout %", "a3p_" + g, a.payout[g] ?? "", {min:0, step:1, ph:"Auto"}); return field("Max bet (USDT per trade)", "a3max", a.maxBet, {min:1, step:1}) + `<p class="a2-hint">Payout override per market type. Leave empty for automatic payout.</p><div class="a2-g3">${pin("crypto", "Crypto")}${pin("forex", "Forex")}${pin("stocks", "Stocks")}</div><button class="a2-b pri" id="a3sb">Save binary settings</button>`; };
 V.trading = tab => {
   if (tab && PRODS.some(p => p.k === tab)){ TAB = tab; SUB = "open"; }
-  const sets = {binary:["Up / Down settings", binForm], game:["Money Game settings", gameForm], predict:["Prediction settings", predForm], copy:["AI Copy Trading settings", copyForm]};
+  const sets = {binary:["Up / Down settings", binForm], game:["Money Game settings", gameForm], predict:["Prediction settings", predForm], copy:["AI Copy Trading settings", copyForm], earn:["Earn rates", earnForm]};
   const html = `<section class="a2-card s2">${secH(I("trade", 18), "Positions and orders", "trading")}<div class="a3-kp" id="a3kp"></div><div id="a3p"></div></section><div id="a3set"></div>`;
   return {title:"Trading", html, mount(r){
     const q = x => r.querySelector(x);
@@ -383,6 +389,12 @@ function bindSettings(box){
       A.saveAdmin({...cur(), racer:{enabled:q("#a3re").checked, minBet:mn, maxBet:mx, odds2:o2, odds3:o3, playerWinPct:w}}); toast("Money Game settings saved", "ok"); }; }
   const cs = q("#a3cs"); if (cs && window.Cloud && Cloud.call) Cloud.call("admin/copy/list", {}).then(j => { if (!cs.isConnected || !j) return; const f = v => (+v || 0).toLocaleString("en-US", {maximumFractionDigits: 2});
     cs.innerHTML = kpi("Active copies", f(j.active), "users") + kpi("Invested (USDT)", f(j.invested), "wallet") + kpi("Profit share earned", f(j.fees), "chart"); }).catch(() => { if (cs.isConnected) cs.innerHTML = `<p class="a2-hint">Stats need the server (Real).</p>`; });
+  const sea = q("#a3sea"); if (sea){ const U_ = window.EarnUI;
+    sea.onclick = () => { const apr = {}; let bad = "";
+      U_.coins.forEach(c => { apr[c] = {}; [0, ...U_.terms].forEach(d => { const raw = q("#a3ea_" + c + "_" + d).value.trim(); if (raw === "") return; const v = parseFloat(raw); if (!(v >= 0 && v <= 500)) bad = c + " " + (d ? d + "D" : "Flexible"); else if (+(U_.defApr(c, d) * 100).toFixed(2) !== +v.toFixed(2)) apr[c][d] = +v.toFixed(2); }); });
+      if (bad) return toast("APR for " + bad + " must be 0-500%", "bad");
+      A.saveAdmin({...cur(), earn:{...(cur().earn || {}), apr}}); toast("Earn rates saved", "ok"); };
+    const rs = q("#a3rea"); if (rs) rs.onclick = () => { const o = {...cur()}; if (o.earn){ o.earn = {...o.earn}; delete o.earn.apr; } A.saveAdmin(o); U_.coins.forEach(c => [0, ...U_.terms].forEach(d => { const i = q("#a3ea_" + c + "_" + d); if (i) i.value = +(U_.defApr(c, d) * 100).toFixed(2); })); toast("Earn rates reset to defaults", "ok"); }; }
   const scp = q("#a3scp"); if (scp) scp.onclick = () => { const v = parseFloat(q("#a3cp").value); if (!(v >= 0 && v <= 50)) return toast("Profit share must be 0-50%", "bad");
     A.saveAdmin({...cur(), copy:{...(cur().copy || {}), share:v}}); toast("AI Copy settings saved", "ok"); };
   const sp = q("#a3sp"); if (sp) sp.onclick = () => { const mx = parseFloat(q("#a3pm").value), fee = parseFloat(q("#a3pf").value); if (!(mx >= 1)) return toast("Max bet must be at least 1", "bad"); if (!(fee >= 0 && fee <= 50)) return toast("Fee must be 0-50%", "bad");

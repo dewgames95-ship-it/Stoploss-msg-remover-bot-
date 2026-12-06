@@ -9,21 +9,21 @@ if (!window.U) return;
 const {esc} = U;
 const KEY = "nt_banners";
 const SECS = [
-  {id:"home", n:"Home", r:"home", tr:".hm-bs", sl:".hm-sl", cnt:".hm-cnt", rec:"3:1", px:"1200 × 400", ar:2.9},
-  {id:"copy", n:"AI Copy Trading", r:"copy", tr:".ax-track", sl:".ax-slide", hide:".ax-dots", rec:"3:1", px:"1200 × 400", ar:3.2},
-  {id:"api", n:"API Trade", r:"apitrade", tr:".at-bn-tr", sl:".at-bn-s", hide:".at-bn-d", proxy:true, rec:"3.5:1", px:"1200 × 340", ar:3.6},
-  {id:"cfd", n:"CFD Trade", r:"cfd", tr:".cf-ban-tr", sl:".cf-sl", hide:".cf-dots", rec:"3:1", px:"1200 × 380", ar:3.2},
-  {id:"assets", n:"Assets", r:"assets", tr:".px-car", sl:".px-promo", hide:".px-dots", rec:"3.5:1", px:"1200 × 340", ar:3.6},
+  {id:"home", n:"Home", r:"home", tr:".hm-bs", sl:".hm-sl", cnt:".hm-cnt", rec:"20:7", px:"1200 × 420", ar:2.86},
+  {id:"copy", n:"AI Copy Trading", r:"copy", tr:".ax-track", sl:".ax-slide", hide:".ax-dots", rec:"19:6", px:"1200 × 380", ar:3.17},
+  {id:"api", n:"API Trade", r:"apitrade", tr:".at-bn-tr", sl:".at-bn-s", hide:".at-bn-d", proxy:true, rec:"11:3", px:"1200 × 330", ar:3.65},
+  {id:"cfd", n:"CFD Trade", r:"cfd", tr:".cf-ban-tr", sl:".cf-sl", hide:".cf-dots", rec:"13:4", px:"1200 × 370", ar:3.24},
+  {id:"assets", n:"Assets", r:"assets", tr:".px-car", sl:".px-promo", hide:".px-dots", rec:"18:5", px:"1200 × 335", ar:3.58},
   {id:"earn", n:"Earn", r:"earn", anchor:".ea-hero", pos:"afterend", rec:"3:1", px:"1200 × 400", ar:3},
   {id:"predict", n:"Prediction", r:"predict", anchor:".pd-srow", pos:"beforebegin", rec:"3:1", px:"1200 × 400", ar:3, exact:true}
 ];
 /* the built-in slides of each section, exactly as the pages render them today (titles for the admin list / preview only) */
 const DEF = {
-  home: [["Join the Rewards Hub and claim up to 500 USDT", "Daily check-in, tasks and badges", "#/rewards"], ["Earn up to 43% APR on idle USDT", "Flexible and locked Earn products", "#/earn"], ["Futures Trading Competition: share 100,000 USDT", "Trade perpetuals and climb the board", "#/futures"], ["Copy top traders with a single tap", "Follow verified strategies", "#/copy"], ["Options are live: calls and puts on BTC, ETH and more", "Max loss is limited to the premium", "#/options"], ["Invite friends and earn up to 40% commission", "Both of you receive a bonus", "#/referral"]],
+  home: [["Join the Rewards Hub and claim up to 500 USDT", "Daily check-in, tasks and badges", "#/rewards"], ["Earn up to 86% APR on idle USDT", "Flexible and locked Earn products", "#/earn"], ["Futures Trading Competition: share 100,000 USDT", "Trade perpetuals and climb the board", "#/futures"], ["Copy top traders with a single tap", "Follow verified strategies", "#/copy"], ["Options are live: calls and puts on BTC, ETH and more", "Max loss is limited to the premium", "#/options"], ["Invite friends and earn up to 40% commission", "Both of you receive a bonus", "#/referral"]],
   copy: [["How AI copy trading works", "Pick an AI model, set your amount, and the AI trader mirrors its trades.", "", ["#2E6BFF", "#1B3FA8"]], ["Benefits", "Hands-free trading, no limit on copiers, stop any time.", "", ["#12B886", "#0B7A5A"]], ["Rewards", "Earn bonuses and rewards while your AI trader trades for you.", "", ["#8B5CF6", "#5B34C9"]], ["Risk control", "Set stop-loss, take-profit and a cap on every order.", "", ["#F2762E", "#C2410C"]]],
   api: [["Benefits of API trading", "Trades open on their own, 24/7", "", ["#2E6BFF", "#1B3FE0"]], ["Connect safely", "Read + Trade only. Never Withdraw", "", ["#0E9F6E", "#0B6B54"]], ["Tutorial: 3 steps", "Connect, pick a channel, relax", "", ["#7C4DFF", "#4527C9"]], ["Risk tips", "Small size, stop loss, daily limit", "", ["#F59E0B", "#D9480F"]]],
   cfd: [["Why CFD instead of perp", "Total cost compared with a perp", ""], ["What is spread", "Your only cost: the Bid / Ask gap", ""], ["Lot & margin", "0.01 lot gold = 1 oz", ""], ["Leverage up to 1:1000", "Large position, small margin", ""]],
-  assets: [["Earn up to 43% APR on USDT", "Flexible and locked plans, redeem anytime", "#/earn"], ["Copy top traders", "Mirror verified leaders with one tap", "#/copy"], ["Daily rewards", "Check in, trade and claim USDT rewards", "#/rewards"], ["Invite friends, earn together", "Share your code for a welcome bonus", "#/referral"]],
+  assets: [["Earn up to 86% APR on USDT", "Flexible and locked plans, redeem anytime", "#/earn"], ["Copy top traders", "Mirror verified leaders with one tap", "#/copy"], ["Daily rewards", "Check in, trade and claim USDT rewards", "#/rewards"], ["Invite friends, earn together", "Share your code for a welcome bonus", "#/referral"]],
   earn: [], predict: []
 };
 const BGS = [["#2E6BFF", "#1B3FA8"], ["#4F8BFF", "#2E6BFF"], ["#12B886", "#0B7A5A"], ["#8B5CF6", "#5B34C9"], ["#F2762E", "#C2410C"], ["#F0435A", "#A61E35"], ["#0EA5E9", "#0369A1"], ["#1F2937", "#0B1220"]];

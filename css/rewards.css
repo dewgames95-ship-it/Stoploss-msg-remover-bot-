@@ -253,8 +253,8 @@
 .a4-ib{flex:none;width:32px;height:32px;border-radius:9px;border:1px solid var(--line,rgba(255,255,255,.12));background:none;color:inherit;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;padding:0}
 .a4-ib:disabled{opacity:.3;cursor:default}
 .a4-ib.dng{color:#F0435A}
-.a4-pv{margin:6px 0 4px;border-radius:16px;overflow:hidden}
-.a4-pv .bnx-c{border-radius:16px}
+.a4-pv{margin:6px 0 4px;border-radius:16px;overflow:hidden;aspect-ratio:var(--bnx-ar,3);width:100%}
+.a4-pv .bnx-c{border-radius:16px;height:100%;min-height:0}
 .a4-ratio{display:flex;align-items:center;gap:6px;font-size:12px;padding:8px 10px;border-radius:10px;background:rgba(46,107,255,.12);color:#9DB9FF;margin:4px 0 10px}
 .a4-sw2{display:flex;flex-wrap:wrap;gap:8px;margin-top:4px}
 .a4-sw2 button{width:30px;height:30px;border-radius:50%;border:2px solid transparent;cursor:pointer;padding:0}
