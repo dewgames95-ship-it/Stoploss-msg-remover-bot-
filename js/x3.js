@@ -245,7 +245,7 @@ async function boot(){
     tr.lastT = t1; tr.nextAt = l.bin ? Math.max(t1 + 15e3, (tr.lc || t1) + binGap(Math.random())) : t1 + 15e3 + Math.random() * 90e3; trim(tr);
   } catch (e) { console.warn("sim catchup", l.id, e); } });
   /* a fresh simulation replaces every AI trader position, so mirrored copies start clean (their realized PnL stays) */
-  if (fresh && window.COPYX){ try { const st = COPYX.cstate(); st.active.forEach(c => { if (c.mir) c.mir.open = []; }); COPYX.save(); } catch {} }
+  if (fresh && window.COPYX){ try { const st = COPYX.cstate(); st.active.forEach(c => { if (c.mir && !c.pe) c.mir.open = []; }); COPYX.save(); } catch {} }
   dirty = true; save(true); SER = {};
   ready = true; refresh(); readyCbs.splice(0).forEach(f => { try { f(); } catch {} }); emit("ready");
 }
@@ -353,10 +353,10 @@ function userMargin(c, tr, p){
   return Math.min(um, free);
 }
 on("open", (tid, p) => { const X = window.COPYX; if (!X) return; const tr = ST.T[tid];
-  X.cstate().active.forEach(c => { if (c.lid !== tid || !c.mir) return; if (c.mir.open.length >= MAXOPEN) return; const um = userMargin(c, tr, p); if (!(um >= 1)) return;
+  X.cstate().active.forEach(c => { if (c.lid !== tid || !c.mir || c.pe) return; if (c.mir.open.length >= MAXOPEN) return; const um = userMargin(c, tr, p); if (!(um >= 1)) return;
     c.mir.open.push({pid:p.id, m:r2(um), sym:p.sym, long:p.long, lev:p.lev, entry:p.entry, t:p.t, bin:p.bin}); dirty = true; X.save(); }); });
 on("close", (tid, p) => { const X = window.COPYX; if (!X) return;
-  X.cstate().active.forEach(c => { if (c.lid !== tid || !c.mir) return; const i = c.mir.open.findIndex(x => x.pid === p.id); if (i < 0) return; const o = c.mir.open.splice(i, 1)[0], pnl = o.m * (p.pnl / p.margin);
+  X.cstate().active.forEach(c => { if (c.lid !== tid || !c.mir || c.pe) return; const i = c.mir.open.findIndex(x => x.pid === p.id); if (i < 0) return; const o = c.mir.open.splice(i, 1)[0], pnl = o.m * (p.pnl / p.margin);
     c.mir.realized += pnl; c.mir.closed.unshift({sym:o.sym, long:o.long, lev:o.lev, entry:o.entry, exit:p.exit, m:o.m, pnl:r2(pnl), t:o.t, ct:p.ct, bin:o.bin}); c.mir.closed.length = Math.min(c.mir.closed.length, 40); X.save(); }); });
 /* manual close / user TP-SL of a mirrored Perp position (v7.1). Up/Down copies always run to expiry (no early sell). */
 function mirEst(cid, pid){ const X = window.COPYX; if (!X) return 0; const c = X.cstate().active.find(x => x.id === cid), o = c && c.mir && c.mir.open.find(x => x.pid === pid); if (!o) return 0;
@@ -366,7 +366,7 @@ function mirEst(cid, pid){ const X = window.COPYX; if (!X) return 0; const c = X
 function closeMirPos(cid, pid, why){ const X = window.COPYX; if (!X) return null; const c = X.cstate().active.find(x => x.id === cid), i = c && c.mir ? c.mir.open.findIndex(x => x.pid === pid) : -1; if (i < 0) return null;
   const o = c.mir.open[i]; if (o.bin) return null; const pnl = r2(mirEst(cid, pid)), mark = price(o.sym); c.mir.open.splice(i, 1); c.mir.realized += pnl;
   c.mir.closed.unshift({sym:o.sym, long:o.long, lev:o.lev, entry:o.entry, exit:mark, m:o.m, pnl, t:o.t, ct:Date.now(), bin:o.bin, why:why || "Manual"}); c.mir.closed.length = Math.min(c.mir.closed.length, 40); dirty = true; X.save(); return {pnl}; }
-function userTriggers(){ const X = window.COPYX; if (!X) return; X.cstate().active.forEach(c => { if (!c.mir) return; c.mir.open.slice().forEach(o => { if (o.bin || !(o.utp || o.usl)) return; const mark = price(o.sym), s = o.long ? 1 : -1;
+function userTriggers(){ const X = window.COPYX; if (!X) return; X.cstate().active.forEach(c => { if (!c.mir || c.pe) return; c.mir.open.slice().forEach(o => { if (o.bin || !(o.utp || o.usl)) return; const mark = price(o.sym), s = o.long ? 1 : -1;
   const hitTp = o.utp && (mark - o.utp) * s >= 0, hitSl = o.usl && (mark - o.usl) * s <= 0; if (!hitTp && !hitSl) return; const r = closeMirPos(c.id, o.pid, hitTp ? "Take profit" : "Stop loss");
   if (r && U.store && U.store.notify) U.store.notify("Copy position closed", `${c.name}: ${o.sym} ${hitTp ? "take-profit" : "stop-loss"} ${r.pnl >= 0 ? "+" : "-"}${Math.abs(r.pnl).toFixed(2)} USDT`, r.pnl >= 0 ? "ok" : "bad"); }); }); }
 function mirrorPct(c){
@@ -374,7 +374,7 @@ function mirrorPct(c){
   if (tr) m.open.forEach(o => { const p = tr.open.find(x => x.id === o.pid); if (p && !p.bin) un += o.m * pnlOf(p).pnl / p.margin; });
   return c.amt > 0 ? (m.realized + un) / c.amt * 100 : 0;
 }
-function mirrorCurve(now){ const X = window.COPYX; if (!X) return; X.cstate().active.forEach(c => { if (!c.mir) return; const a = c.mir.curve ||= []; a.push([now, +mirrorPct(c).toFixed(3)]); if (a.length > 360){ const k = []; a.forEach((x, i) => { if (i % 2 === 0 || i === a.length - 1) k.push(x); }); c.mir.curve = k; } }); }
+function mirrorCurve(now){ const X = window.COPYX; if (!X) return; X.cstate().active.forEach(c => { if (!c.mir || c.pe) return; const a = c.mir.curve ||= []; a.push([now, +mirrorPct(c).toFixed(3)]); if (a.length > 360){ const k = []; a.forEach((x, i) => { if (i % 2 === 0 || i === a.length - 1) k.push(x); }); c.mir.curve = k; } }); }
 function copyPct(c, t){
   if (!c.mir || !ST) return null; const now = Date.now(); t = t == null ? now : t; if (t >= now - 2500) return clamp(mirrorPct(c), -95, 1000);
   const a = c.mir.curve || []; if (!a.length || t <= c.since) return 0; if (t <= a[0][0]) return a[0][1] * Math.max(0, (t - c.since) / Math.max(1, a[0][0] - c.since));
@@ -389,7 +389,7 @@ const weekStart = t => WEEK0 + Math.floor((t - WEEK0) / WEEK) * WEEK;
 const copyProfit = c => c.amt * mirrorPct(c) / 100;
 function feeInit(c){ const m = c.mir; if (m.fw == null){ m.fw = weekStart(c.since || Date.now()); m.hwm = m.hwm || 0; m.fees = m.fees || 0; m.fl = m.fl || []; return true; } return false; }
 function weeklyFees(now){ const X = window.COPYX; if (!X || !ST) return; let ch = false;
-  X.cstate().active.forEach(c => { if (!c.mir) return; if (feeInit(c)) ch = true; const m = c.mir, ws = weekStart(now); if (ws <= m.fw) return;
+  X.cstate().active.forEach(c => { if (!c.mir || c.pe) return; if (feeInit(c)) ch = true; const m = c.mir, ws = weekStart(now); if (ws <= m.fw) return;
     m.fw = ws; ch = true; const P = copyProfit(c), gain = P - (m.hwm || 0); if (!(gain > .005)) return;
     const fee = r2(gain * PSHARE); m.realized -= fee; m.fees = r2((m.fees || 0) + fee); m.hwm = P - fee; (m.fl ||= []).unshift({t: ws, fee, profit: r2(gain)}); m.fl.length = Math.min(m.fl.length, 26);
     if (U.store && U.store.notify) U.store.notify("Weekly profit share", `${c.name}: ${fee.toFixed(2)} USDT (10% of ${gain.toFixed(2)} USDT new profit) was deducted`, "info"); });
