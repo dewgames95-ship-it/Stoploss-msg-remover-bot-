@@ -361,8 +361,18 @@ const avgCopyOf = (l, t) => (l.bin ? 140 : 260) + (l.bin ? 260 : 620) * hash01(l
 const pnlOfAum = (aum, roi) => { const r = Math.max(-80, roi); return aum * r / (100 + r); };
 const startOf = l => Math.min(ANCHOR - l.days * DAYMS, Date.now() - DAYMS);
 const histCount = l => 50 + Math.floor(hash01(l.id + "hc") * 51);
-const fixGet = (o, get) => { ["aum", "f"].forEach(k => Object.defineProperty(o, k, {get: () => k === "aum" ? aumOf(get(o)) : copiersOf(get(o)), set(){}, enumerable: true, configurable: true}));
-  Object.defineProperty(o, "pnl30", {get: () => pnlOfAum(aumOf(get(o)), (get(o).roi && get(o).roi[1]) || 0) , set(){}, enumerable: true, configurable: true}); };
+/* v8.9 admin-set AI trader stats: the server (copy/stats) sends start values set in Admin -> Trading -> AI Copy plus what was recorded since.
+   Fields the admin left empty stay automatic. Everything below reads through AISO.get(id); Demo and Real see the same numbers. */
+const AISO = window.AISO = {map: {}, ready: false, off: 0, cbs: [], t: 0,
+  get(id){ return this.off ? null : this.map[id] || null; },
+  when(cb){ if (this.ready) cb(); else this.cbs.push(cb); },
+  load(){ if (!(window.Cloud && Cloud.on && Cloud.token && Cloud.token()) || Date.now() - this.t < 20000) return Promise.resolve(); this.t = Date.now();
+    return Cloud.call("copy/stats", {}).then(j => { this.map = (j && j.stats) || {}; this.ready = true; const f = this.cbs.splice(0); f.forEach(c => { try { c(); } catch {} }); }).catch(() => {}); }};
+setTimeout(() => AISO.load(), 1200); setInterval(() => AISO.load(), 60000);
+/* run fn with the automatic (not admin-set) numbers, for the admin form */
+AISO.auto = fn => { AISO.off++; try { return fn(); } finally { AISO.off--; } };
+const fixGet = (o, get) => { ["aum", "f"].forEach(k => Object.defineProperty(o, k, {get: () => { const x = AISO.get(get(o).id); return k === "aum" ? (x && x.aum != null ? x.aum : aumOf(get(o))) : (x && x.copiers != null ? x.copiers : copiersOf(get(o))); }, set(){}, enumerable: true, configurable: true}));
+  Object.defineProperty(o, "pnl30", {get: () => { const x = AISO.get(get(o).id); return x && x.cpnl != null ? x.cpnl : pnlOfAum(aumOf(get(o)), (get(o).roi && get(o).roi[1]) || 0); }, set(){}, enumerable: true, configurable: true}); };
 LEADS.forEach(l => fixGet(l, x => x));
 const PRICE_FB = {BTC:67000, ETH:3300, SOL:160, BNB:600, XRP:.55, DOGE:.15, AVAX:35, LINK:15, XAU:2350, EUR:1.08};
 const PERS = [["7D",0],["30D",1],["90D",2],["180D",3],["All",4]];
@@ -371,6 +381,8 @@ const AI_JOIN = Date.UTC(2026, 7, 26, 4, 30);
 function joinAge(t){ const a = new Date(AI_JOIN), b = new Date(t || Date.now()); let m = (b.getUTCFullYear() - a.getUTCFullYear()) * 12 + b.getUTCMonth() - a.getUTCMonth();
   const at = k => Date.UTC(a.getUTCFullYear(), a.getUTCMonth() + k, a.getUTCDate(), a.getUTCHours(), a.getUTCMinutes()); if (at(m) > b.getTime()) m--;
   const ms = Math.max(0, b.getTime() - at(m)); return Math.max(0, m) + "m " + Math.floor(ms / 864e5) + "d " + Math.floor(ms % 864e5 / 36e5) + "h"; }
+/* running time of an AI trader: admin-set days (then counting on) or the common platform age */
+function ageOf(id){ const x = AISO.get(id); if (!x || x.days == null) return joinAge(); const d = x.days, h = Math.floor((d % 1) * 24); return Math.floor(d) + "d " + h + "h"; }
 const isRealAcct = () => !!(window.ACCT && ACCT.isReal && ACCT.isReal());
 /* v7.9 Mock: every AI trader has one mock wallet (10,000 USDT) that never touches the real or demo balances */
 const MOCK_START = 10000;
@@ -388,6 +400,12 @@ window.COPY_LEADERS.forEach(x => { const l = LEADS.find(y => y.id === x.id); Obj
 const priorOf = (l, per, roi90) => { const days = Math.max(1, (Date.now() - startOf(l)) / DAYMS), k = .4 + hash01(l.id + "k180") * .55, p180 = roi90 * k * Math.min(1, Math.max(0, (days - 90) / 90));
   return per === 3 ? p180 : p180 + roi90 * (.3 + hash01(l.id + "kall") * .3) * Math.max(0, days - 180) / 90; };
 function lstats(l, per, mk){
+  const r = lstats1(l, per, mk), x = AISO.get(l.id); if (!x) return r; const o = {};
+  if (x.cpnl != null) o.cpnl = x.cpnl;
+  if (per === 1){ if (x.roi != null){ o.roi = x.roi; o.pnl = START_BAL * x.roi / 100; } if (x.wr != null) o.wr = x.wr; if (x.mdd != null) o.mdd = x.mdd; }
+  return Object.assign({}, r, o);
+}
+function lstats1(l, per, mk){
   const sx = per >= 3 && window.SIM && SIM.stats(l.id, per);
   if (per >= 3 && !sx){ const b = lstats(l, 2, mk), roi = b.roi + priorOf(l, per, b.roi); return Object.assign({}, b, {roi, pnl: START_BAL * roi / 100, cpnl: pnlOfAum(b.aum, roi), mdd: b.mdd * (per === 3 ? 1.12 : 1.3)}); }
   const s = lstats0(l, per, mk), aum = l.aum * (mk === "spot" ? .6 : 1), p = modelProf(mById(l.mid) || {id: l.mid}), floor = (l.bin ? p.bmdd : p.mdd) * [.4, .75, 1, 1.12, 1.3][per];
@@ -408,6 +426,11 @@ function chartInto(el, pts, o){
 }
 /* ROI curve with time / PnL for the interactive chart (SPARK) */
 function curvePts(l, per, mk, n){
+  const pts = curvePts1(l, per, mk, n), x = AISO.get(l.id); if (per !== 1 || !x || x.roi == null || !pts || pts.length < 2) return pts;
+  const last = pts[pts.length - 1].roi, k = Math.abs(last) > .05 ? x.roi / last : 0, N = pts.length - 1;
+  return pts.map((p, i) => { const r = k ? p.roi * k : p.roi + x.roi * i / N; return Object.assign({}, p, {roi: r, pnl: START_BAL * r / 100}); });
+}
+function curvePts1(l, per, mk, n){
   const sp = window.SIM && SIM.series(l.id, per, n); if (sp) return sp;
   const v = curve(l, per, mk, n), now = Date.now(), st = per === 4 ? startOf(l) : now - PERD2[per] * DAYMS;
   return v.map((r, i) => ({t: st + (now - st) * i / (n - 1), roi: r, pnl: START_BAL * r / 100}));
@@ -419,6 +442,10 @@ function lstats0(l, per, mk){
   return {roi, pnl, wr: Math.min(96, l.wr + (mk === "spot" ? 3 : 0)), mdd: l.mdd * (mk === "spot" ? .55 : 1), aum: l.aum * (mk === "spot" ? .6 : 1), pay: l.pay, tpd: l.tpd};
 }
 function curve(l, per, mk, n){
+  const v = curve1(l, per, mk, n), x = AISO.get(l.id); if (per !== 1 || !x || x.roi == null || !v || v.length < 2) return v;
+  const last = v[v.length - 1], k = Math.abs(last) > .05 ? x.roi / last : 0, N = v.length - 1; return v.map((r, i) => k ? r * k : r + x.roi * i / N);
+}
+function curve1(l, per, mk, n){
   const sc0 = window.SIM && SIM.curve(l.id, per, n); if (sc0) return sc0;
   if (per >= 3){ const m = Math.max(2, Math.round(n * (per === 3 ? .5 : .66))), b90 = lstats(l, 2, mk).roi, prior = priorOf(l, per, b90), r = rngFor(l.id + "pc" + per), tail = curve(l, 2, mk, n - m + 1), out = []; let w = 0;
     for (let k = 0; k < m; k++){ w = w * .7 + (r() - .5) * Math.max(1, Math.abs(prior)) * .08; const x = k / m; out.push(prior * x + w * Math.sin(Math.PI * x)); }
@@ -833,13 +860,14 @@ function shareText(post){ const m = mById(post.mid); const t = `${m ? m.name : "
   if (navigator.share){ navigator.share({title: "Community", text: t, url}).catch(e => { if (!e || e.name !== "AbortError") U.copyText(t + " " + url, "Link copied"); }); } else U.copyText(t + " " + url, "Link copied"); }
 
 /* ---- v7.9: copiers + joined-age chips (tap = details popup) ---- */
-const chipsHtml = l => `<button type="button" class="ax-chip" data-jn="${l.id}" aria-label="Copiers, tap for details">${ic("users", 12, 1.7)}<span class="num" data-k="cn">${fmt(l.f, 0)}</span></button><button type="button" class="ax-chip" data-jn="${l.id}" aria-label="Joined, tap for details">${ic("clock", 12, 1.7)}<span class="num" data-k="age">${joinAge()}</span></button>`;
+const chipsHtml = l => `<button type="button" class="ax-chip" data-jn="${l.id}" aria-label="Copiers, tap for details">${ic("users", 12, 1.7)}<span class="num" data-k="cn">${fmt(l.f, 0)}</span></button><button type="button" class="ax-chip" data-jn="${l.id}" aria-label="Joined, tap for details">${ic("clock", 12, 1.7)}<span class="num" data-k="age">${ageOf(l.id)}</span></button>`;
 function joinPopup(lid){
   const l = leadById(lid); if (!l) return;
-  const rows = [["Joined", new Date(AI_JOIN).toLocaleString("en-US", {month: "short", day: "numeric", year: "numeric", hour: "2-digit", minute: "2-digit", hour12: false})], ["Age", joinAge()], ["Copiers", fmt(l.f, 0)], ["AUM", "$" + compact(l.aum)]];
+  const rows = [["Joined", new Date(AI_JOIN).toLocaleString("en-US", {month: "short", day: "numeric", year: "numeric", hour: "2-digit", minute: "2-digit", hour12: false})], ["Age", ageOf(l.id)], ["Copiers", fmt(l.f, 0)], ["AUM", "$" + compact(l.aum)]];
   showTip(l.name + " details", `<div class="ax-jp">${rows.map(([a, b]) => `<div><span>${a}</span><b class="num">${b}</b></div>`).join("")}</div><p class="ax-tp" style="margin:10px 0 0">All AI traders joined together. Age is shown as months, days and hours.</p>`);
 }
-window.AIM.joinPopup = joinPopup; window.AIM.joinAge = joinAge;
+AISO.autoOf = id => { const l = leadById(id); if (!l) return null; return AISO.auto(() => { const s = lstats(l, 1, "futures"); return {days: (Date.now() - AI_JOIN) / DAYMS, roi: s.roi, wr: s.wr, mdd: s.mdd, copiers: l.f, aum: s.aum, cpnl: s.cpnl}; }); };
+window.AIM.joinPopup = joinPopup; window.AIM.joinAge = joinAge; window.AIM.ageOf = ageOf;
 window.AIM.copyGo = id => { try { sessionStorage.setItem("nt_copy_go", id); } catch {} location.hash = "#/copy/" + id; };
 window.AIM.mockGo = id => { try { sessionStorage.setItem("nt_mock_go", id); } catch {} location.hash = "#/copy/" + id; };
 /* ---- v7.9: "View Live Futures" popup: the AI trader's position live, with a Trade button ---- */
@@ -1320,7 +1348,7 @@ Pages.copy = (params) => {
     const show = () => { stopCar(); closeLiveChart(); r.classList.toggle("ax-how-on", view === "how"); nav(); view === "my" ? renderMy() : view === "say" ? renderSay() : view === "how" ? renderHow() : renderPlaza(); };
     function liveList(){ if (view !== "plaza") return; const mk = mkOf();
       r.querySelectorAll(".ax-lc").forEach(el => { const l = leadById(el.dataset.ld); if (!l) return; const s = lstats(l, lp, mk), cells = cellsOf(l, s, mk), set = (k, v, c) => { const n = el.querySelector(`[data-k="${k}"]`); if (n){ if (n.textContent !== v) n.textContent = v; if (c != null) n.className = n.className.replace(/\b(up|down)\b/g, "").trim() + " " + c; } };
-        set("roi", sgnPct(s.roi), cls(s.roi)); set("pnl", sgU(s.pnl), cls(s.pnl)); set("cn", fmt(l.f, 0)); set("age", joinAge()); cells.forEach(([a, b, c], i) => { set("s" + i, b, c); set("sl" + i, a); });
+        set("roi", sgnPct(s.roi), cls(s.roi)); set("pnl", sgU(s.pnl), cls(s.pnl)); set("cn", fmt(l.f, 0)); set("age", ageOf(l.id)); cells.forEach(([a, b, c], i) => { set("s" + i, b, c); set("sl" + i, a); });
         spkOf(el.querySelector('[data-k="spk"]'), l, mk); }); }
     /* ---- trader detail + copy settings ---- */
     function detail(l, mk, focus, mock, screen){

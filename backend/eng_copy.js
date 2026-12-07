@@ -3,7 +3,7 @@
    A copier (cp_pos row, v.pe = 1) mirrors every NEW leader trade with a fixed ratio of its own equity. Results come from live prices only.
    Old curve copies (no pe flag) keep working: state / stop / edit are handed to the old handlers of backend/eng_more.js until they are stopped. */
 import {prices} from "./prices.js";
-import {gcfg} from "./eng_more.js";
+import {gcfg, gcfgClear} from "./eng_more.js";
 
 const FEE = .0001, MIN = 6e4, DAY = 864e5, WEEK = 7 * DAY, WEEK0 = Date.UTC(2026, 0, 5);   /* Monday 00:00 UTC */
 const MAX_OPEN_L = 4, MAX_OPEN_C = 10, MAX_COPIES = 5, MIN_AMT = 10, MAX_AMT = 100000;
@@ -36,7 +36,8 @@ async function tables(db){
     db.prepare("CREATE TABLE IF NOT EXISTS cp_pos (id TEXT PRIMARY KEY, uid TEXT NOT NULL, st INTEGER NOT NULL DEFAULT 0, v TEXT NOT NULL, t INTEGER NOT NULL)"),
     db.prepare("CREATE INDEX IF NOT EXISTS cp_pos_uid ON cp_pos(uid, st, t)"),
     db.prepare("CREATE TABLE IF NOT EXISTS cl_pos (id TEXT PRIMARY KEY, lid TEXT NOT NULL, sym TEXT NOT NULL, long INTEGER NOT NULL, lev INTEGER NOT NULL, entry REAL NOT NULL, frac REAL NOT NULL, tp REAL NOT NULL, sl REAL NOT NULL, t INTEGER NOT NULL, maxT INTEGER NOT NULL, st INTEGER NOT NULL DEFAULT 0, exit REAL, ct INTEGER, ret REAL, why TEXT)"),
-    db.prepare("CREATE INDEX IF NOT EXISTS cl_pos_lid ON cl_pos(lid, st, t)")]);
+    db.prepare("CREATE INDEX IF NOT EXISTS cl_pos_lid ON cl_pos(lid, st, t)"),
+    db.prepare("CREATE TABLE IF NOT EXISTS ai_stats (lid TEXT PRIMARY KEY, pnl REAL NOT NULL DEFAULT 0, peak REAL NOT NULL DEFAULT 0, dd REAL NOT NULL DEFAULT 0, n INTEGER NOT NULL DEFAULT 0, wins INTEGER NOT NULL DEFAULT 0, copiers REAL NOT NULL DEFAULT 0, aum REAL NOT NULL DEFAULT 0, cpnl REAL NOT NULL DEFAULT 0)")]);
   TB = true;
 }
 const peLike = '%"pe":1%', lidLike = lid => `%"lid":"${lid}"%`;
@@ -45,6 +46,39 @@ const peLike = '%"pe":1%', lidLike = lid => `%"lid":"${lid}"%`;
 async function shareOf(db){
   const c = await gcfg(db, "nt_admin"); let s = c && c.copy && c.copy.share; s = s == null || s === "" ? 10 : +s;
   return isFinite(s) ? Math.max(0, Math.min(50, s)) : 10;
+}
+
+/* ================= v8.9 admin-set AI trader stats =================
+   Admin saves starting values per AI trader (gcfg nt_aistats: {lid: {t0, days, roi, wr, mdd, copiers, aum, cpnl}}; an empty field = automatic).
+   From that moment the server records real activity into ai_stats (leader trade results -> PnL %, win rate, drawdown; copy start / stop / change ->
+   copiers and AUM; copier realized profit -> copiers' profit) and shows start value + recorded. Duration keeps counting from the save time. */
+const STAT_F = {days: [0, 36500], roi: [-99, 100000], wr: [0, 100], mdd: [0, 100], copiers: [0, 1e7], aum: [0, 1e12], cpnl: [-1e12, 1e12]};
+const BASE_TRADES = 100;   /* the starting win rate counts like this many past trades */
+async function rec(db, lid, d){
+  try {
+    const c = await gcfg(db, "nt_aistats"); if (!c || !c[lid] || !c[lid].t0) return;
+    const pnl = +d.pnl || 0, n = d.n | 0, w = d.wins | 0, cp = +d.copiers || 0, au = +d.aum || 0, cn = +d.cpnl || 0;
+    await db.prepare("INSERT OR IGNORE INTO ai_stats (lid) VALUES (?)").bind(lid).run();
+    await db.prepare("UPDATE ai_stats SET peak = MAX(peak, pnl + ?1), dd = MAX(dd, MAX(peak, pnl + ?1) - (pnl + ?1)), pnl = pnl + ?1, n = n + ?2, wins = wins + ?3, copiers = copiers + ?4, aum = aum + ?5, cpnl = cpnl + ?6 WHERE lid = ?7")
+      .bind(pnl, n, w, cp, au, cn, lid).run();
+  } catch (e) { console.log("ai stats rec", e && e.message); }
+}
+async function liveStats(db){
+  await tables(db); const c = await gcfg(db, "nt_aistats"), out = {}, t = now();
+  const acc = new Map((await db.prepare("SELECT * FROM ai_stats").all()).results.map(r => [r.lid, r]));
+  for (const [lid, b] of Object.entries(c || {})){
+    if (!LEADERS[lid] || !b || !b.t0) continue; const a = acc.get(lid) || {pnl: 0, dd: 0, n: 0, wins: 0, copiers: 0, aum: 0, cpnl: 0}, o = {since: b.t0};
+    if (b.days != null) o.days = +(b.days + (t - b.t0) / DAY).toFixed(4);
+    if (b.roi != null) o.roi = +(b.roi + a.pnl).toFixed(4);
+    if (b.wr != null) o.wr = +((b.wr * BASE_TRADES + a.wins * 100) / (BASE_TRADES + a.n)).toFixed(3);
+    if (b.mdd != null) o.mdd = +Math.min(100, Math.max(b.mdd, a.dd)).toFixed(3);
+    if (b.copiers != null) o.copiers = Math.max(0, Math.round(b.copiers + a.copiers));
+    if (b.aum != null) o.aum = r2(Math.max(0, b.aum + a.aum));
+    if (b.cpnl != null) o.cpnl = r2(b.cpnl + a.cpnl);
+    o.rec = {trades: a.n, pnl: +(+a.pnl).toFixed(4)};
+    out[lid] = o;
+  }
+  return out;
 }
 
 /* ---------------- position math ---------------- */
@@ -84,7 +118,7 @@ async function mutate(db, id, uid, fn, row){
     if (!row) return null;
     const r = await fn(P(row.v, {}), row); if (!r) return {skip: true};
     const nv = JSON.stringify(r.v), up = await db.prepare("UPDATE cp_pos SET v = ? WHERE id = ? AND st = 0 AND v = ?").bind(nv, row.id, row.v).run();
-    if (up.meta.changes) return {v: r.v, out: r.out, raw: nv};
+    if (up.meta.changes){ const dr = (+r.v.realized || 0) - (+P(row.v, {}).realized || 0); if (r.v.lid && Math.abs(dr) > 1e-9) await rec(db, r.v.lid, {cpnl: dr}); return {v: r.v, out: r.out, raw: nv}; }
     row = null;
   }
   return null;
@@ -93,7 +127,8 @@ async function mutate(db, id, uid, fn, row){
 /* ================= leaders (server-side AI traders) ================= */
 async function closeLeader(db, p, exit, why, t){
   const d = p.long ? 1 : -1, ret = r6(p.lev * ((exit / p.entry - 1) * d) - p.lev * FEE);
-  await db.prepare("UPDATE cl_pos SET st = 1, exit = ?, ct = ?, ret = ?, why = ? WHERE id = ? AND st = 0").bind(exit, t, ret, why, p.id).run();
+  const u = await db.prepare("UPDATE cl_pos SET st = 1, exit = ?, ct = ?, ret = ?, why = ? WHERE id = ? AND st = 0").bind(exit, t, ret, why, p.id).run();
+  if (u.meta.changes) await rec(db, p.lid, {pnl: ret * p.frac * 100, n: 1, wins: ret > 0 ? 1 : 0});   /* portfolio return of the trade = return on margin x share of equity used */
 }
 async function mirror(env, pxc, pos){
   const db = env.DB, E = X.E;
@@ -146,6 +181,7 @@ async function stopPe(env, pxc, uid, id, reason, strict = true){
   for (let i = 0; i < 3; i++){
     const row = await db.prepare("SELECT v FROM cp_pos WHERE id = ? AND uid = ? AND st = 0").bind(id, uid).first(); if (!row) return null;
     const v = P(row.v, {}), t = now(), share = await shareOf(db);
+    const re0 = +v.realized || 0;
     for (let j = v.open.length - 1; j >= 0; j--){
       const q = await pxc.px(v.open[j].sym), px = q && q.price > 0 ? q.price : null;
       if (px == null){ if (strict) throw new E("Prices are temporarily unavailable. Please try again.", 503); return null; }
@@ -159,6 +195,7 @@ async function stopPe(env, pxc, uid, id, reason, strict = true){
     const ok = await X.atomicMove(db, db.prepare("UPDATE cp_pos SET st = 1, v = ?, t = ? WHERE id = ? AND uid = ? AND st = 0 AND v = ?").bind(JSON.stringify(h), t, id, uid, row.v),
       [{uid, w: "futures", amt: val, kind: "copy", ref: id, note: `Copy closed · ${String(v.name).slice(0, 30)}`}]);
     if (!ok) continue;
+    await rec(db, v.lid, {copiers: -1, aum: -v.inv, cpnl: (+v.realized || 0) - re0});
     if (fee > 0 && X.recordActivity) try { await X.recordActivity(db, uid, "copy", 0, fee, 0, 0); } catch {}
     try { await X.notify(db, uid, "Copy trading closed", `${v.name}: ${h.pnl >= 0 ? "+" : ""}${r2(h.pnl)} USDT${why !== "Manual" ? " (" + why + ")" : ""}`, h.pnl >= 0 ? "ok" : "bad", "#/copy/my"); } catch {}
     return h;
@@ -213,7 +250,7 @@ export async function cron(env, ctx, minute){
   if (minute === 41) try { await env.DB.prepare("DELETE FROM cl_pos WHERE st = 1 AND ct < ?").bind(now() - 14 * DAY).run(); } catch {}
 }
 export const COPY_TEST = {
-  leaderTick, copyTick, tables,
+  leaderTick, copyTick, tables, liveStats,
   /* force a leader trade: open(env, lid, sym, long, lev, entry, frac, tp, sl, t?, maxT?) -> mirrors it to the copiers like the cron does */
   async open(env, lid, sym, long, lev, entry, frac, tp, sl, t = now(), maxT = t + 6 * 36e5){
     await tables(env.DB); const id = lid + ":T" + uid6();
@@ -262,6 +299,7 @@ export function routes(R, ctx){
       if (await db.prepare("SELECT 1 x FROM cp_pos WHERE uid = ? AND st = 0 AND v LIKE ?").bind(me.id, lidLike(lid)).first()) throw new E("You are already copying this AI trader. Change the amount from My copying.");
       throw new E(`You can copy up to ${MAX_COPIES} AI traders at a time.`);
     }
+    await rec(db, lid, {copiers: 1, aum: amt});
     try { await ctx.notify(db, me.id, "Copy trading started", `Copying ${v.name} with ${amt} USDT`, "ok", "#/copy/my"); } catch {}
     return Object.assign(await stateOf(db, env, me.id), {copy: id});
   };
@@ -364,6 +402,7 @@ export function routes(R, ctx){
       let ok; try { ok = await atomicMove(db, stmt, [mv]); } catch (e) { if (/Insufficient/i.test(e.message || "")) throw new E("Not enough balance in your Futures wallet."); throw e; }
       if (!ok){ if (sig) throw new E("Your copy changed. Please review the numbers again and confirm.", 409); continue; }
       if (c.feeRaw > 0 && ctx.recordActivity) try { await ctx.recordActivity(db, me.id, "copy", 0, c.feeRaw, 0, 0); } catch {}
+      await rec(db, v.lid, {aum: delta, cpnl: delta < 0 ? c.realizedRaw : 0});
       const done = delta > 0 ? {debit: c.debit} : {realized: c.realized, fee: c.fee, payout: r2(c.payout)};
       try { await ctx.notify(db, me.id, delta > 0 ? "Copy amount increased" : "Copy amount reduced", delta > 0 ? `${v.name}: +${c.debit} USDT added` : `${v.name}: ${r2(c.payout)} USDT paid to your Futures wallet`, "ok", "#/copy/my"); } catch {}
       return Object.assign(await stateOf(db, env, me.id), {done});
@@ -381,6 +420,28 @@ export function routes(R, ctx){
       out.push({id: lid, name: L.name, ini: iniOf(L.name), open, closed: cl.map(p => ({sym: p.sym, long: !!p.long, lev: p.lev, entry: p.entry, exit: p.exit, ret: p.ret, t: p.t, ct: p.ct}))});
     }
     return {leaders: out, now: now()};
+  };
+
+  /* ---- v8.9 AI trader stats: everyone reads the live numbers, the admin sets the start values ---- */
+  R["copy/stats"] = async ({db}) => ({stats: await liveStats(db), now: now()});
+  const adm = me => { if (me.role !== "admin") throw new E("Not allowed", 403); };
+  const cfgSave = async (db, c) => { await db.prepare("INSERT OR REPLACE INTO gcfg (k, v, t) VALUES ('nt_aistats', ?, ?)").bind(JSON.stringify(c), now()).run(); gcfgClear("nt_aistats"); };
+  R["admin/aistats/get"] = async ({db, me}) => { adm(me); const c = await gcfg(db, "nt_aistats"); return {cfg: c || {}, live: await liveStats(db), leaders: Object.entries(LEADERS).map(([id, L]) => ({id, name: L.name})), now: now()}; };
+  R["admin/aistats/save"] = async ({db, body, me}) => {
+    adm(me); await tables(db); const lid = String(body.lid || ""); if (!LEADERS[lid]) throw new E("AI trader not found");
+    const v = body.vals && typeof body.vals === "object" ? body.vals : {}, b = {t0: now()}; let any = false;
+    for (const [k, [lo, hi]] of Object.entries(STAT_F)){
+      const raw = v[k]; if (raw == null || raw === "") continue; const x = +raw;
+      if (!isFinite(x) || x < lo || x > hi) throw new E(`${k} must be between ${lo} and ${hi}`); b[k] = k === "copiers" ? Math.round(x) : x; any = true;
+    }
+    if (!any) throw new E("Enter at least one value, or use Reset to automatic.");
+    const c = Object.assign({}, await gcfg(db, "nt_aistats")); c[lid] = b; await cfgSave(db, c);
+    await db.prepare("DELETE FROM ai_stats WHERE lid = ?").bind(lid).run();   /* recording starts from zero at the save time */
+    return {cfg: c, live: await liveStats(db)};
+  };
+  R["admin/aistats/reset"] = async ({db, body, me}) => {
+    adm(me); await tables(db); const lid = String(body.lid || ""), c = Object.assign({}, await gcfg(db, "nt_aistats")); delete c[lid]; await cfgSave(db, c);
+    await db.prepare("DELETE FROM ai_stats WHERE lid = ?").bind(lid).run(); return {cfg: c, live: await liveStats(db)};
   };
 
   /* admin: active position-engine copies, money invested, profit share collected */

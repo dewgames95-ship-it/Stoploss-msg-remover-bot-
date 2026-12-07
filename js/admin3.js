@@ -357,7 +357,28 @@ const gameForm = () => { const a = A.adminSettings().racer, W = [10, 20, 30, 40,
 const copyForm = () => { const c = A.adminSettings().copy || {}, sh = c.share == null || c.share === "" ? 10 : c.share;
   return `<div class="a2-kpis c3" id="a3cs">${kpi("Active copies", "…", "users")}${kpi("Invested (USDT)", "…", "wallet")}${kpi("Profit share earned", "…", "chart")}</div>
     <p class="a2-hint">Profit share is taken weekly from new profit only (high-water mark), and when a user reduces or stops a copy. 0 = no fee. Applies to Real copies.</p>
-    ${field("Profit share %", "a3cp", sh, {min:0, step:"any"})}<button class="a2-b pri" id="a3scp">Save AI Copy settings</button>`; };
+    ${field("Profit share %", "a3cp", sh, {min:0, step:"any"})}<button class="a2-b pri" id="a3scp">Save AI Copy settings</button>
+    <div class="a2-lbl" style="margin-top:18px">${I("pulse", 16)} AI trader stats</div>
+    <p class="a2-hint">Set what each AI trader shows on its card. Saved values become the starting point and then keep recording from real activity: new trade results move PnL %, win rate and drawdown, copiers starting or stopping move Copiers and AUM, copier profits add up, and the running days keep counting. Empty field = automatic. Same numbers for Demo and Real users.</p>
+    <div id="a3as"><p class="a2-hint">Loading…</p></div>`; };
+const AS_F = [["days", "Running days", "1"], ["roi", "PnL % (30D ROI)", "any"], ["wr", "Win rate %", "any"], ["mdd", "Max drawdown %", "any"], ["copiers", "Copiers", "1"], ["aum", "AUM (USDT)", "any"], ["cpnl", "Copiers' total profit (USDT)", "any"]];
+const asNum = (k, v) => v == null ? "" : k === "copiers" ? Math.round(v).toLocaleString("en-US") : k === "days" ? (+v).toFixed(1) : (+v).toLocaleString("en-US", {maximumFractionDigits: 2});
+function asDraw(box, j){
+  const cfg = j.cfg || {}, live = j.live || {};
+  box.innerHTML = (j.leaders || []).map(L => { const b = cfg[L.id], lv = live[L.id], auto = (window.AISO && AISO.autoOf && AISO.autoOf(L.id)) || {};
+    const logo = window.AIM && AIM.logoFor ? AIM.logoFor(L.id, 34) : "";
+    const liveLine = lv ? AS_F.filter(([k]) => lv[k] != null).map(([k, l]) => `<span>${l.replace(/ \(.*\)/, "")} <b class="num">${asNum(k, lv[k])}</b></span>`).join("") + `<span>Trades recorded <b class="num">${(lv.rec && lv.rec.trades) || 0}</b></span>` : `<span>Automatic numbers (nothing saved)</span>`;
+    return `<div class="a2-pw a3as" data-lid="${L.id}"><div class="a3as-h">${logo}<b>${L.name}</b><em class="${b ? "on" : ""}">${b ? "Admin set" : "Automatic"}</em></div>
+      <div class="a3as-l">${liveLine}</div>
+      <div class="a2-g2">${AS_F.map(([k, l, st]) => field(l, `a3as_${L.id}_${k}`, b && b[k] != null ? b[k] : "", {min: k === "roi" || k === "cpnl" ? undefined : 0, step: st, ph: auto[k] != null ? "Auto " + asNum(k, auto[k]) : "Auto"})).join("")}</div>
+      <div class="a2-btns"><button class="a2-b pri" data-as="save">${I("check", 16)} Save</button><button class="a2-b" data-as="reset">${I("undo", 16)} Reset to auto</button></div></div>`; }).join("");
+  box.querySelectorAll(".a3as").forEach(card => { const lid = card.dataset.lid;
+    const done = (m, jj) => { toast(m, "ok"); if (window.AISO){ AISO.t = 0; AISO.load(); } asDraw(box, Object.assign({}, j, {cfg: jj.cfg, live: jj.live})); };
+    card.querySelector('[data-as="save"]').onclick = () => { const vals = {}; for (const [k] of AS_F){ const raw = card.querySelector(`#a3as_${lid}_${k}`).value.trim(); if (raw !== "") vals[k] = +raw; }
+      if (!Object.keys(vals).length) return toast("Enter at least one value, or use Reset to automatic", "bad");
+      Cloud.call("admin/aistats/save", {lid, vals}).then(r => done("Saved. The numbers now keep recording from here.", r)).catch(e => toast((e && e.message) || "Could not save", "bad")); };
+    card.querySelector('[data-as="reset"]').onclick = () => Cloud.call("admin/aistats/reset", {lid}).then(r => done("Back to automatic numbers", r)).catch(e => toast((e && e.message) || "Could not reset", "bad")); });
+}
 /* v8.7 Earn rates: % per year for every Earn product (nt_admin.earn.apr[coin][0 = Flexible | 30 | 60 | 90 | 120]); the server uses the same values for Real */
 const earnForm = () => { const U_ = window.EarnUI; if (!U_) return `<p class="a2-hint">Open the Earn page once to load the rates.</p>`;
   const T = [0, ...U_.terms], nm = d => d ? d + "D Locked" : "Flexible";
@@ -395,6 +416,7 @@ function bindSettings(box){
       if (bad) return toast("APR for " + bad + " must be 0-500%", "bad");
       A.saveAdmin({...cur(), earn:{...(cur().earn || {}), apr}}); toast("Earn rates saved", "ok"); };
     const rs = q("#a3rea"); if (rs) rs.onclick = () => { const o = {...cur()}; if (o.earn){ o.earn = {...o.earn}; delete o.earn.apr; } A.saveAdmin(o); U_.coins.forEach(c => [0, ...U_.terms].forEach(d => { const i = q("#a3ea_" + c + "_" + d); if (i) i.value = +(U_.defApr(c, d) * 100).toFixed(2); })); toast("Earn rates reset to defaults", "ok"); }; }
+  const asb = q("#a3as"); if (asb){ if (window.Cloud && Cloud.on && Cloud.call) Cloud.call("admin/aistats/get", {}).then(j => { if (asb.isConnected && j) asDraw(asb, j); }).catch(() => { if (asb.isConnected) asb.innerHTML = `<p class="a2-hint">Could not load. AI trader stats need the server.</p>`; }); else asb.innerHTML = `<p class="a2-hint">AI trader stats need the server (Cloudflare).</p>`; }
   const scp = q("#a3scp"); if (scp) scp.onclick = () => { const v = parseFloat(q("#a3cp").value); if (!(v >= 0 && v <= 50)) return toast("Profit share must be 0-50%", "bad");
     A.saveAdmin({...cur(), copy:{...(cur().copy || {}), share:v}}); toast("AI Copy settings saved", "ok"); };
   const sp = q("#a3sp"); if (sp) sp.onclick = () => { const mx = parseFloat(q("#a3pm").value), fee = parseFloat(q("#a3pf").value); if (!(mx >= 1)) return toast("Max bet must be at least 1", "bad"); if (!(fee >= 0 && fee <= 50)) return toast("Fee must be 0-50%", "bad");

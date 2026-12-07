@@ -294,3 +294,7 @@ kbd{font:600 11px/1 ui-monospace,Menlo,monospace;padding:3px 6px;border-radius:5
 .a2-dhelp{width:100%;text-align:left;border:0;background:var(--a2-soft);border-radius:12px;margin-bottom:8px;font:inherit;color:inherit;cursor:pointer}
 .a2-pdw .a2-dbtns{display:flex;flex-direction:column;gap:8px;margin-top:14px}.a2-pdw .a2-dbtns .a2-b{height:42px;width:100%;justify-content:center}
 #rpRg.a2-chips,#rpXt.a2-chips{flex-wrap:wrap;overflow:visible}#rpRg .a2-chip,#rpXt .a2-chip{flex:0 0 auto}
+
+.a3as-h{display:flex;align-items:center;gap:10px;margin-bottom:6px}.a3as-h b{font-size:15px}.a3as-h em{margin-left:auto;font-style:normal;font-size:11px;font-weight:600;padding:3px 8px;border-radius:99px;background:var(--input);color:var(--muted)}.a3as-h em.on{background:var(--up-bg);color:var(--up)}
+.a3as-l{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:12px;color:var(--muted);margin-bottom:8px}.a3as-l b{color:var(--text);font-weight:600}
+.a3as .a2-f input::placeholder{font-size:12px}

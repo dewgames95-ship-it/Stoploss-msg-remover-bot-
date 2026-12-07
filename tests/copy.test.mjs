@@ -181,6 +181,56 @@ await mk("u8", "user", 0);
 /* ---------- admin list ---------- */
 { await mk("u9"); await go("copy/start", {lid: "p_gpt", amt: 500}, "u9"); const a = await go("admin/copy/list", {}, "ra"); ok(a.active === 1 && a.invested === 500 && a.fees > 0, "admin/copy/list " + JSON.stringify(a));
   ok(await fails(() => go("admin/copy/list", {}, "u9"), /Not allowed/), "admin list refused for users"); }
+/* ---------- v8.9 admin-set AI trader stats: set -> shown -> recording forward ---------- */
+{ await DB.prepare("DELETE FROM cl_pos").run(); await DB.prepare("DELETE FROM cp_pos").run(); await DB.prepare("DELETE FROM ai_stats").run();
+  for (const [s, p] of [["BTCUSDT", 100], ["ETHUSDT", 50]]) await setPx(s, p);
+  ok(await fails(() => go("admin/aistats/save", {lid: "p_gpt", vals: {roi: 5}}, "u1"), /Not allowed/), "aistats save refused for users");
+  ok(await fails(() => go("admin/aistats/save", {lid: "p_nope", vals: {roi: 5}}, "ra"), /not found/), "aistats unknown trader");
+  ok(await fails(() => go("admin/aistats/save", {lid: "p_gpt", vals: {wr: 150}}, "ra"), /between/), "aistats range check");
+  ok(await fails(() => go("admin/aistats/save", {lid: "p_gpt", vals: {}}, "ra"), /at least one/), "aistats empty refused");
+  ok(Object.keys((await go("copy/stats", {}, "u1")).stats).length === 0, "no stats = automatic (empty)");
+  const t0 = Date.now();
+  await go("admin/aistats/save", {lid: "p_gpt", vals: {days: 100, roi: 20, wr: 60, mdd: 5, copiers: 500, aum: 100000, cpnl: 5000}}, "ra");
+  let g = (await go("copy/stats", {}, "u1")).stats.p_gpt;
+  ok(g && near(g.roi, 20) && near(g.wr, 60) && near(g.mdd, 5) && g.copiers === 500 && near(g.aum, 100000) && near(g.cpnl, 5000) && g.days >= 100 && g.days < 100.01, "saved values shown to every user " + JSON.stringify(g));
+  ok(!(await go("copy/stats", {}, "u9")).stats.p_grok, "other traders untouched");
+  /* a copier starts: copiers +1, AUM +amt */
+  await mk("s1"); const cs = (await go("copy/start", {lid: "p_gpt", amt: 1000}, "s1")).copy;
+  g = (await go("copy/stats", {}, "u1")).stats.p_gpt; ok(g.copiers === 501 && near(g.aum, 101000), "copier start recorded " + g.copiers + " " + g.aum);
+  /* leader wins a trade (10 percent of equity, 10x, +10 percent move): portfolio +9.99 percent (ret x frac) */
+  const pid = await COPY_TEST.open(env, "p_gpt", "BTCUSDT", true, 10, 100, 0.1, 110, 50);
+  await setPx("BTCUSDT", 110); await COPY_TEST.leaderTick(env, Date.now(), {noOpen: true}); await COPY_TEST.copyTick(env);
+  g = (await go("copy/stats", {}, "u1")).stats.p_gpt;
+  ok(near(g.roi, 20 + (10 * .1 - 10 * .0001) * .1 * 100, 1e-3) && g.rec.trades === 1, "leader win added to PnL % " + g.roi);
+  ok(near(g.wr, (60 * 100 + 100) / 101, 1e-2), "win rate recorded " + g.wr);
+  ok(near(g.cpnl, 5000 + 99.9, 1e-2), "copier profit added " + g.cpnl);
+  /* leader loses a trade: PnL % falls, drawdown grows only past the saved 5 */
+  await setPx("BTCUSDT", 100); await COPY_TEST.open(env, "p_gpt", "BTCUSDT", true, 10, 100, 0.25, 150, 90);
+  await setPx("BTCUSDT", 90); await COPY_TEST.leaderTick(env, Date.now(), {noOpen: true});
+  g = (await go("copy/stats", {}, "u1")).stats.p_gpt;
+  ok(g.rec.trades === 2 && near(g.roi, 20 + 9.99 - 25, 0.1) && g.mdd > 20, "loss recorded: roi " + g.roi + ", drawdown " + g.mdd);
+  ok(g.mdd >= 5 && g.wr < 60 + 1, "mdd never below saved, win rate drops " + g.wr);
+  /* copier stops: copiers -1, AUM -invested, real profit stays in copiers' profit */
+  const before = (await go("copy/stats", {}, "u1")).stats.p_gpt, r = await go("copy/stop", {id: cs}, "s1");
+  g = (await go("copy/stats", {}, "u1")).stats.p_gpt; ok(g.copiers === 500 && near(g.aum, before.aum - 1000), "copier stop recorded " + g.copiers + " " + g.aum);
+  /* reset to automatic */
+  await go("admin/aistats/reset", {lid: "p_gpt"}, "ra"); ok(!(await go("copy/stats", {}, "u1")).stats.p_gpt && !(await DB.prepare("SELECT 1 x FROM ai_stats WHERE lid = 'p_gpt'").first()), "reset to automatic clears stats and recording");
+  /* saving again restarts recording from zero */
+  await go("admin/aistats/save", {lid: "p_gpt", vals: {roi: 3}}, "ra"); g = (await go("copy/stats", {}, "u1")).stats.p_gpt; ok(near(g.roi, 3) && g.days == null && g.copiers == null && g.rec.trades === 0, "re-save starts at the new values " + JSON.stringify(g));
+  const lst = await go("admin/aistats/get", {}, "ra"); ok(lst.leaders.length === 5 && lst.cfg.p_gpt && near(lst.cfg.p_gpt.roi, 3) && lst.cfg.p_gpt.t0 >= t0, "admin get");
+  await go("admin/aistats/reset", {lid: "p_gpt"}, "ra"); }
+
+/* ---------- Real account money flow: start takes real USDT, result is decided by the server and paid back on stop ---------- */
+{ await mk("m1", "user", 2000); await setPx("BTCUSDT", 100); await DB.prepare("DELETE FROM cl_pos").run();
+  const w0 = await bal("m1"); const id = (await go("copy/start", {lid: "p_claude", amt: 500}, "m1")).copy;
+  ok(near(await bal("m1"), w0 - 500), "start takes 500 real USDT from the wallet");
+  await COPY_TEST.open(env, "p_claude", "BTCUSDT", true, 10, 100, 0.2, 200, 50); await setPx("BTCUSDT", 105);
+  /* a client-sent pnl / val is ignored: the server uses live prices only */
+  const stop = await go("copy/stop", {id, reason: "Manual", pnl: 99999, val: 99999, equity: 99999}, "m1"), h = stop.closed;
+  const want = 500 + 100 * 10 * .05 - 100 * 10 * .0001, fee = (want - 500) * .2;   /* profit share was set to 20 percent earlier in this file */
+  ok(near(h.val, want - fee, .02) && near(await bal("m1"), w0 - 500 + h.val, 1e-6), "stop pays server result " + h.val + " (client pnl ignored)");
+  ok(h.pnl > 0 && (await go("copy/state", {}, "m1")).active.length === 0 && (await go("copy/state", {}, "m1")).history.some(x => x.id === id), "copy moved to history");
+  await ledgerOk("real flow"); await setPx("BTCUSDT", 100); }
 await ledgerOk("end");
 console.log(`copy tests: ${pass} passed, ${fail} failed`);
 await mf.dispose(); process.exit(fail ? 1 : 0);

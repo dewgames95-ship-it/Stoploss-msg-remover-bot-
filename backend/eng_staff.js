@@ -66,7 +66,7 @@ const PERM_OF = {
   "admin/racer": ["trading"], "admin/wdctl": ["users_view", "users_edit"]
 };
 /* prefixes are checked in this order */
-const PERM_PREFIX = [["admin/kyc/", ["kyc"]], ["admin/support/", ["support"]], ["admin/report/segments", ["users_view"]], ["admin/report/", ["finance_view"]], ["admin/bcast/", ["content"]]];
+const PERM_PREFIX = [["admin/kyc/", ["kyc"]], ["admin/support/", ["support"]], ["admin/report/segments", ["users_view"]], ["admin/report/", ["finance_view"]], ["admin/bcast/", ["content"]], ["admin/aistats/", ["trading"]]];
 const AWARE = new Set(["sync/pull", "sync/push", "auth/me", "admin/code"]);   /* these routes know about team members themselves */
 
 /* gate(path, body, me) -> {deny} | {as: "admin" | "user", mask}
