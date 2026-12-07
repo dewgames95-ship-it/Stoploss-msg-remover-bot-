@@ -224,10 +224,10 @@ const rowOf = (k, x) => k === "err"
   ? `<div class="a4-ref"><div class="a4-m"><b>${esc(x.email || x.uid)}</b><small>${esc((window.SEC_KIND || {})[x.kind] || x.kind)} · ${window.FLAG_OF ? FLAG_OF(x.cc) : ""} ${esc(window.PLACE_OF ? PLACE_OF(x) : x.cc || "")} · <span style="user-select:all">${esc(x.ip || "")}</span> · ${esc(fdt(x.t))}</small></div></div>`
   : `<div class="a4-ref"><div class="a4-m"><b>${esc(x.path)}</b> ${pill(x.email || x.uid)}<small style="word-break:break-all">${esc(short(x.info))} · ${esc(x.ip || "")} · ${esc(fdt(x.t))}</small></div></div>`;
 V.logs = () => ({title: "Logs", noMode: true, layout: "c2",
-  html: card(secH(I("inbox", 18), "Logs", "logs"), `<div class="chips" id="lgT" role="tablist">${TABS.map(([k, n], i) => `<button type="button" role="tab" data-k="${k}" class="${i ? "" : "on"}">${n}</button>`).join("")}</div><div id="lgL" style="margin-top:10px"><p class="a2-hint">Loading…</p></div><div class="a2-btns" id="lgB" hidden><button class="a2-b" id="lgC">Clear app errors</button></div>`, "s2"),
+  html: card(secH(I("inbox", 18), "Logs", "logs"), `<div class="chips" id="lgT" role="tablist">${TABS.map(([k, n], i) => `<button type="button" role="tab" data-k="${k}" class="${i ? "" : "on"}">${n}</button>`).join("")}</div><div id="lgL" style="margin-top:10px"><p class="a2-hint a2-ld">Loading…</p></div><div class="a2-btns" id="lgB" hidden><button class="a2-b" id="lgC">Clear app errors</button></div>`, "s2"),
   mount(r){
     const L = r.querySelector("#lgL"), B = r.querySelector("#lgB"); let cur = "audit";
-    const load = async () => { L.innerHTML = `<p class="a2-hint">Loading…</p>`; B.hidden = cur !== "err";
+    const load = async () => { L.innerHTML = `<p class="a2-hint a2-ld">Loading…</p>`; B.hidden = cur !== "err";
       if (cur === "deleted"){ try { const j = await Cloud.call("admin/deleted", {}), w = j.wait.map(x => `<a class="a4-ref" href="#/admin/user/${esc(x.id)}" style="text-decoration:none;color:inherit"><div class="a4-m"><b>${esc(x.name)} ${pill("Deletes " + fdt(x.delUntil), "warn")}</b><small style="user-select:all">${esc(x.email)}</small><small>Asked ${esc(fdt(x.delAt))} · joined ${esc(fdt(x.created))}</small></div></a>`).join(""),
           g = j.gone.map(x => { const d = x.data || {}, wl = Object.entries(d.wallets || {}).filter(([, v]) => v).map(([k, v]) => k + " " + (+v).toFixed(2)).join(", "), lg = (d.logins || [])[0];
             return `<div class="a4-ref"><div class="a4-m"><b>${esc(x.name)} ${pill("Deleted " + fdt(x.t))}</b><small style="user-select:all">${esc(x.email)} · ${esc(x.uid)}</small><small>Joined ${esc(fdt(x.created))}${d.ref ? " · referral " + esc(d.ref) : ""}${wl ? " · " + esc(wl) : " · balance 0"}</small>${lg ? `<small>Last login ${window.FLAG_OF ? FLAG_OF(lg.cc) : ""} ${esc(window.PLACE_OF ? PLACE_OF(lg) : lg.cc || "")} · IP <span style="user-select:all">${esc(lg.ip || "")}</span> · ${esc(fdt(lg.t))}</small>` : ""}<small>Data kept until ${esc(fdt(x.purge))}</small></div></div>`; }).join("");
@@ -244,7 +244,7 @@ const {field: fld, tog: tg} = X;
 if (vu) V.user = (...a) => {
   const p = vu(...a); if (!p || !p.html) return p;
   const id = String(a[0] || "");
-  p.html += `<section class="a2-card s2"><div id="u2fa"><p class="a2-hint">Loading security…</p></div></section><section class="a2-card s2"><div id="ulog"><p class="a2-hint">Loading login history…</p></div></section>`;
+  p.html += `<section class="a2-card s2"><div id="u2fa"><p class="a2-hint a2-ld">Loading security…</p></div></section><section class="a2-card s2"><div id="ulog"><p class="a2-hint a2-ld">Loading login history…</p></div></section>`;
   const m = p.mount;
   p.mount = function(r){ const out = m && m.apply(this, arguments); const box = r.querySelector("#u2fa"), lg = r.querySelector("#ulog"); if (!box) return out;
     const draw = j => {
@@ -295,7 +295,7 @@ function supList(){
     ${SREG.map(([k, n]) => { const a = (c.agents || {})[k] || {}; return `<div class="a4-ref sp-agr"><span data-avp="${k}">${a.p ? `<img class="sp-av" src="${a.p}" width="36" height="36" alt="">` : `<span class="sp-av sp-avi" style="width:36px;height:36px;font-size:15px;--h:220">${esc((a.n || SDEF[k])[0])}</span>`}</span><div class="a4-m"><b>${n}</b><input class="a2-in" data-agn="${k}" type="text" maxlength="24" placeholder="${SDEF[k]}" value="${esc(a.n || "")}" aria-label="${n} agent name"></div><label class="a2-b sm" for="spP_${k}">Photo</label><input id="spP_${k}" data-agp="${k}" type="file" accept="image/*" hidden>${a.p ? `<button type="button" class="a2-b sm" data-agx="${k}">Remove</button>` : ""}</div>`; }).join("")}
     <div class="a2-btns"><button class="a2-b pri" id="spSv">${I("check", 16)} Save support settings</button></div>`, "s2");
   return {title: "Support", noMode: true, layout: "c2",
-    html: card(secH(I("headset", 18), "Tickets", "support"), `<div class="chips" id="spT" role="tablist">${[["open", "Open"], ["closed", "Closed"], ["all", "All"]].map(([k, n], i) => `<button type="button" role="tab" data-k="${k}" class="${i ? "" : "on"}">${n}</button>`).join("")}</div><div id="spL" style="margin-top:10px"><p class="a2-hint">Loading…</p></div>`, "s2") + set,
+    html: card(secH(I("headset", 18), "Tickets", "support"), `<div class="chips" id="spT" role="tablist">${[["open", "Open"], ["closed", "Closed"], ["all", "All"]].map(([k, n], i) => `<button type="button" role="tab" data-k="${k}" class="${i ? "" : "on"}">${n}</button>`).join("")}</div><div id="spL" style="margin-top:10px"><p class="a2-hint a2-ld">Loading…</p></div>`, "s2") + set,
     mount(r){
       const L = r.querySelector("#spL"); let cur = "open"; const photos = {};
       const load = async () => {
@@ -318,7 +318,7 @@ function supList(){
 }
 function supChat(no){
   return {title: "Ticket #" + no, back: "#/admin/support", noMode: true, layout: "c2",
-    html: `<section class="a2-card s2 sp-ad"><div id="spU"><p class="a2-hint">Loading…</p></div><div class="sp-chat"><div class="sp-ch" data-hd></div><div class="sp-ms" id="spMs"></div>
+    html: `<section class="a2-card s2 sp-ad"><div id="spU"><p class="a2-hint a2-ld">Loading…</p></div><div class="sp-chat"><div class="sp-ch" data-hd></div><div class="sp-ms" id="spMs"></div>
       <form class="sp-cmp" id="spC" novalidate><div class="sp-attw sp-sm" id="spA2">${SPS() ? SPS().attachHtml("spAF") : ""}</div><div class="sp-row"><textarea id="spX" rows="1" maxlength="3000" placeholder="Reply to the user"></textarea><button class="sp-send" type="submit" aria-label="Send reply">${I("send", 18)}</button></div></form></div></section>`,
     mount(r){
       const S = SPS(); if (!S) return;
@@ -352,7 +352,7 @@ function supChat(no){
    #/admin/kyc/<uid>    details + document photos + selfie, Approve or Reject with a reason (the user gets a notification) */
 TIPS.kyc = ["KYC", "<p>KYC is optional: users can deposit and withdraw without it. When a user sends their ID you get a notification. Open the request, check the photos match the details, then Approve or Reject with a reason the user will see.</p>"];
 const kycList = () => ({title: "KYC", noMode: true, layout: "c2",
-  html: card(secH(I("shield", 18), "Identity checks", "kyc"), `<div class="chips" id="kyT" role="tablist">${[["pending", "Pending"], ["verified", "Approved"], ["rejected", "Rejected"]].map(([k, n], i) => `<button type="button" role="tab" data-k="${k}" class="${i ? "" : "on"}">${n}</button>`).join("")}</div><div id="kyL" style="margin-top:10px"><p class="a2-hint">Loading…</p></div>`, "s2"),
+  html: card(secH(I("shield", 18), "Identity checks", "kyc"), `<div class="chips" id="kyT" role="tablist">${[["pending", "Pending"], ["verified", "Approved"], ["rejected", "Rejected"]].map(([k, n], i) => `<button type="button" role="tab" data-k="${k}" class="${i ? "" : "on"}">${n}</button>`).join("")}</div><div id="kyL" style="margin-top:10px"><p class="a2-hint a2-ld">Loading…</p></div>`, "s2"),
   mount(r){
     const L = r.querySelector("#kyL"); let cur = "pending";
     const load = async () => { try { const j = await Cloud.call("admin/kyc/list", {st: cur});
@@ -362,7 +362,7 @@ const kycList = () => ({title: "KYC", noMode: true, layout: "c2",
     load();
   }});
 const kycOne = uid => ({title: "KYC request", back: "#/admin/kyc", noMode: true, layout: "c2",
-  html: `<section class="a2-card s2"><div id="kyD"><p class="a2-hint">Loading…</p></div></section>`,
+  html: `<section class="a2-card s2"><div id="kyD"><p class="a2-hint a2-ld">Loading…</p></div></section>`,
   mount(r){
     const D = r.querySelector("#kyD");
     const ph = (src, t) => src ? `<figure style="margin:0"><figcaption class="a2-hint" style="margin:6px 0">${t}</figcaption><a href="${esc(src)}" download="kyc-${t.toLowerCase().replace(/\s+/g, "-")}.jpg"><img src="${esc(src)}" alt="${t}" style="width:100%;max-height:340px;object-fit:contain;border-radius:10px;background:#000"></a></figure>` : "";

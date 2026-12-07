@@ -781,9 +781,9 @@ export function routes(R, ctx){
     if (body.dest){ for (const [k, v] of Object.entries(body.dest)){ const a = String(v || "").trim();
       const ci = k.includes("@") ? k.split("@") : null; if (ci ? !(NETS[ci[1]] && coinOf(cfg, ci[0], ci[1])) : !["evm", "tron", ...Object.keys(NETS)].includes(k)) continue;
       const fam = ci ? NETS[ci[1]].fam : k === "evm" || k === "tron" ? k : NETS[k].fam; if (a && (fam === "evm" ? !K.isEvmAddr(a) : fam === "sol" ? !K.isSolAddr(a) : !K.isTronAddr(a))) throw new E(`Destination for ${k.toUpperCase()} is not a valid address`); cfg.dest[k] = a; } }
-    if (body.nets) for (const [k, v] of Object.entries(body.nets)) if (NETS[k]) cfg.nets[k] = {dep: !!v.dep, wd: !!v.wd};
-    if (body.coins) for (const [id, v] of Object.entries(body.coins)){
-      const [c, net] = id.split("@"); if (!coinOf(cfg, c, net)) continue; const o = {};
+    if (body.nets && typeof body.nets === "object") for (const [k, v] of Object.entries(body.nets)) if (NETS[k] && v && typeof v === "object") cfg.nets[k] = {dep: !!v.dep, wd: !!v.wd};
+    if (body.coins && typeof body.coins === "object") for (const [id, v] of Object.entries(body.coins)){
+      const [c, net] = id.split("@"); if (!v || typeof v !== "object" || !coinOf(cfg, c, net)) continue; const o = {};
       ["dep", "wd"].forEach(k => { if (v[k] !== undefined) o[k] = !!v[k]; });
       ["fee", "minWd", "minDep", "sweepMin"].forEach(k => { if (v[k] !== undefined){ const x = +v[k]; if (!(x >= 0) || x > 1e9) throw new E(`Bad ${k} for ${id}`); o[k] = x; } });
       cfg.coins[id] = Object.assign({}, cfg.coins[id] || {}, o);

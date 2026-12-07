@@ -394,7 +394,9 @@ async function aiCfg(db, env){
 }
 R["admin/aiconfig"] = async ({db, body, me}) => {
   if (me.role !== "admin") throw new E("Not allowed", 403);
-  const c = {key: String(body.key || "").slice(0, 200), model: String(body.model || AI_MODEL).replace(/[^\w.\-]/g, "").slice(0, 60),
+  /* a save without a key (another device that has no key, or a settings-only change) keeps the key already stored; body.clearKey removes it */
+  let oldKey = ""; try { const r = await db.prepare("SELECT v FROM secrets WHERE k = 'ai'").first(); oldKey = r ? String(JSON.parse(r.v).key || "") : ""; } catch {}
+  const c = {key: String(body.key || (body.clearKey ? "" : oldKey)).trim().slice(0, 200), model: String(body.model || AI_MODEL).replace(/[^\w.\-]/g, "").slice(0, 60),
     system: String(body.system || "").slice(0, 4000), rules: String(body.rules || "").slice(0, 4000), faq: String(body.faq || "").slice(0, 8000), cap: Math.max(1, Math.min(100000, +body.cap || 250)), perUser: Math.max(1, Math.min(10000, +body.perUser || 60))};
   await db.prepare("INSERT OR REPLACE INTO secrets (k, v, t) VALUES ('ai', ?, ?)").bind(JSON.stringify(c), now()).run();
   return {ok: true};
