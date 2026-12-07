@@ -1,6 +1,11 @@
-/* Hero phone: real app pages (screenshots) that scroll slowly, then crossfade to the next page */
+/* Hero phone: real app pages (screenshots). Header strip + bottom bar strip stay fixed, only the page content scrolls, then the next page fades in */
 .nt-s-app{background:var(--bg)}
-.nt-s-app .ap-v{position:absolute;inset:0;overflow:hidden;background:var(--bg)}
-.nt-s-app .ap-i{position:absolute;left:0;top:0;width:100%;height:auto;display:block;opacity:0;transition:opacity .6s ease;will-change:transform,opacity;user-select:none;-webkit-user-drag:none}
-.nt-s-app .ap-i.on{opacity:1}
-@media (prefers-reduced-motion:reduce){.nt-stage .ap-i{transition:opacity .6s ease!important}}
+.nt-s-app .ap-v{position:absolute;inset:0;overflow:hidden;background:var(--bg);direction:ltr}
+.nt-s-app .ap-pg{position:absolute;inset:0;opacity:0;transition:opacity .6s ease;--h:0px;--n:0px;--T:0px;--bh:0px}
+.nt-s-app .ap-pg.on{opacity:1}
+.nt-s-app .ap-h,.nt-s-app .ap-u,.nt-s-app .ap-n{display:block;background-image:var(--u,none);background-repeat:no-repeat;background-size:360px auto;user-select:none}
+.nt-s-app .ap-h{position:absolute;left:0;right:0;top:0;height:var(--h);z-index:2}
+.nt-s-app .ap-n{position:absolute;left:0;right:0;bottom:0;height:var(--n);background-position:0 calc(var(--n) - var(--T));z-index:2}
+.nt-s-app .ap-b{position:absolute;left:0;right:0;top:var(--h);bottom:var(--n);overflow:hidden}
+.nt-s-app .ap-u{position:absolute;left:0;top:0;width:100%;height:var(--bh);background-position:0 calc(0px - var(--h));will-change:transform}
+@media (prefers-reduced-motion:reduce){.nt-stage .ap-pg{transition:opacity .6s ease!important}}

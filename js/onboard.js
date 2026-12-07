@@ -9,9 +9,26 @@ const rd = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); retu
 const wr = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
 let SINCE = 0; try { SINCE = +localStorage.getItem("nt_onb_since") || 0; if (!SINCE){ SINCE = Date.now(); localStorage.setItem("nt_onb_since", String(SINCE)); } } catch { SINCE = Date.now(); }
 
-/* Real app screen previews (captured from the app), shown inside a phone frame. Files: assets/onboard/<name>-l|d.webp */
+/* Real app screen previews in a phone frame. Up / Down, Prediction and AI Copy use the landing-page screenshots of the real app in the user's current language and theme
+   (landing/shots/<lang>/<theme>-<page>.webp, served by the same Worker on every host, made by scripts/lp-shots.js); a missing language falls back to English, then to the
+   bundled English files assets/onboard/<name>-l|d.webp (also used for Money Game and "why", which have no localized shot). */
+const SHOT = {updown: "updown", predict: "predict", copy: "copy"};
+const shotUrl = (k, l, th) => `landing/shots/${l}/${th}-${SHOT[k]}.webp`;
+const curTheme = () => document.documentElement.dataset.theme === "dark" ? "dark" : "light";
+const curLang = () => { try { return (window.I18N && I18N.lang) || "en"; } catch { return "en"; } };
 const ART = {};
-["updown", "predict", "game", "copy", "why"].forEach(k => { ART[k] = `<div class="nwc-ph" aria-hidden="true"><div class="nwc-pb"><img class="ph-l" src="assets/onboard/${k}-l.webp" alt="" width="360" height="560" decoding="async"><img class="ph-d" src="assets/onboard/${k}-d.webp" alt="" width="360" height="560" decoding="async"></div></div>`; });
+["updown", "predict", "game", "copy", "why"].forEach(k => { ART[k] = SHOT[k]
+  ? `<div class="nwc-ph" aria-hidden="true"><div class="nwc-pb"><img class="ph-s" data-k="${k}" data-t="0" alt="" width="360" height="560" decoding="async"></div></div>`
+  : `<div class="nwc-ph" aria-hidden="true"><div class="nwc-pb"><img class="ph-l" src="assets/onboard/${k}-l.webp" alt="" width="360" height="560" decoding="async"><img class="ph-d" src="assets/onboard/${k}-d.webp" alt="" width="360" height="560" decoding="async"></div></div>`; });
+/* set / fix the screenshot sources: current language + theme, else English, else the bundled file */
+function shots(root){
+  const th = curTheme(), lg = curLang();
+  root.querySelectorAll("img.ph-s").forEach(im => {
+    const k = im.dataset.k;
+    im.addEventListener("error", () => { const n = +im.dataset.t + 1; im.dataset.t = n; if (n > 2) return; im.src = n === 1 && lg !== "en" ? shotUrl(k, "en", th) : `assets/onboard/${k}-${th === "dark" ? "d" : "l"}.webp`; });
+    im.src = shotUrl(k, lg, th);
+  });
+}
 /* [art, title, text, bullets] */
 const SLIDES = [
   ["updown", "Up / Down", "Pick Up or Down and see the result in seconds. Short rounds, clear payout before you trade.", ["Live Binance prices", "0% trading fee"]],
@@ -45,7 +62,7 @@ function show(key, persist = true){
       <h2>${esc(t)}</h2><p>${esc(d)}</p>${li && li.length ? `<ul>${li.map(x => `<li>${ic("check", 14, 2.6)}<span>${esc(x)}</span></li>`).join("")}</ul>` : ""}</section>`).join("")}</div>
     <div class="nwc-dots" role="tablist">${SLIDES.map((s, i) => `<button type="button" data-d="${i}" aria-label="Slide ${i + 1}"></button>`).join("")}</div>
     <div class="nwc-bt"><button type="button" class="nwc-bk" data-bk>Skip</button><button type="button" class="nwc-nx" data-nx>Next</button></div></div>`;
-  document.body.appendChild(el); document.documentElement.style.overflow = "hidden";
+  document.body.appendChild(el); document.documentElement.style.overflow = "hidden"; shots(el);
   const tr = el.querySelector("[data-tr]"), nx = el.querySelector("[data-nx]"), bk = el.querySelector("[data-bk]"); let cur = 0;
   const w = () => tr.clientWidth || 1;
   const paint = i => { cur = i; el.querySelectorAll("[data-d]").forEach((d, j) => { d.classList.toggle("on", j === i); d.setAttribute("aria-selected", j === i); });
