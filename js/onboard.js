@@ -12,7 +12,7 @@ let SINCE = 0; try { SINCE = +localStorage.getItem("nt_onb_since") || 0; if (!SI
 /* Real app screen previews in a phone frame. Up / Down, Prediction and AI Copy use the landing-page screenshots of the real app in the user's current language and theme
    (landing/shots/<lang>/<theme>-<page>.webp, served by the same Worker on every host, made by scripts/lp-shots.js); a missing language falls back to English, then to the
    bundled English files assets/onboard/<name>-l|d.webp (also used for Money Game and "why", which have no localized shot). */
-const SHOT = {updown: "updown", predict: "predict", copy: "copy"};
+const SHOT = {updown: "updown", predict: "predict", copy: "copy", why: "home"};   /* "why" shows the real Home page */
 const shotUrl = (k, l, th) => `landing/shots/${l}/${th}-${SHOT[k]}.webp`;
 const curTheme = () => document.documentElement.dataset.theme === "dark" ? "dark" : "light";
 const curLang = () => { try { return (window.I18N && I18N.lang) || "en"; } catch { return "en"; } };
