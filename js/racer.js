@@ -107,6 +107,7 @@ function paintLocks(){
     if (!bar || getComputedStyle(bar).display === "none"){ ic.style.display = "none"; return; }
     const r = bar.getBoundingClientRect(); ic.style.display = "";
     if (bar === tabs){ ic.style.left = Math.round(r.right - 38) + "px"; ic.style.top = Math.round(r.top + r.height / 2 - 14) + "px"; }   // end of the strip, clear of the tab labels
+    else if (window.innerWidth >= 1100){ ic.style.left = Math.round(r.left + r.width / 2 - 14) + "px"; ic.style.top = Math.round(r.top + r.height / 2 - 14) + "px"; }   // desktop top bar: centre of the bar
     else { ic.style.left = Math.round(r.left + r.width / 2 - 14) + "px"; ic.style.top = Math.round(r.top - 15) + "px"; }                    // sits on the nav's top edge
   });
 }
@@ -153,7 +154,8 @@ Pages.racer = () => {
     const st = root && root.querySelector("#rcStage"); if (!st) return;
     const nav = document.getElementById("bnav");
     const top = st.getBoundingClientRect().top + window.scrollY;
-    const bottom = nav && getComputedStyle(nav).display !== "none" ? nav.getBoundingClientRect().top : window.innerHeight;
+    const desk = window.innerWidth >= 1100;   // desktop: the nav is the top bar, the game fills the rest of the window
+    const bottom = !desk && nav && getComputedStyle(nav).display !== "none" ? nav.getBoundingClientRect().top : window.innerHeight - (desk ? 16 : 0);
     st.style.height = Math.max(320, Math.round(bottom - top)) + "px";
     paintLocks();
   }
