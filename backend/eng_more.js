@@ -24,6 +24,7 @@ async function gunz(v){
 }
 const CC = new Map();
 /* admin settings (gcfg: nt_admin, nt_adm_rw, nt_adm_ref), cached 15 s */
+export const gcfgClear = k => CC.delete(k);
 export async function gcfg(db, k){
   const c = CC.get(k); if (c && now() - c.t < 15000) return c.v;
   let v = {}; try { const r = await db.prepare("SELECT v FROM gcfg WHERE k = ?").bind(k).first(); if (r && r.v) v = P(await gunz(r.v), {}) || {}; } catch {}

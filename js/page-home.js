@@ -207,11 +207,12 @@ function drawCopy(root){
   const L = (window.COPY_LEADERS || []).slice().sort((a,b) => b.roi - a.roi).slice(0, 8);
   if (!L.length){ box.hidden = true; return; }
   if (window.SIM && SIM.whenReady && !SIM.ready && !drawCopy._w){ drawCopy._w = 1; SIM.whenReady(() => { if (box.isConnected) drawCopy(root); }, 6000); }   /* redraw with the live simulation numbers (same as the Copy Trading page) */
+  if (window.AISO && !AISO.ready && !drawCopy._a){ drawCopy._a = 1; AISO.when(() => { if (box.isConnected) drawCopy(root); }); }   /* redraw once the admin-set trader stats arrive */
   const sgU = v => (v >= 0 ? "+$" : "-$") + (Math.abs(v) >= 1e6 ? (Math.abs(v) / 1e6).toFixed(2) + "M" : Math.abs(v) >= 1e3 ? (Math.abs(v) / 1e3).toFixed(1) + "K" : Math.abs(v).toFixed(0));
   const sgP = v => (v >= 0 ? "+" : "-") + Math.abs(v).toFixed(2) + "%";
   const live = !!(window.SIM && SIM.ready), st = new Map(L.map(l => { const x = l.stats ? l.stats(1) : null; if (x && !live) x.pnl = 100 * x.roi; return [l.id, x]; }));
   if (live) L.sort((a, b) => ((st.get(b.id) || {}).roi || 0) - ((st.get(a.id) || {}).roi || 0));
-  box.innerHTML = `<a class="hm-sh" href="#/copy"><h2>AI Copy Trading${VTICK.replace('width="12" height="12"','width="15" height="15"')}</h2>${ic("chev",16,2)}</a><div class="hm-cps">${L.map(l => { const s = st.get(l.id) || {roi: l.roi, pnl: 0, mdd: 0, cpnl: 0, aum: l.aum}, ch = window.AIM && AIM.joinAge ? AIM.joinAge() : "";
+  box.innerHTML = `<a class="hm-sh" href="#/copy"><h2>AI Copy Trading${VTICK.replace('width="12" height="12"','width="15" height="15"')}</h2>${ic("chev",16,2)}</a><div class="hm-cps">${L.map(l => { const s = st.get(l.id) || {roi: l.roi, pnl: 0, mdd: 0, cpnl: 0, aum: l.aum}, ch = window.AIM && AIM.ageOf ? AIM.ageOf(l.id) : window.AIM && AIM.joinAge ? AIM.joinAge() : "";
     return `<div class="hm-cp" data-ld="${l.id}" role="button" tabindex="0">
     <div class="hd">${window.ART && ART.avatar ? ART.avatar(l.id, 40) : avatar(l.name, 40)}<div class="nm"><b class="ellipsis">${esc(l.name)}</b><span>${esc(l.tag)} <i></i> <button type="button" class="hm-chip" data-jn="${l.id}">${ic("users",11,1.7)}<span class="num">${Number(l.f || 0).toLocaleString("en-US")}</span></button><button type="button" class="hm-chip" data-jn="${l.id}">${ic("clock",11,1.7)}<span class="num">${ch}</span></button></span></div></div>
     <div class="lb">30D ROI${riskTag(l.id)}</div><div class="rw"><span class="roi num ${s.roi < 0 ? "dn" : ""}">${sgP(s.roi)}</span><span class="rp num ${s.pnl < 0 ? "dn" : ""}">${sgU(s.pnl)}</span></div><div class="mdd">30D MDD <b class="num">${(+s.mdd || 0).toFixed(1)}%</b></div><div class="sp" data-sp="${l.id}"></div>
