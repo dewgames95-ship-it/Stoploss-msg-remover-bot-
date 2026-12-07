@@ -86,3 +86,6 @@
 @keyframes ntFU{0%{background:var(--up-bg)}100%{background:transparent}}
 @keyframes ntFD{0%{background:var(--down-bg)}100%{background:transparent}}
 @media (prefers-reduced-motion:reduce){.nt-stage *{animation:none!important;transition:none!important}}
+/* language / theme change: the scene is replayed up to the current second while hidden, with no transitions */
+.nt-stage.nt-warp{opacity:0}
+.nt-stage.nt-warp *{transition:none!important;animation:none!important}

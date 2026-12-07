@@ -1,0 +1,13 @@
+how.d1
+how.d2
+how.d3
+how.d4
+how.d5
+fee.wt1
+fee.sub2
+fee.zero
+ft.tgch
+ft.tggr
+ft.sup
+ft.social
+aria.ind

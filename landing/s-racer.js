@@ -22,7 +22,7 @@ function soundBtn(v){
 }
 document.addEventListener("nt-lang", () => document.querySelectorAll(".rc-snd").forEach(b => b.__paint && b.__paint()));
 NT.def("racer", {
-  title: "Money Game",
+  title: "Money Game", keep: true,
   dur: 15100,
   html: () => `<div class="rc-box"><video class="rc-vid" poster="racer-poster.jpg" muted playsinline preload="auto"><source src="racer.webm" type="video/webm"><source src="racer.mp4" type="video/mp4"></video></div>`,
   async run(S){

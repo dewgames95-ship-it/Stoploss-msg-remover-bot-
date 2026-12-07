@@ -78,7 +78,7 @@ NT.def("perp", {
 </div>${nav("fut")}`;
   },
   async run(S){
-    const t0 = performance.now(), at = async ms => { const d = ms - (performance.now() - t0); if (d > 0) await S.wait(d); };
+    const t0 = S.now(), at = async ms => { const d = ms - (S.now() - t0); if (d > 0) await S.wait(d); };
     const q = s => S.q(s), $ = s => S.qa(s);
     let phase = "f", open = false;
     const flash = (el, up) => { el.classList.remove("nt-flashu", "nt-flashd"); void el.offsetWidth; el.classList.add(up ? "nt-flashu" : "nt-flashd"); };

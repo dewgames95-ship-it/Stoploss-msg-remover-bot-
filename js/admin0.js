@@ -7,7 +7,9 @@
 (function(){
 const KB = "nt_brand", KF = "nt_adm_fin", ORIG = "NovaTrade";
 const rd = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch { return d; } };
-const get = () => { const b = rd(KB, {}) || {}; return {name: String(b.name || "").trim().slice(0, 24), logo: String(b.logo || ""), legal: b.legal && typeof b.legal === "object" ? b.legal : {}, support: b.support && typeof b.support === "object" ? b.support : {}}; };   /* v8.0: legal = business details for Terms / Privacy / Risk (js/legal.js) */
+const KP = "nt_pubbrand";   /* v8.9 the public name + logo (GET /api/site), so the login and sign-up pages show the Admin -> Branding values before anyone is signed in */
+const get = () => { let b = rd(KB, {}) || {}; if (!b.name && !b.logo){ const p = rd(KP, {}) || {}; b = Object.assign({}, b, {name: p.name || "", logo: p.logo || ""}); }
+  return {name: String(b.name || "").trim().slice(0, 24), logo: String(b.logo || ""), legal: b.legal && typeof b.legal === "object" ? b.legal : {}, support: b.support && typeof b.support === "object" ? b.support : {}, site: b.site && typeof b.site === "object" ? b.site : {}}; };   /* v8.0: legal = business details for Terms / Privacy / Risk (js/legal.js); v8.9: site = landing social links + reviews */
 const safeLogo = s => /^data:image\/(png|jpe?g|webp|gif|svg\+xml);base64,/i.test(s) || /^https:\/\/[^\s"'<>]+$/i.test(s);
 let B = get(), obs = null, queued = false;
 const nameOn = () => !!B.name && B.name !== ORIG, logoOn = () => !!B.logo && safeLogo(B.logo);
@@ -42,10 +44,28 @@ function apply(){
     obs.observe(document.body, {childList: true, subtree: true, characterData: false}); } };
   if (document.body) go(); else addEventListener("DOMContentLoaded", go, {once: true});
 }
-function set(o){ const n = Object.assign(get(), o || {}); try { localStorage.setItem(KB, JSON.stringify(n)); } catch {} B = n; }
-function reset(){ const g = get(), lg = g.legal, sp = g.support; try { if (Object.keys(lg).length || Object.keys(sp).length) localStorage.setItem(KB, JSON.stringify({legal: lg, support: sp})); else localStorage.removeItem(KB); } catch {} B = get(); }   /* v8.0: resetting name / logo keeps the legal details */
+const mine = () => { try { sessionStorage.setItem("nt_brand_t", String(Date.now())); } catch {} };
+function set(o){ const n = Object.assign(get(), o || {}); try { localStorage.setItem(KB, JSON.stringify(n)); localStorage.setItem(KP, JSON.stringify({name: n.name, logo: n.logo})); } catch {} mine(); B = n; }
+function reset(){ const g = get(), lg = g.legal, sp = g.support, st = g.site; try { localStorage.removeItem(KP); if (Object.keys(lg).length || Object.keys(sp).length || Object.keys(st).length) localStorage.setItem(KB, JSON.stringify({legal: lg, support: sp, site: st})); else localStorage.removeItem(KB); } catch {} mine(); B = get(); }   /* v8.0: resetting name / logo keeps the legal details */
 window.Brand = {get, set, reset, apply, safeLogo, orig: ORIG};
 apply();
+/* v8.9 visitors who are not signed in have no synced branding: ask the public endpoint once per page load. A changed name or logo reloads the page one time. */
+(function(){
+  try { if (!/^https?:$/.test(location.protocol) || /^(localhost|127\.|0\.0\.0\.0|\[|192\.168\.|10\.)/.test(location.hostname)) return; } catch { return; }
+  const base = String((window.CONFIG && CONFIG.API_URL) || "").replace(/\/+$/, "");
+  fetch(base + "/api/site", {cache: "no-store"}).then(r => r.ok ? r.json() : null).then(j => {
+    if (!j || !j.brand) return;
+    let t = 0; try { t = +sessionStorage.getItem("nt_brand_t") || 0; } catch {}
+    if (Date.now() - t < 120000) return;   /* this device just saved branding: its own copy is newer than the cached server copy */
+    const n = {name: String(j.brand.name || "").slice(0, 24), logo: safeLogo(String(j.brand.logo || "")) ? String(j.brand.logo) : ""}, o = rd(KP, {}) || {};
+    if ((o.name || "") === n.name && (o.logo || "") === n.logo) return;
+    try { if (n.name || n.logo) localStorage.setItem(KP, JSON.stringify(n)); else localStorage.removeItem(KP); } catch { return; }
+    const own = rd(KB, {}) || {}; if (own.name || own.logo) return;   /* signed-in users: the synced copy wins */
+    if (!o.name && !o.logo){ apply(); return; }   /* nothing was shown before: just apply it now */
+    try { if (sessionStorage.getItem("nt_brand_rl")) return; sessionStorage.setItem("nt_brand_rl", "1"); } catch {}
+    location.reload();   /* an older name was already drawn: reload once */
+  }).catch(() => {});
+})();
 
 /* ---- finance guard (manual withdrawal payout) ---- */
 const fin = () => Object.assign({autoPay: true, autoCredit: true}, rd(KF, {}) || {});

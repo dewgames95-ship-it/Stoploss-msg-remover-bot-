@@ -37,7 +37,7 @@ NT.def("copy", {
   <div class="cp-seg"><span class="on" id="tA">${NTT.h("cp.tab1")}</span><span id="tB">${NTT.h("cp.tab2")}</span><span>${NTT.h("cp.tab3")}</span></div>
   ${nav("fut")}`,
   async run(S){
-    const T0 = performance.now(), till = ms => S.wait(Math.max(1, ms - (performance.now() - T0)));
+    const T0 = S.now(), till = ms => S.wait(Math.max(1, ms - (S.now() - T0)));
     const R = rng(5), q = s => S.q(s);
     const st = {b: 0, e: 0, ebase: 0}, ENT = {b: 96412.5, e: 3642.4};
     const rows = [...S.qa("[data-roi]")], base = TR.map(t => t.roi);
@@ -74,7 +74,7 @@ NT.def("copy", {
     q("#tA").classList.remove("on"); q("#tB").classList.add("on"); q("#cpA").classList.add("off"); q("#cpB").classList.remove("off"); q("#cpB").classList.add("nt-in");
     await till(5400);
     S.tween(2500, p => { st.b = 27.3 * p; render(); }, "out");
-    S.every(600, () => { const m = Math.floor((performance.now() - T0 - 4200) / 60000); });
+    S.every(600, () => { const m = Math.floor((S.now() - T0 - 4200) / 60000); });
     await till(8000);
     q("#pE").classList.remove("hid"); q("#pE").classList.add("nt-in"); set(q("#lpH"), NTT("cp.live", {n: 2}));
     S.tween(2000, p => { st.b = 27.3 - 3.7 * p; st.e = 3.73 * p; render(); }, "inOut");

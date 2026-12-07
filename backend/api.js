@@ -17,9 +17,27 @@ import {walletRoutes, scanDeposits, balances, move, moveStmts, atomicMove, notif
 import {MODULES} from "./modules.js";
 import {alert as pushAlert} from "./pushn.js";
 import {staffEnsure, loadPerms, parsePerms, isMember, gate as staffGate, seesUsers, recKinds, canRec, canCfg, canField, canEditAccounts, maskPull, maskDeep} from "./eng_staff.js";   /* v8.7 team members */
+import {gcfg} from "./eng_more.js";
 import ADMIN_CODE from "./admin.gen.js";   /* built by scripts/build.js (npm run build) */
 export {scanDeposits};
 export const ROUTES_TEST = () => R;   /* tests only (tests/money.test.mjs) */
+
+/* v8.9 public site data for the landing page and the login / sign-up pages (GET /api/site, no login, nothing secret):
+   app name + logo (Admin -> Branding), social links and reviews (nt_brand.site, edited in Admin -> Branding). Only validated, public values are returned. */
+const SAFE_LOGO = /^(?:data:image\/(?:png|jpe?g|webp|gif|svg\+xml);base64,[A-Za-z0-9+/=]+|https:\/\/[^\s"'<>]+)$/i;
+const tgUrl = v => { v = String(v || "").trim().slice(0, 300); if (/^@?[A-Za-z]\w{3,}$/.test(v)) v = "https://t.me/" + v.replace(/^@/, ""); else if (/^(t\.me|telegram\.me)\//i.test(v)) v = "https://" + v; return /^https:\/\/[^\s"'<>]+$/i.test(v) ? v : ""; };
+export async function siteInfo(env){
+  let b = {}; try { b = (await gcfg(env.DB, "nt_brand")) || {}; } catch {}
+  const name = String(b.name || "").trim().slice(0, 24), logo = typeof b.logo === "string" && b.logo.length < 400000 && SAFE_LOGO.test(b.logo) ? b.logo : "";
+  const site = b.site && typeof b.site === "object" ? b.site : {}, so = site.social && typeof site.social === "object" ? site.social : {};
+  const link = (k, fallback) => { const o = so[k] && typeof so[k] === "object" ? so[k] : null; let url = o ? tgUrl(o.url) : ""; let on = !!(o && o.on !== false && url);
+    if (!o && fallback){ url = tgUrl(fallback); on = !!url; } return {on, url: on ? url : ""}; };
+  const social = {tgChannel: link("tgChannel"), tgGroup: link("tgGroup"), support: link("support", b.support && b.support.tg)};
+  const reviews = Array.isArray(site.reviews) ? site.reviews.filter(r => r && typeof r === "object" && r.on !== false).slice(0, 60).map(r => ({
+    n: String(r.n || "").trim().slice(0, 40), cc: /^[a-z]{2}$/i.test(r.cc || "") ? String(r.cc).toLowerCase() : "", s: Math.min(5, Math.max(1, Math.round(+r.s || 5))), tag: String(r.tag || "").trim().slice(0, 24), t: String(r.t || "").trim().slice(0, 500)
+  })).filter(r => r.n && r.t) : [];
+  return {brand: {name, logo}, social, reviews: reviews.length ? reviews : null};
+}
 
 const CFG_PUBLIC = new Set(["nt_admin", "nt_brand", "nt_banners", "nt_adm_fin", "nt_adm_rw", "nt_adm_ref"]);
 const CFG_ADMIN = new Set(["nt_adm_notes", "nt_adm_feedL", "nt_adm_seen"]);

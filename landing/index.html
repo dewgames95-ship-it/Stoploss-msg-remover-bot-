@@ -21,8 +21,8 @@
 <header class="hd" id="hd">
   <div class="wrap hd-in">
     <a class="brand" href="#top" aria-label="NovaTrade home" data-t-aria="aria.home">
-      <img src="img/logo.png" width="32" height="32" alt="">
-      <span class="brand-n">NovaTrade</span>
+      <img src="img/logo.png" width="32" height="32" alt="" data-brand-logo>
+      <span class="brand-n" data-brand>NovaTrade</span>
     </a>
     <nav class="hd-nav" aria-label="Main" data-t-aria="aria.main">
       <a href="#how" data-t="nav.how">How it works</a>
@@ -113,11 +113,11 @@
     <p class="sub rv" style="--d:.08s" data-t="how.sub">Five products, one account. Watch each one in the real app layout.</p>
     <div class="how-grid">
       <ol class="steps" id="steps">
-        <li><button class="step on" type="button" data-i="0" aria-controls="hwStage"><span class="st-h"><span class="st-n">1.</span><span class="st-t" data-t="how.t1">Up / Down</span></span><span class="st-d" data-t="how.d1">Pick a coin, an amount and a time, then tap Up or Down. Zoom the chart, add SuperTrend, and earn up to 92% when the price goes your way.</span><span class="st-bar"><i></i></span></button></li>
-        <li><button class="step" type="button" data-i="1" aria-controls="hwStage"><span class="st-h"><span class="st-n">2.</span><span class="st-t" data-t="how.t2">Spot + Perp</span></span><span class="st-d" data-t="how.d2">Buy coins on Spot, or open Long and Short Perp positions with leverage. Watch live PnL and close in one tap.</span><span class="st-bar"><i></i></span></button></li>
-        <li><button class="step" type="button" data-i="2" aria-controls="hwStage"><span class="st-h"><span class="st-n">3.</span><span class="st-t" data-t="how.t3">Prediction</span></span><span class="st-d" data-t="how.d3">Answer Yes or No on price questions like “BTC above $100,000?”. Buy shares, watch the odds move, and get paid when the market resolves.</span><span class="st-bar"><i></i></span></button></li>
-        <li><button class="step" type="button" data-i="3" aria-controls="hwStage"><span class="st-h"><span class="st-n">4.</span><span class="st-t" data-t="how.t4">AI Copy Trading</span></span><span class="st-d" data-t="how.d4">Choose an AI trader and copy its Perp trades from 10 USDT. Add or reduce your amount with a live preview, and stop any time.</span><span class="st-bar"><i></i></span></button></li>
-        <li><button class="step" type="button" data-i="4" aria-controls="hwStage"><span class="st-h"><span class="st-n">5.</span><span class="st-t" data-t="how.t5">Money Game</span></span><span class="st-d" data-t="how.d5">Real race gameplay: pick a car, start the race and watch it to the finish line. If your car wins, you get 1.9x your bet.</span><span class="st-bar"><i></i></span></button></li>
+        <li><button class="step on" type="button" data-i="0" aria-controls="hwStage"><span class="st-h"><span class="st-n">1.</span><span class="st-t" data-t="how.t1">Up / Down</span></span><span class="st-d" data-t="how.d1">Pick a coin, amount and time, then tap Up or Down. Earn up to 92% when the price goes your way.</span><span class="st-bar"><i></i></span></button></li>
+        <li><button class="step" type="button" data-i="1" aria-controls="hwStage"><span class="st-h"><span class="st-n">2.</span><span class="st-t" data-t="how.t2">Spot + Perp</span></span><span class="st-d" data-t="how.d2">Buy coins on Spot, or open Long and Short Perp positions with leverage. Close in one tap.</span><span class="st-bar"><i></i></span></button></li>
+        <li><button class="step" type="button" data-i="2" aria-controls="hwStage"><span class="st-h"><span class="st-n">3.</span><span class="st-t" data-t="how.t3">Prediction</span></span><span class="st-d" data-t="how.d3">Answer Yes or No on price questions. Buy shares and get paid when the market resolves.</span><span class="st-bar"><i></i></span></button></li>
+        <li><button class="step" type="button" data-i="3" aria-controls="hwStage"><span class="st-h"><span class="st-n">4.</span><span class="st-t" data-t="how.t4">AI Copy Trading</span></span><span class="st-d" data-t="how.d4">Pick an AI trader and copy its Perp trades from 10 USDT. Stop any time.</span><span class="st-bar"><i></i></span></button></li>
+        <li><button class="step" type="button" data-i="4" aria-controls="hwStage"><span class="st-h"><span class="st-n">5.</span><span class="st-t" data-t="how.t5">Money Game</span></span><span class="st-d" data-t="how.d5">Pick a car and watch the race. If it wins, you get 1.9x your bet.</span><span class="st-bar"><i></i></span></button></li>
       </ol>
       <div class="hw-vis">
         <div class="hw-stage" id="hwStage" aria-live="off">
@@ -181,20 +181,20 @@
 <section class="fees" id="fees">
   <div class="wrap fees-in">
     <div class="fees-side">
-      <h2 class="h2 rv"><span data-t="fee.t1">Fees that stay</span> <span class="hl-w g" data-t="fee.t2">small</span></h2>
-      <p class="sub rv" style="--d:.08s" data-t="fee.sub">What you pay on NovaTrade compared with the usual standard rate on big exchanges.</p>
+      <h2 class="h2 rv"><span data-t="fee.wt1">Why choose</span> <span class="hl-w g" data-t="fee.wt2">NovaTrade</span></h2>
+      <p class="sub rv" style="--d:.08s" data-t="fee.sub2">Low fees, features other exchanges do not have, and withdrawals within minutes.</p>
       <ul class="ticks rv" style="--d:.12s">
         <li data-t="fee.n1">No fee to start AI Copy. We keep a profit share only from profit, never from a loss.</li>
         <li data-t="fee.n2">Perp also has a small funding rate every 8 hours while a position is open.</li>
       </ul>
     </div>
     <div class="fee-card rv" style="--d:.1s" role="table" aria-label="Fee comparison" data-t-aria="aria.fees">
-      <div class="fee-h" role="row"><span role="columnheader" data-t="fee.c0">Product</span><span role="columnheader" class="us">NovaTrade</span><span role="columnheader" data-t="fee.c2">Other exchanges*</span></div>
+      <div class="fee-h" role="row"><span role="columnheader" data-t="fee.c0">Product</span><span role="columnheader" class="us" data-brand>NovaTrade</span><span role="columnheader" data-t="fee.c2">Other exchanges*</span></div>
       <div class="fee-r" role="row"><span class="fn" role="cell" data-t="fee.r1">Perp (futures)</span><span class="fv us" role="cell"><b>0.01%</b><i style="--w:20%"></i></span><span class="fv ot" role="cell"><b>~0.05%</b><i style="--w:100%"></i></span></div>
       <div class="fee-r" role="row"><span class="fn" role="cell" data-t="fee.r2">CFD</span><span class="fv us" role="cell"><b>0.01%</b><i style="--w:20%"></i></span><span class="fv ot" role="cell"><b>~0.05%</b><i style="--w:100%"></i></span></div>
       <div class="fee-r" role="row"><span class="fn" role="cell" data-t="fee.r3">Spot</span><span class="fv us" role="cell"><b>0.02%</b><i style="--w:20%"></i></span><span class="fv ot" role="cell"><b>~0.10%</b><i style="--w:100%"></i></span></div>
-      <div class="fee-r" role="row"><span class="fn" role="cell" data-t="fee.r4">Options</span><span class="fv us" role="cell"><b>0%</b><i style="--w:0%"></i></span><span class="fv ot" role="cell"><b>~0.03%</b><i style="--w:30%"></i></span></div>
-      <div class="fee-r" role="row"><span class="fn" role="cell" data-t="fee.r5">Up / Down</span><span class="fv us" role="cell"><b>0%</b><i style="--w:0%"></i></span><span class="fv ot" role="cell"><b>&mdash;</b></span></div>
+      <div class="fee-r" role="row"><span class="fn" role="cell" data-t="fee.r4">Options</span><span class="fv us" role="cell"><b class="zero" data-t="fee.zero">0 fee</b></span><span class="fv ot" role="cell"><b>~0.03%</b><i style="--w:30%"></i></span></div>
+      <div class="fee-r" role="row"><span class="fn" role="cell" data-t="fee.r5">Up / Down</span><span class="fv us" role="cell"><b class="zero" data-t="fee.zero">0 fee</b></span><span class="fv ot" role="cell"><b class="na">&mdash;</b></span></div>
       <p class="fee-fn" data-t="fee.fn">* Typical public standard taker fees on large exchanges, rounded, before any VIP discount. They can change. NovaTrade fees are shown in the app before you confirm.</p>
     </div>
   </div>
@@ -205,10 +205,16 @@
   <div class="wrap">
     <h2 class="h2 rv"><span data-t="ind.t1">Extra</span> <span class="hl-w b" data-t="ind.t2">indicators</span> <span data-t="ind.t3">built in</span></h2>
     <p class="sub rv" style="--d:.08s" data-t="ind.sub">Switch them on from the chart toolbar. They are drawn live on the same chart you trade on.</p>
-    <div class="ind-grid">
-      <figure class="ind-f rv"><div class="ind-fr" data-ind="sr" role="img" aria-label="Chart with Support and Resistance zones" data-t-aria="aria.ind1"></div><figcaption><h3 data-t="ind.h1">Support / Resistance</h3><p data-t="ind.p1">Zones where price often stops or turns, found from recent pivots.</p></figcaption></figure>
-      <figure class="ind-f rv" style="--d:.08s"><div class="ind-fr" data-ind="liq" role="img" aria-label="Chart with liquidation levels" data-t-aria="aria.ind2"></div><figcaption><h3 data-t="ind.h2">Liquidation</h3><p data-t="ind.p2">Real liquidation data from major exchanges, so you see where traders were forced out.</p></figcaption></figure>
-      <figure class="ind-f rv" style="--d:.16s"><div class="ind-fr" data-ind="ai" role="img" aria-label="Chart with an AI Forecast path" data-t-aria="aria.ind3"></div><figcaption><h3 data-t="ind.h3">AI Forecast</h3><p data-t="ind.p3">A forecast path drawn from the latest candles. A guide only, never a promise.</p></figcaption></figure>
+    <div class="ind-wrap">
+      <figure class="ind-shot rv">
+        <img class="th-l" src="img/ind-light.webp" width="824" height="1522" loading="lazy" decoding="async" alt="BTCUSDT Perp chart in the app with Support / Resistance, Liquidation and AI Forecast switched on" data-t-alt="aria.ind">
+        <img class="th-d" src="img/ind-dark.webp" width="824" height="1522" loading="lazy" decoding="async" alt="BTCUSDT Perp chart in the app with Support / Resistance, Liquidation and AI Forecast switched on" data-t-alt="aria.ind">
+      </figure>
+      <ul class="ind-list">
+        <li class="rv"><span class="ind-n n1" aria-hidden="true">1</span><div><h3 data-t="ind.h1">Support / Resistance</h3><p data-t="ind.p1">Zones where price often stops or turns, found from recent pivots.</p></div></li>
+        <li class="rv" style="--d:.08s"><span class="ind-n n2" aria-hidden="true">2</span><div><h3 data-t="ind.h2">Liquidation</h3><p data-t="ind.p2">Real liquidation data from major exchanges, so you see where traders were forced out.</p></div></li>
+        <li class="rv" style="--d:.16s"><span class="ind-n n3" aria-hidden="true">3</span><div><h3 data-t="ind.h3">AI Forecast</h3><p data-t="ind.p3">A forecast path drawn from the latest candles. A guide only, never a promise.</p></div></li>
+      </ul>
     </div>
   </div>
 </section>
@@ -251,21 +257,21 @@
         <h2 data-t="ft.ct">Ready for your first trade?</h2>
         <p data-t="ft.cp">Open the app, pick the free Demo account and try all five products.</p>
       </div>
-      <div class="ft-cta-b"><a class="btn btn-pri" href="#top" data-app="register"><span data-t="cta.signup">Sign up</span><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a><a class="btn btn-sm ft-apk" href="/apk/novatrade.apk" download data-t="ft.apk">Download APK (Android)</a></div>
+      <div class="ft-cta-b"><a class="btn btn-pri" href="#top" data-app="register"><span data-t="cta.signup">Sign up</span><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a><a class="btn btn-sm ft-apk" href="/apk/novatrade.apk" download data-apk data-t="ft.apk">Download APK (Android)</a></div>
     </div>
     <div class="ft-top">
       <div class="ft-brand">
-        <a class="brand" href="#top"><img src="img/logo.png" width="30" height="30" alt=""><span class="brand-n">NovaTrade</span></a>
+        <a class="brand" href="#top"><img src="img/logo.png" width="30" height="30" alt="" data-brand-logo><span class="brand-n" data-brand>NovaTrade</span></a>
         <p data-t="ft.about">Up / Down, Spot and Perp, Prediction, AI Copy Trading and Money Game in one app. Web and Android.</p>
+        <div class="ft-soc" id="ftSoc" role="list" aria-label="Social links" data-t-aria="ft.social" hidden></div>
       </div>
       <div class="ft-cols">
-        <div><h4 data-t="ft.prod">Products</h4><a href="#how" data-t="how.t1">Up / Down</a><a href="#how" data-t="how.t2">Spot + Perp</a><a href="#how" data-t="how.t3">Prediction</a><a href="#how" data-t="how.t4">AI Copy Trading</a><a href="#how" data-t="how.t5">Money Game</a></div>
         <div><h4 data-t="ft.help">Help</h4><a href="#faq" data-t="nav.faq">FAQ</a><a href="#safety" data-t="nav.safe">Safety</a><a href="#accounts" data-t="nav.acc">Demo &amp; Real</a></div>
         <div><h4 data-t="ft.legal">Legal</h4><a href="#legal-terms" data-legal="terms" data-t="ft.terms">Terms</a><a href="#legal-privacy" data-legal="privacy" data-t="ft.priv">Privacy</a><a href="#legal-risk" data-legal="risk" data-t="ft.risk">Risk warning</a></div>
       </div>
     </div>
     <p class="risk" data-t-html="ft.warn"><b>Risk warning:</b> trading crypto, Perp (futures with leverage), Up / Down, Prediction and Money Game is high risk. Prices move fast and you can lose all the money you put in. Only use money you can afford to lose. Demo results do not promise Real results.</p>
-    <p class="copy">© <span id="yr">2026</span> NovaTrade. <span data-t="ft.rights">All rights reserved.</span></p>
+    <p class="copy">© <span id="yr">2026</span> <span data-brand>NovaTrade</span>. <span data-t="ft.rights">All rights reserved.</span></p>
   </div>
 </footer>
 
@@ -289,5 +295,4 @@
 <script src="s-racer.js"></script>
 <script src="s-app.js"></script>
 <script src="legal-data.js"></script>
-<script src="ind.js"></script>
 <script src="site.js"></script>

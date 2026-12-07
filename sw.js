@@ -32,6 +32,7 @@ self.addEventListener("fetch", e => {
   const r = e.request;
   if (r.method !== "GET") return;
   const u = new URL(r.url);
+  if (u.origin === self.location.origin && u.pathname.startsWith("/apk/")) return;   // the APK and its version file always come straight from the network
 
   // App shell: network first (so pushed updates appear right away), cache fallback within 3s / offline
   if (r.mode === "navigate"){

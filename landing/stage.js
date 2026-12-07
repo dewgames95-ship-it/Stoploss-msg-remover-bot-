@@ -117,26 +117,56 @@ NT.chart = (cv, o = {}) => {
     tick(px){ const k = C[C.length - 1]; k.c = px; k.h = Math.max(k.h, px); k.l = Math.min(k.l, px); draw(); },
     next(){ const c = C[C.length - 1].c; C.push({o: c, h: c, l: c, c}); if (C.length > 400) C.shift(); draw(); },
     set(x){ Object.assign(st, x); draw(); },
-    zoomTo(bars, ms = 700, S){ const b0 = st.bars, t0 = performance.now(); cancelAnimationFrame(raf);
-      const f = () => { const t = Math.min(1, (performance.now() - t0) / ms); st.bars = b0 + (bars - b0) * ease.inOut(t); draw(); if (t < 1 && (!S || S.alive)) raf = requestAnimationFrame(f); }; f(); },
-    stop(){ cancelAnimationFrame(raf); }
+    zoomTo(bars, ms = 700, S){ const b0 = st.bars, now = () => S ? S.now() : performance.now(), t0 = now(); api.stop();
+      const f = () => { const t = Math.min(1, (now() - t0) / ms); st.bars = b0 + (bars - b0) * ease.inOut(t); draw(); if (t < 1 && (!S || S.alive)) raf = S ? S.raf(f) : requestAnimationFrame(f); }; f(); },
+    stop(){ if (raf && raf.S) raf.S.cancel(raf); else cancelAnimationFrame(raf); }
   };
   return api;
 };
 
 /* ---------- Scene: what a screen's run(S) gets ---------- */
+const macro = (() => { const mc = new MessageChannel(); return () => new Promise(r => { mc.port1.onmessage = () => r(); mc.port2.postMessage(0); }); })();
+/* The scene clock is virtual: S.now() = ms since the scene started. Normally it follows the real clock; S.warp(ms) first plays the scene
+   up to that moment instantly (timers and frames are stepped by hand), so a language / theme change redraws the phone in place and
+   it carries on from the same second instead of starting over. Screens must use S.now() / S.wait / S.at / S.every / S.raf, never the raw timers. */
 class Scene {
-  constructor(stage, player){ this.stage = stage; this.root = stage.querySelector(".nt-app"); this.player = player; this.alive = true; this.T = []; this.R = []; this.t0 = performance.now(); }
+  constructor(stage, player, warp){ this.stage = stage; this.root = stage.querySelector(".nt-app"); this.player = player; this.alive = true; this.Q = []; this.F = new Set(); this.qn = 0; this.mode = warp ? "warp" : "real"; this.vt = 0; this.r0 = performance.now(); }
   q(s){ return typeof s === "string" ? this.stage.querySelector(s) : s; }
   qa(s){ return [...this.stage.querySelectorAll(s)]; }
+  now(){ return this.mode === "real" ? performance.now() - this.r0 : this.vt; }
+  _tm(ms, fn, rep){ const o = {due: this.now() + Math.max(0, ms), fn, rep: rep || 0, n: this.qn++, id: 0}; this.Q.push(o); if (this.mode === "real") this._arm(o); return o; }
+  _arm(o){ clearTimeout(o.id); o.id = setTimeout(() => this._fire(o), Math.max(0, o.due - this.now())); }
+  _fire(o){ if (!this.alive) return; const i = this.Q.indexOf(o); if (i < 0) return;
+    if (o.rep){ o.due += o.rep; if (this.mode === "real") this._arm(o); } else this.Q.splice(i, 1);
+    try { o.fn(); } catch (e) { console.error(e); } }
+  _armF(o){ o.id = requestAnimationFrame(() => { if (!this.alive || !this.F.delete(o)) return; try { o.fn(); } catch (e) { console.error(e); } }); }
+  /* one animation frame (like requestAnimationFrame) on the scene clock */
+  raf(fn){ const o = {fn, id: 0, S: this}; this.F.add(o); if (this.mode === "real") this._armF(o); return o; }
+  cancel(o){ this.F.delete(o); cancelAnimationFrame(o.id); }
   /* await S.wait(ms): never resolves after the scene stops, so async run() code simply ends */
-  wait(ms){ return new Promise(res => { if (!this.alive) return; this.T.push(setTimeout(() => { if (this.alive) res(); }, ms)); }); }
-  at(ms, fn){ this.T.push(setTimeout(() => { if (this.alive) fn(); }, ms)); }
-  every(ms, fn){ const id = setInterval(() => { if (this.alive) fn(); }, ms); this.T.push(id); return id; }
+  wait(ms){ return new Promise(res => { if (!this.alive) return; this._tm(ms, () => res()); }); }
+  at(ms, fn){ this._tm(ms, fn); }
+  every(ms, fn){ return this._tm(ms, fn, ms); }
   /* frame loop: fn(elapsedMs) until it returns false or the scene stops */
-  loop(fn){ const t0 = performance.now(); const f = () => { if (!this.alive) return; if (fn(performance.now() - t0) === false) return; this.R.push(requestAnimationFrame(f)); }; this.R.push(requestAnimationFrame(f)); }
-  tween(ms, fn, e = "out"){ return new Promise(res => { const t0 = performance.now(), E = ease[e] || ease.out; const f = () => { if (!this.alive) return; const t = Math.min(1, (performance.now() - t0) / ms); fn(E(t), t); if (t < 1) this.R.push(requestAnimationFrame(f)); else res(); }; f(); }); }
+  loop(fn){ const t0 = this.now(); const f = () => { if (!this.alive) return; if (fn(this.now() - t0) === false) return; this.raf(f); }; this.raf(f); }
+  tween(ms, fn, e = "out"){ return new Promise(res => { const t0 = this.now(), E = ease[e] || ease.out; const f = () => { if (!this.alive) return; const t = Math.min(1, (this.now() - t0) / ms); fn(E(t), t); if (t < 1) this.raf(f); else res(); }; f(); }); }
   count(el, from, to, ms, f = v => fmt(v)){ el = this.q(el); return this.tween(ms, p => { el.textContent = f(from + (to - from) * p); }); }
+  /* play the scene (already started in "warp" mode) up to `target` ms in no time, then carry on in real time */
+  async warp(target){
+    const stage = this.stage, t0 = performance.now(); let nextF = 0, n = 0; stage.classList.add("nt-warp");
+    while (this.alive && this.vt < target && n++ < 30000 && performance.now() - t0 < 2500){
+      let nt = target; for (const o of this.Q) if (o.due < nt) nt = o.due;
+      if (this.F.size && nextF < nt) nt = nextF;
+      if (nt > this.vt) this.vt = nt;
+      this.Q.filter(o => o.due <= this.vt).sort((a, b) => a.due - b.due || a.n - b.n).forEach(o => this._fire(o));
+      if (this.F.size && this.vt >= nextF){ nextF = this.vt + 33; const fs = [...this.F]; this.F.clear(); fs.forEach(o => { if (this.alive) try { o.fn(); } catch (e) { console.error(e); } }); }
+      await macro();
+    }
+    if (!this.alive) return;
+    this.r0 = performance.now() - Math.max(this.vt, target); this.mode = "real";
+    this.Q.forEach(o => this._arm(o)); this.F.forEach(o => this._armF(o));
+    stage.classList.remove("nt-warp");
+  }
   /* position of an element's centre in stage pixels */
   pos(el, dx = 0, dy = 0){ el = this.q(el); const s = +this.stage.dataset.s || 1, a = this.stage.getBoundingClientRect(), b = el.getBoundingClientRect(); return {x: (b.left - a.left + b.width / 2) / s + dx, y: (b.top - a.top + b.height / 2) / s + dy}; }
   /* finger tap on an element (or {x, y} in stage px): ripple dot + the element gets .nt-press for a moment */
@@ -160,7 +190,7 @@ class Scene {
   async type(el, text, cps = 14){ el = this.q(el); el.textContent = ""; el.classList.add("nt-caret"); for (const ch of String(text)){ el.textContent += ch; await this.wait(1000 / cps); } el.classList.remove("nt-caret"); }
   /* scroll the app content of the phone (element with overflow) to y px */
   scrollTo(el, y, ms = 700){ el = this.q(el); const y0 = el.scrollTop; return this.tween(ms, t => { el.scrollTop = y0 + (y - y0) * t; }, "inOut"); }
-  stop(){ this.alive = false; this.T.forEach(id => { clearTimeout(id); clearInterval(id); }); this.R.forEach(cancelAnimationFrame); this.T = []; this.R = []; }
+  stop(){ this.alive = false; this.Q.forEach(o => clearTimeout(o.id)); this.F.forEach(o => cancelAnimationFrame(o.id)); this.Q = []; this.F.clear(); }
 }
 
 /* ---------- Player: one phone, scales the stage, loops the screen while visible ---------- */
@@ -173,17 +203,21 @@ class Player {
     this.boot(); }
   fit(){ const w = this.scr.clientWidth; if (!w) return; const s = w / NT.W; this.stage.style.transform = `scale(${s})`; this.stage.dataset.s = s; }
   boot(){ const d = NT.screens[this.key]; if (!d) return; if (!this.S) this.render(false); this.sync(); }
-  render(play){ const d = NT.screens[this.key]; if (!d) return; if (this.S) this.S.stop();
+  render(play, at = 0){ const d = NT.screens[this.key]; if (!d) return; if (this.S) this.S.stop();
     this.stage.innerHTML = NT.ui.status() + `<div class="nt-app nt-s-${this.key}">${d.html()}</div>`;
-    this.S = new Scene(this.stage, this); if (d.init) try { d.init(this.S); } catch (e) { console.error(this.key, e); }
-    if (play && !reduce()) this.play(); }
-  play(){ const d = NT.screens[this.key], S = this.S; this.on = true; this.started = performance.now();
-    this.el.dispatchEvent(new CustomEvent("nt-start", {detail: {dur: d.dur}}));
-    Promise.resolve().then(() => d.run(S)).catch(e => console.error(this.key, e));
+    this.S = new Scene(this.stage, this, at > 0); if (d.init) try { d.init(this.S); } catch (e) { console.error(this.key, e); }
+    if (play && !reduce()) this.play(at); }
+  play(at = 0){ const d = NT.screens[this.key], S = this.S; this.on = true;
+    this.el.dispatchEvent(new CustomEvent("nt-start", {detail: {dur: d.dur, at}}));
+    Promise.resolve().then(() => { const p = d.run(S); if (at > 0) S.warp(at); return p; }).catch(e => console.error(this.key, e));
     S.at(d.dur, () => { this.stage.classList.add("nt-fade"); S.at(420, () => { this.stage.classList.remove("nt-fade"); if (this.on) this.render(true); }); }); }
   sync(){ const want = this.vis && !this.paused && !document.hidden; if (want && !this.on) this.render(true); else if (!want && this.on){ this.on = false; this.render(false); } }
   /* restart from the beginning (used by the step list on the page) */
   restart(){ this.on = false; this.render(this.vis && !this.paused); }
+  /* language or theme changed: draw the screen again and carry on from the same moment (like a GIF), not from the start */
+  refresh(){ const d = NT.screens[this.key]; if (!d || d.keep) return;
+    if (!this.on || !this.S){ this.render(false); return; }
+    const at = Math.max(0, Math.min(d.dur - 600, this.S.now())); this.render(true, at); }
   pause(v){ this.paused = v; this.sync(); }
 }
 document.addEventListener("visibilitychange", () => document.querySelectorAll(".nt-phone").forEach(el => el.__ntp && el.__ntp.sync()));

@@ -29,7 +29,7 @@ const getMeta = () => metaP || (metaP = fetch("shots/meta.json").then(r => r.ok 
 const loadImg = u => new Promise(res => { const im = new Image(); const to = setTimeout(() => res(null), 5000); im.onload = () => { clearTimeout(to); res(im); }; im.onerror = () => { clearTimeout(to); res(null); }; im.decoding = "async"; im.src = u; });
 
 NT.def("app", {
-  title: "App", dur: 6e8, run() {},   /* everything is driven from init() so it also works with reduced motion */
+  title: "App", keep: true, dur: 6e8, run() {},   /* everything is driven from init() so it also works with reduced motion */
   html: () => `<div class="ap-v">${PAGES.map(p => `<div class="ap-pg" data-p="${p}"><i class="ap-h"></i><div class="ap-b"><i class="ap-u"></i></div><i class="ap-n"></i></div>`).join("")}</div>`,
   async init(S) {
     if (!S.player || !S.player.vis) return;   /* off screen: nothing is loaded, nothing runs (Player re-inits when it comes into view) */

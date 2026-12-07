@@ -29,9 +29,9 @@ NT.def("updown", {
   <div class="ud-go"><span class="nt-btn up" id="udup">${ic("up", 18)}${NTT.h("ud.up")}</span><span class="nt-btn dn" id="uddn">${ic("down", 18)}${NTT.h("ud.down")}</span></div>
   ${nav("updown")}`,
   async run(S){
-    const R = rng(11), t0 = performance.now();
+    const R = rng(11), t0 = S.now();
     const cvEl = S.q("#udcv"), wrap = S.q("#udch"), pEl = S.q("#udp"), uEl = S.q("#udu"), cEl = S.q("#udc"), ord = S.q("#udord");
-    const at = async ms => { const d = ms - (performance.now() - t0); if (d > 0) await S.wait(d); };
+    const at = async ms => { const d = ms - (S.now() - t0); if (d > 0) await S.wait(d); };
     const pad = n => String(n).padStart(2, "0");
     let ch, P = 0, ticks = 0, ord0 = null, tgt = null;
     /* clean SuperTrend trail drawn here (clamped inside the plot); fades in with st.stA */
@@ -51,7 +51,7 @@ NT.def("updown", {
       else mv += (96412 - P) * .004;
       const prev = P; P += mv; if (ord0 && P < ord0.px + 3) P = ord0.px + 3 + R() * 4;
       ch.tick(P); show(P - prev);
-      const rem = 60 - ((performance.now() - t0) / 1000 + 19) % 60; ch.set({timer: "00:" + pad(Math.floor(rem))});
+      const rem = 60 - ((S.now() - t0) / 1000 + 19) % 60; ch.set({timer: "00:" + pad(Math.floor(rem))});
       if (ticks % 6 === 0) ch.next();
       if (ord0){ const win = P > ord0.px; S.q("#udpl").textContent = win ? "+9.20" : "-10.00"; S.q("#udpl").style.color = win ? "var(--up)" : "var(--down)"; }
     });
@@ -76,7 +76,7 @@ NT.def("updown", {
     /* 6.3s Up */
     await at(6300);
     await S.tap(S.q("#udup"));
-    ord0 = {px: P}; tgt = () => ord0.px + ord0.px * .0007 * Math.min(1, (performance.now() - ord0.t) / 3800); ord0.t = performance.now();
+    ord0 = {px: P}; tgt = () => ord0.px + ord0.px * .0007 * Math.min(1, (S.now() - ord0.t) / 3800); ord0.t = S.now();
     ch.set({entry: {px: P, up: true, label: NTT("ud.dir", {n: 10})}});
     S.toast(NTT.h("ud.placed", {n: 10}), "info", 2000);
     ord.classList.add("open");

@@ -67,7 +67,7 @@ fs.writeFileSync(path.join(DIST, "domain.json"), JSON.stringify({domain: DOM.dom
   (function copy(src, dst){
     fs.mkdirSync(dst, { recursive: true });
     for (const e of fs.readdirSync(src, { withFileTypes: true })) {
-      if (e.name.startsWith(".") || (src === L && e.name === "index.html")) continue;
+      if (e.name.startsWith(".") || e.name === "_changed.txt" || (src === L && e.name === "index.html")) continue;
       const a = path.join(src, e.name), b = path.join(dst, e.name);
       e.isDirectory() ? copy(a, b) : fs.copyFileSync(a, b);
     }
@@ -91,7 +91,9 @@ for (const f of ADMIN_JS) fs.rmSync(path.join(DIST, f), { force: true });   /* v
   const cspR = csp.replace("script-src 'self'", "script-src 'self' 'unsafe-inline'").replace("frame-ancestors 'none'", "frame-ancestors 'self'");   /* = CSP_RACER in backend/worker.js */
   fs.writeFileSync(path.join(DIST, "_headers"), "/*\n" + sec.join("\n") + "\n\n/racer/*\n  ! content-security-policy\n  ! x-frame-options\n  content-security-policy: " + cspR + "\n  x-frame-options: SAMEORIGIN\n"
     /* v8.3.1: logos, flags, icons and game images rarely change: browsers keep them 7 days instead of re-checking every visit */
-    + "\n/assets/*\n  cache-control: public, max-age=604800\n\n/racer/assets/*\n  cache-control: public, max-age=604800\n");
+    + "\n/assets/*\n  cache-control: public, max-age=604800\n\n/racer/assets/*\n  cache-control: public, max-age=604800\n"
+    /* v8.9 the APK is never cached: the download button always gets the newest build */
+    + "\n/apk/*\n  cache-control: no-cache, must-revalidate\n");
 }
 fs.writeFileSync(path.join(DIST, "app.min.css"), cssOut);
 
