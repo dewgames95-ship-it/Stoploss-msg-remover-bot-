@@ -232,7 +232,7 @@ function mountPanel(root, change){
 }
 /* live refresh of marks while the panel is open */
 let liveT = 0;
-const startLive = () => { clearInterval(liveT); liveT = setInterval(() => { if (!ROOT || !ROOT.isConnected || document.querySelector(".sheet.show,#sheet.show")) return; if (["futures", "spot", "binary", "options", "cfd"].includes(TAB)) redraw(); }, 3000); };
+const startLive = () => { clearInterval(liveT); liveT = setInterval(() => { if (!ROOT || !ROOT.isConnected || document.hidden || document.querySelector(".sheet.show,#sheet.show")) return; const fa = document.activeElement; if (fa && ROOT.contains(fa) && /^(INPUT|TEXTAREA|SELECT)$/.test(fa.tagName)) return; if (["futures", "spot", "binary", "options", "cfd"].includes(TAB)) redraw(); }, 3000); };
 const stopLive = () => { clearInterval(liveT); ROOT = null; onChange = null; };
 X.TIPS.prod = ["Wallet balance", "<p>The balance of this product's wallet. Use <b>Balance</b> to add or deduct funds. The user receives a notification.</p>"];
 
@@ -513,10 +513,10 @@ V.ai = () => {
     const box = r.querySelector("#a3ai"), save = o => { wr(KAI, Object.assign(aiCfg(), o)); };
     const bind = () => {
       const q = x => box.querySelector(x);
-      const sk = q("#a3sk"); if (sk) sk.onclick = () => { const k = q("#a3k").value.trim(); if (k.length < 20) return toast("That key looks too short", "bad"); save({key:k}); editing = false; toast("Key saved", "ok"); render(); };
+      const sk = q("#a3sk"); if (sk) sk.onclick = () => { const k = q("#a3k").value.trim(); if (k.length < 20) return toast("That key looks too short", "bad"); save({key:k, clearKey:false}); editing = false; toast("Key saved", "ok"); render(); };
       const ck = q("#a3ck"); if (ck) ck.onclick = () => { editing = false; render(); };
       const ch = q("#a3chg"); if (ch) ch.onclick = () => { editing = true; render(); };
-      const rk = q("#a3rmk"); if (rk) rk.onclick = async () => { if (!await U.confirmBox("Remove API key?", "The assistant stops using it right away.", "Remove", true)) return; save({key:""}); toast("Key removed", "ok"); render(); };
+      const rk = q("#a3rmk"); if (rk) rk.onclick = async () => { if (!await U.confirmBox("Remove API key?", "The assistant stops using it right away.", "Remove", true)) return; save({key:"", clearKey:true}); toast("Key removed", "ok"); render(); };
       const ts = q("#a3tst"); if (ts) ts.onclick = async () => { const out = q("#a3tr"); if (!window.AI) return (out.textContent = "Assistant module is not loaded."); out.textContent = "Testing..."; ts.disabled = true; const t0 = Date.now();
         try { const a = await AI.ask("Reply OK"); out.innerHTML = `<span class="up">Key works</span> (${Date.now() - t0} ms): ${esc(String(a).slice(0, 60))}`; } catch (e) { out.innerHTML = `<span class="down">Failed:</span> ${esc(String(e.message || e).slice(0, 140))}`; } ts.disabled = false; };
       bindChips(box, "a3md", v => { save({model:v}); toast("Default model updated", "ok"); });

@@ -168,14 +168,14 @@ V.reports = sub => {
     };
     async function loadOverview(){
       const my = ++seq, g = resolve(); rt.textContent = rangeText(g);
-      body.innerHTML = `<p class="a2-hint">Loading…</p>`;
+      body.innerHTML = `<p class="a2-hint a2-ld">Loading…</p>`;
       try { const d = await call(...reqOf("overview", g, RS)); if (my !== seq || gone) return; body.innerHTML = overviewHtml(d); drawCharts(d);
         body.querySelectorAll("[data-seg]").forEach(b => b.onclick = () => goUsers(b.dataset.seg)); }
       catch (e){ if (my === seq && !gone) err(body, e); }
     }
     async function loadPay(){
       const my = ++seq, g = resolve(), L = r.querySelector("#rpList"), S = r.querySelector("#rpSum"); rt.textContent = rangeText(g);
-      L.innerHTML = `<p class="a2-hint">Loading…</p>`;
+      L.innerHTML = `<p class="a2-hint a2-ld">Loading…</p>`;
       try { const d = await call(...reqOf("payments", g, RS)); if (my !== seq || gone) return;
         S.textContent = `${n0(d.total.n)} payment${d.total.n === 1 ? "" : "s"} · ${n2(d.total.usd)} USDT${d.truncated ? " · showing the latest 500" : ""}`;
         L.innerHTML = d.rows.length ? d.rows.map(payRow).join("") : empty("No payments for these filters."); }
@@ -183,7 +183,7 @@ V.reports = sub => {
     }
     async function loadUsers(){
       const my = ++seq, g = resolve(), L = r.querySelector("#rpList"), S = r.querySelector("#rpSum"); rt.textContent = rangeText(g);
-      L.innerHTML = `<p class="a2-hint">Loading…</p>`;
+      L.innerHTML = `<p class="a2-hint a2-ld">Loading…</p>`;
       try { const d = await call(...reqOf("users", g, RS)); if (my !== seq || gone) return;
         const c = d.counts, lbl = {all: "All", active: "Active", dead: "Dead (2+ days)", depositors: "Depositors", new: "New"};
         r.querySelectorAll("#rpSeg .a2-chip span").forEach(s => { const b = s.closest(".a2-chip"), k = b.dataset.v; s.textContent = `${lbl[k]} ${n0(c[k] || 0)}`; });

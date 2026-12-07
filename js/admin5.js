@@ -64,7 +64,7 @@ const permPills = (list, ks) => `<div style="display:flex;flex-wrap:wrap;gap:4px
 
 V.team = uid => {
   if (uid) return activity(uid);
-  const html = card(secH(I("users", 18), "Team members", "team", `<button type="button" class="a2-b sm pri" id="tmAdd">Add member</button>`), `<div id="tmBody"><p class="a2-hint">Loading…</p></div>`) +
+  const html = card(secH(I("users", 18), "Team members", "team", `<button type="button" class="a2-b sm pri" id="tmAdd">Add member</button>`), `<div id="tmBody"><p class="a2-hint a2-ld">Loading…</p></div>`) +
     `<div id="tmForm"></div>` +
     card(secH(I("lock", 18), "Only you"), `<p class="a2-hint">These stay with the owner. They can never be given to a team member.</p>${OWNER_ONLY.map(t => `<div class="a4-ref"><div class="a4-m"><b>${esc(t)}</b></div></div>`).join("")}`);
   return {title: "Team and roles", noMode: true, layout: "c2", html, mount(r){
@@ -118,7 +118,7 @@ V.team = uid => {
 const nice = p => String(p || "").replace(/^admin\//, "").replace(/\//g, " · ");
 const infoTxt = o => { if (!o || typeof o !== "object") return String(o || ""); const s = Object.entries(o).filter(([, v]) => v !== "" && v != null).slice(0, 5).map(([k, v]) => k + ": " + (typeof v === "object" ? JSON.stringify(v).slice(0, 60) : String(v).slice(0, 60))).join(", "); return s; };
 function activity(uid){
-  const html = card(secH(I("inbox", 18), "Activity", "team"), `<div id="tmAct"><p class="a2-hint">Loading…</p></div>`);
+  const html = card(secH(I("inbox", 18), "Activity", "team"), `<div id="tmAct"><p class="a2-hint a2-ld">Loading…</p></div>`);
   return {title: "Member activity", back: "#/admin/team", noMode: true, layout: "c2", html, mount(r){
     const box = r.querySelector("#tmAct");
     Cloud.call("admin/staff/activity", {uid, limit: 150}).then(j => {

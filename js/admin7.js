@@ -62,8 +62,8 @@ V.broadcast = () => {
     <div id="a7dw" ${S.when === "later" ? "" : "hidden"}><label class="a2-f"><span>Date and time (your local time)</span><input class="a7-dt" id="a7d" type="datetime-local" value="${esc(S.dt)}"></label><p class="a2-hint" id="a7dh" style="margin-top:-4px"></p></div>
     <div class="a2-err" id="a7e"></div>
     <div class="a2-btns"><button class="a2-b pri" id="a7go">${I("send", 16)} <span id="a7gl">Send</span></button><button class="a2-b" id="a7ce" hidden>Cancel edit</button></div>`, "s2")
-  + card(secH(I("clock", 18), "Scheduled"), `<div id="a7sc"><p class="a2-hint">Loading…</p></div>`)
-  + card(secH(I("inbox", 18), "Sent history"), `<div id="a7hi"><p class="a2-hint">Loading…</p></div>`);
+  + card(secH(I("clock", 18), "Scheduled"), `<div id="a7sc"><p class="a2-hint a2-ld">Loading…</p></div>`)
+  + card(secH(I("inbox", 18), "Sent history"), `<div id="a7hi"><p class="a2-hint a2-ld">Loading…</p></div>`);
   return {title: "Broadcast", noMode: true, layout: "c2", html, mount(r){
     const q = s => r.querySelector(s);
     let nT = 0, cnt = null, busy = false, poll = 0;
@@ -82,7 +82,7 @@ V.broadcast = () => {
     const paintCount = () => {
       const k = ++nT, n = q("#a7n"); q("#a7ah").textContent = AUD_HELP[S.aud];
       if (S.aud === "one" && !q("#a7us").value.trim()){ cnt = null; n.textContent = ""; return; }
-      n.innerHTML = `<span class="a2-hint">Counting…</span>`;
+      n.innerHTML = `<span class="a2-hint a2-ld">Counting…</span>`;
       Cloud.call("admin/bcast/count", {aud: S.aud, uid: q("#a7us").value.trim()}).then(j => {
         if (k !== nT) return; cnt = j.n;
         n.innerHTML = S.aud === "one" ? (j.user ? `Found: <b>${esc(j.user.name)}</b> · ${esc(j.user.email)}` : `<span style="color:var(--down)">No active user found with this email or id.</span>`) : `Reaches <b>${j.n.toLocaleString()}</b> ${j.n === 1 ? "user" : "users"}`;
