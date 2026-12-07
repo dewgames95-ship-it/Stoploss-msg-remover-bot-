@@ -452,3 +452,9 @@ html.lg-open{overflow:hidden}
 }
 
 :root[data-theme="dark"] .fv.us b.zero{color:#05230F}
+/* desktop polish (>= 1025px): reviews = 3 cards inside the content width (not bleeding to the screen edge), indicators aligned to the content width */
+@media (min-width:1025px){
+  .rev-track{width:calc(min(100cqw,1200px) - var(--gl) - var(--gr));margin-left:auto;margin-right:auto;box-sizing:border-box;grid-auto-columns:calc((min(100cqw,1200px) - var(--gl) - var(--gr) - 32px)/3);padding-left:0;padding-right:0;scroll-padding-inline:0}
+  .rev{container-type:inline-size}
+  .ind-wrap{max-width:none}
+}
