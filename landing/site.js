@@ -37,41 +37,41 @@ const watch = els => els.forEach(el => { if (reduce) el.classList.add("in"); els
 
 /* ---------- reviews carousel ---------- */
 const R = [
-  ["Arjun M.", "in", "tag.updown", 5],
-  ["Sofia R.", "es", "tag.demo", 5],
-  ["Daniel K.", "de", "tag.perp", 4],
-  ["Hana S.", "jp", "tag.prediction", 5],
-  ["Lucas P.", "br", "tag.aicopy", 5],
-  ["Ayesha T.", "pk", "tag.languages", 5],
-  ["Minh N.", "vn", "tag.moneygame", 4],
-  ["Emre Y.", "tr", "tag.spot", 5],
-  ["Chloé D.", "fr", "tag.safety", 5],
-  ["Rizky A.", "id", "tag.updown", 5],
-  ["Ji-woo P.", "kr", "tag.perp", 5],
-  ["Mark J.", "us", "tag.aicopy", 4],
-  ["Priya S.", "in", "tag.demo", 5],
-  ["Omar H.", "sa", "tag.languages", 5],
-  ["Ivan P.", "ru", "tag.updown", 4],
-  ["Maria C.", "ph", "tag.support", 5],
-  ["Carlos G.", "es", "tag.prediction", 5],
-  ["Anna B.", "de", "tag.safety", 5],
-  ["Rahul V.", "in", "tag.moneygame", 5],
-  ["Thanh L.", "vn", "tag.spot", 4],
-  ["Kenji T.", "jp", "tag.android", 5],
-  ["Fatima Z.", "pk", "tag.deposit", 5],
-  ["Gabriel S.", "br", "tag.updown", 5],
-  ["Ece K.", "tr", "tag.aicopy", 5]
+  ["Arjun M.", "in", 5],
+  ["Sofia R.", "es", 5],
+  ["Daniel K.", "de", 4],
+  ["Hana S.", "jp", 5],
+  ["Lucas P.", "br", 5],
+  ["Ayesha T.", "pk", 5],
+  ["Minh N.", "vn", 4],
+  ["Emre Y.", "tr", 5],
+  ["Chloé D.", "fr", 5],
+  ["Rizky A.", "id", 5],
+  ["Ji-woo P.", "kr", 5],
+  ["Mark J.", "us", 4],
+  ["Priya S.", "in", 5],
+  ["Omar H.", "sa", 5],
+  ["Ivan P.", "ru", 4],
+  ["Maria C.", "ph", 5],
+  ["Carlos G.", "es", 5],
+  ["Anna B.", "de", 5],
+  ["Rahul V.", "in", 5],
+  ["Thanh L.", "vn", 4],
+  ["Kenji T.", "jp", 5],
+  ["Fatima Z.", "pk", 5],
+  ["Gabriel S.", "br", 5],
+  ["Ece K.", "tr", 5]
 ];
 const AV = ["#1F5CFF", "#16A363", "#E8590C", "#7C3AED", "#D9480F", "#0B7285", "#C2255C", "#5C7CFA"];
 const star = on => `<svg class="${on ? "" : "off"}" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="m12 2.8 2.8 5.8 6.3.9-4.6 4.4 1.1 6.3L12 17.2l-5.6 3 1.1-6.3L2.9 9.5l6.3-.9z"/></svg>`;
 const track = $("#revTrack");
 /* the reviews come from Admin -> Branding (GET /api/site -> reviews); without them the built-in list above is shown in the visitor's language */
 let customRev = null;
-const revItems = () => customRev ? customRev.map(r => ({n: r.n, cc: r.cc, tag: r.tag, s: r.s, t: r.t})) : R.map(([n, cc, tag, s], i) => ({n, cc, tag: T(tag), s, t: T("rev." + i)}));
+const revItems = () => customRev ? customRev.map(r => ({n: r.n, cc: r.cc, s: r.s, t: r.t})) : R.map(([n, cc, s], i) => ({n, cc, s, t: T("rev." + i)}));
 const FLAGS = new Set(["bd", "br", "cn", "de", "es", "fr", "id", "in", "jp", "kr", "ph", "pk", "ru", "sa", "th", "tr", "tw", "ua", "us", "vn"]);
-const renderRev = () => { const L = revItems(); track.innerHTML = L.map(({n, cc, tag, s, t}, i) => `<article class="rc" aria-label="${esc(T("aria.rev", {n: i + 1, total: L.length}))}">
+const renderRev = () => { const L = revItems(); track.innerHTML = L.map(({n, cc, s, t}, i) => `<article class="rc" aria-label="${esc(T("aria.rev", {n: i + 1, total: L.length}))}">
   <div class="rc-who"><span class="rc-av" style="background:${AV[i % AV.length]}" aria-hidden="true">${esc(n.split(" ").map(w => w[0]).join("").slice(0, 2))}</span><span><b>${esc(n)}</b>${FLAGS.has(cc) ? `<small><img src="img/f-${cc}.svg" alt="" width="18" height="12">${esc(T("cn." + cc))}</small>` : ""}</span></div>
-  <div class="rc-top"><span class="stars" role="img" aria-label="${esc(T("aria.stars", {n: s}))}">${[1, 2, 3, 4, 5].map(k => star(k <= s)).join("")}</span>${tag ? `<span class="rc-tag">${esc(tag)}</span>` : ""}</div>
+  <div class="rc-top"><span class="stars" role="img" aria-label="${esc(T("aria.stars", {n: s}))}">${[1, 2, 3, 4, 5].map(k => star(k <= s)).join("")}</span></div>
   <p>${esc(t)}</p>
 </article>`).join(""); };
 renderRev();
