@@ -309,7 +309,8 @@ function deliver(){
       return;
     }
     if (m.uid !== me) return;
-    if (!m.pushed){ m.pushed = true; ch = true; NOMIRROR.v++; try { U.pushNotif("system", m.title, m.body, m.tone, m.link || (m.popup ? "msg:" + m.id : "")); } catch {} NOMIRROR.v--; }
+    if (!m.pushed){ m.pushed = true; ch = true; if (store.notifOn && !store.notifOn(m.title)) return;   /* v8.9 Preferences > Notifications: server trade alerts follow the switches too */
+      NOMIRROR.v++; try { U.pushNotif("system", m.title, m.body, m.tone, m.link || (m.popup ? "msg:" + m.id : "")); } catch {} NOMIRROR.v--; }
     if (m.popup && !m.seen && !pop) pop = m;
   });
   if (pop && !document.querySelector("#modal.show,#sheet.show,.kyc,.pdx-fp")){ pop.seen = true; ch = true; dBusy = true; setTimeout(() => { dBusy = false; }, 800); msgModal(pop); }

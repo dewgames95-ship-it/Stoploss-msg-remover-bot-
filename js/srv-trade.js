@@ -73,20 +73,13 @@ function mirror(j){
     if (!liveStore() && j.wallets){ s.wallets = s.wallets || {}; Object.assign(s.wallets, j.wallets); }
   });
   if (liveStore()) RW.applyReal(j.wallets);
-  /* the same notifications / events the device engines give in Demo */
-  const N = (t, b, tone) => { try { store.notify(t, b, tone); } catch {} };
+  /* v8.9 the server now sends the notification itself (in-app row + background push, backend/eng_trade.js) for: Up/Down + option results, TP / SL, liquidation,
+     liquidation warnings and limit fills, so the app only plays the screen events here (no second notification). Manual closes stay local. */
   for (const [k, h, prev] of ev){
-    if (k === "bin"){ N(h.result === "win" ? "Trade won 🎉" : h.result === "loss" ? "Trade lost" : "Trade refunded", `${lbl(h.sym)} ${h.dir === "up" ? "Up" : "Down"} ${fmtM(h.amount)} USDT → ${sgn(h.profit)} USDT`, h.result === "win" ? "ok" : h.result === "loss" ? "bad" : "info"); bus.emit("settled", h); }
-    else if (k === "fut"){
-      const r = h.reason, title = r === "liquidated" ? "Position liquidated" : r === "tp" ? "Take profit triggered 🎯" : r === "sl" ? "Stop loss triggered" : "Position closed";
-      N(title, `${lbl(h.sym)} ${h.side === "long" ? "Long" : "Short"} ${h.lev}x · ${sgn(h.profit)} USDT`, h.profit >= 0 ? "ok" : "bad");
-      bus.emit("futClosed", {pos: prev || h, profit: h.profit, reason: r, px: h.exit});
-    }
-    else if (k === "ford"){ N("Limit order filled", `${lbl(h.sym)} ${h.side === "long" ? "Open Long" : "Open Short"} @ ${h.price}`, "ok"); toast("Limit order filled", "ok"); }
-    else if (k === "sord"){ N("Spot order filled", `${h.side === "buy" ? "Bought" : "Sold"} ${h.qty} ${lbl(h.sym)} @ ${h.price}`, "ok"); }
-    else if (k === "stpsl"){ N("Spot order executed", `Sold ${h.qty} ${lbl(h.sym)} @ ${h.price}`, "ok"); }
-    else if (k === "opt"){ N("Option settled", `${h.base} ${h.type} ${h.strike} ${h.result === "Exercised" ? "exercised" : "expired worthless"}. Payout ${fmtM(h.payout)} USDT (${sgn(h.pnl)}).`, h.pnl > 0 ? "ok" : "info"); }
-    else if (k === "cfd"){ const t = h.reason === "tp" ? "Take profit hit" : h.reason === "sl" ? "Stop loss hit" : "Stop-out"; try { U.pushNotif("trade", t, `${h.sym} ${h.side === "buy" ? "Buy" : "Sell"} ${fmtM(h.lots)} lot closed at ${h.close} · ${sgn(h.pnl)} USDT`, h.pnl >= 0 ? "ok" : "bad"); } catch {} }
+    if (k === "bin") bus.emit("settled", h);
+    else if (k === "fut"){ if (h.reason === "manual" || !h.reason){ try { store.notify("Position closed", `${lbl(h.sym)} ${h.side === "long" ? "Long" : "Short"} ${h.lev}x · ${sgn(h.profit)} USDT`, h.profit >= 0 ? "ok" : "bad"); } catch {} }
+      bus.emit("futClosed", {pos: prev || h, profit: h.profit, reason: h.reason, px: h.exit}); }
+    else if (k === "ford") toast("Limit order filled", "ok");
   }
   ["positions", "history", "spot", "cfd", "apitrade"].forEach(e => { try { bus.emit(e); } catch {} });
   try { bus.emit("balance", S().balance, "server"); } catch {}

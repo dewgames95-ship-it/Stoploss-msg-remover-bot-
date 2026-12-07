@@ -182,12 +182,16 @@ const store = {
     if (!notifOn(title)) return;   /* v8.7 Preferences > Notifications: switched-off event types create no notification */
     S.notifs.unshift({id:uid(), t:Date.now(), title, body, kind}); S.notifs = S.notifs.slice(0, 60);
     S.unread++; this.save(); bus.emit("notifs");
-  }
+    /* v8.9 trading alerts (order filled, TP/SL, liquidation + warning) also reach the phone as a system notification (APK / browser in the background) */
+    try { if (/^(fill|tpsl|liq)$/.test(notifCat(title)) && !/executed/i.test(title) && window.U && U.sysNotif) U.sysNotif(title, body, "trade", ""); } catch {}
+  },
+  notifOn(title){ return notifOn(title); }
 };
 
 /* v8.7 Preferences > Notifications: which event a notification belongs to (by its title) and whether the user switched it off */
-const NOTIF_CAT = [["fill", /\b(order )?(filled|executed)\b/i], ["tpsl", /take profit triggered|stop loss triggered/i], ["liq", /liquidat/i], ["funding", /^funding fee/i], ["binary", /^trade (won|lost|refunded|closed)/i]];
-function notifOn(title){ try { const n = S.settings.notif || {}, t = String(title || ""); for (const [k, re] of NOTIF_CAT) if (re.test(t)) return n[k] !== false; } catch {} return true; }
+const NOTIF_CAT = [["fill", /\b(order )?(filled|executed)\b/i], ["tpsl", /take profit (triggered|hit)|stop loss (triggered|hit)/i], ["liq", /liquidat|^stop-out/i], ["funding", /^funding fee/i], ["binary", /^trade (won|lost|refunded|closed)/i]];
+function notifCat(title){ const t = String(title || ""); for (const [k, re] of NOTIF_CAT) if (re.test(t)) return k; return ""; }
+function notifOn(title){ try { const n = S.settings.notif || {}, k = notifCat(title); if (k) return n[k] !== false; } catch {} return true; }
 
 /* ----- i18n ----- */
 const t = k => k; // English only

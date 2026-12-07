@@ -138,12 +138,12 @@ Pages.alerts = () => {
         q("#aadd").onclick = () => { const v = parseFloat(q("#apx").value), sym = q("#as").value, p = M.get(sym);
           const err = !(v > 0) ? "Enter a valid price." : S().alerts.filter(x => !x.done).length >= 30 ? "Maximum 30 active alerts." : "";
           q("#ae").textContent = err; q("#apf").classList.toggle("err", !!err); if (err) return;
-          S().alerts.unshift({id:U.uid(), sym, price:v, t:Date.now(), last:p.price}); store.save(); E.award("alert"); U.closeLayer(); render(); toast(`Alert set for ${M.label(p)} at ${M.fmtPx(p, v)}`, "ok"); };
+          S().alerts.unshift({id:U.uid(), sym, price:v, t:Date.now(), last:p.price}); store.save(); E.award("alert"); bus.emit("alerts"); U.closeLayer(); toast(`Alert set for ${M.label(p)} at ${M.fmtPx(p, v)}`, "ok"); };
       });
     }
     $("#anew").onclick = create;
     render();
-    r.addEventListener("click", e => { const b = e.target.closest("[data-del]"); if (!b) return; S().alerts = S().alerts.filter(x => x.id !== b.dataset.del); store.save(); render(); toast("Alert deleted", "ok"); });
+    r.addEventListener("click", e => { const b = e.target.closest("[data-del]"); if (!b) return; S().alerts = S().alerts.filter(x => x.id !== b.dataset.del); store.save(); bus.emit("alerts"); toast("Alert deleted", "ok"); });
     const iv = setInterval(render, 4000), off = bus.on("alerts", render);
     this.unmount = () => { clearInterval(iv); off(); };
   }};

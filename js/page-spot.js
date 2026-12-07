@@ -17,7 +17,7 @@ const locked = coin => spot().orders.filter(o => o.side === "sell" && keyOf(o.sy
 const avail = coin => Math.max(0, (spot().hold[coin]?.qty || 0) - locked(coin));
 
 /* ---------- engine ---------- */
-function applyFill(o, px, fromLimit){
+function applyFill(o, px, fromLimit, why){
   const sp = spot(), coin = keyOf(o.sym), h = sp.hold[coin] ||= {qty:0, cost:0}, fr = feeR(o.sym), fee = o.qty * px * fr;
   if (o.side === "buy"){
     h.sym = o.sym; h.qty += o.qty * (1 - fr); h.cost += o.qty * px;
@@ -35,7 +35,8 @@ function applyFill(o, px, fromLimit){
   const p = M.get(o.sym), t = `${o.side === "buy" ? "Bought" : "Sold"} ${fmt(o.qty, qd(px, p))} ${unitOf(p, o.sym)} @ ${p ? M.fmtPx(p, px) : px}`;
   toast(fromLimit ? "Order filled · " + t : t, "ok");
   if (fromLimit) store.notify("Spot order filled", t, "ok");
-  store.notify && !fromLimit && store.notify("Spot order executed", t, "ok");
+  else if (why) store.notify(why === "tp" ? "Take profit triggered 🎯" : "Stop loss triggered", `${p ? M.label(p) : o.sym} Spot · ${t}`, why === "tp" ? "ok" : "bad");   /* v8.9 TP / SL of a Spot holding */
+  else store.notify && store.notify("Spot order executed", t, "ok");
   bus.emit("spot");
 }
 function checkOrders(sym, price){
@@ -77,7 +78,7 @@ function checkTpSl(sym, price){
   if (!h || !(h.qty > 0) || (!h.tp && !h.sl) || (h.sym || coin + "USDT") !== sym) return;
   const tpHit = h.tp && price >= h.tp, slHit = h.sl && price <= h.sl; if (!tpHit && !slHit) return;
   const q = Math.min(h.qty, avail(coin)); if (!(q > 0)) return;
-  delete h.tp; delete h.sl; applyFill({sym, side:"sell", qty:q}, price, false);
+  delete h.tp; delete h.sl; applyFill({sym, side:"sell", qty:q}, price, false, tpHit ? "tp" : "sl");
   toast(tpHit ? "Take profit triggered" : "Stop loss triggered", tpHit ? "ok" : "bad", 3000);
 }
 if (!window.__spotTick){ window.__spotTick = true; bus.on("tick", (sym, price) => { try{ if ((window.SRVT && SRVT.on())) return; const sp = S().spot; if (sp?.orders?.length) checkOrders(sym, price); if (sp?.hold) checkTpSl(sym, price); }catch(e){ console.error(e); } }); }

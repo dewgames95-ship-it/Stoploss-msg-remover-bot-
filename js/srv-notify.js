@@ -162,5 +162,7 @@ async function paSync(force){
 }
 setInterval(() => { if (!document.hidden) paSync(false); }, 5000);
 addEventListener("load", () => setTimeout(() => paSync(true), 3000));
+/* v8.9 an alert created, deleted or fired in the app goes to the server at once (not on the next 5 s tick), so the server never sends the same alert a second time */
+try { U.bus.on("alerts", () => setTimeout(() => paSync(true), 300)); } catch {}
 document.addEventListener("visibilitychange", () => { if (!document.hidden) paSync(true); });
 })();

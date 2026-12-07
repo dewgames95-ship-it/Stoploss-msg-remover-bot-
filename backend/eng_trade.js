@@ -113,6 +113,18 @@ function engine(env, ctx, uid, P, adm){
   /* v8.2 Rewards / referral volume (backend/eng_more.js): counted only when a trade is really filled, with the fee really charged.
      Placing or cancelling an order, changing leverage or adding margin is not volume. Zero-fee pairs (USDC/USDT) are not counted. */
   X.act = async (p, vol, fee) => { if (ctx.recordActivity && vol > 0) try { await ctx.recordActivity(db, uid, p, r6(vol), r6(fee)); } catch {} };
+  /* v8.9 trade notifications (in-app row + background push). Used for events the server causes while the user may be away:
+     TP / SL, liquidation + near-liquidation warning, limit fills, Up/Down + option results. The app does not repeat these itself (js/srv-trade.js).
+     cat = the user's Preferences > Notifications switch (fill / tpsl / liq / binary), read from the user's synced settings. */
+  const pref = {};
+  X.prefOn = async cat => {
+    if (!cat) return true;
+    if (!pref.n){ pref.n = {}; try { const r = await db.prepare("SELECT v FROM docs WHERE uid = ? AND k = 'novatrade_real_v1'").bind(uid).first(); if (r && r.v){ const s = JSON.parse(await gunz(r.v)); pref.n = (s && s.settings && s.settings.notif) || {}; } } catch {} }
+    return pref.n[cat] !== false;
+  };
+  X.note = async (cat, title, body, tone, link) => { try { if (await X.prefOn(cat)) await ctx.alert(env, uid, title, body, tone || "info", link || ""); } catch {} };
+  const lbl = s => /USDT$/.test(s) ? s.replace(/USDT$/, "/USDT") : s, sgn = v => (v >= 0 ? "+" : "") + r2(v).toFixed(2);
+  const fx = v => { v = +v; const a = Math.abs(v); return a >= 1000 ? v.toLocaleString("en-US", {maximumFractionDigits: 2}) : a >= 1 ? String(+v.toFixed(4)) : String(+v.toPrecision(5)); };
   /* v8.2 Trading bonus rules (check-in / reward bonus in the Futures wallet): while a bonus is active, a trade that uses it must be BTCUSDT and max 5x */
   X.bonusRule = async (w, need, sym, lev) => {
     w = ctx.canon(w);
@@ -193,6 +205,7 @@ function engine(env, ctx, uid, P, adm){
       else result = "loss"; }
     const rec = Object.assign({}, pos, {exit, result, profit: r2(credit - pos.amount), credit, closed: Math.max(pos.exp, Math.min(t, pos.exp + 2000))});
     if (!(await X.atomic(X.sClose(row, rec), "binary", credit, "settle", pos.id))) return false;
+    await X.note("binary", result === "win" ? "Trade won 🎉" : result === "loss" ? "Trade lost" : "Trade refunded", `${lbl(pos.sym)} ${pos.dir === "up" ? "Up" : "Down"} ${r2(pos.amount).toFixed(2)} USDT → ${sgn(rec.profit)} USDT`, result === "win" ? "ok" : result === "loss" ? "bad" : "info", "#/trade");
     return rec;
   };
   X.binEarly = async b => {
@@ -375,6 +388,7 @@ function engine(env, ctx, uid, P, adm){
       await flog({sym, side: v.side, type: "Limit", price: v.price, qty: v.margin * v.lev / v.price, fee: v.fee, status: "Filled"});
       await X.act("fut", v.margin, v.fee);
       events.push({k: "fill", sym, side: v.side, price: v.price});
+      await X.note("fill", "Limit order filled", `${lbl(sym)} ${v.side === "long" ? "Open Long" : "Open Short"} @ ${fx(v.price)}`, "ok", "#/futures");
     }
     const avail = await X.favail();
     for (const r of await X.rows("fut", sym)){
@@ -385,9 +399,26 @@ function engine(env, ctx, uid, P, adm){
       if (liq > 0 && (L ? lo <= liq : hi >= liq)){ why = "liquidated"; at = liq; }
       else if (p.tp && (L ? hi >= p.tp : lo <= p.tp)){ why = "tp"; at = exact ? last : p.tp; }
       else if (p.sl && (L ? lo <= p.sl : hi >= p.sl)){ why = "sl"; at = exact ? last : p.sl; }
-      if (!why) continue;
-      try { const res = await X.futClose(r, why, at, 1); events.push({k: "fut", id: p.id, reason: why, profit: res.profit}); } catch {}
+      if (!why){ await X.liqWarn(r, p, L, liq, last); continue; }
+      try {
+        const res = await X.futClose(r, why, at, 1); events.push({k: "fut", id: p.id, reason: why, profit: res.profit});
+        await X.note(why === "liquidated" ? "liq" : "tpsl", why === "liquidated" ? "Position liquidated" : why === "tp" ? "Take profit triggered 🎯" : "Stop loss triggered",
+          `${lbl(p.sym)} ${L ? "Long" : "Short"} ${p.lev}x · ${sgn(res.profit)} USDT`, res.profit >= 0 ? "ok" : "bad", "#/futures");
+      } catch {}
     }
+  };
+  /* near-liquidation warning: ratio = how much of the way from the entry price to the liquidation price the market has gone (0 = at entry, 1 = liquidated).
+     One warning at 80%, one more at 90%; the flag p.lw (0 / 1 / 2) is reset when it recovers below 70%. The flag is saved with the position (so cron + app requests never repeat it). */
+  X.liqWarn = async (row, p, L, liq, last) => {
+    if (!(liq > 0) || !(p.entry > 0)) return;
+    const d = L ? p.entry - liq : liq - p.entry; if (!(d > 0)) return;
+    const ratio = ((L ? p.entry - last : last - p.entry) / d), lw = p.lw || 0;
+    let nl = lw;
+    if (ratio < .7) nl = 0; else if (ratio >= .9) nl = 2; else if (ratio >= .8 && lw < 1) nl = 1;
+    if (nl === lw || (nl < lw && nl !== 0)) return;
+    const nv = Object.assign({}, p); if (nl) nv.lw = nl; else delete nv.lw;
+    if (!(await X.cas(row, nv).catch(() => false))) return;
+    if (nl > lw) await X.note("liq", "Liquidation warning", `${lbl(p.sym)} ${L ? "Long" : "Short"} ${p.lev}x is ${nl === 2 ? "90" : "80"}% of the way to its liquidation price ${fx(liq)}. Add margin or reduce the position.`, "bad", "#/futures");
   };
 
   /* ---------------- Spot (js/page-spot.js) ---------------- */
@@ -449,7 +480,8 @@ function engine(env, ctx, uid, P, adm){
       if (!(await X.del(r))) continue;
       let fp = o.price;
       if (sym === UC && last > 0){ fp = o.side === "buy" ? Math.min(o.price, last) : Math.max(o.price, last); if (o.side === "buy" && fp < o.price) await X.move("spot", o.qty * (o.price - fp), "spot", o.id); }
-      try { await X.applyFill(o, fp, true, o.coin); events.push({k: "sfill", id: o.id, sym, side: o.side, price: fp, qty: o.qty}); }
+      try { await X.applyFill(o, fp, true, o.coin); events.push({k: "sfill", id: o.id, sym, side: o.side, price: fp, qty: o.qty});
+        await X.note("fill", "Spot order filled", `${o.side === "buy" ? "Bought" : "Sold"} ${fx(o.qty)} ${lbl(sym)} @ ${fx(fp)}`, "ok", "#/spot"); }
       catch { if (o.side === "buy") await X.move("spot", o.qty * o.price, "refund", o.id); }
     }
     const holds = (await X.rows("hold", sym)).filter(h => h.v.tp || h.v.sl);
@@ -458,7 +490,8 @@ function engine(env, ctx, uid, P, adm){
       const coin = h.id.slice(2), q = Math.min(v.qty, Math.max(0, v.qty - await X.locked(coin))); if (!(q > 0)) continue;
       const nv = Object.assign({}, v); delete nv.tp; delete nv.sl; if (!(await X.cas(h, nv, 0))) continue;
       const at = exact ? last : tpHit ? v.tp : Math.min(v.sl, last);   /* v8.5.4 a stop-loss sells at the stop or lower, never above the market */
-      try { await X.applyFill({sym, side: "sell", qty: q}, at, false, coin); events.push({k: "stpsl", sym, tp: !!tpHit, price: at}); } catch {}
+      try { await X.applyFill({sym, side: "sell", qty: q}, at, false, coin); events.push({k: "stpsl", sym, tp: !!tpHit, price: at});
+        await X.note("tpsl", tpHit ? "Take profit triggered 🎯" : "Stop loss triggered", `${lbl(sym)} Spot · Sold ${fx(q)} @ ${fx(at)}`, tpHit ? "ok" : "bad", "#/spot"); } catch {}
     }
   };
 
@@ -506,6 +539,7 @@ function engine(env, ctx, uid, P, adm){
     const payout = intrinsic(pos.type, S, pos.strike) * pos.qty, pnl = payout - pos.cost;
     const rec = Object.assign({}, pos, {result: payout > 0 ? "Exercised" : "Expired worthless", payout, pnl, settle: S, closed: t});
     if (!(await X.atomic(X.sClose(row, rec), "options", payout, "option", pos.id))) return false;
+    await X.note(null, "Option settled", `${pos.base} ${pos.type} ${fx(pos.strike)} ${rec.result === "Exercised" ? "exercised" : "expired worthless"}. Payout ${r2(payout).toFixed(2)} USDT (${sgn(pnl)}).`, pnl > 0 ? "ok" : "info", "#/options");
     return rec;
   };
 
@@ -570,15 +604,32 @@ function engine(env, ctx, uid, P, adm){
       const p = r.v; if (!p.tp && !p.sl) continue; const q = await X.cquote(p.sym); if (!q || !q.live) continue;
       const at = closePx(p, q), buy = p.side === "buy"; let why = null;
       if (p.tp && (buy ? at >= p.tp : at <= p.tp)) why = "tp"; else if (p.sl && (buy ? at <= p.sl : at >= p.sl)) why = "sl";
-      if (why) try { const x = await X.cfdClose(r, why, 0, 0); events.push({k: "cfd", reason: why, h: x.h}); } catch {}
+      if (why) try { const x = await X.cfdClose(r, why, 0, 0); events.push({k: "cfd", reason: why, h: x.h}); await X.cfdNote(x.h, why); } catch {}
     }
     for (let g = 0; g < 10; g++){
       rows = await X.rows("cfd"); if (!rows.length) break;
       const a = await X.cacct(rows); if (!a.ok || a.level == null || a.level > STOP_OUT) break;
       let worst = null, wp = Infinity; for (const r of rows){ const q = await X.cquote(r.v.sym); const v = cpnl(r.v, closePx(r.v, q)); if (v < wp){ wp = v; worst = r; } }
       if (!worst) break; balC = null;
-      try { const x = await X.cfdClose(worst, "stopout", 0, 0); events.push({k: "cfd", reason: "stopout", h: x.h}); } catch { break; }
+      try { const x = await X.cfdClose(worst, "stopout", 0, 0); events.push({k: "cfd", reason: "stopout", h: x.h}); await X.cfdNote(x.h, "stopout"); } catch { break; }
     }
+    await X.cfdWarn();
+  };
+  X.cfdNote = async (h, why) => {
+    const t = why === "tp" ? "Take profit hit" : why === "sl" ? "Stop loss hit" : "Stop-out";
+    await X.note(why === "stopout" ? "liq" : "tpsl", t, `${h.sym} ${h.side === "buy" ? "Buy" : "Sell"} ${r2(h.lots).toFixed(2)} lot closed at ${h.close} · ${sgn(h.pnl)} USDT${why === "stopout" ? ". Equity fell to 20% of used margin." : ""}`, h.pnl >= 0 ? "ok" : "bad", "#/cfd");
+  };
+  /* CFD margin warning: ratio = stop-out level / current margin level (1 = stop-out). Warns at 80% and 90%, resets below 70%; the state is kept per account. */
+  X.cfdWarn = async () => {
+    const rows = await X.rows("cfd"), k = "cw:" + uid;
+    const cur = await db.prepare("SELECT v FROM tkv WHERE k = ?").bind(k).first(), lw = cur ? +cur.v || 0 : 0;
+    let nl = lw;
+    if (!rows.length) nl = 0;
+    else { const a = await X.cacct(rows); if (!a.ok || a.level == null) return; const ratio = a.level > 0 ? STOP_OUT / a.level : 1;
+      if (ratio < .7) nl = 0; else if (ratio >= .9) nl = 2; else if (ratio >= .8 && lw < 1) nl = 1; }
+    if (nl === lw || (nl < lw && nl !== 0)) return;
+    await db.prepare("INSERT OR REPLACE INTO tkv (k, v, t) VALUES (?, ?, ?)").bind(k, String(nl), now()).run();
+    if (nl > lw) await X.note("liq", "Liquidation warning", `Your CFD margin level is close to the ${STOP_OUT}% stop-out (${nl === 2 ? "90" : "80"}% of the way). Add funds to the Futures wallet or close a position.`, "bad", "#/cfd");
   };
 
   /* ---------------- checks for this user at the live price (every request) ---------------- */

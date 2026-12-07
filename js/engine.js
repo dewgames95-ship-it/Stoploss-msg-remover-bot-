@@ -271,6 +271,17 @@ function adjustMargin(id, delta){
   pos.liq = liqPrice(pos.side, pos.entry, pos.lev, "isolated", pos.qty, pos.margin);
   store.save(); bus.emit("positions"); return null;
 }
+/* v8.9 near-liquidation warning (same rule as the server, backend/eng_trade.js liqWarn): ratio = how much of the way from the entry price to the
+   liquidation price the market has gone. One warning at 80%, one more at 90%; p.lw (0 / 1 / 2) resets when it recovers below 70%. */
+function liqWarn(p, L, px){
+  if (!(p.liq > 0) || !(p.entry > 0)) return;
+  const d = L ? p.entry - p.liq : p.liq - p.entry; if (!(d > 0)) return;
+  const ratio = (L ? p.entry - px : px - p.entry) / d, lw = p.lw || 0;
+  let nl = lw; if (ratio < .7) nl = 0; else if (ratio >= .9) nl = 2; else if (ratio >= .8 && lw < 1) nl = 1;
+  if (nl === lw || (nl < lw && nl !== 0)) return;
+  p.lw = nl; store.save();
+  if (nl > lw){ store.notify("Liquidation warning", `${M.label(M.get(p.sym))} ${L ? "Long" : "Short"} ${p.lev}x is ${nl === 2 ? "90" : "80"}% of the way to its liquidation price ${M.fmtPx(M.get(p.sym), p.liq)}. Add margin or reduce the position.`, "bad"); U.fx("alert"); }
+}
 bus.on("tick", (sym, px) => {
   if (!(window.SRVT && SRVT.on())) F().orders.filter(o => o.sym === sym).forEach(o => {
     if (o.side === "long" ? px <= o.price : px >= o.price){
@@ -284,9 +295,9 @@ bus.on("tick", (sym, px) => {
   if (!(window.SRVT && SRVT.on())) F().positions.filter(p => p.sym === sym).forEach(p => {
     const L = p.side === "long";
     if (p.liq > 0 && (L ? px <= p.liq : px >= p.liq)) closeFut(p.id, "liquidated", p.liq);
-    else if (p.liq > 0 && Math.abs(px / p.liq - 1) < .06 && !p.lw){ p.lw = 1; store.notify("Liquidation warning", `${M.label(M.get(p.sym))} ${L ? "Long" : "Short"} ${p.lev}x is close to its liquidation price ${M.fmtPx(M.get(p.sym), p.liq)}`, "bad"); }
     else if (p.tp && (L ? px >= p.tp : px <= p.tp)) closeFut(p.id, "tp", px);
     else if (p.sl && (L ? px <= p.sl : px >= p.sl)) closeFut(p.id, "sl", px);
+    else liqWarn(p, L, px);
   });
   // price alerts
   const al = S().alerts.filter(a => a.sym === sym && !a.done);

@@ -159,8 +159,19 @@ const REASON = {manual: "Closed", tp: "Take profit", sl: "Stop loss", stopout: "
 function autoNote(h, reason){
   const d = SP[h.sym], title = reason === "tp" ? "Take profit hit" : reason === "sl" ? "Stop loss hit" : "Stop-out";
   const body = `${d.sym} ${h.side === "buy" ? "Buy" : "Sell"} ${fmt(h.lots, 2)} lot closed at ${px(h.close, d.dp)} · ${sg(h.pnl)} USDT`;
-  try { U.pushNotif("trade", title, reason === "stopout" ? body + ". Equity fell to 20% of used margin." : body, h.pnl >= 0 ? "ok" : "bad"); } catch {}
+  try { if (store.notifOn(title)) U.pushNotif("trade", title, reason === "stopout" ? body + ". Equity fell to 20% of used margin." : body, h.pnl >= 0 ? "ok" : "bad"); } catch {}   /* v8.9 respects Preferences > Notifications */
   toast(`${title}: ${d.sym} ${sg(h.pnl)} USDT`, h.pnl >= 0 ? "ok" : "bad");
+}
+/* v8.9 margin warning (same rule as the server, backend/eng_trade.js cfdWarn): ratio = stop-out level / current margin level (1 = stop-out).
+   One warning at 80%, one more at 90%; resets below 70%. */
+function marginWarn(){
+  const d = D(); let nl = d.mw || 0; const lw = nl;
+  if (!d.positions.length) nl = 0;
+  else { const a = acct(); if (!a.ok || a.level == null) return; const ratio = a.level > 0 ? STOP_OUT / a.level : 1; if (ratio < .7) nl = 0; else if (ratio >= .9) nl = 2; else if (ratio >= .8 && lw < 1) nl = 1; }
+  if (nl === lw || (nl < lw && nl !== 0)) return;
+  d.mw = nl; store.save();
+  if (nl > lw){ const t = "Liquidation warning", b = `Your CFD margin level is close to the ${STOP_OUT}% stop-out (${nl === 2 ? "90" : "80"}% of the way). Add funds to the Futures wallet or close a position.`;
+    try { if (store.notifOn(t)) U.pushNotif("trade", t, b, "bad"); } catch {} toast(t, "bad"); buzz("alert"); }
 }
 let busy = false;
 function check(){
@@ -182,6 +193,7 @@ function check(){
       if (!worst) break;
       const r = closePos(worst.id, "stopout"); if (!r || !r.h) break; buzz("alert"); autoNote(r.h, "stopout");
     }
+    marginWarn();
   } finally { busy = false; }
 }
 /* global engine: runs on every tick of a CFD feed, also while the page is closed */

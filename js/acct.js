@@ -115,6 +115,16 @@ U.pushNotif = (cat, title, body, tone = "info", link = "", opt = {}) => {
   if (!(opt && opt.bgOnly && fg)) try { if (window.NativeApp){ if (link && NativeApp.showNotificationLink) NativeApp.showNotificationLink(String(title), String(body || ""), cat, String(link)); else if (NativeApp.showNotification) NativeApp.showNotification(String(title), String(body || ""), cat); } } catch {}
   return n;
 };
+/* v8.9 system notification only (no in-app list row): Android app shell, or the browser (service worker) when the app is in the background.
+   Used by store.notify for trading alerts in Demo (Real alerts come from the server push). */
+U.sysNotif = (title, body, cat = "trade", link = "") => {
+  const fg = !document.hidden && !window.__appBg;
+  if (window.I18N && !document.body.classList.contains("adm-mode")){ title = I18N.t(title); body = body ? I18N.t(body) : body; }
+  try {
+    if (window.NativeApp){ if (link && NativeApp.showNotificationLink) NativeApp.showNotificationLink(String(title), String(body || ""), cat, String(link)); else if (NativeApp.showNotification) NativeApp.showNotification(String(title), String(body || ""), cat); return; }
+    if (!fg && window.Notification && Notification.permission === "granted" && navigator.serviceWorker) navigator.serviceWorker.ready.then(r => r.showNotification(String(title), {body: String(body || ""), icon: "favicon.svg", badge: "favicon.svg", data: {link: link || ""}})).catch(() => {});
+  } catch {}
+};
 window.ACCT = ACCT; window.API = API;
 
 /* ---- UI: mode pill on Home + Assets, body class, real-mode cleanup ---- */
