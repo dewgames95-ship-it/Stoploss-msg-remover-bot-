@@ -467,7 +467,7 @@ async function dupLock(db, who, path, raw){
 export const DUP_TEST = {dupLock, NO_DUP};
 export async function runCrons(env, minute){ setPep(env); try { if (RQ_OK || minute % 5 === 0) await env.DB.prepare("DELETE FROM rq_lock WHERE t < ?").bind(Date.now() - DUP_RUN - 60e3).run(); } catch {} for (const m of MODULES){ try { await m.cron(env, CTX, minute); } catch {} } }
 
-const OPEN = new Set(["auth/register", "auth/login", "pushn/inbox", "auth/recover", "log/err", "apitrade/ingest"]);   /* apitrade/ingest: the VPS signal worker, HMAC-guarded inside the route */   /* auth/recover: forgot password with a recovery code; log/err: app error reports (both rate limited) */   /* pushn/inbox: Android app polling, authorised by its device token */
+const OPEN = new Set(["auth/register", "auth/login", "pushn/inbox", "auth/recover", "log/err", "apitrade/ingest", "apitrade/tg"]);   /* apitrade/ingest: the VPS signal worker, HMAC-guarded inside the route */   /* auth/recover: forgot password with a recovery code; log/err: app error reports (both rate limited) */   /* pushn/inbox: Android app polling, authorised by its device token */
 
 export async function handleApi(request, env, path){
   if (request.method === "OPTIONS") return new Response(null, {status: 204});

@@ -1,78 +1,135 @@
-# NovaTrade (demo crypto exchange)
+# NovaTrade
 
-**New owner / new domain? Read `SETUP.md` (one-command Cloudflare setup, admin guide, APK).**
+NovaTrade is a crypto and forex trading app with a **Demo** account (paper money) and a **Real** account (USDT wallet kept on the server). It comes with an admin panel, a landing page and an Android APK (a WebView wrapper). The whole thing runs on the **Cloudflare free plan**: one Worker plus one D1 database. A domain is optional.
 
-A demo (paper-trading) exchange web app plus an Android app. No real money is involved.
-It is a plain static website: HTML, CSS and JavaScript. There is no server or database, and all data is saved in the user's browser.
+New owner or new domain? Start with [SETUP.md](SETUP.md). To change the domain later, read [DOMAIN_SWITCH.md](DOMAIN_SWITCH.md).
 
-## 1. Host it anywhere (same as live)
+## Features
 
-1. Upload **all files** in this folder to any static host:
-   - GitHub Pages
-   - Cloudflare Pages
-   - Netlify
-   - Vercel
-   - Firebase Hosting
-   - any cPanel `public_html`
-2. Open `index.html`. That's it. All paths are relative, so it works in any sub-folder too.
-3. To test on your PC: `npx serve .` and then open `http://localhost:3000`.
+**Trading**
+- Up/Down (binary), Futures, Spot, Options, CFD
+- Predict (prediction markets) and Racer (3D money game)
+- Charts, indicators, PnL analysis, share cards
 
-Optional: upload only the `dist/` folder plus the files at the root. It is a faster minified build, made by `npm run build`.
+**Wallet**
+- Real ledger on the server (USDT), Funding and Trading wallets, transfers
+- Deposits on BEP20 and ERC20, scanned by a cron job every minute
+- HD wallet: EVM chains (Ethereum, BNB Chain, Polygon, Arbitrum, Optimism, Base, AVAX) and TRON
+- Withdrawals are held first, then paid by the admin (or auto-paid from a hot wallet)
 
-## 2. What is where
+**Earn, Rewards, Referral**
+- Flexible and locked Earn, daily check-in, starter tasks, XP
+- Referral commission paid daily
 
-| Folder / file | What it is |
+**Account security**
+- Two-factor login (Authenticator app) and a 6-digit Fund Password
+- Recovery code (forgot password without email)
+- Signed-in devices with sign out, login history with place
+- 24 hour withdraw pause after a security change
+
+**More**
+- Support tickets with admin replies and regional agents
+- 20 languages, including full right-to-left (Arabic, Urdu)
+- Web Push and APK background notifications
+- API Trade: copy trading on the user's own exchange account (see below)
+- Admin panel: users, requests, finance, HD wallet, promos, banners, support, logs, API Trade
+
+## Tech stack and folders
+
+Plain HTML, CSS and JavaScript on the front, Cloudflare Worker (JavaScript) and D1 (SQLite) on the back, Node scripts for build and setup, Playwright for tests.
+
+| Folder / file | What it holds |
 |---|---|
-| `index.html` | Main app page. It loads every CSS and JS file in order. |
-| `js/` | All app logic. Each page is one file (for example `page-trade.js`, `predict.js`, `page-more.js`). |
-| `css/` | All styles (one file per page or feature). |
-| `racer/` | Money Game (the 3D racer game), with its own `index.html`, music and 3D assets. |
-| `assets/` | Images, icons, avatars and sounds. |
-| `dist/` | Minified build of the app. |
-| `sw.js` + `manifest.webmanifest` | Offline cache and "Install app" (PWA). |
-| `404.html` | Keeps page links working on GitHub Pages. |
-| `android/` | Android APK source (a WebView app that opens the live website). |
-| `scripts/` | `build.js` (makes `dist/`) and `deploy.sh` (publishes to GitHub Pages). |
-| `tests/` | Automatic smoke tests (Playwright). |
+| `index.html`, `js/`, `css/` | The app (single page app) |
+| `landing/` | Landing page for the root domain |
+| `backend/` | Worker (`worker.js`), API (`api.js`), engines (`eng_*.js`, `wallet.js`, `hdw.js`, `pushn.js`), SQL schemas, `defaults.json` |
+| `vps-executor/` | Small Node + ccxt service for API Trade (runs on your VPS) |
+| `android/` | Android APK source (WebView app) |
+| `.github/workflows/` | GitHub Action that builds the APK |
+| `racer/` | Racer game (own page, music, 3D assets) |
+| `assets/`, `i18n/` | Images, icons, sounds, language files |
+| `scripts/` | `build.js`, `cf.js` (setup, deploy, admin, export), `make-zip.sh`, `apk-key.sh` |
+| `tests/` | Smoke tests and engine tests |
+| `dist/` | Build output (made by `npm run build`) |
+| `domain.json`, `wrangler.toml` | Domain settings and Worker config |
 
-## 3. Main features
+## Quick start (new owner)
 
-- ✅ Spot, Futures (perp), Options, Up/Down (binary)
-- ✅ Prediction markets (with Polymarket live data), leaderboard, copy trading, profile
-- ✅ AI Copy Trading, API Trade, Earn (flexible and locked), Rewards, Referral
-- ✅ Money Game (3D racer), PnL analysis, share cards
-- ✅ AI support chat (Gemini), notifications, KYC, onboarding
-- ✅ Admin panel (users, KYC, promos, banners, messages, AI settings)
-- ✅ Light and dark theme, multiple languages
+Full steps are in [SETUP.md](SETUP.md). In short:
 
-## 4. APIs used (all free and public, no key needed)
+```bash
+npm install
+npx wrangler login                    # or set CLOUDFLARE_API_TOKEN
+node scripts/cf.js setup novatrade    # 1 create D1, 2 apply schema, 3 build + deploy
+```
 
-| API | Used for |
-|---|---|
-| Binance REST and WebSocket | Crypto prices, candles, order book |
-| biquote.io | Stocks, forex, metals |
-| CoinGecko | Coin info and logos |
-| Polymarket (gamma, CLOB, data-api) | Prediction markets, odds, holders, leaderboard |
-| Polygon RPC (publicnode) | Trader cash balance |
-| Google Gemini | AI chat. The key is **not** in the code. Add it on your own device in Admin → AI settings. |
+Then sign up on the site and run `node scripts/cf.js admin YOUR-EMAIL` to become admin.
 
-## 5. Change and publish
+## Build and test
 
-1. Edit files in `js/` or `css/`.
-2. Bump `?v=` in `index.html` and the cache name in `sw.js`, so users get the new version.
-3. Run `npm install`, then `npm run build`, then `npm test`.
-4. Upload again, or run `npm run deploy` for GitHub Pages.
+```bash
+npm run build                 # builds dist/ and the admin bundle
+npm test                      # smoke tests on the source
+npm run test:dist             # smoke tests on dist/
+node tests/apitrade.test.mjs  # API Trade engine tests
+```
 
-## 6. Android app
+More engine tests: `npm run test:hdw`, `test:money`, `test:notify`, `test:race`, `test:copy`, `test:wallet`.
 
-- The app opens the URL in `android/app.properties` (`siteUrl`). Change it for a new domain and build a new APK.
-- Updates: the app checks `<site>/apk/version.txt` and downloads `<site>/apk/novatrade.apk` (built by the GitHub Action, see SETUP.md step 8).
-- Build: `cd android && ./gradlew assembleRelease` (needs Android SDK 34), or push to `main` and the GitHub Action builds it.
+## Worker secrets
 
-## 7. Backend (Cloudflare, free)
+Set each with `npx wrangler secret put NAME`. Never put them in code. For local dev, use `.dev.vars` (ignored by git).
 
-- `backend/api.js` is the server (login, sessions, cloud sync, admin) and `backend/worker.js` serves the site plus `/api/...` on a Cloudflare Worker.
-- `backend/schema.sql` is the database (Cloudflare D1, `novatrade-db`). Create the tables with `npm run cf:schema`.
-- `js/cloud.js` connects the app to the server. It is on only when the site runs on `*.workers.dev` / `*.pages.dev` (or a domain in `CONFIG.CLOUD_HOSTS`); elsewhere the app stays device-only.
-- Cloudflare Worker (connected to GitHub): build command `npm run build`, deploy command `npx wrangler deploy`. Every push to `main` deploys.
-- Setup / deploy / admin / export defaults: `node scripts/cf.js setup|deploy|admin <email>|export` (see SETUP.md).
+| Name | Required? | What it does |
+|---|---|---|
+| `SEED_KEY` | Yes (for Real wallet) | Encrypts the HD wallet seed. Made by `cf.js setup`. Do not change or delete it. |
+| `VAPID_PRIVATE` | Yes (for Web Push) | Web Push key pair. Made by `cf.js setup`. |
+| `VAPID_SUBJECT` | Optional | Contact (`mailto:`) some push services ask for. |
+| `GEMINI_KEY` | Optional | Gemini key for the AI assistant (can also be set in Admin). |
+| `TRONGRID_KEY` | Optional | TronGrid key, makes TRON deposit scans more reliable. |
+| `PASS_PEPPER` | Optional | Extra secret mixed into password hashing. Set once, before users sign up. Never change it. |
+| `API_VAULT_KEY` | API Trade | Encrypts users' exchange API keys (AES-GCM). |
+| `PROXY_URL` | API Trade | HTTPS address of the VPS executor. |
+| `PROXY_SECRET` | API Trade | HMAC secret shared with the executor (same as its `EXEC_SECRET`). Also signs `/api/apitrade/ingest`. |
+| `AT_BOT_TOKEN` | API Trade | Telegram bot token that reads the signal channels. |
+| `AT_TG_SECRET` | API Trade | Secret header Telegram sends to the webhook, so only Telegram is accepted. |
+
+Plain variables (not secrets) are set in `wrangler.toml`: `DOMAIN`, `APP_HOST`, `API_HOST`, `ADMIN_HOST` (written from `domain.json`). `BCAST_CHUNK` (broadcast speed) is optional. `TEST_PRICES`, `HDW_TEST_NETS` and `AT_MOCK` are for local tests only and must stay unset in production.
+
+## API Trade (copy trading)
+
+Users copy trading signals onto their **own** exchange account (Binance or BingX USDT-M futures).
+
+- **Keys:** the user makes an API key with **Read + Futures only**. **Withdraw must stay OFF**; the app refuses keys that have it on. The user also whitelists the server IP.
+- **Executor:** all exchange calls go through a small VPS service (`vps-executor/`, Node + ccxt) with one fixed IP. The Worker signs every command with HMAC (`PROXY_SECRET`). Keys are stored AES-GCM encrypted with `API_VAULT_KEY` and are decrypted only to send one command.
+- **Signals:** a Telegram bot (token = `AT_BOT_TOKEN`) is added as admin to the signal channels. Telegram sends each channel post to the Worker webhook `/api/apitrade/tg` (checked with the secret header `AT_TG_SECRET`). The Worker reads the post (pair, side, entry, 2nd entry, targets, stop loss, leverage) and opens the trade on every following account through the executor:
+  - entry as limit, market or split
+  - take profit split modes
+  - stop loss from the signal or a fixed %
+  - move stop loss to entry after TP1
+  - a follow-up "cancel" or "close" post closes the trade
+  - a sync job every 2 minutes checks positions and records the realised PnL when a trade closes
+- **Admin -> API Trade:** ON/OFF, commission %, minimum due, VPS IP, Telegram channels (id + name), a **Connect Telegram** button (sets the webhook), **My Accounts** (the owner's own and testing accounts on one dashboard; only these can withdraw, and only to addresses on the owner allowlist), a users table and a commission table.
+- **Commission:** every 24 hour cycle, the commission % (default 20%) of the cycle's net closed profit goes to pending. A losing cycle gives 0. When pending reaches the minimum (default $5), it is deducted from the user's in-app Funding wallet (never from the exchange). If the wallet is low, the user is notified and gets a 12 hour grace; after that new copies pause until paid (it retries automatically). Every deduction is in the user's history.
+- **Other signal feed:** `POST /api/apitrade/ingest`, signed with `PROXY_SECRET`, for a custom listener.
+
+Setup steps are in [SETUP.md](SETUP.md) ("API Trade (copy trading) setup") and [vps-executor/README.md](vps-executor/README.md).
+
+## Release zip and APK
+
+Clean zip for the next owner (no owner rules, no database id, no signing key):
+
+```bash
+node scripts/cf.js export     # admin settings -> backend/defaults.json (the AI key is never exported)
+bash scripts/make-zip.sh      # makes novatrade-source.zip
+```
+
+Android APK: the GitHub Action "Android APK" builds `apk/novatrade.apk` and `apk/version.txt` on every push to `main`. It needs the repository secret `KEYSTORE_PASS` (made by `bash scripts/apk-key.sh`). Deploy again afterwards so the site serves the new APK. The app opens the URL in `android/app.properties` (`siteUrl`). Details: SETUP.md step 8.
+
+## Security notes
+
+- No API keys or secrets in the code or the repo. Keys are Worker secrets; AI keys stay on the owner's device or on the server.
+- Exchange API keys are encrypted with `API_VAULT_KEY`; the HD wallet seed is encrypted with `SEED_KEY`.
+- Strict Content Security Policy (no inline scripts), HSTS, no framing, nosniff, referrer and permissions policy. They are generated into `dist/_headers` by `scripts/build.js`.
+- The admin panel code is not in the public bundle; it is sent only to signed-in admins.
+- Users never need a withdraw permission on their exchange key.

@@ -5,7 +5,7 @@ import {Miniflare} from "miniflare";
 import fs from "node:fs";
 import {CTX, ROUTES_TEST} from "../backend/api.js";
 import {move, balances} from "../backend/wallet.js";
-import {cron} from "../backend/eng_apitrade.js";
+import {cron, tpAlloc, entrySplit, resolveSl, retryDue, _takePost, _syncTrades} from "../backend/eng_apitrade.js";
 
 let pass = 0, fail = 0;
 const ok = (c, m) => { if (c) pass++; else { fail++; console.log("FAIL", m); } };
@@ -73,7 +73,9 @@ ok(await fails(() => go("admin/apitrade/withdraw", {acct: userAcctId, address: "
 ok(await fails(() => go("admin/apitrade/withdraw", {acct: ownerId, address: "0xabc", amount: 10}, "ad"), /allowlist/), "withdraw needs allowlist");
 /* add to allowlist, then owner withdraw works */
 await DB.prepare("INSERT OR REPLACE INTO gcfg (k, v, t) VALUES ('nt_at_wl', ?, ?)").bind(JSON.stringify([{addr: "0xMyOwnAddr"}]), Date.now()).run();
-const wd = await go("admin/apitrade/withdraw", {acct: ownerId, address: "0xMyOwnAddr", coin: "USDT", network: "BEP20", amount: 10}, "ad");
+ok(await fails(() => go("admin/apitrade/withdraw", {acct: ownerId, address: "0xMyOwnAddr", coin: "USDT", network: "BEP20", amount: 10}, "ad"), /Fund Password/), "owner withdraw needs the Fund Password");
+await go("auth/fundpass", {pass: "secret123", fp: "482915"}, "ad");
+const wd = await go("admin/apitrade/withdraw", {acct: ownerId, address: "0xMyOwnAddr", coin: "USDT", network: "BEP20", amount: 10, fundpass: "482915"}, "ad");
 ok(wd.ok === 1 && wd.txid, "owner withdraw to allowlisted addr ok");
 /* a regular user cannot call admin routes */
 ok(await fails(() => go("admin/apitrade/withdraw", {acct: ownerId, address: "0xMyOwnAddr", amount: 10}, "u1"), /Not allowed/), "user blocked from admin withdraw");
@@ -100,6 +102,85 @@ await cron(env, CTX, 1);
 ok(near(await bal("u3"), 2), "low funding not charged (stays $2)");
 const c3 = await DB.prepare("SELECT status FROM at_comm WHERE acct = ?").bind(u3acct).first();
 ok(c3 && c3.status === "due", "commission stays due when wallet low");
+
+/* ================= v8.9.1 copy engine ================= */
+ok(JSON.stringify(tpAlloc("smart", 3)) === "[0.5,0.25,0.25]" && tpAlloc("tp1_all", 3)[0] === 1 && tpAlloc("even", 4)[3] === 0.25, "TP split like the bot");
+ok(entrySplit("even", 100, 98).length === 2 && entrySplit("market", 100).length === 1 && entrySplit("limit", 100)[0].px === 100, "entry split");
+ok(Math.abs(resolveSl({sl: "fixed", slPct: 5}, "long", 100, 90) - 95) < 1e-9 && resolveSl({sl: "signal", slPct: 5}, "short", 100, 103) === 103 && resolveSl({sl: "off"}, "long", 100, 90) === null, "stop loss resolve");
+
+/* a user key with Withdraw ON is refused */
+await mk("u5", "user", 0);
+env.AT_MOCK_WD = 1; const w5 = await go("apitrade/connect", {ex: "binance", key: "M".repeat(64), secret: "N".repeat(64)}, "u5"); env.AT_MOCK_WD = 0;
+ok(w5.ok === false && w5.miss.some(m => m.k === "nowd"), "user key with Withdraw ON refused");
+
+/* commission 0 % can be set; channels list */
+const CH = "-1001234567890";
+ok((await go("admin/apitrade/cfg", {set: {comm: 0}}, "ad")).cfg.comm === 0, "commission 0% allowed");
+const cf = await go("admin/apitrade/cfg", {set: {comm: 20, chans: [{id: CH, name: "VIP"}, {id: "bad", name: "x"}]}}, "ad");
+ok(cf.cfg.comm === 20 && cf.cfg.chans.length === 1 && cf.cfg.chans[0].name === "VIP", "channels saved (bad id dropped)");
+
+/* a channel signal opens a copy on a following account */
+await mk("u4", "user", 100);
+const a4 = (await go("apitrade/connect", {ex: "binance", key: "O".repeat(64), secret: "P".repeat(64)}, "u4")).id;
+await go("apitrade/settings", {patch: {chans: [CH, "nope"], entry: "market"}}, "u4");
+ok(JSON.stringify((await go("apitrade/state", {}, "u4")).settings.chans) === JSON.stringify([CH]), "settings: channel list cleaned");
+const SIG = "#BTC/USDT LONG\nEntry: 84000\nTarget 1: 85000\nTarget 2: 86000\nStop Loss: 82000\nLeverage 10x";
+const r1 = await _takePost(DB, env, CTX, CH, 101, SIG);
+ok(r1.opened >= 1, `signal copied (opened ${r1.opened})`);
+const tr4 = await DB.prepare("SELECT * FROM at_trade WHERE acct = ? AND st = 0").bind(a4).all();
+ok(tr4.results.length === 1 && JSON.parse(tr4.results[0].v).filled === true, "copy recorded as open (market entry filled)");
+ok((await DB.prepare("SELECT act_at FROM at_acct WHERE id = ?").bind(a4).first()).act_at > 0, "24h cycle starts at the first copy");
+ok((await _takePost(DB, env, CTX, CH, 101, SIG)).skipped === "duplicate", "same post twice is ignored");
+ok((await _takePost(DB, env, CTX, "-1009999999999", 5, SIG)).skipped, "channel not in the list ignored");
+await _takePost(DB, env, CTX, CH, 102, SIG.replace("Entry: 84000", "Entry: 84100"));
+ok((await DB.prepare("SELECT COUNT(*) n FROM at_trade WHERE acct = ? AND st = 0").bind(a4).first()).n === 1, "one open copy per symbol per account");
+ok((await _takePost(DB, env, CTX, CH, 103, "#BTC/USDT Target 1 hit ✅")).update === "tp1", "TP-hit post is an update, not a signal");
+ok((await _takePost(DB, env, CTX, CH, 104, "#BTC/USDT LONG Entry 84000 Target 1: 83000 SL 82000")).skipped, "invalid signal (TP below entry) skipped");
+
+/* sync: the executor reports the BTC copy closed with +40 -> recorded with PnL + cycle */
+env.AT_MOCK_SYNC = x => x.sym === "BTC/USDT:USDT" ? {id: x.id, state: "closed", pnl: 40, exit: 85000} : {id: x.id, state: "open", patch: {qty: 1}};
+await _syncTrades(env, CTX);
+const c4 = await DB.prepare("SELECT st, pnl, cycle FROM at_trade WHERE acct = ?").bind(a4).first();
+ok(c4.st === 1 && c4.pnl === 40e6 && c4.cycle === 0, "closed copy recorded (+40, cycle 0)");
+
+/* channel "close" post closes an open copy */
+await _takePost(DB, env, CTX, CH, 105, "#ETH/USDT SHORT\nEntry: 3000\nTarget 1: 2900\nStop Loss: 3100");
+const cl = await _takePost(DB, env, CTX, CH, 106, "ETH/USDT close now");
+ok(cl.update === "close" && cl.closing >= 1, "close post marks the copies closing");
+
+/* settlement: +40 net -> $8 share; wallet only $3 -> due + 12h grace (not paused yet) */
+await move(DB, "u4", "funding", -97, "test");
+await DB.prepare("UPDATE at_acct SET act_at = act_at - ?, cyc_at = cyc_at - ? WHERE id = ?").bind(DAY + 1000, DAY + 1000, a4).run();
+await cron(env, CTX, 1);
+let s4 = await DB.prepare("SELECT pend, grace, paused FROM at_acct WHERE id = ?").bind(a4).first();
+ok(near(s4.pend / 1e6, 8) && s4.grace > Date.now() + 11 * 3600e3 && s4.paused === 0, "low wallet: $8 due, 12h grace, still copying");
+ok(near(await bal("u4"), 3), "nothing taken while the wallet is low");
+/* grace over -> new copies pause */
+await DB.prepare("UPDATE at_acct SET grace = ? WHERE id = ?").bind(Date.now() - 1000, a4).run();
+await retryDue(env, CTX);
+ok((await DB.prepare("SELECT paused FROM at_acct WHERE id = ?").bind(a4).first()).paused === 2, "after 12h unpaid: new copies paused");
+ok((await go("apitrade/state", {}, "u4")).onHold === true, "state shows on hold");
+const before4 = (await DB.prepare("SELECT COUNT(*) n FROM at_trade WHERE acct = ?").bind(a4).first()).n;
+await _takePost(DB, env, CTX, CH, 107, "#SOL/USDT LONG\nEntry: 150\nTarget 1: 155\nStop Loss: 145");
+ok((await DB.prepare("SELECT COUNT(*) n FROM at_trade WHERE acct = ?").bind(a4).first()).n === before4, "paused account gets no new copies");
+/* top-up -> auto-retry settles it and copying resumes */
+await move(DB, "u4", "funding", 20, "test");
+await retryDue(env, CTX);
+s4 = await DB.prepare("SELECT pend, grace, paused FROM at_acct WHERE id = ?").bind(a4).first();
+ok(s4.pend === 0 && s4.grace === 0 && s4.paused === 0 && near(await bal("u4"), 15), "top-up: $8 taken automatically, copying resumes");
+ok((await DB.prepare("SELECT status FROM at_comm WHERE acct = ?").bind(a4).first()).status === "paid", "commission row marked paid");
+
+/* remove detaches open copies */
+const a5open = (await DB.prepare("SELECT COUNT(*) n FROM at_trade WHERE acct = ? AND st = 0").bind(a4).first()).n;
+await go("apitrade/remove", {acct: a4}, "u4");
+ok((await DB.prepare("SELECT COUNT(*) n FROM at_trade WHERE acct = ? AND st = 3").bind(a4).first()).n === a5open, "remove: open copies detached");
+
+/* Telegram webhook needs the secret header */
+env.AT_BOT_TOKEN = "123:abc"; env.AT_TG_SECRET = "tg-secret-0123456789";
+const tg = (h, b) => R["apitrade/tg"]({db: DB, env, me: null, body: b, req: {headers: new Headers(h)}, ip: "1.2.3.4"});
+ok(await fails(() => tg({}, {channel_post: {chat: {id: CH}, message_id: 200, text: SIG}}), /Forbidden/), "webhook without the secret refused");
+ok((await tg({"x-telegram-bot-api-secret-token": "tg-secret-0123456789"}, {channel_post: {chat: {id: +CH}, message_id: 201, text: "hello"}})).ok === 1, "webhook with the secret accepted");
+ok((await DB.prepare("SELECT kind FROM at_sig WHERE ch = ? AND msgid = 201").bind(CH).first()).kind === "other", "webhook post recorded");
 
 console.log(`\nSummary: ${pass} passed, ${fail} failed (of ${pass + fail})`);
 process.exit(fail ? 1 : 0);

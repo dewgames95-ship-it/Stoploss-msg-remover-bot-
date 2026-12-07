@@ -12,6 +12,10 @@
                    admin/apitrade/withdraw (owner-only), admin/apitrade/comm, admin/apitrade/commaction, admin/apitrade/cfg
    Ingest (VPS worker, HMAC): apitrade/ingest  (parsed SignalDTO) — guarded by env.PROXY_SECRET, not a user route. */
 import {seal, unseal} from "./hdw_crypto.js";
+import {parseSignal, parseUpdate, validateSignal} from "./at_parser.js";
+/* v8.9.1 copy engine: Telegram channel post -> apitrade/tg (or apitrade/ingest) -> parse -> open on every following account through the
+   executor (one batch call) -> sync every 2 min (protection after fill, 2nd entry re-size, SL to entry after TP1, realised PnL on close)
+   -> 24h commission from the APP wallet (12h grace, then new copies pause; auto-retry every 5 min). Removing an account detaches its copies. */
 
 const now = () => Date.now();
 const DAY = 864e5, GRACE_MS = 12 * 3600e3;
@@ -43,7 +47,8 @@ async function ensure(db){
 /* ---------- config (gcfg nt_at) ---------- */
 async function cfg(db){
   let c = {}; try { const r = await db.prepare("SELECT v FROM gcfg WHERE k = 'nt_at'").first(); if (r && r.v) c = JP(r.v) || {}; } catch {}
-  return {on: c.on ? 1 : 0, comm: c.comm > 0 ? +c.comm : 20, min: c.min >= 0 ? +c.min : 5, ip: String(c.ip || "")};
+  const chans = Array.isArray(c.chans) ? c.chans.map(x => ({id: String(x.id || "").trim(), name: String(x.name || "").slice(0, 40)})).filter(x => /^-?\d{5,20}$/.test(x.id)).slice(0, 30) : [];
+  return {on: c.on ? 1 : 0, comm: c.comm != null && +c.comm >= 0 ? +c.comm : 20, min: c.min != null && +c.min >= 0 ? +c.min : 5, ip: String(c.ip || ""), chans};
 }
 async function saveCfg(db, c){ await db.prepare("INSERT OR REPLACE INTO gcfg (k, v, t) VALUES ('nt_at', ?, ?)").bind(JSON.stringify(c), now()).run(); }
 async function wlAddrs(db){ try { const r = await db.prepare("SELECT v FROM gcfg WHERE k = 'nt_at_wl'").first(); const a = r ? JP(r.v) : null; return Array.isArray(a) ? a.map(x => String(x.addr || x).trim()).filter(Boolean) : []; } catch { return []; } }
@@ -61,7 +66,7 @@ async function vaultDec(env, s){
 /* ---------- executor (VPS, ccxt). All real exchange I/O goes here through the fixed egress IP. ----------
    Mock mode (env.AT_MOCK) returns deterministic data so the app and tests run without the VPS. */
 async function exec(env, action, params){
-  if (env.AT_MOCK) return mockExec(action, params);
+  if (env.AT_MOCK) return mockExec(action, params, env);
   if (!env.PROXY_URL || !env.PROXY_SECRET) { const e = new Error("exchange connection is not set up on the server yet"); e.code = "noproxy"; throw e; }
   const body = JSON.stringify({action, params, t: now()});
   const sig = await hmac(env.PROXY_SECRET, body);
@@ -78,8 +83,11 @@ async function hmac(secret, msg){
   const s = await crypto.subtle.sign("HMAC", k, new TextEncoder().encode(msg));
   return [...new Uint8Array(s)].map(x => x.toString(16).padStart(2, "0")).join("");
 }
-function mockExec(action, p){
-  if (action === "validate") return {perms: {read: true, futures: true, withdraw: !!p.wantWithdraw, transfer: true, ip: true, wl: !!p.wantWl}, bal: {futures: 1000, spot: 0, funding: 0}};
+function mockExec(action, p, env){
+  if (action === "open_batch") return {results: (p.jobs || []).map(j => env.AT_MOCK_OPEN ? env.AT_MOCK_OPEN(j) : ({ok: true, qty: 1, entry: (j.entries.find(e => e.px > 0) || {}).px || 100, filled: j.entryMode === "market", orders: {entry: ["m" + gid()]}, sl: j.sl}))};
+  if (action === "close_batch") return {results: (p.jobs || []).map(() => ({ok: true}))};
+  if (action === "sync_batch") return {results: (p.jobs || []).map(j => ({acct: j.acct, trades: j.trades.map(t => env.AT_MOCK_SYNC ? env.AT_MOCK_SYNC(t) : {id: t.id, state: "open"})}))};
+  if (action === "validate") return {perms: {read: true, futures: true, withdraw: !!p.wantWithdraw || !!(env && env.AT_MOCK_WD), transfer: true, ip: true, wl: !!p.wantWl}, bal: {futures: 1000, spot: 0, funding: 0}};
   if (action === "balances") return {bal: {futures: 1000, spot: 0, funding: 0}};
   if (action === "positions") return {positions: []};
   if (action === "order") return {ok: true, orderId: "mock" + gid(), entry: p.price || 100};
@@ -90,18 +98,41 @@ function mockExec(action, p){
 }
 
 /* ---------- validate a connect ---------- */
-const PERM_LABEL = {read: "Read", futures: "Futures trading", transfer: "Universal Transfer", withdraw: "Withdraw", ip: "IP whitelist", wl: "Withdraw address whitelist"};
+const PERM_LABEL = {read: "Read", futures: "Futures trading", transfer: "Universal Transfer", withdraw: "Withdraw", ip: "IP whitelist", wl: "Withdraw address whitelist", nowd: "Withdraw must be OFF on this key"};
 function checkPerms(perms, owner){
-  const need = owner ? ["read", "futures"] : ["read", "futures"];   /* both require read+futures; withdraw is NEVER required for a user */
-  const miss = need.filter(k => !perms[k]);
+  const miss = ["read", "futures"].filter(k => !perms[k]);   /* both require read+futures; withdraw is NEVER required for a user */
+  if (!owner && perms.withdraw) miss.push("nowd");            /* v8.9.1: a user key with Withdraw ON is refused (safer for the user) */
   return {ok: miss.length === 0, miss, perms};
+}
+const safeEq = (a, b) => { a = String(a || ""); b = String(b || ""); if (!a || a.length !== b.length) return false; let d = 0; for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i); return d === 0; };
+
+/* ---------- trading plan helpers (pure; port of the bot's rules) ---------- */
+export function tpAlloc(mode, n, book){
+  if (n <= 0) return [];
+  if (n === 1) return [1];
+  if (mode === "smart") return [0.5].concat(Array(n - 1).fill(0.5 / (n - 1)));
+  if (mode === "tp1_all") return [1].concat(Array(n - 1).fill(0));
+  if (mode === "tp1_30") return [0.3].concat(Array(n - 1).fill(0.7 / (n - 1)));
+  if (mode === "signal" && book){ const f = book / 100; return [f].concat(Array(n - 1).fill((1 - f) / (n - 1))); }
+  return Array(n).fill(1 / n);   /* even (and custom without a list) */
+}
+export function entrySplit(mode, entry, second){
+  if (mode === "market" || !(entry > 0)) return [{px: null, share: 1}];
+  if (mode === "even" && second > 0 && Math.abs(second - entry) > 1e-12) return [{px: entry, share: 0.5}, {px: second, share: 0.5}];
+  return [{px: entry, share: 1}];
+}
+export function resolveSl(s, side, entry, sigSl){
+  if (s.sl === "off") return null;
+  if (s.sl === "signal" && sigSl > 0) return sigSl;
+  if (!(entry > 0)) return null;   /* market entry: the executor applies slPct to the fill price */
+  const p = s.slPct / 100; return side === "long" ? entry * (1 - p) : entry * (1 + p);
 }
 
 export function routes(R, ctx){
   const {E, limit, move, balances, alert} = ctx;
   const clean = s => String(s || "").replace(/[\s​-‏]/g, "");
   const acctOut = (a, full) => ({id: a.id, ex: a.ex, exName: EXS[a.ex] || a.ex, owner: !!a.owner, label: a.label || "",
-    st: a.st, reason: a.reason || "", perms: JP(a.perms) || {}, ip: a.ip || "", paused: !!a.paused,
+    st: a.st, reason: a.reason || "", perms: JP(a.perms) || {}, ip: a.ip || "", paused: !!a.paused, hold: a.paused === 2,
     active: a.act_at > 0, pending: r2(fromM(a.pend)), bal: a.last_bal ? JP(a.last_bal) : null, t: a.t,
     key: full ? undefined : null});
   const mustCfgOn = async db => { const c = await cfg(db); if (!c.on) throw new E("API Trade is turned off right now.", 403); return c; };
@@ -153,8 +184,10 @@ export function routes(R, ctx){
     const accts = (await db.prepare("SELECT * FROM at_acct WHERE uid = ? AND owner = 0 AND deleted = 0 ORDER BY created").bind(me.id).all()).results;
     const set = await db.prepare("SELECT v FROM at_set WHERE uid = ? AND ch = '0'").bind(me.id).first();
     const open = (await db.prepare("SELECT v FROM at_trade WHERE uid = ? AND st = 0 ORDER BY t DESC LIMIT 50").bind(me.id).all()).results.map(r => JP(r.v));
-    const pend = accts.reduce((s, a) => s + a.pend, 0);
-    return {on: 1, comm: c.comm, min: c.min, ip: c.ip, accounts: accts.map(a => acctOut(a)), settings: set ? JP(set.v) : {}, open, pending: r2(fromM(pend))};
+    /* pending includes removed accounts: a profit share still owed does not disappear with the key */
+    const pr = await db.prepare("SELECT COALESCE(SUM(pend),0) p, MAX(grace) g, MAX(CASE WHEN paused = 2 THEN 1 ELSE 0 END) hold FROM at_acct WHERE uid = ? AND owner = 0").bind(me.id).first();
+    return {on: 1, comm: c.comm, min: c.min, ip: c.ip, chans: c.chans, accounts: accts.map(a => acctOut(a)), settings: set ? sanitizeSettings(JP(set.v) || {}) : {}, open,
+      pending: r2(fromM(pr.p)), graceUntil: pr.g > now() ? pr.g : 0, onHold: !!pr.hold};
   };
   R["apitrade/connect"] = async ({db, body, me, env}) => {
     await mustCfgOn(db); await limit(db, "atcon:" + me.id, 12, 3600e3);
@@ -165,13 +198,17 @@ export function routes(R, ctx){
   R["apitrade/settings"] = async ({db, body, me}) => {
     await ensure(db); const patch = (body.patch && typeof body.patch === "object" && !Array.isArray(body.patch)) ? body.patch : {};
     const cur = JP((await db.prepare("SELECT v FROM at_set WHERE uid = ? AND ch = '0'").bind(me.id).first() || {}).v) || {};
-    const v = sanitizeSettings(Object.assign(cur, patch), E);
+    const v = sanitizeSettings(Object.assign(cur, patch));
     await db.prepare("INSERT OR REPLACE INTO at_set (uid, ch, v, t) VALUES (?, '0', ?, ?)").bind(me.id, JSON.stringify(v), now()).run();
     return {settings: v};
   };
+  /* revoke: the key is wiped at once; open copies stay on the exchange but are no longer managed (detached, st 3) */
+  const removeAcct = (db, a) => db.batch([
+    db.prepare("UPDATE at_acct SET deleted = 1, paused = 1, key_enc = '', t = ? WHERE id = ?").bind(now(), a.id),
+    db.prepare("UPDATE at_trade SET st = 3, t = ? WHERE acct = ? AND st = 0").bind(now(), a.id)]);
   R["apitrade/remove"] = async ({db, body, me, env}) => {
-    const a = await getAcct(db, me, body.acct);
-    await db.prepare("UPDATE at_acct SET deleted = 1, paused = 1, key_enc = '', t = ? WHERE id = ?").bind(now(), a.id).run();
+    await ensure(db); const a = await getAcct(db, me, body.acct);
+    await removeAcct(db, a);
     return {ok: 1};
   };
   R["apitrade/positions"] = async ({db, body, me, env}) => {
@@ -191,10 +228,25 @@ export function routes(R, ctx){
   const adm = me => { if (me.role !== "admin") throw new E("Not allowed", 403); };
   R["admin/apitrade/cfg"] = async ({db, body, me, env}) => {
     adm(me); await ensure(db);
-    if (body.set){ const c = await cfg(db); const n = {on: body.set.on ? 1 : 0, comm: body.set.comm != null ? Math.max(0, Math.min(90, +body.set.comm || 0)) : c.comm, min: body.set.min != null ? Math.max(0, +body.set.min || 0) : c.min, ip: body.set.ip != null ? String(body.set.ip).slice(0, 64) : c.ip}; await saveCfg(db, n); return {cfg: n}; }
+    if (body.set){ const c = await cfg(db); const n = {on: body.set.on != null ? (body.set.on ? 1 : 0) : c.on, comm: body.set.comm != null ? Math.max(0, Math.min(90, +body.set.comm || 0)) : c.comm, min: body.set.min != null ? Math.max(0, +body.set.min || 0) : c.min, ip: body.set.ip != null ? String(body.set.ip).slice(0, 64) : c.ip,
+      chans: Array.isArray(body.set.chans) ? body.set.chans : c.chans}; await saveCfg(db, n); return {cfg: await cfg(db)}; }
     if (body.wl != null && Array.isArray(body.wl)){ const list = body.wl.map(x => ({addr: String(x.addr || x).trim(), note: String(x.note || "").slice(0, 40)})).filter(x => x.addr).slice(0, 20); await db.prepare("INSERT OR REPLACE INTO gcfg (k, v, t) VALUES ('nt_at_wl', ?, ?)").bind(JSON.stringify(list), now()).run(); return {wl: list.map(x => x.addr)}; }
-    return {cfg: await cfg(db), wl: await wlAddrs(db), proxy: !!(env && env.PROXY_URL && env.PROXY_SECRET), vault: !!(env && env.API_VAULT_KEY)};
+    const sig = (await db.prepare("SELECT ch, kind, sym, side, t FROM at_sig ORDER BY id DESC LIMIT 15").all()).results;
+    return {cfg: await cfg(db), wl: await wlAddrs(db), proxy: !!(env && env.PROXY_URL && env.PROXY_SECRET), vault: !!(env && env.API_VAULT_KEY), tg: !!(env && env.AT_BOT_TOKEN && env.AT_TG_SECRET), signals: sig};
   };
+  /* connect the Telegram bot webhook: channel posts -> https://<this host>/api/apitrade/tg (secret header AT_TG_SECRET) */
+  R["admin/apitrade/tgsetup"] = async ({db, body, me, env, req}) => {
+    adm(me);
+    if (!env.AT_BOT_TOKEN || !env.AT_TG_SECRET) throw new E("Set the Worker secrets AT_BOT_TOKEN and AT_TG_SECRET first.", 503);
+    const host = new URL(req.url).host, url = `https://${host}/api/apitrade/tg`, base = `https://api.telegram.org/bot${env.AT_BOT_TOKEN}`;
+    const tg = async (m, p) => { const r = await fetch(`${base}/${m}`, {method: "POST", headers: {"content-type": "application/json"}, body: JSON.stringify(p || {})}); const j = await r.json().catch(() => ({})); if (!j.ok) throw new E("Telegram: " + (j.description || "request failed")); return j.result; };
+    const bot = await tg("getMe");
+    if (!body.check) await tg("setWebhook", {url, secret_token: env.AT_TG_SECRET, allowed_updates: ["channel_post"], drop_pending_updates: true});
+    const info = await tg("getWebhookInfo");
+    return {ok: 1, bot: bot.username, url: info.url || "", pending: info.pending_update_count || 0, lastError: info.last_error_message || ""};
+  };
+  /* try a post through the parser without trading (admin preview) */
+  R["admin/apitrade/parse"] = async ({body, me}) => { adm(me); const text = String(body.text || "").slice(0, 4000); const sig = parseSignal(text); return {sig, problems: sig ? validateSignal(sig) : [], update: sig ? null : parseUpdate(text)}; };
   R["admin/apitrade/accounts"] = async ({db, me}) => {
     adm(me); await ensure(db);
     const all = (await db.prepare("SELECT * FROM at_acct WHERE deleted = 0 ORDER BY owner DESC, created").all()).results;
@@ -206,8 +258,8 @@ export function routes(R, ctx){
     return await doConnect(db, env, me, body, true);   /* owner account: full control */
   };
   R["admin/apitrade/remove"] = async ({db, body, me, env}) => {
-    adm(me); const a = await getAcct(db, me, body.acct, true);
-    await db.prepare("UPDATE at_acct SET deleted = 1, paused = 1, key_enc = '', t = ? WHERE id = ?").bind(now(), a.id).run();
+    adm(me); await ensure(db); const a = await getAcct(db, me, body.acct, true);
+    await removeAcct(db, a);
     return {ok: 1};
   };
   R["admin/apitrade/balances"] = async ({db, body, me, env}) => {
@@ -224,6 +276,8 @@ export function routes(R, ctx){
     const wl = await wlAddrs(db);
     if (!wl.includes(addr)) throw new E("That address is not on your withdraw allowlist. Add it in Admin -> My Accounts -> Allowlist first.", 403);
     if (!(amt > 0)) throw new E("Enter an amount.");
+    await limit(db, "atwd:" + me.id, 10, 3600e3);
+    if (ctx.needFundPass) await ctx.needFundPass(db, me.id, body.fundpass, "withdraw from your exchange account");
     const dec = await vaultDec(env, a.key_enc);
     const v = await exec(env, "withdraw", {ex: a.ex, key: dec.key, secret: dec.secret, pass: dec.pass, ip: a.ip, coin, network: net, address: addr, amount: amt});
     return {ok: 1, txid: v.txid || ""};
@@ -244,69 +298,220 @@ export function routes(R, ctx){
   };
 
   /* ---------------- signal ingest from the VPS worker (HMAC, not a user) ---------------- */
+  /* payload {channel_id, msg_id, text} signed with PROXY_SECRET (a custom listener). The channel must be in Admin -> API Trade -> Channels. */
   R["apitrade/ingest"] = async ({db, body, req, env}) => {
     if (!env.PROXY_SECRET) throw new E("Not found", 404);
     const raw = JSON.stringify(body.payload || {});
-    const sig = req.headers.get("x-sig") || "";
-    if (!body.payload || sig !== await hmac(env.PROXY_SECRET, raw)) throw new E("Forbidden", 403);
-    await ensure(db);
-    const p = body.payload, ch = String(p.channel_id || ""), mid = +p.msg_id || 0;
-    try { await db.prepare("INSERT OR IGNORE INTO at_sig (ch, msgid, kind, sym, side, v, t) VALUES (?,?,?,?,?,?,?)")
-      .bind(ch, mid, String(p.kind || "signal"), String((p.signal || {}).symbol || ""), String((p.signal || {}).side || ""), raw, now()).run(); } catch {}
-    /* Execution onto accounts runs in the monitor increment; here we only record + dedup so nothing is lost. */
+    if (!body.payload || !safeEq(req.headers.get("x-sig") || "", await hmac(env.PROXY_SECRET, raw))) throw new E("Forbidden", 403);
+    const p = body.payload;
+    return await takePost(db, env, ctx, String(p.channel_id || ""), +p.msg_id || 0, String(p.text || ""));
+  };
+  /* Telegram webhook: the bot is an admin of each signal channel; Telegram sends every channel post here */
+  R["apitrade/tg"] = async ({db, body, req, env}) => {
+    if (!env.AT_TG_SECRET || !env.AT_BOT_TOKEN) throw new E("Not found", 404);
+    if (!safeEq(req.headers.get("x-telegram-bot-api-secret-token") || "", env.AT_TG_SECRET)) throw new E("Forbidden", 403);
+    const p = body.channel_post; if (!p || !p.chat) return {ok: 1};
+    try { await takePost(db, env, ctx, String(p.chat.id), +p.message_id || 0, String(p.text || p.caption || "")); } catch {}   /* never make Telegram retry: posts are de-duplicated anyway */
     return {ok: 1};
   };
 }
 
+/* ======================= copy engine ======================= */
+/* push budget per run: Web Push is a fetch per device and the free plan allows ~50 per invocation; after 25 pushes the
+   rest still get the in-app notification (same text), only without the phone push */
+const pushBudget = () => ({n: 25});
+async function say(env, ctx, bud, uid, title, body, tone, link){
+  if (bud.n-- > 0) return ctx.alert(env, uid, title, body, tone, link);
+  try { await ctx.notify(env.DB, uid, title, body, tone, link); } catch {}
+}
+async function takePost(db, env, ctx, ch, msgid, text){
+  await ensure(db); const c = await cfg(db);
+  if (!c.on) return {ok: 1, skipped: "off"};
+  const chan = c.chans.find(x => x.id === ch); if (!chan) return {ok: 1, skipped: "channel not in the list"};
+  const ins = await db.prepare("INSERT OR IGNORE INTO at_sig (ch, msgid, kind, sym, side, v, t) VALUES (?,?,?,?,?,?,?)").bind(ch, msgid, "post", "", "", JSON.stringify({text: text.slice(0, 1500)}), now()).run();
+  if (!ins.meta || !ins.meta.changes) return {ok: 1, skipped: "duplicate"};
+  const mark = (kind, sym, side, v) => db.prepare("UPDATE at_sig SET kind = ?, sym = ?, side = ?, v = ? WHERE ch = ? AND msgid = ?").bind(kind, sym || "", side || "", JSON.stringify(v), ch, msgid).run();
+  const sig = parseSignal(text);
+  if (sig){
+    const bad = validateSignal(sig);
+    if (bad.length){ await mark("invalid", sig.symbol, sig.side, {sig, bad}); return {ok: 1, skipped: bad.join(", ")}; }
+    const r = await openSignal(db, env, ctx, c, chan, msgid, sig);
+    await mark("signal", sig.symbol, sig.side, {sig, opened: r.opened, failed: r.failed});
+    return Object.assign({ok: 1}, r);
+  }
+  const up = parseUpdate(text);
+  if (up){
+    let n = 0; if (up.act === "cancel" || up.act === "close") n = await closeSymbol(db, env, ch, up.symbol);
+    await mark(up.act, up.symbol, "", {closing: n});
+    return {ok: 1, update: up.act, closing: n};
+  }
+  await mark("other", "", "", {});
+  return {ok: 1};
+}
+
+async function openSignal(db, env, ctx, c, chan, msgid, sig){
+  const t = now(), minM = toM(c.min);
+  const accts = (await db.prepare("SELECT a.*, s.v sv FROM at_acct a LEFT JOIN at_set s ON s.uid = a.uid AND s.ch = '0' WHERE a.deleted = 0 AND a.st = 'ok' AND a.paused = 0 ORDER BY a.owner DESC, a.created LIMIT 150").all()).results;
+  if (!accts.length) return {opened: 0, failed: 0};
+  const openRows = (await db.prepare("SELECT acct, sym FROM at_trade WHERE st = 0").all()).results;
+  const debt = new Set((await db.prepare("SELECT DISTINCT uid FROM at_acct WHERE owner = 0 AND pend > 0 AND pend >= ? AND grace > 0 AND grace <= ?").bind(minM, t).all()).results.map(r => r.uid));
+  const jobs = [], meta = [];
+  for (const a of accts){
+    const s = sanitizeSettings(JP(a.sv) || {});
+    if (s.chans.length && !s.chans.includes(chan.id)) continue;
+    if (!a.owner && debt.has(a.uid)) continue;
+    const mine = openRows.filter(r => r.acct === a.id);
+    if (mine.some(r => r.sym === sig.symbol)) continue;
+    if (s.maxTrades > 0 && mine.length >= s.maxTrades) continue;
+    let dec; try { dec = await vaultDec(env, a.key_enc); } catch { continue; }
+    const sl = resolveSl(s, sig.side, sig.entry, sig.stop_loss);
+    jobs.push({ex: a.ex, key: dec.key, secret: dec.secret, pass: dec.pass, symbol: sig.symbol, side: sig.side, lev: s.lev, margin: s.margin,
+      size: {mode: s.sizeMode, val: s.size, cap: s.capMax}, entryMode: s.entry, entries: entrySplit(s.entry, sig.entry, sig.second_entry), grace: s.grace / 100,
+      sl, slPct: s.sl === "off" || sl ? 0 : s.slPct, tps: sig.targets, alloc: tpAlloc(s.tp, sig.targets.length, sig.book_pct_tp1)});
+    meta.push({a, s, sl});
+  }
+  if (!jobs.length) return {opened: 0, failed: 0};
+  let res; try { res = (await exec(env, "open_batch", {jobs})).results || []; } catch (e) { return {opened: 0, failed: jobs.length, error: e.message}; }
+  let opened = 0, failed = 0; const st = [], bud = pushBudget();
+  for (let i = 0; i < meta.length; i++){
+    const {a, s} = meta[i], r = res[i] || {ok: false, error: "no answer"}, j = jobs[i];
+    if (!r.ok){
+      failed++;
+      if (["ip", "badkey", "perm", "sig"].includes(r.code)) st.push(db.prepare("UPDATE at_acct SET st = 'bad', reason = ?, t = ? WHERE id = ?").bind("Exchange said: " + String(r.error || r.code).slice(0, 160), t, a.id));
+      if (s.alerts.warn) await say(env, ctx, bud, a.uid, "Copy failed: " + sig.base, `${sig.base}/USDT ${sig.side.toUpperCase()} was not copied: ${String(r.error || "exchange error").slice(0, 140)}`, "warn", "#/apitrade/live");
+      continue;
+    }
+    opened++;
+    const id = gid(), v = {id, acct: a.id, sym: sig.symbol, symbol: sig.base + "/" + sig.quote, side: sig.side, ch: chan.id, chName: chan.name, msgid,
+      lev: s.lev, qty: r.qty, entry: r.entry, filled: !!r.filled, orders: r.orders || {}, sl: r.sl || j.sl, slPct: j.slPct, tps: j.tps, alloc: j.alloc, grace: j.grace, beTp: s.beTp,
+      protQty: r.filled ? r.qty : 0, slId: r.prot ? r.prot.slId : null, tpIds: r.prot ? r.prot.tpIds : [], be: false, t0: t, owner: !!a.owner};
+    st.push(db.prepare("INSERT INTO at_trade (id, uid, acct, ch, sym, side, st, cycle, pnl, v, t0, t) VALUES (?,?,?,?,?,?,0,0,0,?,?,?)").bind(id, a.uid, a.id, chan.id, sig.symbol, sig.side, JSON.stringify(v), t, t));
+    if (!a.act_at) st.push(db.prepare("UPDATE at_acct SET act_at = ?, cyc_at = ? WHERE id = ? AND act_at = 0").bind(t, t, a.id));   /* the 24h cycles start at the first copy */
+    if (s.alerts.tp) await say(env, ctx, bud, a.uid, `Copied ${sig.base} ${sig.side.toUpperCase()}`, `${chan.name || "Signal"}: ${r.filled ? "opened at " + r.entry : "entry order placed at " + r.entry}, ${s.lev}x.`, "info", "#/apitrade/live");
+  }
+  if (st.length) await db.batch(st);
+  return {opened, failed};
+}
+
+async function closeSymbol(db, env, ch, symbol){
+  const rows = (await db.prepare("SELECT t.id, t.v, a.ex, a.key_enc FROM at_trade t JOIN at_acct a ON a.id = t.acct WHERE t.st = 0 AND t.sym = ? AND t.ch = ? AND a.deleted = 0 LIMIT 150").bind(symbol, ch).all()).results;
+  if (!rows.length) return 0;
+  const jobs = []; const ids = [];
+  for (const r of rows){ let dec; try { dec = await vaultDec(env, r.key_enc); } catch { continue; } const v = JP(r.v) || {}; jobs.push({ex: r.ex, key: dec.key, secret: dec.secret, pass: dec.pass, symbol, side: v.side}); ids.push([r.id, v]); }
+  try { await exec(env, "close_batch", {jobs}); } catch {}
+  const t = now();
+  await db.batch(ids.map(([id, v]) => db.prepare("UPDATE at_trade SET v = ?, t = ? WHERE id = ? AND st = 0").bind(JSON.stringify(Object.assign(v, {closing: true})), t, id)));
+  return ids.length;   /* the next sync records the realised PnL */
+}
+
+/* every 2 min: ask the executor about every open copy (one batch call) and apply the answers */
+async function syncTrades(env, ctx){
+  const db = env.DB, t = now();
+  const rows = (await db.prepare("SELECT t.id, t.uid, t.acct, t.v, a.ex, a.key_enc, a.act_at, a.owner, s.v sv FROM at_trade t JOIN at_acct a ON a.id = t.acct LEFT JOIN at_set s ON s.uid = t.uid AND s.ch = '0' WHERE t.st = 0 AND a.deleted = 0 ORDER BY t.t LIMIT 120").all()).results;
+  if (!rows.length) return 0;
+  const by = new Map();
+  for (const r of rows){ if (!by.has(r.acct)){ if (by.size >= 30) continue; by.set(r.acct, {r, trades: []}); } by.get(r.acct).trades.push(Object.assign(JP(r.v) || {}, {id: r.id})); }
+  const jobs = [], accts = [];
+  for (const [acct, g] of by){ let dec; try { dec = await vaultDec(env, g.r.key_enc); } catch { continue; } jobs.push({acct, ex: g.r.ex, key: dec.key, secret: dec.secret, pass: dec.pass, trades: g.trades}); accts.push(g); }
+  if (!jobs.length) return 0;
+  let res; try { res = (await exec(env, "sync_batch", {jobs})).results || []; } catch { return 0; }
+  const st = [], bud = pushBudget(); let closed = 0;
+  for (let i = 0; i < accts.length; i++){
+    const g = accts[i], out = (res[i] && res[i].trades) || [], s = sanitizeSettings(JP(g.r.sv) || {});
+    for (const x of out){
+      const v = g.trades.find(y => y.id === x.id); if (!v) continue;
+      if (x.state === "closed"){
+        const pnl = +x.pnl || 0, cycle = g.r.act_at ? Math.max(0, Math.floor((t - g.r.act_at) / DAY)) : 0;
+        Object.assign(v, {pnl: r2(pnl), exit: x.exit || 0, closed: t, st: "closed"});
+        st.push(db.prepare("UPDATE at_trade SET st = 1, pnl = ?, cycle = ?, v = ?, t = ? WHERE id = ? AND st = 0").bind(toM(pnl), cycle, JSON.stringify(v), t, x.id));
+        closed++;
+        if (s.alerts.tp) await say(env, ctx, bud, g.r.uid, `${v.symbol || v.sym} closed ${pnl >= 0 ? "+" : ""}${r2(pnl)} USDT`, `${(v.side || "").toUpperCase()} ${v.lev || ""}x copy from ${v.chName || "the channel"} is closed.`, pnl >= 0 ? "info" : "warn", "#/apitrade/live");
+      } else if (x.state === "cancelled"){
+        Object.assign(v, {st: "cancelled", reason: x.reason || "", closed: t});
+        st.push(db.prepare("UPDATE at_trade SET st = 2, v = ?, t = ? WHERE id = ? AND st = 0").bind(JSON.stringify(v), t, x.id));
+      } else if (x.patch){
+        Object.assign(v, x.patch);
+        st.push(db.prepare("UPDATE at_trade SET v = ?, t = ? WHERE id = ? AND st = 0").bind(JSON.stringify(v), t, x.id));
+      }
+    }
+  }
+  if (st.length) await db.batch(st);
+  return closed;
+}
+
 /* ---------- settings validation (user default) ---------- */
-function sanitizeSettings(s, E){
+function sanitizeSettings(s){
   const num = (v, lo, hi, d) => { const n = +v; return Number.isFinite(n) ? Math.max(lo, Math.min(hi, n)) : d; };
   const out = {};
   out.lev = num(s.lev, 1, 125, 20);
   out.margin = s.margin === "isolated" ? "isolated" : "cross";
   out.sizeMode = ["fixed", "pct", "risk"].includes(s.sizeMode) ? s.sizeMode : "pct";
   out.size = out.sizeMode === "fixed" ? num(s.size, 1, 100000, 10) : out.sizeMode === "risk" ? num(s.size, 0.1, 20, 2) : num(s.size, 0.1, 100, 2);
-  out.capMax = num(s.capMax, 0, 100000, 10);
+  out.capMax = num(s.capMax, 0, 100000, 0);
   out.entry = ["limit", "market", "even"].includes(s.entry) ? s.entry : "limit";
   out.tp = ["smart", "even", "tp1_30", "tp1_all", "custom"].includes(s.tp) ? s.tp : "smart";
   out.sl = ["signal", "fixed", "off"].includes(s.sl) ? s.sl : "signal";
   out.slPct = num(s.slPct, 0.1, 50, 5);
   out.beTp = s.beTp !== false;
   out.grace = num(s.grace, 0.05, 0.2, 0.05);
-  out.maxTrades = s.maxTrades === 0 ? 0 : num(s.maxTrades, 1, 50, 0);
+  out.maxTrades = +s.maxTrades === 0 ? 0 : Math.round(num(s.maxTrades, 1, 50, 0));
+  out.chans = Array.isArray(s.chans) ? [...new Set(s.chans.map(x => String(x).trim()).filter(x => /^-?\d{5,20}$/.test(x)))].slice(0, 30) : [];
   out.alerts = {tp: s.alerts?.tp !== false, daily: s.alerts?.daily !== false, warn: s.alerts?.warn !== false};
   return out;
 }
 
-/* ---------- cron: 24h commission settlement from the APP wallet ---------- */
-export async function cron(env, ctx, minute){
-  const db = env.DB; if (!READY){ try { await db.prepare("SELECT 1 FROM at_acct LIMIT 1").first(); READY = true; } catch { return; } }
-  const c = await cfg(db); if (!c.on) return;
-  const t = now(), commPct = c.comm, minM = toM(c.min);
-  /* accounts whose current cycle has ended (regular users only; owner accounts are never charged) */
-  const due = (await db.prepare("SELECT * FROM at_acct WHERE owner = 0 AND deleted = 0 AND act_at > 0 AND cyc_at > 0 AND cyc_at <= ? LIMIT 40").bind(t - DAY).all()).results;
+/* ---------- cron: 24h commission settlement from the APP wallet ----------
+   Every 24h cycle (from the first copy): share = comm % of the cycle's net closed PnL (a loss gives 0) -> added to pending.
+   Pending >= minimum -> deducted from the user's Funding wallet at once. Wallet low -> notify + 12h grace (grace = deadline);
+   after the grace, new copies pause (paused = 2) until it is paid. Due amounts are retried every 5 min, so a top-up settles by itself.
+   Removed accounts are still settled for their last cycle (a share already earned is not lost by removing the key). */
+async function collect(db, env, ctx, a, pend, t){
+  try {
+    await ctx.move(db, a.uid, "funding", -fromM(pend), "apitrade_comm", a.id, "API Trade profit share");
+  } catch { return false; }
+  await db.batch([
+    db.prepare("UPDATE at_comm SET taken = share, status = 'paid', txid = ?, t = ? WHERE acct = ? AND status IN ('pending','due')").bind("wallet:" + a.id + ":" + t, t, a.id),
+    db.prepare("UPDATE at_acct SET pend = MAX(0, pend - ?), grace = 0, paused = CASE WHEN paused = 2 THEN 0 ELSE paused END, t = CASE WHEN deleted = 1 THEN t ELSE ? END WHERE id = ?").bind(pend, t, a.id)]);
+  await ctx.alert(env, a.uid, "Profit share settled", `$${r2(fromM(pend))} profit share was deducted from your Funding wallet.`, "info", "#/apitrade/live");
+  return true;
+}
+export async function settle(env, ctx){
+  const db = env.DB, c = await cfg(db), t = now(), minM = Math.max(1, toM(c.min));
+  const due = (await db.prepare("SELECT * FROM at_acct WHERE owner = 0 AND act_at > 0 AND cyc_at > 0 AND cyc_at <= ? LIMIT 40").bind(t - DAY).all()).results;
   for (const a of due){
     const cycle = Math.round((a.cyc_at - a.act_at) / DAY);
-    const netRow = await db.prepare("SELECT COALESCE(SUM(pnl),0) s FROM at_trade WHERE acct = ? AND st = 1 AND cycle = ?").bind(a.id, cycle).first();
-    const net = netRow.s | 0, share = net > 0 ? Math.round(net * commPct / 100) : 0;
-    let pend = a.pend + share;
-    await db.prepare("INSERT OR IGNORE INTO at_comm (uid, acct, cycle, net, share, status, t) VALUES (?,?,?,?,?,?,?)").bind(a.uid, a.id, cycle, net, share, pend >= minM ? "due" : "pending", t).run();
-    let status = pend >= minM ? "due" : "carried", taken = 0, txid = "";
-    if (pend >= minM){
-      try {
-        await ctx.move(db, a.uid, "funding", -fromM(pend), "apitrade_comm", a.id, `Profit share ${commPct}%`);
-        taken = pend; pend = 0; status = "paid"; txid = "wallet:" + a.id + ":" + cycle;
-        await ctx.alert(env, a.uid, "Profit share settled", `$${r2(fromM(taken))} profit share was deducted from your Funding wallet. Thank you!`, "info", "#/apitrade");
-      } catch {
-        /* app wallet too low — leave due, notify, start/keep the 12h window before pausing */
-        status = "due";
-        await ctx.alert(env, a.uid, "Funding wallet balance low", `Add at least $${r2(fromM(pend))} USDT to your Funding wallet for the profit share. It is settled automatically once the balance is there.`, "warn", "#/apitrade");
-      }
-    }
-    const pauseAt = a.grace > t ? 0 : (status === "due" ? 1 : 0);   /* pause only if still due and no active grace */
+    const net = ((await db.prepare("SELECT COALESCE(SUM(pnl),0) s FROM at_trade WHERE acct = ? AND st = 1 AND cycle = ?").bind(a.id, cycle).first()).s) | 0;
+    const share = net > 0 ? Math.round(net * c.comm / 100) : 0, pend = a.pend + share;
+    const next = a.cyc_at + DAY, stop = a.deleted && a.t < next;   /* removed during this cycle: this was its last one */
     await db.batch([
-      db.prepare("UPDATE at_comm SET taken = ?, status = ?, txid = ?, t = ? WHERE acct = ? AND cycle = ?").bind(taken, status === "paid" ? "paid" : (pend >= minM ? "due" : "carried"), txid, t, a.id, cycle),
-      db.prepare("UPDATE at_acct SET pend = ?, cyc_at = cyc_at + ?, paused = CASE WHEN ? = 1 AND grace <= ? THEN 1 ELSE paused END, t = ? WHERE id = ?").bind(pend, DAY, pauseAt, t, t, a.id)]);
-    if (pauseAt && a.grace <= t) await ctx.alert(env, a.uid, "New copies paused", "Profit share is unpaid 12 hours after settlement. Add USDT to your Funding wallet, then tap Re-check.", "warn", "#/apitrade");
+      db.prepare("INSERT OR IGNORE INTO at_comm (uid, acct, cycle, net, share, status, t) VALUES (?,?,?,?,?,?,?)").bind(a.uid, a.id, cycle, net, share, share > 0 ? "pending" : "none", t),
+      db.prepare("UPDATE at_acct SET pend = ?, cyc_at = ?, act_at = CASE WHEN ? THEN 0 ELSE act_at END, t = CASE WHEN deleted = 1 THEN t ELSE ? END WHERE id = ?").bind(pend, next, stop ? 1 : 0, t, a.id)]);   /* a removed row keeps t = removal time */
+    if (pend >= minM && !(await collect(db, env, ctx, a, pend, t))){
+      await db.batch([
+        db.prepare("UPDATE at_comm SET status = 'due', t = ? WHERE acct = ? AND status = 'pending'").bind(t, a.id),
+        db.prepare("UPDATE at_acct SET grace = CASE WHEN grace = 0 THEN ? ELSE grace END WHERE id = ?").bind(t + GRACE_MS, a.id)]);
+      await ctx.alert(env, a.uid, "Funding wallet balance low", `Add at least $${r2(fromM(pend))} USDT to your Funding wallet for the API Trade profit share within 12 hours. It is settled automatically once the balance is there; after 12 hours new copies pause until it is paid.`, "warn", "#/apitrade/live");
+    }
+  }
+  return due.length;
+}
+export async function retryDue(env, ctx){
+  const db = env.DB, c = await cfg(db), t = now(), minM = Math.max(1, toM(c.min));
+  const rows = (await db.prepare("SELECT * FROM at_acct WHERE owner = 0 AND pend >= ? LIMIT 40").bind(minM).all()).results;
+  for (const a of rows){
+    if (await collect(db, env, ctx, a, a.pend, t)) continue;
+    if (!a.grace) await db.prepare("UPDATE at_acct SET grace = ? WHERE id = ?").bind(t + GRACE_MS, a.id).run();
+    else if (a.grace <= t && a.paused === 0 && !a.deleted){
+      await db.prepare("UPDATE at_acct SET paused = 2, t = ? WHERE id = ?").bind(t, a.id).run();
+      await ctx.alert(env, a.uid, "New copies paused", "The API Trade profit share is still unpaid 12 hours later. Add USDT to your Funding wallet: it is settled automatically and copying resumes.", "warn", "#/apitrade/live");
+    }
   }
 }
+export async function cron(env, ctx, minute){
+  const db = env.DB; if (!READY){ try { await ensure(db); } catch { return; } }
+  const c = await cfg(db); if (!c.on) return;
+  await settle(env, ctx);
+  if (minute % 5 === 0) await retryDue(env, ctx);
+  if (minute % 2 === 0) await syncTrades(env, ctx);
+}
+export {takePost as _takePost, syncTrades as _syncTrades};

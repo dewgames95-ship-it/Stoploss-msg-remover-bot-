@@ -37,6 +37,7 @@ TIPS.apitrade = ["API Trade", "<p>Users connect their own exchange account with 
 
 V.apitrade = () => {
   const html = card(secH(I("cog", 18), "Settings", "apitrade"), `<div id="a8s"><p class="a2-hint a2-ld">Loading…</p></div>`, "s2")
+    + card(secH(I("bell", 18), "Signal channels"), `<div id="a8ch"><p class="a2-hint a2-ld">Loading…</p></div>`)
     + card(secH(I("key", 18), "My accounts", null, `<button class="a2-b sm pri" id="a8cn" type="button">+ Connect account</button>`), `<div id="a8o"><p class="a2-hint a2-ld">Loading…</p></div>`)
     + card(secH(I("shield", 18), "Withdraw allowlist"), `<div id="a8w"><p class="a2-hint a2-ld">Loading…</p></div>`)
     + card(secH(I("users", 18), "Users"), `<div id="a8u"><p class="a2-hint a2-ld">Loading…</p></div>`)
@@ -63,6 +64,44 @@ V.apitrade = () => {
         try { const k = await call("admin/apitrade/cfg", {set: {on: q("#a8on").checked ? 1 : 0, comm, min, ip: q("#a8ip").value.trim()}}); cfg = Object.assign({}, j, {cfg: k.cfg || c}); toast("Settings saved", "ok"); }
         catch (x) { toast(x.message, "bad"); }
         b.disabled = false;
+      };
+    }
+
+    /* ---- v8.9.1 signal channels: Telegram bot webhook, channel list, parser test, recent posts ---- */
+    let chans = [];
+    const KIND = {signal: "Signal", invalid: "Invalid", cancel: "Cancel", close: "Close", other: "Other", post: "Post", sl: "SL hit"};
+    const chRows = () => [...q("#a8chr").querySelectorAll("[data-cr]")].map(d => ({id: d.querySelector("[data-i]").value.trim(), name: d.querySelector("[data-n]").value.trim()}));
+    function drawCh(j){
+      chans = chans.length ? chans : ((j.cfg && j.cfg.chans) || []).slice();
+      const sig = j.signals || [];
+      q("#a8ch").innerHTML = `<div class="a8-chips">${okPill(j.tg, "Telegram bot: secrets set", "Telegram bot: not set")}</div>
+        ${j.tg ? "" : `<p class="a2-hint">Set the Worker secrets AT_BOT_TOKEN (from @BotFather) and AT_TG_SECRET (random), redeploy, then add the bot as an admin of each signal channel.</p>`}
+        <div id="a8chr">${chans.map(c => `<div class="a8-wl" data-cr><input data-i type="text" value="${esc(c.id)}" placeholder="Channel id (-100…)" inputmode="numeric" autocomplete="off" aria-label="Channel id"><input data-n type="text" value="${esc(c.name || "")}" placeholder="Name shown to users" autocomplete="off" aria-label="Channel name"><button class="a2-b sm dng" data-crm type="button" aria-label="Remove">${I("close", 14)}</button></div>`).join("") || `<p class="a2-hint">No channels yet. Only posts from channels on this list are copied.</p>`}</div>
+        <div class="a2-btns"><button class="a2-b" id="a8cha" type="button">+ Add channel</button><button class="a2-b pri" id="a8chs" type="button">Save channels</button><button class="a2-b" id="a8tg" type="button">Connect Telegram</button></div>
+        <div id="a8tgr"></div>
+        <label class="a2-f"><span>Test a post (nothing is traded)</span><textarea id="a8pt" rows="4" placeholder="Paste a signal post here" style="width:100%"></textarea></label>
+        <div class="a2-btns"><button class="a2-b sm" id="a8pg" type="button">Check post</button></div><div id="a8pr"></div>
+        ${sig.length ? `<p class="a2-hint" style="margin-top:10px"><b>Recent posts</b></p>${sig.map(s => `<div class="a8-row"><div class="a8-m"><b>${esc(KIND[s.kind] || s.kind)} ${esc(s.sym || "")} ${esc((s.side || "").toUpperCase())}</b><small>${esc((chans.find(c => c.id === s.ch) || {}).name || s.ch)} · ${new Date(s.t).toLocaleString()}</small></div></div>`).join("")}` : ""}`;
+      q("#a8chr").querySelectorAll("[data-crm]").forEach((b, i) => b.onclick = () => { chans = chRows(); chans.splice(i, 1); drawCh(j); });
+      q("#a8cha").onclick = () => { chans = chRows(); chans.push({id: "", name: ""}); drawCh(j); const a = q("#a8chr").querySelectorAll("[data-i]"); a[a.length - 1] && a[a.length - 1].focus(); };
+      q("#a8chs").onclick = async e => {
+        const b = e.currentTarget, rs = chRows().filter(x => x.id);
+        if (rs.some(x => !/^-?\d{5,20}$/.test(x.id))) return toast("A channel id must be a number like -1001234567890", "bad");
+        if (new Set(rs.map(x => x.id)).size !== rs.length) return toast("Duplicate channel in the list", "bad");
+        b.disabled = true;
+        try { const k = await call("admin/apitrade/cfg", {set: {chans: rs}}); chans = (k.cfg && k.cfg.chans) || rs; toast("Channels saved", "ok"); drawCh(j); }
+        catch (x) { toast(x.message, "bad"); b.disabled = false; }
+      };
+      const tgShow = k => { q("#a8tgr").innerHTML = `<p class="a2-hint">Bot <b>@${esc(k.bot || "?")}</b> · webhook ${k.url ? "connected" : "not connected"}${k.pending ? " · " + k.pending + " waiting" : ""}${k.lastError ? `<br><span style="color:var(--dn,#e5484d)">Last error: ${esc(k.lastError)}</span>` : ""}</p>`; };
+      q("#a8tg").onclick = async e => { const b = e.currentTarget; b.disabled = true; try { tgShow(await call("admin/apitrade/tgsetup", {})); toast("Telegram connected", "ok"); } catch (x) { toast(x.message, "bad"); } b.disabled = false; };
+      if (j.tg) call("admin/apitrade/tgsetup", {check: 1}).then(tgShow).catch(() => {});
+      q("#a8pg").onclick = async () => {
+        const text = q("#a8pt").value.trim(); if (!text) return;
+        try {
+          const k = await call("admin/apitrade/parse", {text}), s = k.sig;
+          q("#a8pr").innerHTML = s ? `<div class="a8-row"><div class="a8-m"><b>${esc(s.base)}/${esc(s.quote)} ${esc(s.side.toUpperCase())}</b><small>Entry ${esc(s.entry ?? "market")}${s.second_entry ? " / " + esc(s.second_entry) : ""} · Targets ${esc((s.targets || []).join(", ") || "none")} · SL ${esc(s.stop_loss ?? "none")}${s.leverage ? " · " + esc(s.leverage) + "x" : ""}</small>${k.problems.length ? `<small style="color:var(--dn,#e5484d)">Not copied: ${esc(k.problems.join(", "))}</small>` : `<small>Would be copied ✅</small>`}</div></div>`
+            : `<p class="a2-hint">${k.update ? `Update post: <b>${esc(k.update.act)}</b> ${esc(k.update.symbol)}${["cancel", "close"].includes(k.update.act) ? " (closes the open copies)" : " (no action)"}` : "Not a signal: nothing would happen."}</p>`;
+        } catch (x) { toast(x.message, "bad"); }
       };
     }
 
@@ -201,7 +240,7 @@ V.apitrade = () => {
 
     q("#a8cn").onclick = connect;
     (async () => {
-      try { const j = await call("admin/apitrade/cfg"); cfg = j; wl = (j.wl || []).map(a => ({addr: a, note: ""})); drawCfg(j); drawWl(); } catch (e) { err("#a8s", e); err("#a8w", e); }
+      try { const j = await call("admin/apitrade/cfg"); cfg = j; wl = (j.wl || []).map(a => ({addr: a, note: ""})); drawCfg(j); drawWl(); drawCh(j); } catch (e) { err("#a8s", e); err("#a8w", e); err("#a8ch", e); }
       loadAccts(); loadComm();
     })();
   }};

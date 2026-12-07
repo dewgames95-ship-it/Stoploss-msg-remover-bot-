@@ -141,7 +141,7 @@ function wizard(opts = {}){
     if (r.ok) return `<div class="al-big"><span class="c">${ic("check", 30, 3)}</span><b style="font-size:17px">${esc(exOf(W.ex).name)} is connected</b><p class="al-hint">Read, Futures and IP whitelist confirmed.${r.bal && r.bal.futures != null ? " Futures balance: " + usd(r.bal.futures) + " USDT." : ""}</p></div><button type="button" class="at-btn primary" data-done>Done</button>`;
     const rows = [["read", "Read permission"], ["futures", "Futures permission"], ["ip", "IP whitelist"]];
     const extra = miss.filter(m => !["read", "futures", "ip"].includes(m.k));
-    return `<div class="al-chk">${rows.map(([k, l]) => `<div class="al-ci ${has(k) ? "ok" : "no"}"><span>${has(k) ? "✅" : "❌"}</span>${l}<b>${has(k) ? "Confirmed" : "Missing"}</b></div>`).join("")}${extra.map(m => `<div class="al-ci no"><span>❌</span>${esc(m.label || m.k)}<b>Missing</b></div>`).join("")}</div>
+    return `<div class="al-chk">${rows.map(([k, l]) => `<div class="al-ci ${has(k) ? "ok" : "no"}"><span>${has(k) ? "✅" : "❌"}</span>${l}<b>${has(k) ? "Confirmed" : "Missing"}</b></div>`).join("")}${extra.map(m => `<div class="al-ci no"><span>❌</span>${esc(m.label || m.k)}<b>${m.k === "nowd" ? "Turn OFF" : "Missing"}</b></div>`).join("")}</div>
       <div class="al-cons"><b>How to fix:</b> open your exchange API Management, edit this key, enable the missing items (Read and Futures only, never Withdraw), add the IP <b class="num">${esc(ip())}</b> to the whitelist, save, then tap Re-check.</div>
       <div class="at-err" data-err role="alert">${esc(W.err)}</div>
       <div class="at-btns"><button type="button" class="at-btn ghost" data-done>Close</button><button type="button" class="at-btn primary" data-re ${W.busy ? "disabled" : ""}>${W.busy ? "Checking..." : "Re-check"}</button></div>`;
@@ -193,6 +193,7 @@ function settingsSheet(){
   const unit = {fixed: "USDT per trade", pct: "% of balance", risk: "% risk per trade"}[d.sizeMode];
   const html = () => `<div class="al-set">
     <div><div class="lbl">Presets</div><div class="at-chips" style="margin-top:6px">${PRESETS.map((p, i) => `<button type="button" data-pre="${i}">${p[0]}</button>`).join("")}<button type="button" data-pre="def">Reset</button></div></div>
+    ${(ST && ST.chans && ST.chans.length) ? `<div><div class="lbl">Channels to copy <em>none selected = all</em></div><div class="at-chips" style="margin-top:6px">${ST.chans.map(c => `<button type="button" data-ch="${esc(c.id)}" class="${(d.chans || []).includes(c.id) ? "on" : ""}" aria-pressed="${(d.chans || []).includes(c.id)}">${esc(c.name || c.id)}</button>`).join("")}</div></div>` : ""}
     <div><div class="lbl">Leverage <em>1 to 125x</em></div><input data-n="lev" inputmode="numeric" value="${d.lev}" style="margin:6px 0"><div class="at-chips">${[3, 5, 10, 20, 50].map(v => `<button type="button" data-lev="${v}" class="${+d.lev === v ? "on" : ""}">${v}x</button>`).join("")}</div></div>
     <div><div class="lbl">Margin mode</div>${seg("margin", [["isolated", "Isolated"], ["cross", "Cross"]])}</div>
     <div><div class="lbl">Position size</div>${seg("sizeMode", [["fixed", "Fixed"], ["pct", "% balance"], ["risk", "Risk %"]])}<input data-n="size" inputmode="decimal" value="${d.size}" style="margin-top:8px" aria-label="Size"><small class="al-hint">${unit}</small></div>
@@ -212,6 +213,7 @@ function settingsSheet(){
     function bind(){
       box.querySelectorAll("[data-s]").forEach(b => b.onclick = () => { grab(); hap(4); d[b.dataset.s] = b.dataset.v; paint(); });
       box.querySelectorAll("[data-lev]").forEach(b => b.onclick = () => { grab(); hap(4); d.lev = +b.dataset.lev; paint(); });
+      box.querySelectorAll("[data-ch]").forEach(b => b.onclick = () => { grab(); hap(4); const id = b.dataset.ch, L = (d.chans || []).filter(x => x !== id); if (L.length === (d.chans || []).length) L.push(id); d.chans = L; paint(); });
       box.querySelectorAll("[data-sw]").forEach(b => b.onclick = () => { grab(); hap(5); const f = b.dataset.sw; if (b.dataset.al) d.alerts[f] = !d.alerts[f]; else d[f] = !d[f]; paint(); });
       box.querySelectorAll("[data-pre]").forEach(b => b.onclick = () => { hap(6); const p = b.dataset.pre; Object.assign(d, p === "def" ? SDEF : PRESETS[+p][1]); if (p === "def") d.alerts = Object.assign({}, SDEF.alerts); paint(); });
       box.querySelector("[data-save]").onclick = async e => {
@@ -223,7 +225,7 @@ function settingsSheet(){
         if (cap < 0 || mt < 0) return er.textContent = "Values cannot be negative.";
         if (d.sl === "fixed" && !(slp > 0 && slp < 100)) return er.textContent = "Stop loss percent must be between 0 and 100.";
         if (gr < 0.05 || gr > 0.2) return er.textContent = "Entry tolerance must be 0.05 to 0.2.";
-        const patch = {lev, margin: d.margin, sizeMode: d.sizeMode, size, capMax: cap, entry: d.entry, tp: d.tp, sl: d.sl, slPct: slp, beTp: !!d.beTp, grace: gr, maxTrades: mt, alerts: d.alerts};
+        const patch = {lev, margin: d.margin, sizeMode: d.sizeMode, size, capMax: cap, entry: d.entry, tp: d.tp, sl: d.sl, slPct: slp, beTp: !!d.beTp, grace: gr, maxTrades: mt, alerts: d.alerts, chans: d.chans || []};
         e.currentTarget.disabled = true;
         try { const r = await call("apitrade/settings", {patch}); if (ST) ST.settings = (r && r.settings) || patch; hap(10); toast("Settings saved", "ok"); U.closeLayer && U.closeLayer(); }
         catch (x){ er.textContent = errMsg(x); box.querySelector("[data-save]").disabled = false; }
@@ -257,8 +259,9 @@ function acctCard(a){
   const bal = a.bal && typeof a.bal === "object" ? a.bal.futures : a.bal;
   return `<div class="at-card al-acct" data-acct="${esc(a.id)}">
     <div class="al-ah">${exLogo(a.ex, 42)}<div><b>${esc(a.exName || exOf(a.ex).name)}</b><small>${esc(a.label || "")}</small></div>${chip(a)}</div>
-    <div class="al-kv"><div><span>Futures balance</span><b class="num">${bal != null ? usd(bal) : "--"} <small>USDT</small></b></div><div><span>Open</span><b class="num">${num(a.active)}</b></div><div><span>Pending</span><b class="num">${num(a.pending)}</b></div></div>
-    ${a.paused || a.st === "bad" ? `<div class="al-pause"><span>${esc(a.reason || (a.paused ? "Copying is paused for this account. Check your key permissions and IP whitelist." : "This key needs attention."))}</span><button type="button" class="at-btn primary sm" data-rc="${esc(a.id)}">Re-check</button></div>` : ""}
+    <div class="al-kv"><div><span>Futures balance</span><b class="num">${bal != null ? usd(bal) : "--"} <small>USDT</small></b></div><div><span>Open copies</span><b class="num">${((ST && ST.open) || []).filter(t => t && t.acct === a.id).length}</b></div><div><span>Profit share due</span><b class="num">$${usd(a.pending)}</b></div></div>
+    ${a.hold ? `<div class="al-pause"><span>New copies are paused: the profit share is unpaid. Add USDT to your Funding wallet. It is settled automatically and copying resumes.</span><button type="button" class="at-btn primary sm" data-dep>Deposit</button></div>`
+      : a.paused || a.st === "bad" ? `<div class="al-pause"><span>${esc(a.reason || (a.paused ? "Copying is paused for this account. Check your key permissions and IP whitelist." : "This key needs attention."))}</span><button type="button" class="at-btn primary sm" data-rc="${esc(a.id)}">Re-check</button></div>` : ""}
     <div class="al-row"><button type="button" class="at-btn ghost sm" data-pos="${esc(a.id)}">Positions</button><button type="button" class="at-btn ghost sm" data-rm="${esc(a.id)}" style="color:var(--down)">Remove</button></div>
     <div class="al-pos" data-pl="${esc(a.id)}" hidden></div></div>`;
 }
@@ -271,7 +274,9 @@ function posHtml(list){
 function paint(root){
   const s = ST || {}, accts = s.accounts || [];
   const pend = accts.reduce((x, a) => x + num(a.pending), 0);
-  const comm = `<div class="at-card al-comm"><span>${ic("info", 16)}</span><span>Profit share ${num(s.comm)}%</span><b class="num">$${usd(s.pendingUsd != null ? s.pendingUsd : s.pending != null && typeof s.pending !== "object" ? s.pending : 0)} pending</b></div>`;
+  const gh = s.graceUntil ? Math.max(0, Math.ceil((s.graceUntil - Date.now()) / 3600e3)) : 0;
+  const comm = `<div class="at-card al-comm"><span>${ic("info", 16)}</span><span>Profit share ${num(s.comm)}%</span><b class="num">$${usd(s.pendingUsd != null ? s.pendingUsd : s.pending != null && typeof s.pending !== "object" ? s.pending : 0)} pending</b></div>`
+    + (gh && !s.onHold ? `<div class="al-pause" style="margin-top:8px"><span>Your Funding wallet is too low for the profit share. Add USDT within ${gh}h or new copies pause.</span><button type="button" class="at-btn primary sm" data-dep>Deposit</button></div>` : "");
   const list = accts.length ? `<div class="al-stack ${accts.length > 1 ? "two" : ""}">${accts.map(acctCard).join("")}</div>${comm}
     <div class="al-row" style="margin-top:12px"><button type="button" class="at-btn ghost" data-set>Settings</button><button type="button" class="at-btn ghost" data-hist>History</button><button type="button" class="at-btn primary" data-add>Add exchange</button></div>`
     : `<div class="at-card al-empty"><svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="var(--brand)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg><b style="font-size:16px">Connect your exchange</b><p>Link a Read + Futures API key so signals can trade on your own exchange account. Funds never leave it.</p><button type="button" class="at-btn primary" data-add>Connect exchange</button></div>`;
@@ -285,6 +290,7 @@ function bind(root){
     if (b("[data-add]")){ hap(8); return wizard(); }
     if (b("[data-set]")){ hap(6); return settingsSheet(); }
     if (b("[data-hist]")){ hap(6); return historySheet(); }
+    if (b("[data-dep]")){ hap(6); location.hash = "#/deposit"; return; }
     const rc = b("[data-rc]"); if (rc){ hap(8); const a = (ST.accounts || []).find(x => x.id === rc.dataset.rc); return wizard({ex: a && a.ex, acct: rc.dataset.rc, recheck: 1}); }
     const rm = b("[data-rm]"); if (rm){ hap(8); const id = rm.dataset.rm;
       return U.modal(`<div class="al-wz"><h3>Remove this exchange?</h3><p class="al-hint" style="font-size:13px">Copying stops for this account. Your funds stay on your exchange. You can delete the API key there too.</p><div class="at-btns"><button type="button" class="at-btn ghost" data-no>Cancel</button><button type="button" class="at-btn sell" data-yes>Remove</button></div><div class="at-err" data-err role="alert"></div></div>`, el => {

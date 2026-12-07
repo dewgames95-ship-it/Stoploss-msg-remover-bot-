@@ -87,6 +87,42 @@ Users and admins get a system notification for deposits, withdrawals and other a
 4. Admin panel → **Notifications** → **Phone alerts**: see every admin device, remove one, or send a test. An admin device keeps getting admin alerts after logout; a normal user's device is removed on logout.
 5. Local dev: put `VAPID_PRIVATE=<JWK json>` in `.dev.vars` (this file is ignored by git).
 
+## API Trade (copy trading) setup
+
+Lets users copy Telegram signal trades onto their own Binance or BingX futures account. Needs a small VPS with a fixed IP. Skip this if you do not use API Trade.
+
+1. **VPS executor.**
+   - Use an Ubuntu VPS. Install Node 20 (for example from NodeSource).
+   - Copy the `vps-executor/` folder to the VPS and run `npm install` inside it.
+   - Make a secret: `openssl rand -hex 32`. Set it as `EXEC_SECRET`.
+   - Run it as a systemd service: `EXEC_SECRET=... PORT=8787 BIND=127.0.0.1 node executor.js` (`Restart=always`).
+   - Put HTTPS in front with Caddy. Caddyfile:
+     ```
+     exec.YOUR-DOMAIN {
+       reverse_proxy 127.0.0.1:8787
+     }
+     ```
+   - Point the DNS record `exec.YOUR-DOMAIN` to the VPS. Check `https://exec.YOUR-DOMAIN/health`.
+   - Write down the VPS public IP. Users will whitelist it on their exchange key.
+2. **Worker secrets.** Make a random value for each with `openssl rand -hex 32`, then:
+   ```
+   npx wrangler secret put API_VAULT_KEY    # encrypts stored exchange keys. Never change it later.
+   npx wrangler secret put PROXY_URL        # https://exec.YOUR-DOMAIN
+   npx wrangler secret put PROXY_SECRET     # the SAME value as EXEC_SECRET
+   npx wrangler secret put AT_BOT_TOKEN     # token from step 3
+   npx wrangler secret put AT_TG_SECRET     # random value, Telegram sends it back with every post
+   ```
+3. **Telegram.**
+   - Create a bot with @BotFather and copy its token (this is `AT_BOT_TOKEN`).
+   - Add the bot as an **admin** to each signal channel.
+   - Get each channel id (it looks like `-100...`): forward a post from the channel to @userinfobot, or use the `-100...` id from the channel link.
+4. **Admin -> API Trade.**
+   - Add each channel (id + name).
+   - Set the VPS IP, the commission % and the minimum due.
+   - Tap **Connect Telegram** (sets the webhook), then turn API Trade **ON**.
+5. **Test first.** In **My Accounts**, connect one of your own accounts and watch a few real signals before opening it to users.
+6. **Users.** They connect in the app: **API Trade -> Exchange** tab. The key must have Read + Futures only, Withdraw OFF, and the VPS IP whitelisted. Their futures account must be in **One-way** position mode.
+
 ## 6. Your own domain (optional)
 
 1. Add the domain to Cloudflare (Websites → Add a site) and follow the nameserver steps.
