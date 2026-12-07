@@ -93,7 +93,7 @@ export const fxDay = (lid, t, c) => hm(`${lid}:d${dayOf(t)}:loss`) < (+c.lc || 0
 /* smooth mark of a planned trade: moves from entry to the planned exit with a small deterministic wobble (same formula in js/x3.js AIFX) */
 export function fxMark(o, t){
   if (!(o.fx > 0) || !(o.entry > 0)) return null;
-  const t0 = +o.t || t, t1 = Math.max(t0 + MIN, +o.maxT || t0 + MIN), g = Math.max(0, Math.min(1, (t - t0) / (t1 - t0)));
+  const t0 = o.t != null ? +o.t : t, t1 = Math.max(t0 + MIN, +o.maxT || t0 + MIN), g = Math.max(0, Math.min(1, (t - t0) / (t1 - t0)));
   const seed = (fnv(String(o.pid || o.id || o.entry)) % 6283) / 1000, amp = Math.abs(o.fx - o.entry) * .6 + o.entry * .0004 / Math.max(1, (+o.lev || 1) / 5);
   const w = Math.sin(t / 47e3 + seed) * .6 + Math.sin(t / 131e3 + seed * 2) * .4;
   return r6(o.entry + (o.fx - o.entry) * g + amp * w * Math.sin(Math.PI * g));
@@ -105,8 +105,9 @@ async function planFx(db, lid, c, o, sty, rnd){
   const done = await db.prepare("SELECT COALESCE(SUM(ret * frac * 100), 0) AS s FROM cl_pos WHERE lid = ? AND st = 1 AND ct >= ?").bind(lid, d0).first();
   const opn = (await db.prepare("SELECT entry, fx, lev, frac, long FROM cl_pos WHERE lid = ? AND st = 0 AND fx IS NOT NULL").bind(lid).all()).results;
   const planned = opn.reduce((a, p) => a + (p.lev * ((p.fx / p.entry - 1) * (p.long ? 1 : -1)) - p.lev * FEE) * p.frac * 100, 0);
-  const left = target - ((done && +done.s) || 0) - planned, minsLeft = Math.max(1, (d0 + DAY - t) / MIN), more = 1 + minsLeft * sty.p;
-  let pct = left / more * (.6 + .8 * rnd("fa"));
+  /* trades still expected after this one; in the last gap of the day this trade takes all that is left */
+  const left = target - ((done && +done.s) || 0) - planned, minsLeft = Math.max(0, (d0 + DAY - t) / MIN - 1 / sty.p), more = 1 + minsLeft * sty.p;
+  let pct = left / more * (.75 + .5 * rnd("fa"));
   const L = LEADERS[lid], flip = (1 - (L ? L.wr : 60) / 100) * .6;
   if (rnd("fb") < flip && more > 2) pct = -Math.sign(left || 1) * Math.abs(left / more) * (.3 + .5 * rnd("fc"));   /* a small trade the other way */
   const ret = Math.max(-.9, Math.min(3, pct / (o.frac * 100))), dir = o.long ? 1 : -1;

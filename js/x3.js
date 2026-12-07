@@ -268,7 +268,7 @@ const fxCfg = id => { const d = window.AISO && AISO.droi; return d && d[id] || n
 const fxDay = (id, t, c) => hm(`${id}:d${Math.floor(t / DAY)}:loss`) < (+c.lc || 0) / 100 ? -(+c.l || 0) : (+c.p || 0);
 function fxMark(o, t){
   if (!(o.fx > 0) || !(o.entry > 0)) return null; t = t || Date.now();
-  const t0 = +o.t || t, t1 = Math.max(t0 + MIN, +o.maxT || t0 + MIN), g = clamp((t - t0) / (t1 - t0), 0, 1);
+  const t0 = o.t != null ? +o.t : t, t1 = Math.max(t0 + MIN, +o.maxT || t0 + MIN), g = clamp((t - t0) / (t1 - t0), 0, 1);
   const seed = (hash(String(o.pid || o.id || o.entry)) % 6283) / 1000, amp = Math.abs(o.fx - o.entry) * .6 + o.entry * .0004 / Math.max(1, (+o.lev || 1) / 5);
   const w = Math.sin(t / 47e3 + seed) * .6 + Math.sin(t / 131e3 + seed * 2) * .4;
   return r6(o.entry + (o.fx - o.entry) * g + amp * w * Math.sin(Math.PI * g));
@@ -277,8 +277,8 @@ window.AIFX = {mark: fxMark, cfg: fxCfg};
 function planFx(l, tr, p, c, now, pr){
   const d0 = Math.floor(now / DAY) * DAY, done = tr.closed.reduce((a, x) => a + (x.ct >= d0 && !x.bin ? +x.pnl || 0 : 0), 0);
   const planned = tr.open.reduce((a, x) => a + (x.fx ? +x.fxPnl || 0 : 0), 0), eqStart = Math.max(1, eqOf(tr) - done);
-  const left = fxDay(l.id, now, c) / 100 * eqStart - done - planned, more = 1 + (d0 + DAY - now) / ((pr.gap[0] + pr.gap[1]) / 2);
-  let pnl = left / more * (.6 + .8 * Math.random());
+  const gap = (pr.gap[0] + pr.gap[1]) / 2, left = fxDay(l.id, now, c) / 100 * eqStart - done - planned, more = 1 + Math.max(0, d0 + DAY - now - gap) / gap;   /* the last trade of the day takes all that is left */
+  let pnl = left / more * (.75 + .5 * Math.random());
   if (Math.random() < (1 - clamp(l.o.wr / 100, .45, .85)) * .6 && more > 2) pnl = -Math.sign(left || 1) * Math.abs(left / more) * (.3 + .5 * Math.random());   /* a small trade the other way */
   pnl = clamp(pnl, -p.margin * .9, p.margin * 3);
   p.fx = r6(p.entry * (1 + (p.long ? 1 : -1) * (pnl / (p.margin * p.lev) + FEE))); p.fxPnl = r2(pnl);
