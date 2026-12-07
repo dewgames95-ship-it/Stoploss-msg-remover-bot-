@@ -154,7 +154,9 @@ function demoSheet(what){
 function authPage(mode){
   const reg = mode === "register";
   const pw = (id, ph, ac) => `<div class="au-input"><span class="au-ic">${SV.lock}</span><input id="${id}" type="password" placeholder="${ph}" autocomplete="${ac}" aria-label="${ph}"><button type="button" class="au-eye" data-eye aria-label="Show password">${SV.eye}</button></div>`;
-  const html = `<div class="au-wrap"><div class="au-tools"><button type="button" class="au-tb" data-au-lang aria-label="Change language">${ic("globe", 19, 1.8)}</button><button type="button" class="au-tb" data-au-theme aria-label="Switch theme">${ic(document.documentElement.dataset.theme === "dark" ? "sun" : "moon", 19, 1.8)}</button></div><button type="button" class="au-x" data-guest aria-label="Close and continue as guest">${SV.x}</button><div class="au-brand">${logo(60)}<h1>Welcome to NovaTrade</h1><p>${reg ? "Create your account to start trading" : "Log in to continue trading"}</p></div><div class="au-card">
+  const nm = esc((window.CONFIG && CONFIG.APP_NAME) || "NovaTrade");
+  const side = `<aside class="au-side" aria-hidden="true"><div class="au-side-in"><div class="au-sb">${logo(44)}<b>${nm}</b></div><h2>Trade smarter with ${nm}</h2><p>Everything in one app, simple enough for your first trade.</p><ul><li>Demo and Real in one tap</li><li>0% trading fee</li><li>Live Binance prices</li><li>Every Real trade is checked by our server</li></ul></div><div class="au-ph"><div class="au-pb"><img class="au-shot" alt="" width="360" height="560" decoding="async"></div></div></aside>`;
+  const html = `<div class="au-split">${side}<div class="au-wrap"><div class="au-tools"><button type="button" class="au-tb" data-au-lang aria-label="Change language">${ic("globe", 19, 1.8)}</button><button type="button" class="au-tb" data-au-theme aria-label="Switch theme">${ic(document.documentElement.dataset.theme === "dark" ? "sun" : "moon", 19, 1.8)}</button></div><button type="button" class="au-x" data-guest aria-label="Close and continue as guest">${SV.x}</button><div class="au-brand">${logo(60)}<h1>Welcome to NovaTrade</h1><p>${reg ? "Create your account to start trading" : "Log in to continue trading"}</p></div><div class="au-card">
     <div class="au-tabs" role="tablist"><a href="#/login" class="${reg ? "" : "on"}" role="tab">Log In</a><a href="#/register" class="${reg ? "on" : ""}" role="tab">Sign Up</a></div>
     <form id="auF" novalidate autocomplete="on">
       ${reg ? `<div class="au-field"><label for="auN">Nickname</label><div class="au-input"><span class="au-ic">${SV.user}</span><input id="auN" maxlength="20" placeholder="Your name" autocomplete="nickname"></div><div class="au-err"></div></div>` : ""}
@@ -171,7 +173,7 @@ function authPage(mode){
     <button class="au-alt" data-w>${SV.wallet}<span>Connect Wallet</span></button>
     <button type="button" class="au-guest" data-guest>Continue as guest</button>
     <p class="au-sw">${reg ? 'Already have an account? <a href="#/login">Log In</a>' : 'New to NovaTrade? <a href="#/register">Create an account</a>'}</p>
-  </div><p class="au-foot">${CL() ? "Your account is saved securely on our server." : "Account data is stored on this device."} Trading involves risk.</p></div>`;
+  </div><p class="au-foot">${CL() ? "Your account is saved securely on our server." : "Account data is stored on this device."} Trading involves risk.</p></div></div>`;
   return {html, title: reg ? "Sign Up" : "Log In", mount(r){
     setBody(true);
     /* v8.8: "Home" = back to the landing site (only on app.<domain> in a browser) */
@@ -179,6 +181,11 @@ function authPage(mode){
       const a = document.createElement("a"); a.className = "au-home"; a.href = "https://" + di.domain + "/" + (k ? "#" + k : ""); a.setAttribute("aria-label", "Back to home");
       a.innerHTML = ic("back", 15, 2.2) + "<span>Go to home page</span>"; w.appendChild(a); });
     const f = r.querySelector("#auF"), q = s => r.querySelector(s);
+    /* v8.9: desktop split screen (>= 1024px): real app screenshot in the user's language + theme in the brand panel (landing/shots, like js/onboard.js); never loaded on phones */
+    const shot = q(".au-shot"), mq = window.matchMedia ? matchMedia("(min-width:1024px)") : null;
+    const setShot = () => { if (!shot || !r.isConnected || !mq || !mq.matches) return; const th = document.documentElement.dataset.theme === "dark" ? "dark" : "light"; let lg = "en"; try { lg = (window.I18N && I18N.lang) || "en"; } catch {}
+      const want = "landing/shots/" + lg + "/" + th + "-home.webp"; if (shot.dataset.k === want) return; shot.dataset.k = want; shot.dataset.t = "0"; shot.src = want; };
+    if (shot){ shot.addEventListener("error", () => { if (shot.dataset.t === "0" && shot.dataset.k.indexOf("/en/") < 0){ shot.dataset.t = "1"; shot.src = shot.dataset.k.replace(/shots\/[^/]+\//, "shots/en/"); } }); setShot(); if (mq && mq.addEventListener) mq.addEventListener("change", setShot); new MutationObserver(setShot).observe(document.documentElement, {attributes: true, attributeFilter: ["data-theme", "lang", "dir"]}); }
     /* v7.6.5: language (shared LangPicker) and light / dark theme (the app's own setting), top-right of Log in and Sign up */
     q("[data-au-lang]").onclick = () => { U.buzz && U.buzz(8); window.LangPicker ? LangPicker.open() : toast("Language options are loading", "info"); };
     const thb = q("[data-au-theme]"), syncTh = () => { const dk = document.documentElement.dataset.theme === "dark"; thb.innerHTML = ic(dk ? "sun" : "moon", 19, 1.8); thb.setAttribute("aria-label", dk ? "Switch to light theme" : "Switch to dark theme"); };
