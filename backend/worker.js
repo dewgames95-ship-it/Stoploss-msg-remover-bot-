@@ -101,7 +101,7 @@ async function hostRoute(request, env, u, ctx){
     if (!u.pathname.startsWith("/api/")) return notFound();
     const cors = corsHeaders(request.headers.get("origin"), allowed);
     if (request.method === "OPTIONS") return cors ? secure(new Response(null, {status: 204, headers: cors})) : secure(new Response(null, {status: 403, headers: {vary: "Origin"}}));
-    const res = secure(await handleApi(request, env, u.pathname.slice(5)));
+    const res = secure(await handleApi(request, env, u.pathname.slice(5), ctx));
     res.headers.append("vary", "Origin");
     if (cors) for (const [k, v] of Object.entries(cors)) if (k !== "vary") res.headers.set(k, v);
     return res;
@@ -114,7 +114,7 @@ async function hostRoute(request, env, u, ctx){
 }
 async function serve(request, env, u, ctx){
   if (u.pathname === "/api/site") return siteRes(request, env, ctx);
-  if (u.pathname.startsWith("/api/")) return secure(await handleApi(request, env, u.pathname.slice(5)));
+  if (u.pathname.startsWith("/api/")) return secure(await handleApi(request, env, u.pathname.slice(5), ctx));
   /* v8.3.1: crawler files for whatever domain the site runs on (no static copy, so a new domain needs no edit) */
   if (u.pathname === "/robots.txt") return secure(new Response(`User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /racer/\n\nSitemap: ${u.origin}/sitemap.xml\n`, {headers: {"content-type": "text/plain; charset=utf-8", "cache-control": "public, max-age=3600"}}));
   if (u.pathname === "/sitemap.xml") return secure(new Response(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n  <url><loc>${u.origin}/</loc><changefreq>weekly</changefreq><priority>1.0</priority></url>\n</urlset>\n`, {headers: {"content-type": "application/xml; charset=utf-8", "cache-control": "public, max-age=3600"}}));

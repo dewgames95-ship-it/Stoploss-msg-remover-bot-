@@ -115,9 +115,15 @@ async function ensureCode(db, u){
 async function limit(db, key, max, winMs){
   /* v8.5.4 one statement (count + window reset together), so parallel requests can't all slip past the limit */
   const t = now();
-  const r = await db.prepare("INSERT INTO attempts (key, n, t) VALUES (?, 1, ?) ON CONFLICT(key) DO UPDATE SET n = CASE WHEN ? - t >= ? THEN 1 ELSE n + 1 END, t = CASE WHEN ? - t >= ? THEN ? ELSE t END RETURNING n")
+  const r = await db.prepare("INSERT INTO attempts (key, n, t) VALUES (?, 1, ?) ON CONFLICT(key) DO UPDATE SET n = CASE WHEN ? - t >= ? THEN 1 ELSE n + 1 END, t = CASE WHEN ? - t >= ? THEN ? ELSE t END RETURNING n, t")
     .bind(key, t, t, winMs, t, winMs, t).first();
-  if (r && r.n > max) throw new E("Too many attempts. Please wait a few minutes and try again.", 429);
+  if (r && r.n > max) throw lockErr(r.t, winMs);
+  return r ? r.n : 1;
+}
+/* v8.9.2 tell how long the wait is (minutes left in this window) */
+function lockErr(t0, winMs){
+  const m = Math.max(1, Math.ceil(((+t0 || now()) + winMs - now()) / 60e3));
+  return new E(`Too many attempts. Try again in ${m} min.`, 429);
 }
 
 async function newSession(db, uid, req){
@@ -192,13 +198,17 @@ R["auth/login"] = async ({db, body, req, ip}) => {
   const email = norm(body.email), pass = String(body.pass || "");
   await limit(db, "ip:" + ip, 30, 900e3);
   /* v8.6 wrong passwords count per email + IP (someone else can't lock you out); a high per-email cap still stops spread-out guessing */
-  await limit(db, "em:" + email + "|" + ip, 8, 900e3);
+  /* v8.9.2 owner: 5 tries, then a 15 min timer (reset on a good login or a backup-code reset) */
+  const tries = await limit(db, "em:" + email + "|" + ip, 5, 900e3);
   await limit(db, "emx:" + email, 60, 900e3);
   const u = await db.prepare("SELECT * FROM users WHERE email = ?").bind(email).first();
   /* v7.9: an unknown email costs the same time as a wrong password (no account discovery by timing) */
   /* v8.8.3 owner: say which field is wrong (login stays rate limited) */
   if (!u){ await checkPass(pass, DUMMY_HASH); throw new E("No account found with this email.", 401); }
-  if (!(await checkPass(pass, u.pass))) throw new E("Incorrect password. Please try again.", 401);
+  if (!(await checkPass(pass, u.pass))){
+    const left = 5 - tries;
+    throw new E(left > 0 ? `Incorrect password. ${left} ${left === 1 ? "try" : "tries"} left.` : "Incorrect password. Too many attempts. Try again in 15 min.", left > 0 ? 401 : 429);
+  }
   if (u.blocked) throw new E("This account has been suspended. Please contact support.", 403);
   if (oldHash(u.pass)) await db.prepare("UPDATE users SET pass = ? WHERE id = ?").bind(await hashPass(pass), u.id).run();   /* v8.6 upgrade to the peppered hash */
   await db.prepare("DELETE FROM attempts WHERE key = ?").bind("em:" + email + "|" + ip).run();
@@ -469,7 +479,7 @@ export async function runCrons(env, minute){ setPep(env); try { if (RQ_OK || min
 
 const OPEN = new Set(["auth/register", "auth/login", "pushn/inbox", "auth/recover", "log/err", "apitrade/ingest", "apitrade/tg"]);   /* apitrade/ingest: the VPS signal worker, HMAC-guarded inside the route */   /* auth/recover: forgot password with a recovery code; log/err: app error reports (both rate limited) */   /* pushn/inbox: Android app polling, authorised by its device token */
 
-export async function handleApi(request, env, path){
+export async function handleApi(request, env, path, ectx){
   if (request.method === "OPTIONS") return new Response(null, {status: 204});
   if (request.method !== "POST") return J({error: "Not found"}, 404);
   const fn = R[path]; if (!fn) return J({error: "Not found"}, 404);
@@ -492,7 +502,9 @@ export async function handleApi(request, env, path){
       if (g.as !== "admin") me = Object.assign({}, me, {role: "user", staff: undefined, owner: undefined});
     }
     const lk = await dupLock(db, me ? "u:" + me.id : "ip:" + ip, path, raw);
-    let out; try { out = await fn({db, body, req: request, ip, me, env}); }
+    /* v8.9.2 wait(promise): work that may finish after the answer (Telegram alerts), so logins don't wait on it */
+    const wait = p => { const q = Promise.resolve(p).catch(() => {}); if (ectx && ectx.waitUntil) ectx.waitUntil(q); return q; };
+    let out; try { out = await fn({db, body, req: request, ip, me, env, wait}); }
     catch (e) { if (lk) await db.prepare("DELETE FROM rq_lock WHERE k = ?").bind(lk).run().catch(() => {}); throw e; }
     if (lk) await db.prepare("UPDATE rq_lock SET t = ? WHERE k = ?").bind(Date.now(), lk).run().catch(() => {});
     const ck = out && typeof out === "object" && "_cookie" in out ? out._cookie : (me && me._mig ? me._mig : null);

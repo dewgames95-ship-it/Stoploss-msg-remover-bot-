@@ -137,7 +137,13 @@ function forgotSheet(emailEl){
     b.onclick = async () => {
       if (passErr(v("#fgP"))) return er.textContent = passErr(v("#fgP")) + ".";
       b.disabled = true;
-      try { await Cloud.call("auth/recover", {email: v("#fgE").trim(), code: v("#fgC"), pass: v("#fgP")}); U.closeLayer(); if (emailEl) emailEl.value = v("#fgE").trim(); toast("Password reset. Log in with your new password.", "ok"); }
+      try {
+        const em = v("#fgE").trim(), np = v("#fgP");
+        await Cloud.call("auth/recover", {email: em, code: v("#fgC"), pass: np}); U.closeLayer(); if (emailEl) emailEl.value = em;
+        /* v8.9.2 owner: the backup code signs you straight in with the new password */
+        toast("Password reset. Signing you in…", "ok");
+        try { setGuest(false); await Cloud.login(em, np, takeRet() || "#/home"); } catch { toast("Password reset. Log in with your new password.", "ok"); }
+      }
       catch (e){ er.textContent = e.message || "Could not reset the password"; b.disabled = false; }
     };
   });

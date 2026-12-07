@@ -5,6 +5,12 @@
   "type": "commonjs",
   "description": "VPS executor for API-Trade: the only place real exchange calls happen, from a fixed egress IP. HMAC-signed commands from the Cloudflare Worker.",
   "main": "executor.js",
-  "scripts": { "start": "node executor.js" },
-  "dependencies": { "ccxt": "^4.4.0", "express": "^4.21.0" }
+  "scripts": {
+    "start": "node executor.js",
+    "relay": "node tg-relay.js"
+  },
+  "dependencies": {
+    "ccxt": "^4.4.0",
+    "express": "^4.21.0"
+  }
 }
