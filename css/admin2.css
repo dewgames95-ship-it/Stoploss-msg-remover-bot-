@@ -294,3 +294,12 @@ kbd{font:600 11px/1 ui-monospace,Menlo,monospace;padding:3px 6px;border-radius:5
 .a2-dhelp{width:100%;text-align:left;border:0;background:var(--a2-soft);border-radius:12px;margin-bottom:8px;font:inherit;color:inherit;cursor:pointer}
 .a2-pdw .a2-dbtns{display:flex;flex-direction:column;gap:8px;margin-top:14px}.a2-pdw .a2-dbtns .a2-b{height:42px;width:100%;justify-content:center}
 #rpRg.a2-chips,#rpXt.a2-chips{flex-wrap:wrap;overflow:visible}#rpRg .a2-chip,#rpXt .a2-chip{flex:0 0 auto}
+/* v8.9 landing: social links + reviews editor (Branding page) */
+.a2-soc{display:flex;gap:12px;align-items:flex-start;padding:8px 0;border-top:1px solid var(--line)}.a2-soc:first-of-type{border-top:0}
+.a2-soi{flex:none;display:grid;place-items:center;width:38px;height:38px;border-radius:11px;background:var(--a2-soft);color:var(--a2);margin-top:2px}
+.a2-sob{flex:1;min-width:0}.a2-sob .a2-tg{padding-bottom:6px}.a2-sob .a2-f{margin-bottom:4px}
+.a2-rv{padding:12px 0 6px;border-top:1px solid var(--line)}.a2-rv:first-child{border-top:0;padding-top:2px}
+.a2-rvh{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:2px}.a2-rvh b{font-size:13px;color:var(--muted)}
+.a2-rva{display:inline-flex;gap:6px}.a2-rva .a2-b.sm{width:34px;padding:0;height:32px}.a2-rva .a2-b[disabled]{opacity:.35;pointer-events:none}
+.a2-rvg{display:grid;grid-template-columns:1fr 1fr;gap:0 10px}
+@media (max-width:420px){.a2-rvg{grid-template-columns:1fr}}

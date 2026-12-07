@@ -9,7 +9,7 @@ const L = path.join(__dirname, "..", "landing"), D = path.join(L, "i18n");
 const load = f => { const c = {}; c.window = c; vm.runInNewContext(fs.readFileSync(path.join(D, f), "utf8"), c, { filename: f }); const code = f.replace(/\.js$/, ""); return (c.NTL || {})[code]; };
 const en = load("en.js");
 if (!en) { console.error("landing/i18n/en.js has no NTL[\"en\"]"); process.exit(1); }
-const holders = s => (String(s).match(/\{\w+\}/g) || []).sort().join(" ");
+const holders = s => (String(s).match(/\{\w+\}/g) || []).filter(h => h !== "{brand}").sort().join(" ");   /* {brand} = the app name from Admin -> Branding; older translations still write the name itself, both work (landing/t.js) */
 const tags = s => (String(s).match(/<\/?[a-zA-Z][^>]*>/g) || []).map(t => t.replace(/\s+[^>]*>/, ">").replace(/\s*\/?>$/, ">")).sort().join(" ");
 const cmd = process.argv[2];
 if (cmd === "keys") { console.log(Object.keys(en).length); process.exit(0); }

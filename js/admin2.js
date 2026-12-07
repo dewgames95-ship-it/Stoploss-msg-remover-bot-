@@ -140,7 +140,9 @@ const TIPS = {
   trading:["Trading", "<p>Positions, orders and history for each product (Futures, Spot, Up / Down, Options, Earn, Money Game, Prediction, CFD) plus the product limits you can change.</p>"],
   requests:["Requests", "<p>Real-account withdrawal requests and deposits waiting for approval. <b>Pay manually</b> after you send the funds and save the transaction hash. <b>Reject</b> refunds the user.</p>"],
   notifs:["Notifications", "<p>Activity on the Real account: deposits, withdrawals and withdrawal requests. The red badge counts items you have not opened yet.</p>"],
-  brand:["Branding", "<p>Change the app name and logo. They are updated everywhere: header, login, browser title and icon, and all text that shows the app name.</p>"],
+  brand:["Branding", "<p>Change the app name and logo. They are updated everywhere: header, login and sign-up pages, the landing page, browser title and icon, and all text that shows the app name.</p>"],
+  social:["Social links", "<p>The Telegram channel, Telegram group and Support icons in the landing page footer. Each one can be turned on or off and its link changed. Changes show on the landing page within a minute.</p>"],
+  reviews:["Reviews", "<p>The reviews on the landing page. Add, edit, reorder, hide or delete them. With no custom reviews the landing page shows its built-in ones. Text is shown as you type it, in every language.</p>"],
   ai:["AI assistant", "<p>The key, default model, custom instructions and rules used by the in-app assistant. Rules are always added to the system prompt, so the assistant keeps to them.</p>"],
   hdw:["HD wallet", "<p>Generates a unique deposit address for each user from one master seed or xpub. A watch-only xpub is the safest option because no private key is stored.</p>"],
   settings:["Settings", "<p>Banner, maintenance mode, announcements and app information.</p>"],
@@ -695,6 +697,56 @@ function fileToLogo(file){
     im.onerror = () => { URL.revokeObjectURL(url); rej(new Error("Could not read that image")); }; im.src = url;
   });
 }
+/* v8.9 landing page: social links (footer icons) and reviews. Saved inside the Branding settings (Brand.get().site), read by the public GET /api/site. */
+const SOC = [
+  ["tgChannel", "Telegram channel", '<path d="M21.5 4 2.8 11.2c-.8.3-.8 1.4 0 1.7l4.7 1.6 1.8 5.5c.2.6 1 .8 1.4.3l2.6-2.6 4.8 3.5c.6.4 1.3.1 1.5-.6L22.9 5c.2-.8-.5-1.3-1.4-1zM8 14.2l9.4-5.8-7.2 6.9-.4 3z"/>', "https://t.me/yourchannel"],
+  ["tgGroup", "Telegram group", '<circle cx="9" cy="8.5" r="3.2"/><path d="M3 19.5a6 6 0 0 1 12 0M16.2 5.6a3.2 3.2 0 0 1 0 5.8M18 13.3a6 6 0 0 1 3.2 6.2"/>', "https://t.me/yourgroup"],
+  ["support", "Support", '<path d="M3 14v-2a9 9 0 0 1 18 0v2"/><rect x="2" y="14" width="5" height="7" rx="2"/><rect x="17" y="14" width="5" height="7" rx="2"/><path d="M21 19c0 1.7-2 3-5 3h-2"/>', "https://t.me/yoursupport"]
+];
+const REV_CC = [["in", "India"], ["es", "Spain"], ["de", "Germany"], ["jp", "Japan"], ["br", "Brazil"], ["pk", "Pakistan"], ["vn", "Vietnam"], ["tr", "Türkiye"], ["fr", "France"], ["id", "Indonesia"], ["kr", "South Korea"], ["us", "United States"], ["sa", "Saudi Arabia"], ["ru", "Russia"], ["ph", "Philippines"]];
+const siteCfg = () => { try { return Brand.get().site || {}; } catch { return {}; } };
+const socialCard = () => {
+  const so = siteCfg().social || {};
+  return card(secH(I("brand", 18), "Social links", "social"), `<p class="a2-hint">Icons in the landing page footer. Turn a link off to hide its icon. Use full https:// links.</p>` + SOC.map(([k, n, ic, ph]) => { const o = so[k] || {};
+    return `<div class="a2-soc"><span class="a2-soi" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ic}</svg></span><div class="a2-sob">${tog("a2so_" + k, o.on !== false && !!o.url, n, "")}<label class="a2-f"><span>${n} link</span><input id="a2su_${k}" type="url" maxlength="300" autocomplete="off" placeholder="${ph}" value="${esc(o.url || "")}"></label></div></div>`; }).join("")
+    + `<div class="a2-btns"><button class="a2-b pri" id="a2sosv">${I("check", 16)} Save social links</button></div>`);
+};
+const reviewsCard = () => card(secH(I("users", 18), "Reviews on the landing page", "reviews"), `<p class="a2-hint">Shown in the landing page reviews carousel, in the order below. Leave the list empty to show the built-in reviews. Reviews are shown as typed, in every language.</p><div id="a2rvl"></div>
+  <div class="a2-btns"><button class="a2-b" id="a2rva">${I("plus", 16)} Add review</button><button class="a2-b pri" id="a2rvs">${I("check", 16)} Save reviews</button></div>`);
+function mountSite(q){
+  q("#a2sosv").onclick = () => {
+    const social = {};
+    for (const [k, n] of SOC){ const url = q("#a2su_" + k).value.trim(), on = q("#a2so_" + k).checked;
+      if (url && !/^https:\/\/[^\s"'<>]{3,290}$/i.test(url)) return toast(n + ": use a full https:// link", "bad");
+      if (on && !url) return toast(n + ": add a link or turn it off", "bad");
+      social[k] = {on: on && !!url, url}; }
+    Brand.set({site: Object.assign({}, siteCfg(), {social, updated: Date.now()})}); toast("Social links saved", "ok");
+  };
+  let L = (Array.isArray(siteCfg().reviews) ? siteCfg().reviews : []).map(r => Object.assign({n: "", cc: "in", s: 5, tag: "", t: "", on: true}, r));
+  const box = q("#a2rvl");
+  const draw = () => { box.innerHTML = L.length ? L.map((r, i) => `<div class="a2-rv" data-i="${i}">
+      <div class="a2-rvh"><b>#${i + 1}</b><span class="a2-rva"><button type="button" class="a2-b sm" data-a="up" aria-label="Move up" ${i ? "" : "disabled"}>${I("up", 14)}</button><button type="button" class="a2-b sm" data-a="dn" aria-label="Move down" ${i < L.length - 1 ? "" : "disabled"}>${I("down", 14)}</button><button type="button" class="a2-b sm dng" data-a="del" aria-label="Delete review">${I("close", 14)}</button></span></div>
+      ${tog("a2rvo" + i, r.on !== false, "Show on the landing page", "")}
+      <div class="a2-rvg"><label class="a2-f"><span>Name</span><input data-f="n" type="text" maxlength="40" value="${esc(r.n)}" placeholder="Arjun M."></label>
+      <label class="a2-f"><span>Country</span><select data-f="cc">${REV_CC.map(([c, n]) => `<option value="${c}" ${c === r.cc ? "selected" : ""}>${n}</option>`).join("")}</select></label>
+      <label class="a2-f"><span>Stars</span><select data-f="s">${[5, 4, 3, 2, 1].map(n => `<option value="${n}" ${n === +r.s ? "selected" : ""}>${n}</option>`).join("")}</select></label>
+      <label class="a2-f"><span>Tag (short)</span><input data-f="tag" type="text" maxlength="24" value="${esc(r.tag)}" placeholder="Up / Down"></label></div>
+      <label class="a2-f"><span>Review text</span><textarea data-f="t" maxlength="500" rows="3" placeholder="What the trader said">${esc(r.t)}</textarea></label></div>`).join("") : `<p class="a2-hint">No custom reviews. The landing page shows its built-in reviews.</p>`; };
+  draw();
+  box.addEventListener("input", e => { const f = e.target.dataset && e.target.dataset.f, row = e.target.closest("[data-i]"); if (!f || !row) return; const r = L[+row.dataset.i]; r[f] = f === "s" ? +e.target.value : e.target.value; });
+  box.addEventListener("change", e => { const row = e.target.closest("[data-i]"); if (row && /^a2rvo/.test(e.target.id || "")) L[+row.dataset.i].on = e.target.checked; });
+  box.addEventListener("click", e => { const b = e.target.closest("[data-a]"), row = e.target.closest("[data-i]"); if (!b || !row) return; const i = +row.dataset.i;
+    if (b.dataset.a === "del") L.splice(i, 1); else { const j = b.dataset.a === "up" ? i - 1 : i + 1; if (j < 0 || j >= L.length) return; [L[i], L[j]] = [L[j], L[i]]; }
+    draw(); });
+  q("#a2rva").onclick = () => { L.push({n: "", cc: "in", s: 5, tag: "", t: "", on: true}); draw(); const l = box.querySelector(".a2-rv:last-child [data-f=n]"); l && l.focus(); };
+  q("#a2rvs").onclick = () => {
+    const out = []; for (const [i, r] of L.entries()){ const n = String(r.n || "").trim(), t = String(r.t || "").trim();
+      if (!n && !t && !String(r.tag || "").trim()) continue;
+      if (!n || !t) return toast("Review " + (i + 1) + ": name and text are needed", "bad");
+      out.push({n: n.slice(0, 40), cc: r.cc, s: Math.min(5, Math.max(1, +r.s || 5)), tag: String(r.tag || "").trim().slice(0, 24), t: t.slice(0, 500), on: r.on !== false}); }
+    L = out; draw(); Brand.set({site: Object.assign({}, siteCfg(), {reviews: out, updated: Date.now()})}); toast(out.length ? "Reviews saved" : "No custom reviews: built-in reviews are shown", "ok");
+  };
+}
 V.brand = () => {
   const b = window.Brand ? Brand.get() : {name:"", logo:""};
   const html = card(secH(I("brand", 18), "App name and logo", "brand"), `<div class="a2-bp"><div class="a2-bpl" id="a2pv">${b.logo ? `<img src="${esc(b.logo)}" alt="">` : I("shield", 30)}</div><div><b id="a2pn">${esc(b.name || (window.Brand && Brand.orig) || "NovaTrade")}</b><small>Preview</small></div></div>
@@ -702,9 +754,9 @@ V.brand = () => {
     <div class="a2-lbl">Logo</div><div class="a2-btns"><button class="a2-b" id="a2up">${I("plus", 16)} Upload image</button><button class="a2-b" id="a2rl">Remove logo</button></div><input type="file" id="a2file" accept="image/*" hidden>
     ${field("or paste an image URL (https)", "a2lu", /^https:/.test(b.logo) ? b.logo : "", {type:"text", ph:"https://..."})}
     <p class="a2-hint">The name and logo replace the old ones everywhere after you save (header, login, browser tab, favicon). The page reloads once.</p>
-    <div class="a2-btns"><button class="a2-b pri" id="a2sv">Save branding</button><button class="a2-b dng" id="a2rs">Reset to default</button></div>`);
+    <div class="a2-btns"><button class="a2-b pri" id="a2sv">Save branding</button><button class="a2-b dng" id="a2rs">Reset to default</button></div>`) + socialCard() + reviewsCard();
   return {title:"Branding", noMode:true, html, mount(r){
-    const q = x => r.querySelector(x); let logo = b.logo || "";
+    const q = x => r.querySelector(x); let logo = b.logo || ""; mountSite(q);
     const pv = () => { q("#a2pv").innerHTML = logo ? `<img src="${esc(logo)}" alt="">` : I("shield", 30); q("#a2pn").textContent = q("#a2bn").value.trim() || ((window.Brand && Brand.orig) || "NovaTrade"); };
     q("#a2bn").oninput = pv;
     q("#a2up").onclick = () => q("#a2file").click();

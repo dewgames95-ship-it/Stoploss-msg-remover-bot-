@@ -18,7 +18,7 @@ $("#themeBtn").addEventListener("click", () => {
   const t = root.getAttribute("data-theme") === "dark" ? "light" : "dark";
   root.setAttribute("data-theme", t); store.set("nt-lp-theme", t);
   /* canvas charts read the colours on each draw: redraw the visible phones now */
-  $$(".nt-phone").forEach(p => p.__ntp && p.__ntp.on && p.__ntp.restart());
+  $$(".nt-phone").forEach(p => p.__ntp && p.__ntp.refresh());   /* same moment, new colours (no restart) */
 });
 
 /* ---------- header ---------- */
@@ -65,10 +65,14 @@ const R = [
 const AV = ["#1F5CFF", "#16A363", "#E8590C", "#7C3AED", "#D9480F", "#0B7285", "#C2255C", "#5C7CFA"];
 const star = on => `<svg class="${on ? "" : "off"}" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="m12 2.8 2.8 5.8 6.3.9-4.6 4.4 1.1 6.3L12 17.2l-5.6 3 1.1-6.3L2.9 9.5l6.3-.9z"/></svg>`;
 const track = $("#revTrack");
-const renderRev = () => { track.innerHTML = R.map(([n, cc, tag, s], i) => `<article class="rc" aria-label="${esc(T("aria.rev", {n: i + 1, total: R.length}))}">
-  <div class="rc-who"><span class="rc-av" style="background:${AV[i % AV.length]}" aria-hidden="true">${esc(n.split(" ").map(w => w[0]).join("").slice(0, 2))}</span><span><b>${esc(n)}</b><small><img src="img/f-${cc}.svg" alt="" width="18" height="12">${esc(T("cn." + cc))}</small></span></div>
-  <div class="rc-top"><span class="stars" role="img" aria-label="${esc(T("aria.stars", {n: s}))}">${[1, 2, 3, 4, 5].map(k => star(k <= s)).join("")}</span><span class="rc-tag">${esc(T(tag))}</span></div>
-  <p>${esc(T("rev." + i))}</p>
+/* the reviews come from Admin -> Branding (GET /api/site -> reviews); without them the built-in list above is shown in the visitor's language */
+let customRev = null;
+const revItems = () => customRev ? customRev.map(r => ({n: r.n, cc: r.cc, tag: r.tag, s: r.s, t: r.t})) : R.map(([n, cc, tag, s], i) => ({n, cc, tag: T(tag), s, t: T("rev." + i)}));
+const FLAGS = new Set(["bd", "br", "cn", "de", "es", "fr", "id", "in", "jp", "kr", "ph", "pk", "ru", "sa", "th", "tr", "tw", "ua", "us", "vn"]);
+const renderRev = () => { const L = revItems(); track.innerHTML = L.map(({n, cc, tag, s, t}, i) => `<article class="rc" aria-label="${esc(T("aria.rev", {n: i + 1, total: L.length}))}">
+  <div class="rc-who"><span class="rc-av" style="background:${AV[i % AV.length]}" aria-hidden="true">${esc(n.split(" ").map(w => w[0]).join("").slice(0, 2))}</span><span><b>${esc(n)}</b>${FLAGS.has(cc) ? `<small><img src="img/f-${cc}.svg" alt="" width="18" height="12">${esc(T("cn." + cc))}</small>` : ""}</span></div>
+  <div class="rc-top"><span class="stars" role="img" aria-label="${esc(T("aria.stars", {n: s}))}">${[1, 2, 3, 4, 5].map(k => star(k <= s)).join("")}</span>${tag ? `<span class="rc-tag">${esc(tag)}</span>` : ""}</div>
+  <p>${esc(t)}</p>
 </article>`).join(""); };
 renderRev();
 let rcs = $$(".rc", track);
@@ -128,8 +132,8 @@ function show(i, fromUser){
 }
 /* start the bar when the visible clip really starts; move to the next step when it ends */
 hph.forEach((h, k) => phoneOf(k).addEventListener("nt-start", e => {
-  if (k !== cur) return; const d = e.detail.dur || 12000, b = bar(k);
-  b.style.transition = "none"; b.style.width = "0%"; void b.offsetWidth; b.style.transition = `width ${d}ms linear`; b.style.width = "100%";
+  if (k !== cur) return; const D = e.detail.dur || 12000, at = Math.min(D, e.detail.at || 0), d = D - at, b = bar(k);   /* at > 0: language / theme change, the clip carries on */
+  b.style.transition = "none"; b.style.width = (at / D * 100) + "%"; void b.offsetWidth; b.style.transition = `width ${d}ms linear`; b.style.width = "100%";
   clearTimeout(tmr); tmr = setTimeout(() => show(cur + 1), d);
 }));
 /* if the section leaves the screen, stop the timer (the phone stops itself) */
@@ -141,6 +145,47 @@ $("#steps").addEventListener("keydown", e => { const k = steps.indexOf(document.
 /* pause the hidden phones before their first play */
 hph.forEach((h, k) => { const p = P(phoneOf(k)); if (p && k !== 0) p.pause(true); });
 desc.textContent = $(".st-d", steps[0]).textContent;
+
+/* ---------- public site data: app name + logo, social links, reviews (GET /api/site, set in Admin -> Branding) ---------- */
+const LOGO_DEF = "img/logo.png", safeImg = v => typeof v === "string" && /^(data:image\/(png|jpe?g|webp|gif|svg\+xml);base64,|https:\/\/)/i.test(v) && !/["'<>\s]/.test(v);
+let brandLogo = "", social = {};
+const brandLegal = html => NTT.brand === NTT.orig ? html : html.split("NovaTrade Technologies Ltd.").join("\u0000").split(NTT.orig).join(NTT.brand).split("\u0000").join("NovaTrade Technologies Ltd.");   /* the company name in the legal text is not the app name */
+function applyBrand(){
+  const n = NTT.brand, lg = brandLogo || LOGO_DEF;
+  document.title = n;
+  $$("[data-brand]").forEach(e => { if (e.textContent !== n) e.textContent = n; });
+  $$("[data-brand-logo]").forEach(i => { if (i.getAttribute("src") !== lg) i.src = lg; });
+  if (brandLogo){ const l = $('link[rel="icon"]'); if (l){ l.removeAttribute("type"); l.href = brandLogo; } }
+}
+const SOC_IC = {
+  tgChannel: '<path d="M21.5 4 2.8 11.2c-.8.3-.8 1.4 0 1.7l4.7 1.6 1.8 5.5c.2.6 1 .8 1.4.3l2.6-2.6 4.8 3.5c.6.4 1.3.1 1.5-.6L22.9 5c.2-.8-.5-1.3-1.4-1zM8 14.2l9.4-5.8-7.2 6.9-.4 3z" fill="currentColor" fill-opacity=".18"/>',
+  tgGroup: '<circle cx="9" cy="8.5" r="3.2" fill="currentColor" fill-opacity=".18"/><path d="M3 19.5a6 6 0 0 1 12 0M16.2 5.6a3.2 3.2 0 0 1 0 5.8M18 13.3a6 6 0 0 1 3.2 6.2"/>',
+  support: '<path d="M3 14v-2a9 9 0 0 1 18 0v2"/><rect x="2" y="14" width="5" height="7" rx="2" fill="currentColor" fill-opacity=".18"/><rect x="17" y="14" width="5" height="7" rx="2" fill="currentColor" fill-opacity=".18"/><path d="M21 19c0 1.7-2 3-5 3h-2"/>'
+};
+const SOC_KEY = {tgChannel: "ft.tgch", tgGroup: "ft.tggr", support: "ft.sup"};
+function renderSoc(){
+  const box = $("#ftSoc"); if (!box) return;
+  const on = Object.keys(SOC_KEY).filter(k => social[k] && social[k].on && /^https:\/\//i.test(social[k].url || ""));
+  box.hidden = !on.length;
+  box.innerHTML = on.map(k => `<a role="listitem" class="soc soc-${k}" href="${esc(social[k].url)}" target="_blank" rel="noopener noreferrer"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${SOC_IC[k]}</svg><span>${esc(T(SOC_KEY[k]))}</span></a>`).join("");
+}
+fetch("/api/site", {headers: {accept: "application/json"}}).then(r => r.ok ? r.json() : null).then(j => {
+  if (!j || typeof j !== "object") return;
+  const b = j.brand || {}, nm = String(b.name || "").trim().slice(0, 24);
+  NTT.brand = nm || NTT.orig; brandLogo = safeImg(b.logo) ? b.logo : "";
+  social = j.social && typeof j.social === "object" ? j.social : {};
+  customRev = Array.isArray(j.reviews) && j.reviews.length ? j.reviews.filter(r => r && r.n && r.t).map(r => ({n: String(r.n), cc: String(r.cc || ""), tag: String(r.tag || ""), s: Math.min(5, Math.max(1, +r.s || 5)), t: String(r.t)})) : null;
+  if (customRev && !customRev.length) customRev = null;
+  applyLang(true);   /* redraw texts in place; the phones are not touched */
+}).catch(() => {});   /* no answer: the page keeps its built-in name, logo and reviews */
+
+/* ---------- Download APK: always the newest file (the link carries the build number, the server sends no-cache) ---------- */
+{
+  const links = $$("[data-apk]"); let ver = "";
+  const setApk = () => links.forEach(a => { a.href = "/apk/novatrade.apk?v=" + encodeURIComponent(ver || Date.now()); });
+  setApk(); links.forEach(a => a.addEventListener("click", () => { if (!ver) setApk(); }, true));
+  fetch("/apk/version.txt", {cache: "no-store"}).then(r => r.ok ? r.text() : "").then(v => { v = String(v).trim(); if (/^[\w.-]{1,24}$/.test(v)){ ver = v; setApk(); } }).catch(() => {});
+}
 
 /* ---------- language picker (header) ----------
    Picking a language loads i18n/<code>.js (a script tag made here, no inline scripts), then every data-t* text and every JS-built part is drawn again.
@@ -157,7 +202,7 @@ const loadLang = code => new Promise(res => {
 });
 const metaD = $('meta[name="description"]');
 const AT = [["t-aria", "aria-label"], ["t-alt", "alt"], ["t-title", "title"], ["t-ph", "placeholder"]];
-function applyLang(){
+function applyLang(noPhones){
   const rtl = RTL.includes(lang);
   root.lang = lang === "hi-en" ? "hi-Latn" : lang; if (rtl) root.dir = "rtl"; else root.removeAttribute("dir");
   $$("[data-t]").forEach(el => { el.textContent = T(el.dataset.t); });
@@ -166,9 +211,9 @@ function applyLang(){
   if (metaD) metaD.setAttribute("content", T("meta.desc"));
   setMenu(!mn.hidden);
   desc.textContent = $(".st-d", steps[cur]).textContent;
-  reRev(); renderFaq(); if (window.NTIND) window.NTIND();
+  reRev(); renderFaq(); renderSoc(); applyBrand();
   document.dispatchEvent(new Event("nt-lang"));
-  $$(".nt-phone").forEach(p => p.__ntp && p.__ntp.restart());
+  if (!noPhones) $$(".nt-phone").forEach(p => p.__ntp && p.__ntp.refresh());   /* new language, same moment (no restart) */
 }
 let langTok = 0;
 async function setLang(code){ const tok = ++langTok; await loadLang(code); if (tok !== langTok) return; lang = code; NTT.lang = NTL[code] ? code : "en"; applyLang(); }
@@ -204,7 +249,7 @@ addEventListener("scroll", (() => { let t = 0; return () => { if (!t) t = setTim
   const md = $("#lgModal"), box = $(".lg-box", md), body = $("#lgBody"), ttl = $("#lgTitle"), tabs = $$("#lgTabs [data-lg]");
   let back = null;
   let curL = null;
-  const showL = k => { const d = (window.NTLEGAL || {})[k]; if (!d) return; curL = k; ttl.textContent = T("legal." + k); body.innerHTML = d.html; body.scrollTop = 0;
+  const showL = k => { const d = (window.NTLEGAL || {})[k]; if (!d) return; curL = k; ttl.textContent = T("legal." + k); body.innerHTML = brandLegal(d.html); body.scrollTop = 0;
     tabs.forEach(t => { const on = t.dataset.lg === k; t.classList.toggle("on", on); t.setAttribute("aria-selected", String(on)); }); };
   const openL = (k, from) => { back = from || document.activeElement; showL(k); md.hidden = false; document.documentElement.classList.add("lg-open"); requestAnimationFrame(() => { md.classList.add("on"); box.focus(); }); };
   const closeL = () => { if (md.hidden) return; md.classList.remove("on"); document.documentElement.classList.remove("lg-open"); setTimeout(() => { md.hidden = true; }, reduce ? 0 : 200); if (back && back.focus) back.focus(); };

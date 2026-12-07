@@ -1,6 +1,6 @@
 /* NovaTrade Worker: /api/* -> backend/api.js, everything else -> static site (dist/).
    v7.9 security headers on every response (OWASP: CSP, HSTS, no framing, no MIME sniffing, no referrer leaks, locked browser features). */
-import {handleApi, cleanup, scanDeposits, runCrons} from "./api.js";
+import {handleApi, cleanup, scanDeposits, runCrons, siteInfo} from "./api.js";
 
 /* scripts: own files only (QR reader and ethers for admin are in js/vendor/), blob: (admin code,
    js/admload.js) and WebAssembly (3D race decoder). No inline scripts and no eval in the app. */
@@ -50,6 +50,19 @@ function corsHeaders(origin, allowed){
   if (!origin || !allowed.has(origin)) return null;
   return {"access-control-allow-origin": origin, "access-control-allow-credentials": "true", "access-control-allow-methods": "GET, POST, OPTIONS", "access-control-allow-headers": CORS_HEADERS, "access-control-max-age": "600", "vary": "Origin"};
 }
+/* v8.9 GET /api/site: public brand + social links + reviews for the landing page and the login pages. Cached 60 s at the edge; no secrets. */
+const SITE_H = {"content-type": "application/json; charset=utf-8", "access-control-allow-origin": "*", "access-control-allow-methods": "GET, OPTIONS", "access-control-max-age": "600"};
+async function siteRes(request, env, ctx){
+  if (request.method === "OPTIONS") return secure(new Response(null, {status: 204, headers: SITE_H}));
+  if (request.method !== "GET" && request.method !== "HEAD") return secure(new Response(JSON.stringify({error: "Not found"}), {status: 405, headers: JSONH}));
+  const key = new Request("https://site.cache.invalid/api/site"); let c = null; try { c = typeof caches !== "undefined" ? caches.default : null; } catch {}
+  let hit = null; try { hit = c && await c.match(key); } catch {}
+  if (hit) return secure(new Response(request.method === "HEAD" ? null : hit.body, hit));
+  let body; try { body = JSON.stringify(await siteInfo(env)); } catch { body = JSON.stringify({brand: {name: "", logo: ""}, social: {}, reviews: null}); }
+  const res = new Response(body, {headers: Object.assign({"cache-control": "public, max-age=60"}, SITE_H)});
+  if (c) try { const p = c.put(key, res.clone()); ctx && ctx.waitUntil ? ctx.waitUntil(p) : await p; } catch {}
+  return secure(new Response(request.method === "HEAD" ? null : res.body, res));
+}
 async function landing(request, env, u){
   let p = u.pathname;
   if (p === "/" || p === "/index.html" || p === "/landing" || p === "/landing/") p = "/landing/";
@@ -60,7 +73,7 @@ async function landing(request, env, u){
   if (res.ok) r.headers.set("cache-control", p === "/landing/" ? "public, max-age=300" : "public, max-age=3600");
   return secure(r);
 }
-async function hostRoute(request, env, u){
+async function hostRoute(request, env, u, ctx){
   const D = String(env.DOMAIN).toLowerCase(), H = {app: env.APP_HOST || "app", api: env.API_HOST || "api", admin: env.ADMIN_HOST || "admin"};
   const host = u.hostname.toLowerCase(), known = host === D || host === "www." + D || Object.values(H).some(h => host === h + "." + D);
   const wd = host.endsWith(".workers.dev");
@@ -75,6 +88,7 @@ async function hostRoute(request, env, u){
   if (host === D){
     const p = u.pathname;
     if (p === "/" && /(?:^|;\s*)nt_li=1(?:;|$)/.test(request.headers.get("cookie") || "")) return secure(new Response(null, {status: 302, headers: {location: "https://" + H.app + "." + D + "/", "cache-control": "no-store"}}));
+    if (p === "/api/site") return siteRes(request, env, ctx);
     if (p.startsWith("/api/") || p === "/api") return notFound();
     if (p === "/robots.txt") return TXT(`User-agent: *\nAllow: /\nDisallow: /api/\n\nSitemap: https://${D}/sitemap.xml\n`);
     if (p === "/sitemap.xml") return TXT(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n  <url><loc>https://${D}/</loc><changefreq>weekly</changefreq><priority>1.0</priority></url>\n</urlset>\n`, "application/xml; charset=utf-8");
@@ -83,6 +97,7 @@ async function hostRoute(request, env, u){
   }
   if (host === H.api + "." + D){
     if (u.pathname === "/domain.json") return secure(await env.ASSETS.fetch(request));
+    if (u.pathname === "/api/site") return siteRes(request, env, ctx);
     if (!u.pathname.startsWith("/api/")) return notFound();
     const cors = corsHeaders(request.headers.get("origin"), allowed);
     if (request.method === "OPTIONS") return cors ? secure(new Response(null, {status: 204, headers: cors})) : secure(new Response(null, {status: 403, headers: {vary: "Origin"}}));
@@ -93,11 +108,12 @@ async function hostRoute(request, env, u){
   }
   if (host === H.admin + "." + D){   /* same app as app.<domain>, never indexed */
     if (u.pathname === "/robots.txt") { const r = TXT("User-agent: *\nDisallow: /\n"); r.headers.set("x-robots-tag", "noindex, nofollow"); return r; }
-    const r = await serve(request, env, u); r.headers.set("x-robots-tag", "noindex, nofollow"); return r;
+    const r = await serve(request, env, u, ctx); r.headers.set("x-robots-tag", "noindex, nofollow"); return r;
   }
   return null;   /* app.<domain>: exactly as before */
 }
-async function serve(request, env, u){
+async function serve(request, env, u, ctx){
+  if (u.pathname === "/api/site") return siteRes(request, env, ctx);
   if (u.pathname.startsWith("/api/")) return secure(await handleApi(request, env, u.pathname.slice(5)));
   /* v8.3.1: crawler files for whatever domain the site runs on (no static copy, so a new domain needs no edit) */
   if (u.pathname === "/robots.txt") return secure(new Response(`User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /racer/\n\nSitemap: ${u.origin}/sitemap.xml\n`, {headers: {"content-type": "text/plain; charset=utf-8", "cache-control": "public, max-age=3600"}}));
@@ -106,10 +122,13 @@ async function serve(request, env, u){
 }
 
 export default {
-  async fetch(request, env){
+  async fetch(request, env, ctx){
     const u = new URL(request.url);
-    if (env.DOMAIN){ const r = await hostRoute(request, env, u); if (r) return r; }
-    return serve(request, env, u);
+    let res = env.DOMAIN ? await hostRoute(request, env, u, ctx) : null;
+    if (!res) res = await serve(request, env, u, ctx);
+    /* v8.9 the Android app file is never cached (browser, edge or service worker): "Download APK" always gives the newest build */
+    if (u.pathname.startsWith("/apk/")){ res = new Response(res.body, res); res.headers.set("cache-control", "no-cache, must-revalidate"); }
+    return res;
   },
   /* every minute: deposit scan + module crons; once an hour: cleanup */
   async scheduled(event, env, ctx){ const mi = new Date(event.scheduledTime).getUTCMinutes(); ctx.waitUntil((async () => { try { await scanDeposits(env); } catch {} await runCrons(env, mi); if (mi === 17) await cleanup(env); })()); }

@@ -23,7 +23,7 @@ const curTheme = () => document.documentElement.dataset.theme === "dark" ? "dark
 const url = (lang, theme, page) => `shots/${lang}/${theme}-${page}.webp`;
 
 NT.def("app", {
-  title: "App", dur: 6e8, run() {},   /* everything is driven from init() so it also works with reduced motion */
+  title: "App", keep: true, dur: 6e8, run() {},   /* everything is driven from init() so it also works with reduced motion */
   html: () => `<div class="ap-v">${PAGES.map(p => `<img class="ap-i" data-p="${p}" alt="" width="360" decoding="async" draggable="false">`).join("")}</div>`,
   init(S) {
     if (!S.player || !S.player.vis) return;   /* off screen: nothing is loaded, nothing runs (Player re-inits when it comes into view) */
