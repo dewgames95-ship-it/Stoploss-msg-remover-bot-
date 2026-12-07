@@ -106,13 +106,17 @@ API.register("wallet.transfer", ({from, to, amount}) => { const e = store.transf
    U.pushNotif("game"|"predict", title, body, tone[, link])  tone: "ok" (win) | "bad" (loss) | "info"
    v7.6.5 link: "#/page?sec=<section>" the notification opens (js/nlink.js). Android: NativeApp.showNotificationLink(title, body, cat, link)
    when the app shell has it (deep link), else showNotification(title, body, cat). opt.bgOnly: system notification only while the app is in the background. */
+/* v8.9.2 owner: while the app is open, only price alerts pop a system notification; everything else (trades, games, copy updates)
+   goes to the in-app list only. In the background every notification still reaches the phone. */
+const PRICE_AL = (title, link, cat) => cat === "alert" || /^#\/alerts/.test(String(link || "")) || /^price alert/i.test(String(title || ""));
+U.fgSysOk = (title, link, cat) => (document.hidden || window.__appBg) || PRICE_AL(title, link, cat);
 U.pushNotif = (cat, title, body, tone = "info", link = "", opt = {}) => {
   const S = store.s, n = {id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), t: Date.now(), title, body, kind: tone, cat}; if (link) n.link = String(link);
   S.notifs.unshift(n); S.notifs = S.notifs.slice(0, 80); S.unread = (S.unread || 0) + 1; store.save(); U.bus.emit("notifs");
   const fg = !document.hidden && !window.__appBg;
   /* v8.5 system notification in the app language (the in-app list is translated on screen by js/i18n.js) */
   if (window.I18N && !document.body.classList.contains("adm-mode")){ title = I18N.t(title); body = body ? I18N.t(body) : body; }   /* opt.bgOnly: no system notification while the app is open (the in-app popup is enough) */
-  if (!(opt && opt.bgOnly && fg)) try { if (window.NativeApp){ if (link && NativeApp.showNotificationLink) NativeApp.showNotificationLink(String(title), String(body || ""), cat, String(link)); else if (NativeApp.showNotification) NativeApp.showNotification(String(title), String(body || ""), cat); } } catch {}
+  if (!fg || PRICE_AL(title, link, cat)) try { if (window.NativeApp){ if (link && NativeApp.showNotificationLink) NativeApp.showNotificationLink(String(title), String(body || ""), cat, String(link)); else if (NativeApp.showNotification) NativeApp.showNotification(String(title), String(body || ""), cat); } } catch {}
   return n;
 };
 /* v8.9 system notification only (no in-app list row): Android app shell, or the browser (service worker) when the app is in the background.
@@ -121,8 +125,8 @@ U.sysNotif = (title, body, cat = "trade", link = "") => {
   const fg = !document.hidden && !window.__appBg;
   if (window.I18N && !document.body.classList.contains("adm-mode")){ title = I18N.t(title); body = body ? I18N.t(body) : body; }
   try {
-    if (window.NativeApp){ if (link && NativeApp.showNotificationLink) NativeApp.showNotificationLink(String(title), String(body || ""), cat, String(link)); else if (NativeApp.showNotification) NativeApp.showNotification(String(title), String(body || ""), cat); return; }
-    if (!fg && window.Notification && Notification.permission === "granted" && navigator.serviceWorker) navigator.serviceWorker.ready.then(r => r.showNotification(String(title), {body: String(body || ""), icon: "favicon.svg", badge: "favicon.svg", data: {link: link || ""}})).catch(() => {});
+    if (window.NativeApp){ if (fg && !PRICE_AL(title, link, cat)) return; if (link && NativeApp.showNotificationLink) NativeApp.showNotificationLink(String(title), String(body || ""), cat, String(link)); else if (NativeApp.showNotification) NativeApp.showNotification(String(title), String(body || ""), cat); return; }
+    if ((!fg || PRICE_AL(title, link, cat)) && window.Notification && Notification.permission === "granted" && navigator.serviceWorker) navigator.serviceWorker.ready.then(r => r.showNotification(String(title), {body: String(body || ""), icon: "favicon.svg", badge: "favicon.svg", data: {link: link || ""}})).catch(() => {});
   } catch {}
 };
 window.ACCT = ACCT; window.API = API;

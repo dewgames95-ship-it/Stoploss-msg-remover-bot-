@@ -184,6 +184,7 @@ const store = {
     S.unread++; this.save(); bus.emit("notifs");
     /* v8.9 trading alerts (order filled, TP/SL, liquidation + warning) also reach the phone as a system notification (APK / browser in the background) */
     try { if (/^(fill|tpsl|liq)$/.test(notifCat(title)) && !/executed/i.test(title) && window.U && U.sysNotif) U.sysNotif(title, body, "trade", ""); } catch {}
+    try { if (/^price alert/i.test(title) && window.U && U.sysNotif) U.sysNotif(title, body, "alert", "#/alerts"); } catch {}   /* v8.9.2 price alerts pop even while the app is open */
   },
   notifOn(title){ return notifOn(title); }
 };

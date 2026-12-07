@@ -68,9 +68,14 @@ self.addEventListener("fetch", e => {
 self.addEventListener("push", e => {
   let d = {};
   try { d = e.data ? e.data.json() : {}; } catch { try { d = {body: e.data.text()}; } catch {} }
-  e.waitUntil(self.registration.showNotification(d.title || "NovaTrade", {
-    body: d.body || "", icon: "favicon.svg", badge: "favicon.svg", tag: d.link || undefined, renotify: !!d.link, data: {link: d.link || ""}
-  }));
+  /* v8.9.2 app open and visible: only price alerts pop (the rest is already in the in-app list) */
+  e.waitUntil((async () => {
+    const open = (await self.clients.matchAll({type: "window", includeUncontrolled: true})).some(c => c.visibilityState === "visible" && new URL(c.url).origin === self.location.origin);
+    if (open && !/^#\/alerts/.test(d.link || "") && !/^price alert/i.test(d.title || "")) return;
+    await self.registration.showNotification(d.title || "NovaTrade", {
+      body: d.body || "", icon: "favicon.svg", badge: "favicon.svg", tag: d.link || undefined, renotify: !!d.link, data: {link: d.link || ""}
+    });
+  })());
 });
 self.addEventListener("notificationclick", e => {
   e.notification.close();

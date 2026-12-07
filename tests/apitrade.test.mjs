@@ -182,5 +182,78 @@ ok(await fails(() => tg({}, {channel_post: {chat: {id: CH}, message_id: 200, tex
 ok((await tg({"x-telegram-bot-api-secret-token": "tg-secret-0123456789"}, {channel_post: {chat: {id: +CH}, message_id: 201, text: "hello"}})).ok === 1, "webhook with the secret accepted");
 ok((await DB.prepare("SELECT kind FROM at_sig WHERE ch = ? AND msgid = 201").bind(CH).first()).kind === "other", "webhook post recorded");
 
+/* ===== v8.9.2: exchanges, owner tools, Telegram admin bot, login lockout ===== */
+ok((await go("apitrade/state", {}, "u2")).exs.length === 10, "10 exchanges listed");
+ok(await fails(() => go("admin/apitrade/connect", {ex: "okx", key: "K".repeat(36), secret: "S".repeat(32)}, "ad"), /Passphrase/), "okx needs a passphrase");
+const ok2 = await go("admin/apitrade/connect", {ex: "okx", key: "a1b2c3d4-0000-1111-2222-333344445555", secret: "S".repeat(32), pass: "My pass 1", label: "OKX test"}, "ad");
+ok(ok2.ok === true && Array.isArray(ok2.wlFound) && ok2.wlFound.length === 1, "okx owner connect + whitelist detected");
+const det = await go("admin/apitrade/detail", {acct: ok2.id}, "ad");
+ok(det.detail && det.detail.equity === 1000 && Array.isArray(det.copies), "owner detail");
+ok(await fails(() => go("admin/apitrade/detail", {acct: userAcctId}, "ad"), /own accounts/), "detail only on owner accounts");
+const wli = await go("admin/apitrade/wl", {acct: ok2.id, import: true}, "ad");
+ok(wli.supported && wli.wl.some(x => x.addr.startsWith("0xMOCKWL")), "exchange whitelist imported into allowlist");
+ok(await fails(() => go("admin/apitrade/transfer", {acct: ok2.id, from: "spot", to: "futures", amount: 5}, "ad"), /Fund Password/), "transfer needs the Fund Password");
+ok((await go("admin/apitrade/transfer", {acct: ok2.id, from: "spot", to: "futures", amount: 5, fundpass: "482915"}, "ad")).ok === 1, "owner transfer ok");
+ok(await fails(() => go("admin/apitrade/transfer", {acct: ok2.id, from: "spot", to: "spot", amount: 5, fundpass: "482915"}, "ad"), /two different/), "transfer same wallet refused");
+ok((await go("admin/apitrade/toggle", {acct: ok2.id, on: false}, "ad")).paused === true, "owner account toggled off");
+ok((await DB.prepare("SELECT paused FROM at_acct WHERE id = ?").bind(ok2.id).first()).paused === 1, "toggle stored");
+await go("admin/apitrade/toggle", {acct: ok2.id, on: true}, "ad");
+ok(await fails(() => go("admin/apitrade/detail", {acct: ok2.id}, "u2"), /Not allowed/), "user can't call owner tools");
+ok((await go("apitrade/channels", {}, "u2")).chans.length >= 1, "channels list for users");
+ok(typeof (await go("apitrade/history", {}, "u2")).stats.pnlAll === "number", "history stats");
+
+/* OFF: users stop, owner accounts keep copying */
+await go("admin/apitrade/cfg", {set: {on: 0}}, "ad");
+const offRes = await _takePost(DB, env, CTX, CH, 9001, SIG.replace(/BTC/g, "SOL"));
+const offRows = (await DB.prepare("SELECT a.owner FROM at_trade t JOIN at_acct a ON a.id = t.acct WHERE t.ch = ? AND json_extract(t.v, '$.msgid') = 9001").bind(CH).all()).results;
+ok(offRows.length > 0 && offRows.every(r => r.owner === 1), "API Trade OFF: only owner accounts copy");
+await go("admin/apitrade/cfg", {set: {on: 1}}, "ad");
+
+/* Telegram admin bot: link with a one-time code, then commands answer only in the linked chat */
+const sent = []; const fetch0 = globalThis.fetch;
+globalThis.fetch = async (u, o) => { const m = String(u).split("/").pop(); const b = o && o.body ? JSON.parse(o.body) : {}; sent.push({m, b});
+  return new Response(JSON.stringify({ok: true, result: m === "getMe" ? {username: "test_bot"} : m === "getChat" ? {title: "Test Channel"} : {}}), {headers: {"content-type": "application/json"}}); };
+const H = {"x-telegram-bot-api-secret-token": "tg-secret-0123456789"};
+const lk = await go("admin/atbot/link", {}, "ad");
+ok(/^[A-Z2-9]{6}$/.test(lk.code) && lk.url.includes("test_bot"), "link code made");
+await tg(H, {message: {chat: {id: 777, type: "private"}, from: {id: 777, first_name: "Own"}, text: "/start WRONG1"}});
+ok(!(await go("admin/atbot/state", {}, "ad")).chats.length, "wrong code does not link");
+await tg(H, {message: {chat: {id: 777, type: "private"}, from: {id: 777, first_name: "Own"}, text: "/start " + lk.code}});
+ok((await go("admin/atbot/state", {}, "ad")).chats.some(c => c.id === "777"), "chat linked with the code");
+sent.length = 0; await tg(H, {message: {chat: {id: 777, type: "private"}, from: {id: 777}, text: "/stats"}});
+ok(sent.some(x => x.m === "sendMessage" && /Users:/.test(x.b.text)), "/stats answered");
+sent.length = 0; await tg(H, {message: {chat: {id: 999, type: "private"}, from: {id: 999}, text: "/stats"}});
+ok(sent.some(x => x.m === "sendMessage" && /private bot/.test(x.b.text)) && !sent.some(x => /Users:/.test(x.b.text || "")), "unlinked chat gets nothing");
+sent.length = 0; await tg(H, {message: {chat: {id: 777, type: "private"}, from: {id: 777}, text: "/off"}});
+ok((await go("apitrade/state", {}, "u2")).on === 0, "/off turns API Trade off");
+await tg(H, {message: {chat: {id: 777, type: "private"}, from: {id: 777}, text: "/on"}});
+sent.length = 0; await tg(H, {my_chat_member: {chat: {id: -1009998887776, type: "channel", title: "New Ch"}, new_chat_member: {status: "administrator"}}});
+ok(sent.some(x => x.b.reply_markup && JSON.stringify(x.b.reply_markup).includes("addch:-1009998887776")), "bot added to channel -> add button");
+await tg(H, {callback_query: {id: "q1", from: {id: 777}, message: {chat: {id: 777}}, data: "addch:-1009998887776"}});
+ok((await go("admin/apitrade/cfg", {}, "ad")).cfg.chans.some(c => c.id === "-1009998887776" && c.name === "Test Channel"), "channel added from the bot button");
+await tg(H, {callback_query: {id: "q2", from: {id: 999}, message: {chat: {id: 999}}, data: "c:off"}});
+ok((await go("apitrade/state", {}, "u2")).on === 1, "button from unlinked chat ignored");
+
+/* sign-up alert with country + same-IP check, sign-in list */
+const rq2 = {headers: new Headers({"cf-connecting-ip": "9.9.9.9", "user-agent": "Mozilla/5.0 (Linux; Android 14) Chrome/120"}), cf: {country: "DE", city: "Berlin"}, url: "https://api.x/api/auth/register"};
+const reg = (email) => R["auth/register"]({db: DB, env, me: null, body: {name: "Neo", email, pass: "Abcdef1!x"}, req: rq2, ip: "9.9.9.9"});
+sent.length = 0; await reg("n1@test.local"); await new Promise(r => setTimeout(r, 30));
+ok(sent.some(x => /New sign-up/.test(x.b.text || "") && x.b.text.includes("🇩🇪")), "sign-up alert with flag");
+sent.length = 0; await reg("n2@test.local"); await new Promise(r => setTimeout(r, 30));
+ok(sent.some(x => /Same IP as 1/.test(x.b.text || "")), "same-IP multi-account flagged");
+const si = await go("admin/atbot/signins", {kind: "signup"}, "ad");
+ok(si.list.length >= 2 && si.list[0].flag === "🇩🇪" && si.list[0].sameIp >= 1, "sign-ins list with flag + shared IP");
+ok(await fails(() => go("admin/atbot/signins", {}, "u2"), /Not allowed/), "users can't read sign-ins");
+
+/* login: 5 wrong tries, then a timer */
+const login = p => R["auth/login"]({db: DB, env, me: null, body: {email: "n1@test.local", pass: p}, req: rq2, ip: "9.9.9.9"});
+let lastMsg = ""; for (let i = 0; i < 4; i++) { try { await login("Wrong1!x"); } catch (e) { lastMsg = e.message; } }
+ok(/1 try left/.test(lastMsg), "tries left counted down");
+let m5 = ""; try { await login("Wrong1!x"); } catch (e) { m5 = e.message; }
+ok(/Try again in 15 min/.test(m5), "5th wrong try locks");
+let m6 = ""; try { await login("Abcdef1!x"); } catch (e) { m6 = e.message; }
+ok(/Try again in \d+ min/.test(m6), "locked even with the right password");
+globalThis.fetch = fetch0;
+
 console.log(`\nSummary: ${pass} passed, ${fail} failed (of ${pass + fail})`);
 process.exit(fail ? 1 : 0);
