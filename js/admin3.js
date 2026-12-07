@@ -364,20 +364,28 @@ const copyForm = () => { const c = A.adminSettings().copy || {}, sh = c.share ==
 const AS_F = [["days", "Running days", "1"], ["roi", "PnL % (30D ROI)", "any"], ["wr", "Win rate %", "any"], ["mdd", "Max drawdown %", "any"], ["copiers", "Copiers", "1"], ["aum", "AUM (USDT)", "any"], ["cpnl", "Copiers' total profit (USDT)", "any"]];
 const asNum = (k, v) => v == null ? "" : k === "copiers" ? Math.round(v).toLocaleString("en-US") : k === "days" ? (+v).toFixed(1) : (+v).toLocaleString("en-US", {maximumFractionDigits: 2});
 function asDraw(box, j){
-  const cfg = j.cfg || {}, live = j.live || {};
+  const cfg = j.cfg || {}, live = j.live || {}, droi = j.droi || {};
   box.innerHTML = (j.leaders || []).map(L => { const b = cfg[L.id], lv = live[L.id], auto = (window.AISO && AISO.autoOf && AISO.autoOf(L.id)) || {};
     const logo = window.AIM && AIM.logoFor ? AIM.logoFor(L.id, 34) : "";
     const liveLine = lv ? AS_F.filter(([k]) => lv[k] != null).map(([k, l]) => `<span>${l.replace(/ \(.*\)/, "")} <b class="num">${asNum(k, lv[k])}</b></span>`).join("") + `<span>Trades recorded <b class="num">${(lv.rec && lv.rec.trades) || 0}</b></span>` : `<span>Automatic numbers (nothing saved)</span>`;
     return `<div class="a2-pw a3as" data-lid="${L.id}"><div class="a3as-h">${logo}<b>${L.name}</b><em class="${b ? "on" : ""}">${b ? "Admin set" : "Automatic"}</em></div>
       <div class="a3as-l">${liveLine}</div>
       <div class="a2-g2">${AS_F.map(([k, l, st]) => field(l, `a3as_${L.id}_${k}`, b && b[k] != null ? b[k] : "", {min: k === "roi" || k === "cpnl" ? undefined : 0, step: st, ph: auto[k] != null ? "Auto " + asNum(k, auto[k]) : "Auto"})).join("")}</div>
-      <div class="a2-btns"><button class="a2-b pri" data-as="save">${I("check", 16)} Save</button><button class="a2-b" data-as="reset">${I("undo", 16)} Reset to auto</button></div></div>`; }).join("");
+      <div class="a2-btns"><button class="a2-b pri" data-as="save">${I("check", 16)} Save</button><button class="a2-b" data-as="reset">${I("undo", 16)} Reset to auto</button></div>
+      <div class="a2-lbl" style="margin-top:14px">${I("chart", 16)} Daily ROI of trades <em class="a3as-dr ${droi[L.id] ? "on" : ""}">${droi[L.id] ? `Fixed: +${droi[L.id].p}% / -${droi[L.id].l}% · ${droi[L.id].lc}% loss days` : "Default (live prices)"}</em></div>
+      <p class="a2-hint">Each day is a profit day or a loss day. New trades then open and close at prices that bring the day to this ROI (on the trader's balance), so positions and trade history match. Copiers get the same result on their amount. Reset to default = trades follow live prices again (as now). Demo and Real.</p>
+      <div class="a2-g2">${[["p", "Profit day ROI %", "0.01"], ["l", "Loss day ROI %", "0.5"], ["lc", "Loss days % (0-100)", "20"]].map(([k, l, ph]) => field(l, `a3dr_${L.id}_${k}`, droi[L.id] && droi[L.id][k] != null ? droi[L.id][k] : "", {min: 0, step: "any", ph: "e.g. " + ph})).join("")}</div>
+      <div class="a2-btns"><button class="a2-b pri" data-as="rsave">${I("check", 16)} Save daily ROI</button><button class="a2-b" data-as="rreset">${I("undo", 16)} Reset to default</button></div></div>`; }).join("");
   box.querySelectorAll(".a3as").forEach(card => { const lid = card.dataset.lid;
     const done = (m, jj) => { toast(m, "ok"); if (window.AISO){ AISO.t = 0; AISO.load(); } asDraw(box, Object.assign({}, j, {cfg: jj.cfg, live: jj.live})); };
     card.querySelector('[data-as="save"]').onclick = () => { const vals = {}; for (const [k] of AS_F){ const raw = card.querySelector(`#a3as_${lid}_${k}`).value.trim(); if (raw !== "") vals[k] = +raw; }
       if (!Object.keys(vals).length) return toast("Enter at least one value, or use Reset to automatic", "bad");
       Cloud.call("admin/aistats/save", {lid, vals}).then(r => done("Saved. The numbers now keep recording from here.", r)).catch(e => toast((e && e.message) || "Could not save", "bad")); };
-    card.querySelector('[data-as="reset"]').onclick = () => Cloud.call("admin/aistats/reset", {lid}).then(r => done("Back to automatic numbers", r)).catch(e => toast((e && e.message) || "Could not reset", "bad")); });
+    card.querySelector('[data-as="reset"]').onclick = () => Cloud.call("admin/aistats/reset", {lid}).then(r => done("Back to automatic numbers", r)).catch(e => toast((e && e.message) || "Could not reset", "bad"));
+    const rdone = (m, r) => { toast(m, "ok"); if (window.AISO){ AISO.t = 0; AISO.load(); } asDraw(box, Object.assign({}, j, {droi: (r && r.droi) || {}})); };
+    card.querySelector('[data-as="rsave"]').onclick = () => { const vals = {}; for (const k of ["p", "l", "lc"]){ const raw = card.querySelector(`#a3dr_${lid}_${k}`).value.trim(); if (raw === "") return toast("Fill profit day ROI %, loss day ROI % and loss days %", "bad"); vals[k] = +raw; }
+      Cloud.call("admin/airoi/save", {lid, vals}).then(r => rdone("Daily ROI saved. New trades follow it.", r)).catch(e => toast((e && e.message) || "Could not save", "bad")); };
+    card.querySelector('[data-as="rreset"]').onclick = () => Cloud.call("admin/airoi/save", {lid, reset: true}).then(r => rdone("Back to default: trades follow live prices", r)).catch(e => toast((e && e.message) || "Could not reset", "bad")); });
 }
 /* v8.7 Earn rates: % per year for every Earn product (nt_admin.earn.apr[coin][0 = Flexible | 30 | 60 | 90 | 120]); the server uses the same values for Real */
 const earnForm = () => { const U_ = window.EarnUI; if (!U_) return `<p class="a2-hint">Open the Earn page once to load the rates.</p>`;

@@ -363,11 +363,11 @@ const startOf = l => Math.min(ANCHOR - l.days * DAYMS, Date.now() - DAYMS);
 const histCount = l => 50 + Math.floor(hash01(l.id + "hc") * 51);
 /* v8.9 admin-set AI trader stats: the server (copy/stats) sends start values set in Admin -> Trading -> AI Copy plus what was recorded since.
    Fields the admin left empty stay automatic. Everything below reads through AISO.get(id); Demo and Real see the same numbers. */
-const AISO = window.AISO = {map: {}, ready: false, off: 0, cbs: [], t: 0,
+const AISO = window.AISO = {map: {}, droi: {}, ready: false, off: 0, cbs: [], t: 0,
   get(id){ return this.off ? null : this.map[id] || null; },
   when(cb){ if (this.ready) cb(); else this.cbs.push(cb); },
   load(){ if (!(window.Cloud && Cloud.on && Cloud.token && Cloud.token()) || Date.now() - this.t < 20000) return Promise.resolve(); this.t = Date.now();
-    return Cloud.call("copy/stats", {}).then(j => { this.map = (j && j.stats) || {}; this.ready = true; const f = this.cbs.splice(0); f.forEach(c => { try { c(); } catch {} }); }).catch(() => {}); }};
+    return Cloud.call("copy/stats", {}).then(j => { this.map = (j && j.stats) || {}; this.droi = (j && j.droi) || {}; this.ready = true; const f = this.cbs.splice(0); f.forEach(c => { try { c(); } catch {} }); }).catch(() => {}); }};
 setTimeout(() => AISO.load(), 1200); setInterval(() => AISO.load(), 60000);
 /* run fn with the automatic (not admin-set) numbers, for the admin form */
 AISO.auto = fn => { AISO.off++; try { return fn(); } finally { AISO.off--; } };
@@ -555,8 +555,8 @@ setTimeout(() => { try { migrateOld(); } catch {} }, 3500);   /* old Up / Down c
 const cpSrvOn = () => isRealAcct() && !!(window.Cloud && Cloud.on && Cloud.token && Cloud.token());
 /* v8.6 server position engine (copies with pe:1): the server owns the positions; the UI reads them through c.mir (open / closed / fl) */
 const PEH = {};
-const peMark = o => { const p = M.get(o.sym); return p && p.price > 0 ? p.price : (+o.mark > 0 ? +o.mark : o.entry); };
-const pePnl = o => { const p = M.get(o.sym); if (!(p && p.price > 0)) return +o.pnl || 0; return o.m * o.lev * (p.price / o.entry - 1) * (o.long ? 1 : -1); };
+const peMark = o => { const f = o.fx && window.AIFX ? AIFX.mark(o) : null; if (f) return f; const p = M.get(o.sym); return p && p.price > 0 ? p.price : (+o.mark > 0 ? +o.mark : o.entry); };
+const pePnl = o => { const f = o.fx && window.AIFX ? AIFX.mark(o) : null, p = f ? {price: f} : M.get(o.sym); if (!(p && p.price > 0)) return +o.pnl || 0; return o.m * o.lev * (p.price / o.entry - 1) * (o.long ? 1 : -1); };
 function cpNorm(c){
   if (!c || !c.pe) return c;
   c.srv = true; c.mk = "futures"; c.sizing = c.sizing || "ratio"; c.modeVal = c.modeVal || 1; c.at = Date.now();
@@ -896,7 +896,7 @@ function myPerf(per, mkf){
 }
 const mkName = mk => mk === "binary" ? "Up / Down" : "Perp";
 function mirLive(c, o){
-  const now = Date.now(), mark = c.pe ? peMark(o) : ((window.SIM && SIM.price(o.sym)) || lastPx(o.sym)), s = o.long ? 1 : -1;
+  const now = Date.now(), mark = c.pe ? peMark(o) : ((o.fx && window.AIFX && AIFX.mark(o)) || (window.SIM && SIM.price(o.sym)) || lastPx(o.sym)), s = o.long ? 1 : -1;
   if (o.bin){ const tp = (window.SIM && SIM.open(c.lid) || []).find(x => x.id === o.pid), win = (mark - o.entry) * s > 0, pay = tp ? tp.pay : 85;
     return {mark, bin: 1, win, left: tp ? Math.max(0, tp.maxT - now) : null, pay, pnl: win ? o.m * pay / 100 : -o.m, roi: win ? pay : -100, est: window.SIM ? SIM.mirEst(c.id, o.pid) : 0}; }
   const d = (mark / o.entry - 1) * s; return {mark, pnl: o.m * o.lev * d, roi: o.lev * d * 100, est: o.m * o.lev * d};

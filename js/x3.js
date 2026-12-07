@@ -259,7 +259,31 @@ async function boot(){
 
 /* ---- stats ---- */
 const PERD = [7, 30, 90, 180, 0];
-const markOf = p => price(p.sym);
+/* v8.9 admin daily ROI per AI trader (Admin -> Trading -> AI Copy -> Daily ROI; AISO.droi[lid] = {p, l, lc}). Same day rule and mark
+   formula as backend/eng_copy.js: a new trade gets a planned exit (p.fx) so the day ends near the profit / loss target; open positions move
+   smoothly from entry to that exit and close there at maxT. No setting = live prices (the default). */
+const fmix = h => { h ^= h >>> 16; h = Math.imul(h, 0x85ebca6b); h ^= h >>> 13; h = Math.imul(h, 0xc2b2ae35); h ^= h >>> 16; return h >>> 0; };
+const hm = s => fmix(hash(s)) / 4294967296;
+const fxCfg = id => { const d = window.AISO && AISO.droi; return d && d[id] || null; };
+const fxDay = (id, t, c) => hm(`${id}:d${Math.floor(t / DAY)}:loss`) < (+c.lc || 0) / 100 ? -(+c.l || 0) : (+c.p || 0);
+function fxMark(o, t){
+  if (!(o.fx > 0) || !(o.entry > 0)) return null; t = t || Date.now();
+  const t0 = +o.t || t, t1 = Math.max(t0 + MIN, +o.maxT || t0 + MIN), g = clamp((t - t0) / (t1 - t0), 0, 1);
+  const seed = (hash(String(o.pid || o.id || o.entry)) % 6283) / 1000, amp = Math.abs(o.fx - o.entry) * .6 + o.entry * .0004 / Math.max(1, (+o.lev || 1) / 5);
+  const w = Math.sin(t / 47e3 + seed) * .6 + Math.sin(t / 131e3 + seed * 2) * .4;
+  return r6(o.entry + (o.fx - o.entry) * g + amp * w * Math.sin(Math.PI * g));
+}
+window.AIFX = {mark: fxMark, cfg: fxCfg};
+function planFx(l, tr, p, c, now, pr){
+  const d0 = Math.floor(now / DAY) * DAY, done = tr.closed.reduce((a, x) => a + (x.ct >= d0 && !x.bin ? +x.pnl || 0 : 0), 0);
+  const planned = tr.open.reduce((a, x) => a + (x.fx ? +x.fxPnl || 0 : 0), 0), eqStart = Math.max(1, eqOf(tr) - done);
+  const left = fxDay(l.id, now, c) / 100 * eqStart - done - planned, more = 1 + (d0 + DAY - now) / ((pr.gap[0] + pr.gap[1]) / 2);
+  let pnl = left / more * (.6 + .8 * Math.random());
+  if (Math.random() < (1 - clamp(l.o.wr / 100, .45, .85)) * .6 && more > 2) pnl = -Math.sign(left || 1) * Math.abs(left / more) * (.3 + .5 * Math.random());   /* a small trade the other way */
+  pnl = clamp(pnl, -p.margin * .9, p.margin * 3);
+  p.fx = r6(p.entry * (1 + (p.long ? 1 : -1) * (pnl / (p.margin * p.lev) + FEE))); p.fxPnl = r2(pnl);
+}
+const markOf = p => (p.fx ? fxMark(p) : null) || price(p.sym);
 function pnlOf(p, mark){
   mark = mark || markOf(p); const s = p.long ? 1 : -1, d = (mark / p.entry - 1) * s;
   if (p.bin) return {pnl: 0, roi: 0};
@@ -327,7 +351,8 @@ function openLive(l, tr, now, hot){
   const hold = l.bin ? BIN_HOLD : Math.max(hot ? 45e3 : 60e3, (pr.hold[0] + Math.random() * (pr.hold[1] - pr.hold[0])) * (hot ? pr.spd : 1));
   const p = mkOpen(l, tr, now, hold, sym, px, Math.random(), tr.k); p.long = long;
   if (!l.bin){ const eq = eqOf(tr), dir = long ? 1 : -1, wr = clamp(l.o.wr / 100, .45, .85), slP = pr.sl * (.7 + .6 * Math.random()); p.sl = r6(px * (1 - dir * slP)); p.tp = r6(px * (1 + dir * Math.max(slP * .3, slP * (1 - wr) / wr * 1.15)));
-    p.margin = r2(marginFor(l, tr, eq, p.lev, slP, Math.random(), tr.k)); if (!(p.margin >= eq * .004)) return; }   /* not enough free balance: skip this signal */
+    p.margin = r2(marginFor(l, tr, eq, p.lev, slP, Math.random(), tr.k)); if (!(p.margin >= eq * .004)) return;   /* not enough free balance: skip this signal */
+    const fc = fxCfg(l.id); if (fc) planFx(l, tr, p, fc, now, pr); }
   tr.open.push(p); tr.feed.unshift(feedOpen(p)); tr.feed.length = Math.min(tr.feed.length, FEED_CAP); dirty = true; emit("open", l.id, p);
 }
 let tickN = 0;
@@ -335,7 +360,8 @@ function tick(){
   if (!ready || !ST) return; const now = Date.now(); tickN++; walkFallback(now); if (tickN % 10 === 1) samplePH(now);
   LD.forEach(l => { const tr = ST.T[l.id]; if (!tr) return; const hot = (watched[l.id] || 0) > now, pr = profOf(l);
     if (tr.eq0 + tr.eq.length * EQS <= now){ tr.eq.push(Math.round(tr.cum)); trim(tr); dirty = true; }
-    tr.open.slice().forEach(p => { const mark = markOf(p); if (!(mark > 0)) return; const s = p.long ? 1 : -1;
+    tr.open.slice().forEach(p => { if (p.fx){ if (now >= p.maxT) closeLive(l, tr, p, p.fx, pnlOf(p, p.fx).pnl >= 0 ? "Take profit" : "Stop loss", now); return; }
+      const mark = markOf(p); if (!(mark > 0)) return; const s = p.long ? 1 : -1;
       if (now >= p.maxT) return closeLive(l, tr, p, mark, p.bin ? "Expired" : "Time", now);
       if (!p.bin){ if ((mark - p.tp) * s >= 0) return closeLive(l, tr, p, mark, "Take profit", now); if ((mark - p.sl) * s <= 0) return closeLive(l, tr, p, mark, "Stop loss", now); } });
     if (l.bin){ if (!tr.open.length && now >= tr.nextAt){ openLive(l, tr, now, hot); tr.nextAt = now + BIN_HOLD + 10 * MIN; } }
@@ -361,19 +387,19 @@ function userMargin(c, tr, p){
 }
 on("open", (tid, p) => { const X = window.COPYX; if (!X) return; const tr = ST.T[tid];
   X.cstate().active.forEach(c => { if (c.lid !== tid || !c.mir || c.pe) return; if (c.mir.open.length >= MAXOPEN) return; const um = userMargin(c, tr, p); if (!(um >= 1)) return;
-    c.mir.open.push({pid:p.id, m:r2(um), sym:p.sym, long:p.long, lev:p.lev, entry:p.entry, t:p.t, bin:p.bin}); dirty = true; X.save(); }); });
+    c.mir.open.push(Object.assign({pid:p.id, m:r2(um), sym:p.sym, long:p.long, lev:p.lev, entry:p.entry, t:p.t, bin:p.bin}, p.fx ? {fx:p.fx, maxT:p.maxT} : {})); dirty = true; X.save(); }); });
 on("close", (tid, p) => { const X = window.COPYX; if (!X) return;
   X.cstate().active.forEach(c => { if (c.lid !== tid || !c.mir || c.pe) return; const i = c.mir.open.findIndex(x => x.pid === p.id); if (i < 0) return; const o = c.mir.open.splice(i, 1)[0], pnl = o.m * (p.pnl / p.margin);
     c.mir.realized += pnl; c.mir.closed.unshift({sym:o.sym, long:o.long, lev:o.lev, entry:o.entry, exit:p.exit, m:o.m, pnl:r2(pnl), t:o.t, ct:p.ct, bin:o.bin}); c.mir.closed.length = Math.min(c.mir.closed.length, 40); X.save(); }); });
 /* manual close / user TP-SL of a mirrored Perp position (v7.1). Up/Down copies always run to expiry (no early sell). */
 function mirEst(cid, pid){ const X = window.COPYX; if (!X) return 0; const c = X.cstate().active.find(x => x.id === cid), o = c && c.mir && c.mir.open.find(x => x.pid === pid); if (!o) return 0;
-  const mark = price(o.sym), s = o.long ? 1 : -1, tp = ST && ST.T[c.lid] && ST.T[c.lid].open.find(x => x.id === pid);
+  const mark = (o.fx ? fxMark(o) : null) || price(o.sym), s = o.long ? 1 : -1, tp = ST && ST.T[c.lid] && ST.T[c.lid].open.find(x => x.id === pid);
   if (o.bin){ const win = (mark - o.entry) * s > 0, pay = tp ? tp.pay : 85; return win ? o.m * pay / 100 : -o.m; }
   return o.m * o.lev * ((mark / o.entry - 1) * s) - o.m * o.lev * FEE; }
 function closeMirPos(cid, pid, why){ const X = window.COPYX; if (!X) return null; const c = X.cstate().active.find(x => x.id === cid), i = c && c.mir ? c.mir.open.findIndex(x => x.pid === pid) : -1; if (i < 0) return null;
-  const o = c.mir.open[i]; if (o.bin) return null; const pnl = r2(mirEst(cid, pid)), mark = price(o.sym); c.mir.open.splice(i, 1); c.mir.realized += pnl;
+  const o = c.mir.open[i]; if (o.bin) return null; const pnl = r2(mirEst(cid, pid)), mark = (o.fx ? fxMark(o) : null) || price(o.sym); c.mir.open.splice(i, 1); c.mir.realized += pnl;
   c.mir.closed.unshift({sym:o.sym, long:o.long, lev:o.lev, entry:o.entry, exit:mark, m:o.m, pnl, t:o.t, ct:Date.now(), bin:o.bin, why:why || "Manual"}); c.mir.closed.length = Math.min(c.mir.closed.length, 40); dirty = true; X.save(); return {pnl}; }
-function userTriggers(){ const X = window.COPYX; if (!X) return; X.cstate().active.forEach(c => { if (!c.mir || c.pe) return; c.mir.open.slice().forEach(o => { if (o.bin || !(o.utp || o.usl)) return; const mark = price(o.sym), s = o.long ? 1 : -1;
+function userTriggers(){ const X = window.COPYX; if (!X) return; X.cstate().active.forEach(c => { if (!c.mir || c.pe) return; c.mir.open.slice().forEach(o => { if (o.bin || !(o.utp || o.usl)) return; const mark = (o.fx ? fxMark(o) : null) || price(o.sym), s = o.long ? 1 : -1;
   const hitTp = o.utp && (mark - o.utp) * s >= 0, hitSl = o.usl && (mark - o.usl) * s <= 0; if (!hitTp && !hitSl) return; const r = closeMirPos(c.id, o.pid, hitTp ? "Take profit" : "Stop loss");
   if (r && U.store && U.store.notify) U.store.notify("Copy position closed", `${c.name}: ${o.sym} ${hitTp ? "take-profit" : "stop-loss"} ${r.pnl >= 0 ? "+" : "-"}${Math.abs(r.pnl).toFixed(2)} USDT`, r.pnl >= 0 ? "ok" : "bad"); }); }); }
 function mirrorPct(c){

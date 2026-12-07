@@ -220,6 +220,41 @@ await mk("u8", "user", 0);
   const lst = await go("admin/aistats/get", {}, "ra"); ok(lst.leaders.length === 5 && lst.cfg.p_gpt && near(lst.cfg.p_gpt.roi, 3) && lst.cfg.p_gpt.t0 >= t0, "admin get");
   await go("admin/aistats/reset", {lid: "p_gpt"}, "ra"); }
 
+/* ---------- v8.9 admin daily ROI: planned exits so each day ends near the target, positions + history use those prices ---------- */
+{ const DAYM = 864e5;
+  ok(await fails(() => go("admin/airoi/save", {lid: "p_grok", vals: {p: 1, l: 2, lc: 0}}, "u1"), /Not allowed/), "daily ROI save refused for users");
+  ok(await fails(() => go("admin/airoi/save", {lid: "p_grok", vals: {p: 1, l: 2, lc: 150}}, "ra"), /between/), "daily ROI range check");
+  ok(await fails(() => go("admin/airoi/save", {lid: "p_grok", vals: {p: 1, l: 2}}, "ra"), /between/), "daily ROI all fields needed");
+  const runDay = async (vals, day) => {
+    await DB.prepare("DELETE FROM cl_pos").run(); await DB.prepare("DELETE FROM cp_pos").run();
+    for (const [s, p] of [["BTCUSDT", 100], ["ETHUSDT", 50], ["SOLUSDT", 20], ["BNBUSDT", 30], ["XRPUSDT", 1]]) await setPx(s, p);
+    const r = await go("admin/airoi/save", {lid: "p_grok", vals}, "ra"); ok(r.droi.p_grok && r.droi.p_grok.p === vals.p, "daily ROI saved");
+    await mk("dr" + day); const cid = (await go("copy/start", {lid: "p_grok", amt: 1000}, "dr" + day)).copy;
+    const d0 = (Math.floor(Date.now() / DAYM) + day) * DAYM;
+    for (let i = 0; i < 1440; i += 2) { await COPY_TEST.leaderTick(env, d0 + i * 6e4); if (i % 60 === 0) await COPY_TEST.copyTick(env, d0 + i * 6e4); }
+    await COPY_TEST.leaderTick(env, d0 + 2 * DAYM, {noOpen: true}); await COPY_TEST.copyTick(env, d0 + 2 * DAYM);
+    const rows = (await DB.prepare("SELECT * FROM cl_pos WHERE lid = 'p_grok'").all()).results;
+    const sum = rows.reduce((a, x) => a + x.ret * x.frac * 100, 0);
+    ok(rows.length > 10 && rows.every(x => x.st === 1 && x.fx > 0 && Math.abs(x.exit - x.fx) < 1e-9), "fixed trades close at their planned exit (" + rows.length + ")");
+    ok(rows.some(x => x.ret > 0) && rows.some(x => x.ret < 0), "some trades the other way (natural win rate)");
+    const a = (await go("copy/state", {}, "dr" + day)).active.find(c => c.id === cid);
+    ok(a && a.closed.length > 0 && a.closed.every(c => rows.some(x => Math.abs(x.exit - c.exit) < 1e-9)), "copier history uses the same planned prices");
+    return {sum, a};
+  };
+  const day = Math.floor(Date.now() / DAYM) + 3, T = 1.5;
+  const w = await runDay({p: T, l: 2, lc: 0}, 3); ok(w.sum > T * .5 && w.sum < T * 1.6, "profit day ends near +" + T + "%: " + w.sum.toFixed(3));
+  ok(w.a.pct > 0, "copier profit on a profit day " + w.a.pct);
+  const L = await runDay({p: 1, l: 0.8, lc: 100}, 4); ok(L.sum < -0.4 && L.sum > -1.3, "loss day ends near -0.8%: " + L.sum.toFixed(3));
+  ok(L.a.pct < 0, "copier loss on a loss day " + L.a.pct);
+  /* mark: entry at open, planned exit at the end */
+  const {fxMark} = await import("../backend/eng_copy.js"), o = {pid: "x", entry: 100, fx: 101, lev: 10, t: 0, maxT: 6e5};
+  ok(near(fxMark(o, 0), 100, 1e-6) && near(fxMark(o, 6e5), 101, 1e-6) && fxMark(o, 3e5) > 100, "simulated mark goes from entry to planned exit");
+  ok((await go("copy/stats", {}, "u1")).droi.p_grok, "copy/stats sends the daily ROI to the app");
+  const rs = await go("admin/airoi/save", {lid: "p_grok", reset: true}, "ra"); ok(!rs.droi.p_grok, "reset to default");
+  await DB.prepare("DELETE FROM cl_pos").run(); const t1 = Math.floor(Date.now() / 6e4) * 6e4; for (let i = 0; i < 120; i++) await COPY_TEST.leaderTick(env, t1 + i * 6e4);
+  ok((await DB.prepare("SELECT COUNT(*) n FROM cl_pos WHERE fx IS NOT NULL").first()).n === 0, "after reset new trades follow live prices");
+  await DB.prepare("DELETE FROM cl_pos").run(); await DB.prepare("DELETE FROM cp_pos").run(); }
+
 /* ---------- Real account money flow: start takes real USDT, result is decided by the server and paid back on stop ---------- */
 { await mk("m1", "user", 2000); await setPx("BTCUSDT", 100); await DB.prepare("DELETE FROM cl_pos").run();
   const w0 = await bal("m1"); const id = (await go("copy/start", {lid: "p_claude", amt: 500}, "m1")).copy;

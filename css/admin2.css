@@ -307,3 +307,5 @@ kbd{font:600 11px/1 ui-monospace,Menlo,monospace;padding:3px 6px;border-radius:5
 .a2-rva{display:inline-flex;gap:6px}.a2-rva .a2-b.sm{width:34px;padding:0;height:32px}.a2-rva .a2-b[disabled]{opacity:.35;pointer-events:none}
 .a2-rvg{display:grid;grid-template-columns:1fr 1fr;gap:0 10px}
 @media (max-width:420px){.a2-rvg{grid-template-columns:1fr}}
+/* v8.9 AI Copy daily ROI status chip */
+.a3as-dr{font-style:normal;font-size:11px;font-weight:600;padding:2px 8px;border-radius:99px;background:var(--input);color:var(--muted);margin-left:6px;white-space:nowrap}.a3as-dr.on{background:var(--up-bg);color:var(--up)}

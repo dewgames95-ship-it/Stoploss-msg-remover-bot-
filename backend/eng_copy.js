@@ -38,6 +38,7 @@ async function tables(db){
     db.prepare("CREATE TABLE IF NOT EXISTS cl_pos (id TEXT PRIMARY KEY, lid TEXT NOT NULL, sym TEXT NOT NULL, long INTEGER NOT NULL, lev INTEGER NOT NULL, entry REAL NOT NULL, frac REAL NOT NULL, tp REAL NOT NULL, sl REAL NOT NULL, t INTEGER NOT NULL, maxT INTEGER NOT NULL, st INTEGER NOT NULL DEFAULT 0, exit REAL, ct INTEGER, ret REAL, why TEXT)"),
     db.prepare("CREATE INDEX IF NOT EXISTS cl_pos_lid ON cl_pos(lid, st, t)"),
     db.prepare("CREATE TABLE IF NOT EXISTS ai_stats (lid TEXT PRIMARY KEY, pnl REAL NOT NULL DEFAULT 0, peak REAL NOT NULL DEFAULT 0, dd REAL NOT NULL DEFAULT 0, n INTEGER NOT NULL DEFAULT 0, wins INTEGER NOT NULL DEFAULT 0, copiers REAL NOT NULL DEFAULT 0, aum REAL NOT NULL DEFAULT 0, cpnl REAL NOT NULL DEFAULT 0)")]);
+  try { await db.prepare("ALTER TABLE cl_pos ADD COLUMN fx REAL").run(); } catch {}   /* v8.9 planned exit price of a fixed daily ROI trade (null = live prices) */
   TB = true;
 }
 const peLike = '%"pe":1%', lidLike = lid => `%"lid":"${lid}"%`;
@@ -81,6 +82,37 @@ async function liveStats(db){
   return out;
 }
 
+/* ================= v8.9 admin-set daily ROI per AI trader =================
+   gcfg nt_airoi: {lid: {p, l, lc}} = profit-day ROI %, loss-day ROI %, share of loss days in %. Missing = live prices (the default engine).
+   Each UTC day is a profit or a loss day (seeded per trader + day). New trades get a planned exit price (cl_pos.fx) so the day ends near the target:
+   remaining target / trades still expected today, with some small opposite trades for a natural win rate. Open positions show a smooth simulated
+   mark between entry and the planned exit (fxMark); the trade closes at its planned exit at maxT and that price goes into everyone's history. */
+export const ROI_F = {p: [0, 100], l: [0, 100], lc: [0, 100]};
+const dayOf = t => Math.floor(t / DAY);
+export const fxDay = (lid, t, c) => hm(`${lid}:d${dayOf(t)}:loss`) < (+c.lc || 0) / 100 ? -(+c.l || 0) : (+c.p || 0);
+/* smooth mark of a planned trade: moves from entry to the planned exit with a small deterministic wobble (same formula in js/x3.js AIFX) */
+export function fxMark(o, t){
+  if (!(o.fx > 0) || !(o.entry > 0)) return null;
+  const t0 = +o.t || t, t1 = Math.max(t0 + MIN, +o.maxT || t0 + MIN), g = Math.max(0, Math.min(1, (t - t0) / (t1 - t0)));
+  const seed = (fnv(String(o.pid || o.id || o.entry)) % 6283) / 1000, amp = Math.abs(o.fx - o.entry) * .6 + o.entry * .0004 / Math.max(1, (+o.lev || 1) / 5);
+  const w = Math.sin(t / 47e3 + seed) * .6 + Math.sin(t / 131e3 + seed * 2) * .4;
+  return r6(o.entry + (o.fx - o.entry) * g + amp * w * Math.sin(Math.PI * g));
+}
+async function roiCfg(db){ const c = await gcfg(db, "nt_airoi"); return c && typeof c === "object" ? c : {}; }
+/* planned exit for a new leader trade (portfolio % of the day still to reach, spread over the trades still expected today) */
+async function planFx(db, lid, c, o, sty, rnd){
+  const t = o.t, d0 = dayOf(t) * DAY, target = fxDay(lid, t, c);
+  const done = await db.prepare("SELECT COALESCE(SUM(ret * frac * 100), 0) AS s FROM cl_pos WHERE lid = ? AND st = 1 AND ct >= ?").bind(lid, d0).first();
+  const opn = (await db.prepare("SELECT entry, fx, lev, frac, long FROM cl_pos WHERE lid = ? AND st = 0 AND fx IS NOT NULL").bind(lid).all()).results;
+  const planned = opn.reduce((a, p) => a + (p.lev * ((p.fx / p.entry - 1) * (p.long ? 1 : -1)) - p.lev * FEE) * p.frac * 100, 0);
+  const left = target - ((done && +done.s) || 0) - planned, minsLeft = Math.max(1, (d0 + DAY - t) / MIN), more = 1 + minsLeft * sty.p;
+  let pct = left / more * (.6 + .8 * rnd("fa"));
+  const L = LEADERS[lid], flip = (1 - (L ? L.wr : 60) / 100) * .6;
+  if (rnd("fb") < flip && more > 2) pct = -Math.sign(left || 1) * Math.abs(left / more) * (.3 + .5 * rnd("fc"));   /* a small trade the other way */
+  const ret = Math.max(-.9, Math.min(3, pct / (o.frac * 100))), dir = o.long ? 1 : -1;
+  return r6(o.entry * (1 + dir * (ret + o.lev * FEE) / o.lev));
+}
+
 /* ---------------- position math ---------------- */
 const dirOf = o => o.long ? 1 : -1;
 const unreal = (o, mark) => Math.max(-o.m, o.m * o.lev * ((mark / o.entry - 1) * dirOf(o)));
@@ -96,7 +128,8 @@ function closePos(v, i, exit, why, ct){
 async function view(v, pxc, strict, E){
   let un = 0, mm = 0; const open = [];
   for (const o of v.open){
-    const q = await pxc.px(o.sym); let mark = q && q.price > 0 ? q.price : null;
+    let mark = o.fx ? fxMark(o, now()) : null;
+    if (mark == null){ const q = await pxc.px(o.sym); mark = q && q.price > 0 ? q.price : null; }
     if (mark == null){ if (strict) throw new E("Prices are temporarily unavailable. Please try again.", 503); mark = o.entry; }
     const pnl = unreal(o, mark); un += pnl; mm += o.m; open.push(Object.assign({}, o, {mark, pnl}));
   }
@@ -139,7 +172,7 @@ async function mirror(env, pxc, pos){
         if (v.lid !== pos.lid || v.open.length >= MAX_OPEN_C || v.open.some(o => o.pid === pos.id)) return null;
         const w = await view(v, pxc, false, E), m = r6(Math.min(pos.frac * w.eq, v.cash));
         if (!(m >= 1)) return null;
-        v.cash = r6(v.cash - m); v.open.push({pid: pos.id, m, sym: pos.sym, long: !!pos.long, lev: pos.lev, entry: pos.entry, t: pos.t});
+        v.cash = r6(v.cash - m); v.open.push(Object.assign({pid: pos.id, m, sym: pos.sym, long: !!pos.long, lev: pos.lev, entry: pos.entry, t: pos.t}, pos.fx ? {fx: pos.fx, maxT: pos.maxT} : {}));
         return {v};
       }, row);
     } catch (e) { console.log("copy mirror", e && e.message); }
@@ -148,8 +181,8 @@ async function mirror(env, pxc, pos){
 /* open a leader position (used by the cron and by tests) */
 async function openLeader(env, pxc, o){
   const db = env.DB;
-  const r = await db.prepare("INSERT OR IGNORE INTO cl_pos (id, lid, sym, long, lev, entry, frac, tp, sl, t, maxT, st) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)")
-    .bind(o.id, o.lid, o.sym, o.long ? 1 : 0, o.lev, o.entry, o.frac, o.tp, o.sl, o.t, o.maxT).run();
+  const r = await db.prepare("INSERT OR IGNORE INTO cl_pos (id, lid, sym, long, lev, entry, frac, tp, sl, t, maxT, st, fx) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)")
+    .bind(o.id, o.lid, o.sym, o.long ? 1 : 0, o.lev, o.entry, o.frac, o.tp, o.sl, o.t, o.maxT, o.fx || null).run();
   if (!r.meta.changes) return null;
   await mirror(env, pxc, o); return o;
 }
@@ -157,12 +190,18 @@ export async function leaderTick(env, tNow = now(), opts = {}){
   const db = env.DB; await tables(db); const pxc = prices(env), mn = Math.floor(tNow / MIN);
   const open = (await db.prepare("SELECT * FROM cl_pos WHERE st = 0").all()).results, still = {};
   for (const p of open){
+    if (p.fx > 0){   /* fixed daily ROI trade: closes at its planned exit when its time is up */
+      if (tNow >= p.maxT){ const ret = p.lev * ((p.fx / p.entry - 1) * (p.long ? 1 : -1)) - p.lev * FEE; await closeLeader(db, p, p.fx, ret >= 0 ? "Take profit" : "Stop loss", tNow); }
+      else still[p.lid] = (still[p.lid] || 0) + 1;
+      continue;
+    }
     const q = await pxc.px(p.sym), live = q && q.price > 0 && !q.closed ? q.price : null, d = p.long ? 1 : -1; let exit = null, why = "";
     if (live != null){ if ((live - p.tp) * d >= 0){ exit = p.tp; why = "Take profit"; } else if ((live - p.sl) * d <= 0){ exit = p.sl; why = "Stop loss"; } }
     if (exit == null && tNow >= p.maxT && live != null){ exit = live; why = "Time exit"; }
     if (exit != null) await closeLeader(db, p, exit, why, tNow); else still[p.lid] = (still[p.lid] || 0) + 1;
   }
   if (opts.noOpen) return;
+  const rc = await roiCfg(db);
   for (const [lid, L] of Object.entries(LEADERS)){
     const S = STY[L.sty], r = k => hm(`${lid}:${mn}:${k}`);
     if ((still[lid] || 0) >= MAX_OPEN_L || !(r("o") < S.p)) continue;
@@ -170,8 +209,10 @@ export async function leaderTick(env, tNow = now(), opts = {}){
     const q = await pxc.px(sym); if (!q || !(q.price > 0) || q.closed) continue;
     const lev = L.lev[Math.floor(r("lev") * L.lev.length)], long = r("dir") > .42, d = long ? 1 : -1, wr = L.wr / 100;
     const slP = S.sl * (.7 + .6 * r("sl")), tpP = Math.max(slP * .3, slP * (1 - wr) / wr * 1.15), entry = q.price;
-    await openLeader(env, pxc, {id: `${lid}:${mn}`, lid, sym, long, lev, entry, frac: Math.min(.25, .02 / (lev * slP)), tp: r6(entry * (1 + d * tpP)), sl: r6(entry * (1 - d * slP)),
-      t: tNow, maxT: tNow + Math.round((S.hold[0] + (S.hold[1] - S.hold[0]) * r("hold")) * MIN)});
+    const o = {id: `${lid}:${mn}`, lid, sym, long, lev, entry, frac: Math.min(.25, .02 / (lev * slP)), tp: r6(entry * (1 + d * tpP)), sl: r6(entry * (1 - d * slP)),
+      t: tNow, maxT: tNow + Math.round((S.hold[0] + (S.hold[1] - S.hold[0]) * r("hold")) * MIN)};
+    if (rc[lid]) try { o.fx = await planFx(db, lid, rc[lid], o, S, r); } catch (e) { console.log("planFx", e && e.message); }
+    await openLeader(env, pxc, o);
   }
 }
 
@@ -183,7 +224,8 @@ async function stopPe(env, pxc, uid, id, reason, strict = true){
     const v = P(row.v, {}), t = now(), share = await shareOf(db);
     const re0 = +v.realized || 0;
     for (let j = v.open.length - 1; j >= 0; j--){
-      const q = await pxc.px(v.open[j].sym), px = q && q.price > 0 ? q.price : null;
+      let px = v.open[j].fx ? fxMark(v.open[j], t) : null;
+      if (px == null){ const q = await pxc.px(v.open[j].sym); px = q && q.price > 0 ? q.price : null; }
       if (px == null){ if (strict) throw new E("Prices are temporarily unavailable. Please try again.", 503); return null; }
       closePos(v, j, px, "Copy stopped", t);
     }
@@ -215,7 +257,7 @@ export async function copyTick(env, tNow = now()){
           if (!L){ closePos(v, i, o.entry, "Leader record missing", tNow); ch = true; continue; }
           if (L.st === 1){ closePos(v, i, L.exit, L.why || "Leader closed", tNow); ch = true; continue; }
           if (o.utp || o.usl){
-            const q = await pxc.px(o.sym), px = q && q.price > 0 ? q.price : null, d = dirOf(o); if (px == null) continue;
+            let px = o.fx ? fxMark(o, tNow) : null; if (px == null){ const q = await pxc.px(o.sym); px = q && q.price > 0 ? q.price : null; } const d = dirOf(o); if (px == null) continue;
             if (o.utp && (px - o.utp) * d >= 0){ closePos(v, i, o.utp, "Take profit", tNow); ch = true; }
             else if (o.usl && (px - o.usl) * d <= 0){ closePos(v, i, o.usl, "Stop loss", tNow); ch = true; }
           }
@@ -327,8 +369,9 @@ export function routes(R, ctx){
     const m = await mutate(db, id, me.id, async v => {
       if (!v.pe) throw new E("Not available for this copy");
       const i = v.open.findIndex(o => o.pid === pid); if (i < 0) throw new E("This position is already closed");
-      const q = await pxc.px(v.open[i].sym); if (!q || !(q.price > 0)) throw new E("Prices are temporarily unavailable. Please try again.", 503);
-      pnl = closePos(v, i, q.price, "Manual", now()); return {v};
+      let px = v.open[i].fx ? fxMark(v.open[i], now()) : null;
+      if (px == null){ const q = await pxc.px(v.open[i].sym); if (!q || !(q.price > 0)) throw new E("Prices are temporarily unavailable. Please try again.", 503); px = q.price; }
+      pnl = closePos(v, i, px, "Manual", now()); return {v};
     });
     if (!m || m.skip) throw new E("Please try again");
     return Object.assign(await stateOf(db, env, me.id), {pnl: r2(pnl)});
@@ -414,19 +457,20 @@ export function routes(R, ctx){
   R["copy/leaders"] = async ({db, env}) => {
     await tables(db); const pxc = prices(env), out = [];
     for (const [lid, L] of Object.entries(LEADERS)){
-      const op = (await db.prepare("SELECT sym, long, lev, entry, t FROM cl_pos WHERE lid = ? AND st = 0 ORDER BY t DESC").bind(lid).all()).results;
+      const op = (await db.prepare("SELECT id, sym, long, lev, entry, t, maxT, fx FROM cl_pos WHERE lid = ? AND st = 0 ORDER BY t DESC").bind(lid).all()).results;
       const cl = (await db.prepare("SELECT sym, long, lev, entry, exit, ret, t, ct FROM cl_pos WHERE lid = ? AND st = 1 ORDER BY ct DESC LIMIT 30").bind(lid).all()).results;
-      const open = []; for (const p of op){ const q = await pxc.px(p.sym); open.push({sym: p.sym, long: !!p.long, lev: p.lev, entry: p.entry, t: p.t, mark: q && q.price > 0 ? q.price : p.entry}); }
+      const open = []; for (const p of op){ let mk = p.fx ? fxMark(Object.assign({pid: p.id}, p), now()) : null; if (mk == null){ const q = await pxc.px(p.sym); mk = q && q.price > 0 ? q.price : p.entry; }
+        open.push(Object.assign({sym: p.sym, long: !!p.long, lev: p.lev, entry: p.entry, t: p.t, mark: mk}, p.fx ? {fx: p.fx, maxT: p.maxT, pid: p.id} : {})); }
       out.push({id: lid, name: L.name, ini: iniOf(L.name), open, closed: cl.map(p => ({sym: p.sym, long: !!p.long, lev: p.lev, entry: p.entry, exit: p.exit, ret: p.ret, t: p.t, ct: p.ct}))});
     }
     return {leaders: out, now: now()};
   };
 
   /* ---- v8.9 AI trader stats: everyone reads the live numbers, the admin sets the start values ---- */
-  R["copy/stats"] = async ({db}) => ({stats: await liveStats(db), now: now()});
+  R["copy/stats"] = async ({db}) => ({stats: await liveStats(db), droi: await roiCfg(db), now: now()});
   const adm = me => { if (me.role !== "admin") throw new E("Not allowed", 403); };
   const cfgSave = async (db, c) => { await db.prepare("INSERT OR REPLACE INTO gcfg (k, v, t) VALUES ('nt_aistats', ?, ?)").bind(JSON.stringify(c), now()).run(); gcfgClear("nt_aistats"); };
-  R["admin/aistats/get"] = async ({db, me}) => { adm(me); const c = await gcfg(db, "nt_aistats"); return {cfg: c || {}, live: await liveStats(db), leaders: Object.entries(LEADERS).map(([id, L]) => ({id, name: L.name})), now: now()}; };
+  R["admin/aistats/get"] = async ({db, me}) => { adm(me); const c = await gcfg(db, "nt_aistats"); return {cfg: c || {}, droi: await roiCfg(db), live: await liveStats(db), leaders: Object.entries(LEADERS).map(([id, L]) => ({id, name: L.name})), now: now()}; };
   R["admin/aistats/save"] = async ({db, body, me}) => {
     adm(me); await tables(db); const lid = String(body.lid || ""); if (!LEADERS[lid]) throw new E("AI trader not found");
     const v = body.vals && typeof body.vals === "object" ? body.vals : {}, b = {t0: now()}; let any = false;
@@ -442,6 +486,20 @@ export function routes(R, ctx){
   R["admin/aistats/reset"] = async ({db, body, me}) => {
     adm(me); await tables(db); const lid = String(body.lid || ""), c = Object.assign({}, await gcfg(db, "nt_aistats")); delete c[lid]; await cfgSave(db, c);
     await db.prepare("DELETE FROM ai_stats WHERE lid = ?").bind(lid).run(); return {cfg: c, live: await liveStats(db)};
+  };
+
+  /* v8.9 daily ROI per AI trader: {lid, vals: {p, l, lc}} saves, {lid, reset: true} goes back to live prices (the default) */
+  R["admin/airoi/save"] = async ({db, body, me}) => {
+    adm(me); await tables(db); const lid = String(body.lid || ""); if (!LEADERS[lid]) throw new E("AI trader not found");
+    const c = Object.assign({}, await roiCfg(db));
+    if (body.reset) delete c[lid];
+    else {
+      const v = body.vals && typeof body.vals === "object" ? body.vals : {}, b = {t0: now()};
+      for (const [k, [lo, hi]] of Object.entries(ROI_F)){ const x = +v[k]; if (v[k] == null || v[k] === "" || !isFinite(x) || x < lo || x > hi) throw new E(`${k === "p" ? "Profit day ROI %" : k === "l" ? "Loss day ROI %" : "Loss days %"} must be between ${lo} and ${hi}`); b[k] = x; }
+      c[lid] = b;
+    }
+    await db.prepare("INSERT OR REPLACE INTO gcfg (k, v, t) VALUES ('nt_airoi', ?, ?)").bind(JSON.stringify(c), now()).run(); gcfgClear("nt_airoi");
+    return {droi: c};
   };
 
   /* admin: active position-engine copies, money invested, profit share collected */
