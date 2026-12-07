@@ -181,6 +181,7 @@ window.NTL=window.NTL||{};NTL["ar"]={
 "aria.rev": "التقييم {n} من {total}",
 "aria.stars": "{n} من 5 نجوم",
 "aria.ph.predict": "شاشة التنبؤ في تطبيق NovaTrade",
+"aria.ph.app": "صفحات تطبيق NovaTrade: الرئيسية، الأسواق، صعود / هبوط، العقود الآجلة والأصول",
 "aria.ph.updown": "شاشة تداول صعود / هبوط في تطبيق NovaTrade",
 "aria.ph.copy": "شاشة تداول النسخ بالذكاء الاصطناعي في تطبيق NovaTrade",
 "aria.how1": "صعود / هبوط: وضع صفقة صعود والفوز بها",

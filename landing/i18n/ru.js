@@ -181,6 +181,7 @@ window.NTL=window.NTL||{};NTL["ru"]={
 "aria.rev": "Отзыв {n} из {total}",
 "aria.stars": "{n} из 5 звёзд",
 "aria.ph.predict": "Экран Прогнозов в приложении NovaTrade",
+"aria.ph.app": "Страницы приложения NovaTrade: Главная, Рынки, Вверх / Вниз, Фьючерсы и Активы",
 "aria.ph.updown": "Экран торговли Вверх / Вниз в приложении NovaTrade",
 "aria.ph.copy": "Экран Копитрейдинга с ИИ в приложении NovaTrade",
 "aria.how1": "Вверх / Вниз: открытие сделки Вверх и выигрыш",

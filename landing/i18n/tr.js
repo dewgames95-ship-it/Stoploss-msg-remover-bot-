@@ -181,6 +181,7 @@ window.NTL=window.NTL||{};NTL["tr"]={
 "aria.rev": "Yorum {n} / {total}",
 "aria.stars": "5 üzerinden {n} yıldız",
 "aria.ph.predict": "NovaTrade uygulamasında Tahmin ekranı",
+"aria.ph.app": "NovaTrade uygulama sayfaları: Ana Sayfa, Piyasalar, Yukarı / Aşağı, Vadeli İşlemler ve Varlıklar",
 "aria.ph.updown": "NovaTrade uygulamasında Yukarı / Aşağı işlem ekranı",
 "aria.ph.copy": "NovaTrade uygulamasında AI Copy Trading ekranı",
 "aria.how1": "Yukarı / Aşağı: Yukarı işlem açma ve kazanma",

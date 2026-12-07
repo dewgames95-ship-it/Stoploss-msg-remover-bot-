@@ -181,6 +181,7 @@ window.NTL=window.NTL||{};NTL["ja"]={
 "aria.rev": "レビュー {n} / {total}",
 "aria.stars": "5つ星のうち {n}",
 "aria.ph.predict": "NovaTradeアプリの予測画面",
+"aria.ph.app": "NovaTradeアプリの画面：ホーム、マーケット、アップ / ダウン、先物、資産",
 "aria.ph.updown": "NovaTradeアプリのアップ / ダウン取引画面",
 "aria.ph.copy": "NovaTradeアプリのAIコピートレード画面",
 "aria.how1": "アップ / ダウン：アップの取引を出して勝つ",

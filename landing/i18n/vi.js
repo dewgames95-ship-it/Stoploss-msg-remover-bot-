@@ -181,6 +181,7 @@ window.NTL=window.NTL||{};NTL["vi"]={
 "aria.rev": "Đánh giá {n} / {total}",
 "aria.stars": "{n} trên 5 sao",
 "aria.ph.predict": "Màn hình Dự đoán trong ứng dụng NovaTrade",
+"aria.ph.app": "Các trang ứng dụng NovaTrade: Trang chủ, Thị trường, Lên / Xuống, Hợp đồng tương lai và Tài sản",
 "aria.ph.updown": "Màn hình giao dịch Up / Down trong ứng dụng NovaTrade",
 "aria.ph.copy": "Màn hình AI Copy Trading trong ứng dụng NovaTrade",
 "aria.how1": "Up / Down: đặt lệnh Up và thắng",

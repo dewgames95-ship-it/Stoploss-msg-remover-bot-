@@ -1,0 +1,6 @@
+/* Hero phone: real app pages (screenshots) that scroll slowly, then crossfade to the next page */
+.nt-s-app{background:var(--bg)}
+.nt-s-app .ap-v{position:absolute;inset:0;overflow:hidden;background:var(--bg)}
+.nt-s-app .ap-i{position:absolute;left:0;top:0;width:100%;height:auto;display:block;opacity:0;transition:opacity .6s ease;will-change:transform,opacity;user-select:none;-webkit-user-drag:none}
+.nt-s-app .ap-i.on{opacity:1}
+@media (prefers-reduced-motion:reduce){.nt-stage .ap-i{transition:opacity .6s ease!important}}

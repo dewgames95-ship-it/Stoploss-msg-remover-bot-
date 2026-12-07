@@ -181,6 +181,7 @@ window.NTL=window.NTL||{};NTL["ko"]={
 "aria.rev": "후기 {n} / {total}",
 "aria.stars": "5점 만점에 {n}점",
 "aria.ph.predict": "NovaTrade 앱의 예측 시장 화면",
+"aria.ph.app": "NovaTrade 앱 화면: 홈, 마켓, 상승 / 하락, 선물, 자산",
 "aria.ph.updown": "NovaTrade 앱의 Up / Down 거래 화면",
 "aria.ph.copy": "NovaTrade 앱의 AI 카피 트레이딩 화면",
 "aria.how1": "Up / Down: Up 거래를 하고 이기는 모습",

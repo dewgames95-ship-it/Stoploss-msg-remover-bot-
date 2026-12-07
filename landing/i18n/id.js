@@ -181,6 +181,7 @@ window.NTL=window.NTL||{};NTL["id"]={
 "aria.rev": "Ulasan {n} dari {total}",
 "aria.stars": "{n} dari 5 bintang",
 "aria.ph.predict": "Layar Prediksi di aplikasi NovaTrade",
+"aria.ph.app": "Halaman aplikasi NovaTrade: Beranda, Pasar, Naik / Turun, Futures dan Aset",
 "aria.ph.updown": "Layar trading Up / Down di aplikasi NovaTrade",
 "aria.ph.copy": "Layar AI Copy Trading di aplikasi NovaTrade",
 "aria.how1": "Up / Down: memasang trade Up dan menang",

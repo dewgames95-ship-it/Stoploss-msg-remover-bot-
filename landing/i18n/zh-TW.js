@@ -181,6 +181,7 @@ window.NTL=window.NTL||{};NTL["zh-TW"]={
 "aria.rev": "第 {n} 則評價，共 {total} 則",
 "aria.stars": "滿分 5 星，獲得 {n} 星",
 "aria.ph.predict": "NovaTrade App 中的預測市場畫面",
+"aria.ph.app": "NovaTrade 應用頁面：首頁、行情、漲跌、合約和資產",
 "aria.ph.updown": "NovaTrade App 中的漲 / 跌交易畫面",
 "aria.ph.copy": "NovaTrade App 中的 AI 跟單交易畫面",
 "aria.how1": "漲 / 跌：下達看漲交易並獲勝",

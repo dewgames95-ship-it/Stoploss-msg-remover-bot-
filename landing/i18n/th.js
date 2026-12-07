@@ -181,6 +181,7 @@ window.NTL=window.NTL||{};NTL["th"]={
 "aria.rev": "รีวิวที่ {n} จาก {total}",
 "aria.stars": "{n} จาก 5 ดาว",
 "aria.ph.predict": "หน้าจอการทำนายผลในแอป NovaTrade",
+"aria.ph.app": "หน้าแอป NovaTrade: หน้าแรก ตลาด ขึ้น / ลง ฟิวเจอร์ส และสินทรัพย์",
 "aria.ph.updown": "หน้าจอการเทรด Up / Down ในแอป NovaTrade",
 "aria.ph.copy": "หน้าจอ AI Copy Trading ในแอป NovaTrade",
 "aria.how1": "Up / Down: การวางเทรด Up และชนะ",

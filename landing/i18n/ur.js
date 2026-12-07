@@ -181,6 +181,7 @@ window.NTL=window.NTL||{};NTL["ur"]={
 "aria.rev": "جائزہ {n} از {total}",
 "aria.stars": "5 میں سے {n} ستارے",
 "aria.ph.predict": "NovaTrade ایپ میں پیشگوئی کی اسکرین",
+"aria.ph.app": "NovaTrade ایپ کے صفحات: ہوم، مارکیٹس، اپ / ڈاؤن، فیوچرز اور اثاثے",
 "aria.ph.updown": "NovaTrade ایپ میں اوپر / نیچے ٹریڈنگ کی اسکرین",
 "aria.ph.copy": "NovaTrade ایپ میں AI کاپی ٹریڈنگ کی اسکرین",
 "aria.how1": "اوپر / نیچے: اوپر کی ٹریڈ لگانا اور جیتنا",

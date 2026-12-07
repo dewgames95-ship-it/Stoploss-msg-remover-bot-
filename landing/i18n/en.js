@@ -181,6 +181,7 @@ window.NTL=window.NTL||{};NTL["en"]={
 "aria.rev": "Review {n} of {total}",
 "aria.stars": "{n} out of 5 stars",
 "aria.ph.predict": "Prediction screen in the NovaTrade app",
+"aria.ph.app": "NovaTrade app pages: Home, Markets, Up / Down, Futures and Assets",
 "aria.ph.updown": "Up / Down trading screen in the NovaTrade app",
 "aria.ph.copy": "AI Copy Trading screen in the NovaTrade app",
 "aria.how1": "Up / Down: placing an Up trade and winning",

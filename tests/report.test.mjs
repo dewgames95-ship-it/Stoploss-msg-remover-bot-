@@ -22,7 +22,7 @@ const mk = (id, role, created) => run("INSERT OR REPLACE INTO users (id, email, 
 await mk("adm", "admin", NOW - 90 * DAY);
 await mk("u1", "user", NOW - 10 * DAY);   /* depositor, active (ledger today) */
 await mk("u2", "user", NOW - 10 * DAY);   /* depositor (below_min only -> NOT a depositor), dead */
-await mk("u3", "user", NOW - 6 * 3600e3); /* new today, seen */
+await mk("u3", "user", NOW - Math.min(6 * 3600e3, Math.floor((NOW % DAY) / 2))); /* new today (stays inside today even just after midnight UTC), seen */
 await mk("u4", "user", NOW - 30 * DAY);   /* old deposits table depositor, login 5 days ago -> dead */
 await mk("u5", "user", NOW - 1 * DAY);    /* new yesterday, no activity at all but younger than 2 days -> not dead, not active */
 const me = {id: "u1", role: "user", name: "U1", pass: ph, th: "x1", extra: "{}"}, adm = {id: "adm", role: "admin", name: "ADM", pass: ph, th: "xa", extra: "{}"};

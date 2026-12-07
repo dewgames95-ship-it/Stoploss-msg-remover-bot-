@@ -181,6 +181,7 @@ window.NTL=window.NTL||{};NTL["bn"]={
 "aria.rev": "রিভিউ {n} / {total}",
 "aria.stars": "5-এর মধ্যে {n} স্টার",
 "aria.ph.predict": "NovaTrade অ্যাপের প্রেডিকশন স্ক্রিন",
+"aria.ph.app": "NovaTrade অ্যাপের পেজ: হোম, মার্কেট, আপ / ডাউন, ফিউচার্স ও অ্যাসেট",
 "aria.ph.updown": "NovaTrade অ্যাপের আপ / ডাউন ট্রেডিং স্ক্রিন",
 "aria.ph.copy": "NovaTrade অ্যাপের AI কপি ট্রেডিং স্ক্রিন",
 "aria.how1": "আপ / ডাউন: আপ ট্রেড দেওয়া এবং জেতা",

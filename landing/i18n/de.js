@@ -181,6 +181,7 @@ window.NTL=window.NTL||{};NTL["de"]={
 "aria.rev": "Bewertung {n} von {total}",
 "aria.stars": "{n} von 5 Sternen",
 "aria.ph.predict": "Prognosebildschirm in der NovaTrade-App",
+"aria.ph.app": "Seiten der NovaTrade-App: Start, Märkte, Up / Down, Futures und Assets",
 "aria.ph.updown": "Auf / Ab-Handelsbildschirm in der NovaTrade-App",
 "aria.ph.copy": "AI-Copy-Trading-Bildschirm in der NovaTrade-App",
 "aria.how1": "Auf / Ab: Auf-Trade platzieren und gewinnen",

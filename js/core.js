@@ -106,7 +106,7 @@ function splitWallets(total){
 /* v8.8 new Demo account: 10,000 USDT in Futures (also used by Up / Down, Options, CFD and Copy) and 1,000 in every other wallet */
 const DEMO_W = () => ({futures: START, spot: 1000, funding: 1000, earn: 1000, games: 1000, predict: 1000});
 const defaults = () => ({
-  balance: START, wallets: MODE === "real" ? splitWallets(0) : DEMO_W(), walletsV1: true, wdemo88: true, positions: [], history: [], tx: [], notifs: [], unread: 0,
+  balance: START, wallets: MODE === "real" ? splitWallets(0) : DEMO_W(), walletsV1: true, wdemo88: true, wdemo89: true, positions: [], history: [], tx: [], notifs: [], unread: 0,
   settings: {theme: "light", lang:"en", sound:true, haptic:true, hideBal:false, defAmt:10, defExp:30, lev:20, inds:[], chartType:"candle"},
   fut: {positions:[], orders:[], history:[]}, alerts: [], favs: ["BTCUSDT","ETHUSDT","XAUUSD"], rewards: {checkins:[], claimed:{}, xp:0, used:{}}, vault: {bal:0, since:Date.now()},
   balHist: [],
@@ -125,6 +125,8 @@ if (!S.wmerge87){ MERGED.forEach(k => { const v = +S.wallets[k] || 0; if (v > 0)
 else MERGED.forEach(k => { delete S.wallets[k]; });
 /* v8.8 one time for existing Demo accounts: same start as a new Demo account (Futures 10,000, every other wallet 1,000) */
 if (MODE !== "real" && !S.wdemo88){ Object.assign(S.wallets, DEMO_W()); S.wdemo88 = true; }
+/* v8.8.4 one time: Demo accounts made in v8.8.x got 1,000 in Futures (old v7.2 filler); untouched ones get the 10,000 start */
+if (MODE !== "real" && !S.wdemo89){ if (S.w1000 && S.wallets.futures === 1000 && !((S.fut && S.fut.positions) || []).length) S.wallets.futures = START; S.wdemo89 = true; }
 WALLETS.forEach(k => { if (!(S.wallets[k] >= 0)) S.wallets[k] = 0; });
 S.balance = r2(WALLETS.reduce((a,k) => a + S.wallets[k], 0));
 S.settings = Object.assign(defaults().settings, S.settings || {});
