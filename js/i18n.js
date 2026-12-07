@@ -17,7 +17,7 @@ const LANGS = [
   ["ar", "sa", "العربية", "Arabic", "rtl"], ["ur", "pk", "اردو", "Urdu", "rtl"], ["bn", "bd", "বাংলা", "Bengali"], ["fil", "ph", "Filipino", "Filipino"]];
 /* older choices from the v7.6 picker map onto the closest language that is translated */
 const OLD = {hi: "hi-en", "en-IN": "hi-en", pt: "pt-BR", "pt-AO": "pt-BR", "es-419": "es", "es-AR": "es", "ru-KZ": "ru", kk: "ru", ky: "ru", uz: "ru", "fr-AF": "fr", "de-CH": "de"};
-const KEY = "nt.lang", VER = "8.8.6";
+const KEY = "nt.lang", VER = "8.8.7";
 const byCode = c => LANGS.find(l => l[0] === c);
 /* v8.9: the landing site passes the visitor's language as ?lang=<code> (or #/register?lang=<code>); it becomes the app language */
 function fromLink(){

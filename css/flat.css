@@ -38,6 +38,7 @@ html[data-theme="dark"]{--surface:#262E3A}
 :root[data-theme] .rf-dark,:root[data-theme] .rf-hero,:root[data-theme] .nt-empty,:root[data-theme] .pm-empty,:root[data-theme] .empty,
 :root[data-theme] .pr-prev,:root[data-theme] .pr-card,:root[data-theme] .wl-pair{
   background:var(--surface);background-image:none;border:0;box-shadow:none;border-radius:var(--r-card)}
+:root[data-theme="light"] .rf-dark{background:radial-gradient(120% 90% at 85% 0%,#2b3750 0%,rgba(43,55,80,0) 60%),linear-gradient(180deg,#171c27,#0b0e14);color:#fff}
 :root[data-theme] .pm-strip,:root[data-theme] .pm-stats{margin:0 0 12px;padding:14px}
 :root[data-theme] .pm-stats{padding:4px 0}
 :root[data-theme] .pm-stat,:root[data-theme] .px-kpis>div,:root[data-theme] .pn-kpis>div{border-color:var(--line-2);background:none;border-radius:0}

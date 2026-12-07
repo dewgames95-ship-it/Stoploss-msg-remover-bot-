@@ -258,7 +258,7 @@ const label = k => ({none:"Unverified", review:"Under review", verified:"Verifie
 setInterval(() => { const was = rd().status; const k = kyc(); if (k.status !== was) refreshBadges(); }, 2000);
 function refreshBadges(){
   const k = kyc();
-  document.querySelectorAll(".pf-ok,[data-kycst]").forEach(el => { el.textContent = label(k); el.className = (el.hasAttribute("data-kycst") ? "sc-st " : "pf-ok ") + "kyc-" + k.status; if (el.hasAttribute("data-kycst") && k.status === "verified") el.classList.add("on"); });
+  document.querySelectorAll("[data-ver] .pf-ok,[data-kycst]").forEach(el => { el.textContent = label(k); el.className = (el.hasAttribute("data-kycst") ? "sc-st " : "pf-ok ") + "kyc-" + k.status; if (el.hasAttribute("data-kycst") && k.status === "verified") el.classList.add("on"); });
 }
 const COUNTRIES = ["India","United States","United Kingdom","Canada","Australia","Singapore","United Arab Emirates","Saudi Arabia","Pakistan","Bangladesh","Sri Lanka","Nepal","Indonesia","Malaysia","Philippines","Vietnam","Thailand","Japan","South Korea","Germany","France","Spain","Italy","Netherlands","Brazil","Mexico","Nigeria","South Africa","Turkey","Other"];
 const DOCS = [["aadhaar","Aadhaar Card",true,"Front and back"],["pan","PAN Card",false,"Front only"],["passport","Passport",false,"Photo page"],["dl","Driving Licence",true,"Front and back"]];
