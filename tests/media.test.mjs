@@ -7,7 +7,6 @@ const ok = (c, m) => { if (c) pass++; else { fail++; console.log("FAIL", m); } }
 const mf = new Miniflare({modules: true, script: "export default {fetch(){return new Response('')}}", d1Databases: ["DB"], r2Buckets: ["MEDIA"], kvNamespaces: ["MEDIA_KV"]});
 const DB = await mf.getD1Database("DB"), MEDIA = await mf.getR2Bucket("MEDIA"), MEDIA_KV = await mf.getKVNamespace("MEDIA_KV");
 await DB.prepare("CREATE TABLE IF NOT EXISTS attempts (key TEXT PRIMARY KEY, n INTEGER NOT NULL, t INTEGER NOT NULL)").run();
-await DB.prepare("CREATE TABLE IF NOT EXISTS media_file (k TEXT PRIMARY KEY, type TEXT NOT NULL, size INTEGER NOT NULL, parts INTEGER NOT NULL DEFAULT 0, done INTEGER NOT NULL DEFAULT 0, by TEXT, ts INTEGER NOT NULL)").run();
 const R = ROUTES_TEST();
 const ad = {id: "ad", role: "admin", owner: true}, usr = {id: "u1", role: "user"}, stf = {id: "s1", role: "admin", staff: {}};
 const fails = async (f, re) => { try { await f(); return false; } catch (e) { return re ? re.test(e.message) : true; } };
@@ -47,6 +46,9 @@ for (const [name, env] of [["KV", {DB, MEDIA_KV}], ["R2", {DB, MEDIA}]]){
   const rx = await get({range: `bytes=${CH - 2}-${CH + 1}`}), rxb = new Uint8Array(await rx.arrayBuffer());
   ok(rx.status === 206 && rxb[0] === data[CH - 2] && /^bytes \d+-\d+\//.test(rx.headers.get("content-range")) && rxb.length === (+rx.headers.get("content-length")), t("range across chunk edge consistent"));
   ok((await get({range: `bytes=${total + 5}-`})).status === 416, t("range past end 416"));
+  ok((await get({range: "bytes=500-100"})).status === 416, t("end before start 416"));
+  const sf = await get({range: `bytes=-${total + 99}`}), sfb = new Uint8Array(await sf.arrayBuffer());
+  ok(sf.status === 206 && /^bytes 0-\d+\//.test(sf.headers.get("content-range")) && sfb.length === +sf.headers.get("content-length"), t("suffix larger than file is clamped"));
   ok((await mediaGet(new Request("https://x.test/media/x"), env, new URL("https://x.test/media/..%2Fsecret"))).status === 404, t("path tricks 404"));
   ok(await fails(() => go("admin/media/del", {key: s.key}, usr)), t("user can't delete"));
   const us = await go("admin/media/usage", {}, ad); ok(us.used === total && us.store === name.toLowerCase(), t("usage ok"));
@@ -55,6 +57,7 @@ for (const [name, env] of [["KV", {DB, MEDIA_KV}], ["R2", {DB, MEDIA}]]){
   if (name === "KV") ok(!(await MEDIA_KV.list()).keys.length, t("KV chunks removed"));
 }
 const go = (p, body, me) => R[p]({db: DB, env: {DB, MEDIA_KV}, me, body, req: {headers: new Headers()}, ip: "1.1.1.1"});
+ok((await mediaGet(new Request("https://x.test/media/m/bbbbbbbbbbbbbbbbbbbbbbbb.mp4"), {MEDIA_KV, DB: {prepare(){ throw new Error("db down"); }}}, new URL("https://x.test/media/m/bbbbbbbbbbbbbbbbbbbbbbbb.mp4"))).status === 503, "DB error -> 503, not a crash");
 await DB.prepare("INSERT INTO media_file (k,type,size,parts,done,by,ts) VALUES ('m/aaaaaaaaaaaaaaaaaaaaaaaa.mp4','video/mp4',?,90,1,'ad:x',1)").bind(900 * MB).run();
 ok(await fails(() => go("admin/media/start", {type: "video/mp4", size: 100 * MB}, ad), /Storage is full/), "KV: 1 GB cap enforced");
 console.log(`\nSummary: ${pass} passed, ${fail} failed (of ${pass + fail})`); await mf.dispose(); process.exit(fail ? 1 : 0);

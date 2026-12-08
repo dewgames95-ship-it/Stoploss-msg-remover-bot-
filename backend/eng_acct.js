@@ -196,8 +196,9 @@ export function routes(R, ctx){
     const cnt = async (sql) => { try { const r = await db.prepare(sql).bind(me.id).first(); return r ? +r.n || 0 : 0; } catch { return 0; } };
     if (await cnt("SELECT COUNT(*) n FROM wallets WHERE uid = ? AND bal >= 10000")) throw new E("Your balance must be 0 in every account. Withdraw or move it first.");
     const open = [["tpos", "SELECT COUNT(*) n FROM tpos WHERE uid = ? AND st = 0"], ["earn", "SELECT COUNT(*) n FROM earn_pos WHERE uid = ?"], ["copy", "SELECT COUNT(*) n FROM cp_pos WHERE uid = ? AND st = 0"],
-      ["predict", "SELECT COUNT(*) n FROM pm_pos WHERE uid = ? AND shares > 0.000001"], ["wd", "SELECT COUNT(*) n FROM hd_wd WHERE uid = ? AND status IN ('review', 'queued', 'sending', 'new', 'pending')"]];
-    for (const [, q] of open) if (await cnt(q)) throw new E("Close your open trades, Earn and withdrawals first, then try again.");
+      ["predict", "SELECT COUNT(*) n FROM pm_pos WHERE uid = ? AND shares > 0.000001"], ["wd", "SELECT COUNT(*) n FROM hd_wd WHERE uid = ? AND status IN ('review', 'queued', 'sending', 'new', 'pending')"],
+      ["apitrade", "SELECT COUNT(*) n FROM at_trade WHERE uid = ? AND st = 0"], ["share", "SELECT COUNT(*) n FROM at_acct WHERE uid = ? AND owner = 0 AND pend > 0"]];
+    for (const [, q] of open) if (await cnt(q)) throw new E("Close your open trades, API Trade copies, Earn and withdrawals (and pay any profit share due) first, then try again.");
     /* v9.1 deleting the account also needs the 6-digit Fund Password */
     await needFundPass(db, me.id, body.fundpass, "delete your account");
     /* v9.1 the account is deleted after 30 days (was 10): until then everything stays as it is, the user can log in and keep it
@@ -207,7 +208,7 @@ export function routes(R, ctx){
     await db.batch([db.prepare("UPDATE users SET extra = ?, updated = ? WHERE id = ? AND role != 'admin'").bind(JSON.stringify(ex), t, me.id),
       db.prepare("DELETE FROM sessions WHERE uid = ?").bind(me.id)]);
     /* v9.1 API Trade: no new copies while the account waits for deletion (open ones are still followed; the user turns copying back on after recovery) */
-    try { await db.prepare("UPDATE at_acct SET paused = 1 WHERE uid = ? AND owner = 0").bind(me.id).run(); } catch {}
+    try { await db.prepare("UPDATE at_acct SET paused = 1 WHERE uid = ? AND owner = 0 AND paused = 0").bind(me.id).run(); } catch {}
     await log(db, me.id, "delete_request", req);
     return {ok: true, until: ex.delUntil, _cookie: ""};
   };

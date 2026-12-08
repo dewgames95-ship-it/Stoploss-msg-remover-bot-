@@ -79,7 +79,12 @@ function setup(name){
     db = {uuid: m[1]};
   }
   setDbId(db.uuid);
-  try { mediaKv(); } catch (e){ console.log("Could not set up media storage (" + String(e.message).split("\n")[0] + "). Admin -> Media will say it is not set up."); }
+  try { mediaKv(); } catch (e){
+    console.log("Could not set up media storage (" + String(e.message).split("\n")[0] + "). Admin -> Media will say it is not set up.");
+    /* drop the MEDIA_KV block so the deploy does not point at another account's namespace */
+    const t = fs.readFileSync(TOML, "utf8").replace(/\n(#[^\n]*\n)?\[\[kv_namespaces\]\]\s*\nbinding = "MEDIA_KV"\s*\nid = "[^"]*"\s*\n?/, "\n");
+    fs.writeFileSync(TOML, t);
+  }
   log("Creating tables");
   for (const f of fs.readdirSync(path.join(ROOT, "backend")).filter(x => /^schema.*\.sql$/.test(x)).sort()) wr(["d1", "execute", DB, "--remote", "--file", "backend/" + f], {inherit: true});
   if (fs.existsSync(DEF)){

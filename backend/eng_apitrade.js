@@ -75,19 +75,30 @@ const metaOf = (m, id) => Object.assign({}, CMD, (m && m[id]) || {});
 function rnd(s, d){ let h = 2166136261; for (const c of s + ":" + d) h = Math.imul(h ^ c.charCodeAt(0), 16777619); h ^= h >>> 15; h = Math.imul(h, 2246822507); h ^= h >>> 13; h = Math.imul(h, 3266489909); h ^= h >>> 16; return (h >>> 0) / 4294967296; }
 /* v9.1 closed copies per channel are cached for a minute (the Channels tab refreshes often; D1 free plan reads) */
 const CH_ROWS = new Map();
+/* v9.2 channel stats are summed in SQL (one row per day + totals), so a busy channel never loads thousands of rows into the Worker */
+async function chAgg(db, id, t){
+  const day = Math.floor(t / DAY), sub = `SELECT t, pnl, ${MG} m FROM at_trade WHERE ch = ? AND st = 1 AND t > ?`;
+  const [tot, days] = await db.batch([
+    db.prepare(`SELECT COUNT(*) n, COALESCE(SUM(CASE WHEN pnl > 0 THEN 1 ELSE 0 END),0) w,
+      COALESCE(SUM(CASE WHEN t > ? THEN pnl ELSE 0 END),0) p1, COALESCE(SUM(CASE WHEN t > ? THEN m ELSE 0 END),0) m1,
+      COALESCE(SUM(CASE WHEN t > ? THEN pnl ELSE 0 END),0) p7, COALESCE(SUM(CASE WHEN t > ? THEN m ELSE 0 END),0) m7,
+      COALESCE(SUM(pnl),0) p30, COALESCE(SUM(m),0) m30 FROM (${sub}) WHERE m > 0`).bind(t - DAY, t - DAY, t - 7 * DAY, t - 7 * DAY, id, t - 30 * DAY),
+    db.prepare(`SELECT ? - (t / ${DAY}) i, SUM(pnl) p, SUM(m) m FROM (${sub}) WHERE m > 0 GROUP BY t / ${DAY}`).bind(day, id, t - 30 * DAY)]);
+  return {tot: (tot.results && tot.results[0]) || {n: 0}, days: days.results || []};
+}
 async function chRows(db, id, t){
   const c = CH_ROWS.get(id); if (c && t - c.t < 60e3 && t >= c.t) return c.rows;
-  const rows = (await db.prepare(`SELECT t, pnl, ${MG} m FROM at_trade WHERE ch = ? AND st = 1 AND t > ?`).bind(id, t - 30 * DAY).all()).results.filter(r => r.m > 0);
+  const rows = await chAgg(db, id, t);
   if (CH_ROWS.size > 200) CH_ROWS.clear(); CH_ROWS.set(id, {t, rows}); return rows;
 }
 async function chStats(db, id, meta, t, cached){
   const live = !!cached && !(globalThis.process && process.env && process.env.AT_NOCACHE); t = t || now(); meta = meta || CMD;
-  const rows = live ? await chRows(db, id, t) : (await db.prepare(`SELECT t, pnl, ${MG} m FROM at_trade WHERE ch = ? AND st = 1 AND t > ?`).bind(id, t - 30 * DAY).all()).results.filter(r => r.m > 0), n = rows.length, day = Math.floor(t / DAY);
+  const ag = live ? await chRows(db, id, t) : await chAgg(db, id, t), T = ag.tot, n = +T.n || 0, day = Math.floor(t / DAY);
   if (n >= meta.realMin){
-    const roi = d => { let p = 0, m = 0; for (const r of rows) if (r.m > 0 && r.t > t - d * DAY){ p += r.pnl; m += r.m; } return m > 0 ? r2(fromM(p) / m * 100) : 0; };
-    const P = Array(30).fill(0), M = Array(30).fill(0); for (const r of rows) if (r.m > 0){ const i = day - Math.floor(r.t / DAY); if (i >= 0 && i < 30){ P[i] += fromM(r.pnl); M[i] += r.m; } }
+    const roi = (p, m) => (+m > 0 ? r2(fromM(p) / m * 100) : 0);
+    const P = Array(30).fill(0), M = Array(30).fill(0); for (const r of ag.days){ const i = +r.i; if (i >= 0 && i < 30){ P[i] += fromM(r.p); M[i] += +r.m || 0; } }
     let c = 0; const spark = []; for (let i = 29; i >= 0; i--){ c += M[i] > 0 ? P[i] / M[i] * 100 : 0; spark.push(r2(c)); }
-    return {wr: r2(rows.filter(r => r.pnl > 0).length / n * 100), roi1: roi(1), roi7: roi(7), roi30: roi(30), spark, real: true, n};
+    return {wr: r2((+T.w || 0) / n * 100), roi1: roi(T.p1, T.m1), roi7: roi(T.p7, T.m7), roi30: roi(T.p30, T.m30), spark, real: true, n};
   }
   const d = k => meta.lo + rnd(id, k) * (meta.hi - meta.lo), dt = d(day), roi30 = meta.roi30 + dt;
   const cum = []; let c = 0; for (let k = day - 29; k <= day; k++){ c += d(k); cum.push(c); }
@@ -615,7 +626,7 @@ async function takePost(db, env, ctx, ch, msgid, text){
 
 async function openSignal(db, env, ctx, c, chan, msgid, sig){
   const t = now(), minM = toM(c.min);
-  const accts = (await db.prepare(`SELECT a.*, s.v sv, s2.v sv2 FROM at_acct a LEFT JOIN at_set s ON s.uid = a.uid AND s.ch = '0' LEFT JOIN at_set s2 ON s2.uid = a.uid AND s2.ch = ? WHERE a.deleted = 0 AND a.st = 'ok' AND a.paused = 0 ${c.on ? "" : "AND a.owner = 1"} ORDER BY a.owner DESC, a.created LIMIT 150`).bind(chan.id).all()).results;
+  const accts = (await db.prepare(`SELECT a.*, s.v sv, s2.v sv2 FROM at_acct a LEFT JOIN at_set s ON s.uid = a.uid AND s.ch = '0' LEFT JOIN at_set s2 ON s2.uid = a.uid AND s2.ch = ? WHERE a.deleted = 0 AND a.st = 'ok' AND a.paused = 0 ${c.on ? "AND (a.owner = 1 OR json_extract(s2.v, '$.on') IN (1, 'true'))" : "AND a.owner = 1"} ORDER BY a.owner DESC, a.created LIMIT 150`).bind(chan.id).all()).results;
   /* v9.1 users copy ONLY the channels they tapped Copy on (per-channel row with on:1), with that channel's settings. No row = no copy.
      Owner accounts keep the global '0' row (they copy every channel). */
   if (!accts.length) return {opened: 0, failed: 0};

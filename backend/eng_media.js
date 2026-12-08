@@ -23,16 +23,33 @@ const ck = (key, n) => "c/" + key + "/" + n;           /* KV chunk key, n = 1.. 
 const row = (db, k) => db.prepare("SELECT * FROM media_file WHERE k=?").bind(k).first();
 const used = async db => +((await db.prepare("SELECT COALESCE(SUM(size),0) s FROM media_file").first()) || {}).s || 0;
 
+/* tables are created on first use too (the Cloudflare build does not run schema files) */
+let ENS = null;
+const ensure = db => ENS || (ENS = db.batch([
+  db.prepare("CREATE TABLE IF NOT EXISTS media_file (k TEXT PRIMARY KEY, type TEXT NOT NULL, size INTEGER NOT NULL, parts INTEGER NOT NULL DEFAULT 0, done INTEGER NOT NULL DEFAULT 0, by TEXT, ts INTEGER NOT NULL)"),
+  db.prepare("CREATE TABLE IF NOT EXISTS media_part (k TEXT NOT NULL, n INTEGER NOT NULL, e TEXT NOT NULL, PRIMARY KEY (k, n))")]).catch(e => { ENS = null; throw e; }));
+
+/* delete a file's KV chunks; true when every delete worked (KV free plan: 1000 deletes a day) */
 async function kvDrop(env, key, parts){
-  const n = Math.max(+parts || 0, 0);
-  for (let i = 1; i <= n; i++) await env.MEDIA_KV.delete(ck(key, i)).catch(() => {});
+  const n = Math.max(+parts || 0, 0); let ok = true;
+  for (let i = 1; i <= n; i++) await env.MEDIA_KV.delete(ck(key, i)).catch(() => { ok = false; });
+  return ok;
+}
+/* remove a file and its info; a KV file whose chunks could not all be deleted stays listed (done = -1, still counted in usage) and the cron retries */
+async function drop(env, db, r){
+  let ok = true;
+  if (store(env) === "r2"){ if (r.done === 0) await env.MEDIA.resumeMultipartUpload(r.k, String(r.by).split(":")[1]).abort().catch(() => {}); else await env.MEDIA.delete(r.k); }
+  else ok = await kvDrop(env, r.k, r.parts);
+  if (ok) await db.batch([db.prepare("DELETE FROM media_file WHERE k=?").bind(r.k), db.prepare("DELETE FROM media_part WHERE k=?").bind(r.k)]);
+  else await db.prepare("UPDATE media_file SET done=-1, ts=? WHERE k=?").bind(Date.now(), r.k).run();
+  return ok;
 }
 
 export function routes(R, ctx){
   const E = ctx.E || ME;
   const wrapE = fn => async a => { try { return await fn(a); } catch (e) { if (e instanceof ME) throw new E(e.message, e.s); throw e; } };
   R["admin/media/start"] = wrapE(async ({body, me, env, db}) => {
-    admOnly(me); const s = need(env);
+    admOnly(me); const s = need(env); await ensure(db);
     const type = String(body.type || "").toLowerCase(), ext = TYPES[type], size = +body.size || 0;
     if (!ext) throw new ME("Use an MP4 / WebM / MOV video or a PNG / JPG / WebP image.");
     const video = type.startsWith("video/");
@@ -52,7 +69,7 @@ export function routes(R, ctx){
     return {key, up};
   });
   R["admin/media/done"] = wrapE(async ({body, me, env, db}) => {
-    admOnly(me); const s = need(env);
+    admOnly(me); const s = need(env); await ensure(db);
     const key = String(body.key || ""), up = String(body.up || "");
     if (!KEY_RE.test(key) || !up) throw new ME("Bad upload");
     const r = await row(db, key);
@@ -62,9 +79,9 @@ export function routes(R, ctx){
     if (s === "r2") await env.MEDIA.resumeMultipartUpload(key, up).complete(parts);
     else {
       if (parts.length !== r.parts || parts.some((p, i) => p.partNumber !== i + 1)) throw new ME("Some parts are missing. Please upload again.");
-      const got = {}; let cur;
-      do { const l = await env.MEDIA_KV.list({prefix: "c/" + key + "/", cursor: cur}); for (const k of l.keys) got[k.name] = k.metadata && k.metadata.e; cur = l.list_complete ? null : l.cursor; } while (cur);
-      if (parts.some(p => got[ck(key, p.partNumber)] !== p.etag)) throw new ME("Some parts are missing. Please upload again.");
+      /* part etags are saved in D1 by mediaPart (KV list is eventually consistent, D1 is not) */
+      const got = {}; for (const x of (await db.prepare("SELECT n, e FROM media_part WHERE k=?").bind(key).all()).results || []) got[x.n] = x.e;
+      if (parts.some(p => got[p.partNumber] !== p.etag)) throw new ME("Some parts are missing. Please upload again.");
     }
     await db.prepare("UPDATE media_file SET done=1, ts=? WHERE k=?").bind(Date.now(), key).run();
     return {url: "/media/" + key};
@@ -73,14 +90,13 @@ export function routes(R, ctx){
     admOnly(me); const s = need(env);
     const key = String(body.key || "").replace(/^\/media\//, "");
     if (!KEY_RE.test(key)) throw new ME("Bad file");
+    await ensure(db);
     const r = await row(db, key);
-    if (s === "r2") await env.MEDIA.delete(key);
-    else if (r) await kvDrop(env, key, r.parts);
-    await db.prepare("DELETE FROM media_file WHERE k=?").bind(key).run();
+    if (r) await drop(env, db, r); else if (s === "r2") await env.MEDIA.delete(key);
     return {ok: 1};
   });
   R["admin/media/usage"] = wrapE(async ({me, env, db}) => {
-    admOnly(me);
+    admOnly(me); await ensure(db);
     const s = store(env);
     return {used: await used(db), cap: s === "kv" ? KV_CAP : 0, store: s};
   });
@@ -90,12 +106,9 @@ export function routes(R, ctx){
 /* hourly: drop uploads that were started but never finished (older than 1 day) */
 export async function cron(env){
   if (!env || !env.DB || !store(env) || new Date().getUTCMinutes() !== 23) return;
-  const old = await env.DB.prepare("SELECT k, parts, by FROM media_file WHERE done=0 AND ts<? LIMIT 20").bind(Date.now() - 864e5).all().catch(() => ({results: []}));
-  for (const r of old.results || []){
-    if (store(env) === "r2") await env.MEDIA.resumeMultipartUpload(r.k, String(r.by).split(":")[1]).abort().catch(() => {});
-    else await kvDrop(env, r.k, r.parts);
-    await env.DB.prepare("DELETE FROM media_file WHERE k=?").bind(r.k).run();
-  }
+  /* unfinished uploads older than a day + files whose delete failed earlier; at most 5 a run (<= 250 KV deletes) */
+  const old = await env.DB.prepare("SELECT k, parts, by, done FROM media_file WHERE (done=0 AND ts<?) OR done=-1 LIMIT 5").bind(Date.now() - 864e5).all().catch(() => ({results: []}));
+  for (const r of old.results || []){ try { if (!(await drop(env, env.DB, r))) break; } catch { break; } }
 }
 
 /* raw part upload; api.js has already checked the session is the admin owner */
@@ -104,6 +117,7 @@ export async function mediaPart(request, env, me){
   const key = u.searchParams.get("key") || "", up = u.searchParams.get("up") || "", n = +u.searchParams.get("n") || 0;
   if (!KEY_RE.test(key) || !up || !(n >= 1 && n <= 10000)) throw new ME("Bad upload part");
   const len = +(request.headers.get("content-length") || 0); if (len > MAX_PART) throw new ME("Part too large", 413);
+  if (env.DB) await ensure(env.DB);
   const r = env.DB ? await row(env.DB, key) : null;
   if (!r || r.done || (me && r.by !== me.id + ":" + up)) throw new ME("Upload not found. Please upload again.");
   const buf = await request.arrayBuffer(); if (!buf.byteLength || buf.byteLength > MAX_PART) throw new ME("Part too large or empty", 413);
@@ -117,6 +131,7 @@ export async function mediaPart(request, env, me){
   if (buf.byteLength !== want) throw new ME("Wrong part size. Please upload again.");
   const etag = hex(8);
   await env.MEDIA_KV.put(ck(key, n), buf, {metadata: {e: etag}});
+  await env.DB.prepare("INSERT OR REPLACE INTO media_part (k, n, e) VALUES (?, ?, ?)").bind(key, n, etag).run();
   return {etag};
 }
 export {ME as MediaErr};
@@ -137,6 +152,10 @@ async function chunk(env, key, n, ctx){
 
 /* GET /media/<key>: the file, with Range support (video seeking) */
 export async function mediaGet(request, env, u, ctx){
+  try { return await mediaGet0(request, env, u, ctx); }
+  catch { return new Response("Not available right now", {status: 503, headers: {"retry-after": "30"}}); }
+}
+async function mediaGet0(request, env, u, ctx){
   if (request.method !== "GET" && request.method !== "HEAD") return new Response("Method not allowed", {status: 405});
   let key; try { key = decodeURIComponent(u.pathname.slice(7)); } catch { key = ""; }
   const s = store(env);
@@ -148,11 +167,13 @@ export async function mediaGet(request, env, u, ctx){
   if (s === "r2"){
     let rg = null;
     const m = range && /^bytes=(\d*)-(\d*)$/.exec(range.trim());
-    if (m && m[1] !== "") rg = m[2] !== "" ? {offset: +m[1], length: Math.max(+m[2] - +m[1] + 1, 1)} : {offset: +m[1]};
+    if (m && m[1] !== "" && m[2] !== "" && +m[2] < +m[1]){ h.set("content-range", "bytes */*"); return new Response(null, {status: 416, headers: h}); }
+    if (m && m[1] !== "") rg = m[2] !== "" ? {offset: +m[1], length: +m[2] - +m[1] + 1} : {offset: +m[1]};
     else if (m && m[2] !== "") rg = {suffix: +m[2]};
     if (rg){ const hd = await env.MEDIA.head(key); if (!hd) return new Response("Not found", {status: 404});
       if (rg.offset != null && rg.offset >= hd.size){ h.set("content-range", `bytes */${hd.size}`); return new Response(null, {status: 416, headers: h}); }
-      if (rg.length != null) rg.length = Math.min(rg.length, hd.size - rg.offset); }
+      if (rg.length != null) rg.length = Math.min(rg.length, hd.size - rg.offset);
+      if (rg.suffix != null){ if (!(rg.suffix > 0)){ h.set("content-range", `bytes */${hd.size}`); return new Response(null, {status: 416, headers: h}); } rg = {offset: Math.max(hd.size - rg.suffix, 0)}; } }
     const obj = await env.MEDIA.get(key, rg ? {range: rg} : {});
     if (!obj) return new Response("Not found", {status: 404});
     if (obj.httpMetadata && obj.httpMetadata.contentType) h.set("content-type", obj.httpMetadata.contentType); h.set("etag", obj.httpEtag);
@@ -166,6 +187,7 @@ export async function mediaGet(request, env, u, ctx){
     return new Response(request.method === "HEAD" ? null : obj.body, {status: 200, headers: h});
   }
   /* KV */
+  if (env.DB) await ensure(env.DB);
   const r = env.DB ? await row(env.DB, key) : null;
   if (!r || !r.done) return new Response("Not found", {status: 404});
   h.set("content-type", r.type); h.set("etag", '"' + key.slice(2, 26) + '"');
