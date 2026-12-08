@@ -36,6 +36,7 @@ try {
 .a9-ch{display:flex;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line);flex-wrap:wrap}.a9-ch:last-child{border-bottom:0}
 .a9-av{position:relative;flex:none;width:44px;height:44px;border-radius:50%;background:var(--input);border:1px solid var(--line);display:grid;place-items:center;overflow:hidden;font-weight:700;color:var(--text-2)}.a9-av img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .a9-chm{flex:1 1 150px;min-width:0}.a9-chm input{width:100%;height:36px;padding:0 10px;background:var(--input);border:1px solid transparent;border-radius:8px;color:var(--text);font:inherit;font-size:13px;font-weight:600}.a9-chm small{display:block;margin-top:3px;font-size:11px;color:var(--muted);overflow-wrap:anywhere}
+.a9-st{flex:1 1 100%;display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center;font-size:12px;color:var(--text-2)}.a9-st b{font-weight:600}.a9-hd{display:flex;gap:10px;align-items:center;margin-bottom:8px}.a9-hd .a9-chm{flex:1}.a9-ta{width:100%;min-height:64px;padding:8px 10px;background:var(--input);border:1px solid transparent;border-radius:8px;color:var(--text);font:inherit;font-size:13px;resize:vertical;box-sizing:border-box}
 .a9-add{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:10px}.a9-add input{min-width:0;height:40px;padding:0 10px;background:var(--input);border:1px solid transparent;border-radius:8px;color:var(--text);font:inherit;font-size:13px}.a9-add .a2-btns{grid-column:1/-1;margin-top:0}
 .a9-code{font-size:26px;font-weight:800;letter-spacing:4px;text-align:center;padding:12px;border-radius:12px;background:var(--input);margin:8px 0;font-family:ui-monospace,Menlo,monospace}
 .a9-big{display:flex;align-items:center;justify-content:center;gap:8px;height:50px;border-radius:12px;background:var(--a2);color:#fff;font-weight:700;font-size:15px;text-decoration:none;width:100%}
@@ -332,22 +333,74 @@ page("channels", "Signal channels", "c2", () => ({
     + card(secH(I("check", 18), "Post tester"), `<label class="a2-f"><span>Test a post (nothing is traded)</span><textarea id="a9pt" rows="4" placeholder="Paste a signal post here"></textarea></label><div class="a2-btns"><button class="a2-b" id="a9pg" type="button">Check post</button></div><div id="a9pr"></div>`),
   mount(r){
     const q = s => r.querySelector(s);
-    let C = {chans: [], pics: {}, tg: false}, sig = [];
+    let C = {chans: [], pics: {}, tg: false}, sig = [], MT = {meta: {}, stats: {}};
     const save = async (chans, msg) => { const k = await call("admin/apitrade/cfg", {set: {chans}}); C.chans = (k.cfg && k.cfg.chans) || chans; if (msg) toast(msg, "ok"); };
     const av = c => { const p = C.pics[c.id]; return `<span class="a9-av"><b>${esc(String(c.name || "#").trim().slice(0, 1).toUpperCase() || "#")}</b>${p ? `<img src="${esc(p)}" alt="" data-oe="rm">` : ""}</span>`; };
+    const num2 = v => (Math.round(num(v) * 100) / 100);
+    const sp = v => `<span class="${num(v) >= 0 ? "up" : "down"}">${num(v) >= 0 ? "+" : ""}${num2(v)}%</span>`;
+    function statLine(id){
+      const st = MT.stats[id]; if (!st) return "";
+      return `<div class="a9-st"><span>Win <b>${num2(st.wr)}%</b></span><span>1D ${sp(st.roi1)}</span><span>7D ${sp(st.roi7)}</span><span>30D ${sp(st.roi30)}</span>${pill(st.real ? "Real data" : "Admin numbers", st.real ? "ok" : "blue")}</div>`;
+    }
+    async function loadMeta(){ try { const k = await call("admin/apitrade/chmeta", {}); MT = {meta: k.meta || {}, stats: k.stats || {}}; } catch (e) { MT = {meta: {}, stats: {}}; } }
+    async function fetchPic(id, b){ if (b){ b.disabled = true; b.textContent = "Fetching…"; } try { const k = await call("admin/apitrade/chfetch", {id}); if (k.cfg) C.chans = k.cfg.chans || C.chans; if (k.pics) C.pics = k.pics; toast("Name and picture updated", "ok"); if (b && b.closest(".a2-sh")) U.closeLayer(); drawCh(); } catch (x) { toast(x.message + " (the bot must be admin of the channel)", "bad"); if (b){ b.disabled = false; b.textContent = "Fetch name + picture"; } } }
+    async function upPic(id, f){ if (!f) return false; try { const pic = await resizePic(f); const k = await call("admin/apitrade/chpic", {id, pic}); C.pics = k.pics || Object.assign(C.pics, {[id]: pic}); toast("Picture saved", "ok"); drawCh(); return true; } catch (x) { toast(x.message, "bad"); return false; } }
+    async function clrPic(id){ try { const k = await call("admin/apitrade/chpic", {id, pic: ""}); C.pics = k.pics || {}; drawCh(); return true; } catch (x) { toast(x.message, "bad"); return false; } }
+    function editProfile(id){
+      const c = C.chans.find(x => x.id === id); if (!c) return;
+      const m = Object.assign({bio: "", verified: true, wr: 65, roi1: 0.8, roi7: 6.5, roi30: 21, lo: -1.5, hi: 2.5, realMin: 20}, MT.meta[id] || {});
+      const st = MT.stats[id];
+      U.sheet("Edit profile", `<div class="a2-sh" style="--a2:var(--brand,#3D8BFF)">
+        <div class="a9-hd">${av(c)}<div class="a9-chm"><small class="a8-mono" style="margin:0">${esc(c.id)}</small>${st ? `<div class="a9-st" style="margin-top:4px"><span>Shown now: win <b>${num2(st.wr)}%</b></span>${pill(st.real ? "Real data" : "Admin numbers", st.real ? "ok" : "blue")}</div>` : ""}</div></div>
+        <label class="a2-f"><span>Name shown to users</span><input id="a9en" type="text" maxlength="60" autocomplete="off" value="${esc(c.name || "")}"></label>
+        <label class="a2-f"><span>Bio (up to 300 characters)</span><textarea id="a9eb" class="a9-ta" maxlength="300" rows="3">${esc(m.bio || "")}</textarea></label>
+        <div class="a8-act" style="margin-bottom:8px"><button class="a2-b sm" data-f type="button">Fetch name + picture</button><label class="a2-b sm" style="cursor:pointer">Upload picture<input data-up type="file" accept="image/png,image/jpeg,image/webp" hidden></label>${C.pics[id] ? `<button class="a2-b sm" data-cp type="button">Clear picture</button>` : ""}</div>
+        ${tog("a9ev", m.verified !== false && m.verified !== 0, "Verified", "Shows a blue tick next to the name")}
+        <div class="a2-g2">${field("Win rate %", "a9ew", m.wr, {step: "0.1", min: 0})}${field("ROI 1D %", "a9e1", m.roi1, {step: "0.01"})}</div>
+        <div class="a2-g2">${field("ROI 7D %", "a9e7", m.roi7, {step: "0.01"})}${field("ROI 30D %", "a9e30", m.roi30, {step: "0.01"})}</div>
+        <div class="a2-g2">${field("Daily range low %", "a9el", m.lo, {step: "0.1"})}${field("Daily range high %", "a9eh", m.hi, {step: "0.1"})}</div>
+        <p class="a2-hint">Numbers move up/down within this range every day.</p>
+        ${field("Switch to real stats after N closed copies", "a9er", m.realMin, {step: "1", min: 1})}
+        <div class="a2-btns"><button class="a2-b pri" id="a9es" type="button">Save profile</button></div></div>`, el => {
+        const e$ = s => el.querySelector(s);
+        e$("[data-f]").onclick = ev => fetchPic(id, ev.currentTarget);
+        e$("[data-up]").onchange = async ev => { if (await upPic(id, ev.target.files && ev.target.files[0])){ U.closeLayer(); editProfile(id); } };
+        const cb = e$("[data-cp]"); if (cb) cb.onclick = async () => { if (await clrPic(id)){ U.closeLayer(); editProfile(id); } };
+        e$("#a9es").onclick = async () => {
+          const v = i => e$(i).value.trim(), n = i => (v(i) === "" ? NaN : +v(i));
+          const bad = t => { toast(t, "bad"); };
+          const name = v("#a9en"), bio = e$("#a9eb").value.trim();
+          if (!name) return bad("Enter a name");
+          if (bio.length > 300) return bad("Bio can be 300 characters at most");
+          const wr = n("#a9ew"), r1 = n("#a9e1"), r7 = n("#a9e7"), r30 = n("#a9e30"), lo = n("#a9el"), hi = n("#a9eh"), rm = n("#a9er");
+          if (!(wr >= 0 && wr <= 100)) return bad("Win rate must be between 0 and 100");
+          for (const [x, l] of [[r1, "ROI 1D"], [r7, "ROI 7D"], [r30, "ROI 30D"]]) if (!(x >= -100 && x <= 10000)) return bad(l + " must be between -100 and 10000");
+          if (!(lo >= -50 && lo <= 50) || !(hi >= -50 && hi <= 50)) return bad("Daily range must be between -50 and 50");
+          if (lo > hi) return bad("Daily range low must not be above high");
+          if (!(rm >= 1 && rm <= 1000) || Math.floor(rm) !== rm) return bad("Closed copies must be a whole number from 1 to 1000");
+          const b = e$("#a9es"); b.disabled = true;
+          try {
+            const k = await call("admin/apitrade/chmeta", {id, set: {name, bio, verified: e$("#a9ev").checked, wr, roi1: r1, roi7: r7, roi30: r30, lo, hi, realMin: rm}});
+            if (k.meta) MT = {meta: k.meta, stats: k.stats || MT.stats};
+            c.name = name; toast("Profile saved", "ok"); U.closeLayer(); drawCh();
+          } catch (x) { toast(x.message, "bad"); b.disabled = false; }
+        };
+      });
+    }
     function drawCh(){
       q("#a9c").innerHTML = `<div class="a8-chips">${okPill(C.tg, "Telegram bot: secrets set", "Telegram bot: not set")}<a class="a2-pill blue" href="#/admin/tgbot" style="text-decoration:none">Bot setup</a></div>
         <p class="a2-hint">Add the bot as <b>admin</b> of each signal channel. Only posts from channels on this list are copied.</p>
         <div>${C.chans.map(c => `<div class="a9-ch" data-id="${esc(c.id)}">${av(c)}<div class="a9-chm"><input data-nm type="text" value="${esc(c.name || "")}" placeholder="Name shown to users" autocomplete="off" aria-label="Channel name"><small class="a8-mono">${esc(c.id)}</small></div>
-          <div class="a2-tg a9-sw" title="Copy this channel"><label class="a2-sw"><input type="checkbox" data-on ${c.on === 0 || c.on === false ? "" : "checked"} aria-label="Channel on or off"><i></i></label></div><div class="a8-act"><button class="a2-b sm" data-f type="button">Fetch name + picture</button><label class="a2-b sm" style="cursor:pointer">Upload picture<input data-up type="file" accept="image/png,image/jpeg,image/webp" hidden></label>${C.pics[c.id] ? `<button class="a2-b sm" data-cp type="button">Clear picture</button>` : ""}<button class="a2-b sm dng" data-rm type="button">Remove</button></div></div>`).join("") || `<p class="a2-hint">No channels yet.</p>`}</div>
+          ${statLine(c.id)}<div class="a2-tg a9-sw" title="Copy this channel"><label class="a2-sw"><input type="checkbox" data-on ${c.on === 0 || c.on === false ? "" : "checked"} aria-label="Channel on or off"><i></i></label></div><div class="a8-act"><button class="a2-b sm" data-f type="button">Fetch name + picture</button><label class="a2-b sm" style="cursor:pointer">Upload picture<input data-up type="file" accept="image/png,image/jpeg,image/webp" hidden></label>${C.pics[c.id] ? `<button class="a2-b sm" data-cp type="button">Clear picture</button>` : ""}<button class="a2-b sm pri" data-ep type="button">Edit profile</button><button class="a2-b sm dng" data-rm type="button">Remove</button></div></div>`).join("") || `<p class="a2-hint">No channels yet.</p>`}</div>
         <div class="a9-add"><input id="a9ai" type="text" placeholder="Channel id (-100…)" inputmode="numeric" autocomplete="off" aria-label="Channel id"><input id="a9an" type="text" placeholder="Name (optional)" autocomplete="off" aria-label="Channel name"><div class="a2-btns"><button class="a2-b" id="a9ad" type="button">+ Add</button><button class="a2-b pri" id="a9af" type="button">Add + fetch from Telegram</button></div></div>`;
       q("#a9c").querySelectorAll("[data-id]").forEach(row => {
         const id = row.dataset.id, ch = () => C.chans.find(x => x.id === id);
         row.querySelector("[data-nm]").onchange = async e => { const c = ch(); if (!c) return; c.name = e.target.value.trim().slice(0, 60); try { await save(C.chans.map(x => ({id: x.id, name: x.name, on: x.on === 0 ? 0 : 1})), "Name saved"); } catch (x) { toast(x.message, "bad"); } };
         row.querySelector("[data-on]").onchange = async e => { const c = ch(); if (!c) return; c.on = e.target.checked ? 1 : 0; try { await save(C.chans.map(x => ({id: x.id, name: x.name, on: x.on === 0 ? 0 : 1})), c.on ? "Channel ON" : "Channel OFF"); } catch (x) { c.on = c.on ? 0 : 1; e.target.checked = !!c.on; toast(x.message, "bad"); } };
-        row.querySelector("[data-f]").onclick = async e => { const b = e.currentTarget; b.disabled = true; b.textContent = "Fetching…"; try { const k = await call("admin/apitrade/chfetch", {id}); if (k.cfg) C.chans = k.cfg.chans || C.chans; if (k.pics) C.pics = k.pics; toast("Name and picture updated", "ok"); drawCh(); } catch (x) { toast(x.message + " (the bot must be admin of the channel)", "bad"); b.disabled = false; b.textContent = "Fetch name + picture"; } };
-        row.querySelector("[data-up]").onchange = async e => { const f = e.target.files && e.target.files[0]; if (!f) return; try { const pic = await resizePic(f); const k = await call("admin/apitrade/chpic", {id, pic}); C.pics = k.pics || Object.assign(C.pics, {[id]: pic}); toast("Picture saved", "ok"); drawCh(); } catch (x) { toast(x.message, "bad"); } };
-        const cp = row.querySelector("[data-cp]"); if (cp) cp.onclick = async () => { try { const k = await call("admin/apitrade/chpic", {id, pic: ""}); C.pics = k.pics || {}; drawCh(); } catch (x) { toast(x.message, "bad"); } };
+        row.querySelector("[data-f]").onclick = e => fetchPic(id, e.currentTarget);
+        row.querySelector("[data-up]").onchange = e => upPic(id, e.target.files && e.target.files[0]);
+        const cp = row.querySelector("[data-cp]"); if (cp) cp.onclick = () => clrPic(id);
+        row.querySelector("[data-ep]").onclick = () => editProfile(id);
         row.querySelector("[data-rm]").onclick = async () => { if (!await ask("Remove channel?", "Posts from it will no longer be copied.", "Remove", true)) return; try { await save(C.chans.filter(x => x.id !== id).map(x => ({id: x.id, name: x.name, on: x.on === 0 ? 0 : 1})), "Channel removed"); drawCh(); } catch (x) { toast(x.message, "bad"); } };
       });
       const idv = () => { const v = q("#a9ai").value.trim(); if (!/^-?\d{5,20}$/.test(v)){ toast("A channel id must be a number like -1001234567890", "bad"); return null; } if (C.chans.some(c => c.id === v)){ toast("This channel is already on the list", "bad"); return null; } return v; };
@@ -366,7 +419,7 @@ page("channels", "Signal channels", "c2", () => ({
       } catch (x) { toast(x.message, "bad"); }
     };
     (async () => {
-      try { const j = await call("admin/apitrade/cfg"); C = {chans: ((j.cfg && j.cfg.chans) || []).map(c => ({id: String(c.id), name: c.name || "", on: c.on === 0 || c.on === false ? 0 : 1})), pics: j.pics || {}, tg: !!j.tg}; sig = j.signals || []; drawCh(); drawSig(); }
+      try { const [j] = await Promise.all([call("admin/apitrade/cfg"), loadMeta()]); C = {chans: ((j.cfg && j.cfg.chans) || []).map(c => ({id: String(c.id), name: c.name || "", on: c.on === 0 || c.on === false ? 0 : 1})), pics: j.pics || {}, tg: !!j.tg}; sig = j.signals || []; drawCh(); drawSig(); }
       catch (e) { q("#a9c").innerHTML = empty(esc((e && e.message) || "Could not load")); q("#a9s").innerHTML = ""; }
     })();
   }
