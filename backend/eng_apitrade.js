@@ -862,4 +862,4 @@ async function nudge(env, ctx){
   for (const r of rows) try { await ctx.notify(db, r.id, "Copy signals on your own exchange", "Connect a Futures API key (no withdraw) and trades from the signal channels open for you automatically.", "info", "#/apitrade/connect"); } catch {}
   return rows.length;
 }
-export {takePost as _takePost, syncTrades as _syncTrades, nudge as _nudge};
+export {chStats as _chStats, takePost as _takePost, syncTrades as _syncTrades, nudge as _nudge};

@@ -5,7 +5,7 @@ import {Miniflare} from "miniflare";
 import fs from "node:fs";
 import {CTX, ROUTES_TEST} from "../backend/api.js";
 import {move, balances} from "../backend/wallet.js";
-import {cron, tpAlloc, entrySplit, resolveSl, retryDue, _takePost, _syncTrades, _nudge} from "../backend/eng_apitrade.js";
+import {_chStats, cron, tpAlloc, entrySplit, resolveSl, retryDue, _takePost, _syncTrades, _nudge} from "../backend/eng_apitrade.js";
 
 let pass = 0, fail = 0;
 const ok = (c, m) => { if (c) pass++; else { fail++; console.log("FAIL", m); } };
@@ -308,6 +308,85 @@ const so = await go("apitrade/state", {}, "u2");
 ok(so.on === 0 && Array.isArray(so.accounts) && so.accounts.length >= 1 && Array.isArray(so.exs), "OFF: own accounts still shown");
 ok(await fails(() => go("apitrade/connect", {ex: "binance", key: "k".repeat(40), secret: "s".repeat(40)}, "u2"), /turned off/), "OFF: connect blocked");
 await go("admin/apitrade/cfg", {set: {on: 1}}, "ad");
+
+/* ===== v9: channel profile + stats, per-channel copy, positions, history ===== */
+const CH2 = "-1005550001111";
+{
+  const c0 = (await go("admin/apitrade/cfg", {}, "ad")).cfg;
+  await go("admin/apitrade/cfg", {set: {chans: c0.chans.concat([{id: CH2, name: "Alpha"}])}}, "ad");
+  const m0 = await go("admin/apitrade/chmeta", {}, "ad");
+  ok(m0.meta[CH2].wr === 65 && m0.meta[CH2].roi30 === 21 && m0.meta[CH2].verified === true && m0.meta[CH2].lo === -1.5 && m0.meta[CH2].hi === 2.5 && m0.meta[CH2].realMin === 20 && /^Futures signals/.test(m0.meta[CH2].bio), "chmeta defaults");
+  ok(m0.stats[CH2].real === false && m0.stats[CH2].spark.length === 30, "chmeta read returns stats");
+  ok(await fails(() => go("admin/apitrade/chmeta", {}, "u2"), /Not allowed/), "chmeta admin only");
+  const m1 = await go("admin/apitrade/chmeta", {id: CH2, set: {name: "Alpha Pro", bio: "x".repeat(400), wr: 500, roi30: 30, lo: -1, hi: 1, realMin: 3, verified: false}}, "ad");
+  ok(m1.meta[CH2].wr === 100 && m1.meta[CH2].bio.length === 300 && m1.meta[CH2].roi30 === 30 && m1.meta[CH2].verified === false && m1.meta[CH2].realMin === 3, "chmeta save + clamp");
+  ok((await go("admin/apitrade/cfg", {}, "ad")).cfg.chans.find(x => x.id === CH2).name === "Alpha Pro", "chmeta name updates the channel");
+  ok(await fails(() => go("admin/apitrade/chmeta", {id: CH2, set: {lo: 5, hi: 1}}, "ad"), /low/), "chmeta lo > hi refused");
+  ok(await fails(() => go("admin/apitrade/chmeta", {id: "-1009990000000", set: {wr: 1}}, "ad"), /Unknown/), "chmeta unknown channel");
+  await go("admin/apitrade/chmeta", {id: CH2, set: {wr: 60, roi1: 1, roi7: 7, roi30: 30, lo: -1, hi: 1}}, "ad");
+
+  /* admin mode: numbers move day by day inside the range, same day = same numbers */
+  const meta = {bio: "", verified: true, wr: 60, roi1: 1, roi7: 7, roi30: 30, lo: -1, hi: 1, realMin: 3}, vals = new Set(); let inRange = true;
+  for (let i = 0; i < 12; i++){ const s = await _chStats(DB, CH2, meta, Date.now() + i * DAY); vals.add(s.roi30); if (s.roi30 < 29 - 0.01 || s.roi30 > 31 + 0.01 || s.wr < 59.4 || s.wr > 60.6 || s.roi1 < 0.79 || s.roi1 > 1.21 || s.roi7 < 6.39 || s.roi7 > 7.61) inRange = false; }
+  const sa = await _chStats(DB, CH2, meta, Date.now()), sb = await _chStats(DB, CH2, meta, Date.now());
+  ok(inRange && vals.size > 3, "admin-mode stats move within the range (" + vals.size + " distinct)");
+  ok(sa.roi30 === sb.roi30 && sa.spark.length === 30 && sa.spark[29] === sa.roi30 && sa.real === false, "stats deterministic, spark ends at roi30");
+
+  /* real mode: realMin closed copies in 30 days switch to real numbers (alloc = margin) */
+  await mk("v1", "user", 0);
+  const tn = Date.now(); let k = 0;
+  for (const pnl of [10, 10, -5]) await DB.prepare("INSERT INTO at_trade (id, uid, acct, ch, sym, side, st, cycle, pnl, v, t0, t) VALUES (?,?,?,?,?,?,1,0,?,?,?,?)").bind("rm" + (k++), "v1", "none", CH2, "ZZZUSDT", "long", Math.round(pnl * 1e6), JSON.stringify({alloc: 100}), tn - 3600e3, tn - 1800e3).run();
+  const sr = await _chStats(DB, CH2, meta, tn);
+  ok(sr.real === true && sr.n === 3 && near(sr.wr, 66.67, 0.01) && near(sr.roi30, 5, 0.01) && near(sr.roi7, 5, 0.01), "real mode switches on at realMin (" + JSON.stringify([sr.wr, sr.roi30, sr.real]) + ")");
+  ok((await go("apitrade/channels", {}, "v1")).chans.find(x => x.id === CH2).stats.real === true, "channels route shows real stats");
+  await DB.prepare("DELETE FROM at_trade WHERE uid = 'v1'").run();
+
+  /* follow on / off */
+  await mk("f1", "user", 0); await mk("f2", "user", 0);
+  const fa = (await go("apitrade/connect", {ex: "binance", key: "Q".repeat(64), secret: "R".repeat(64)}, "f1")).id;
+  const fb = (await go("apitrade/connect", {ex: "binance", key: "S".repeat(64), secret: "T".repeat(64)}, "f2")).id;
+  ok((await go("apitrade/state", {}, "f1")).accounts[0].bal.futures === 1000, "futures balance filled after connect");
+  ok(await fails(() => go("apitrade/follow", {ch: CH2, on: true, settings: {}}, "f1"), /amount/), "follow needs an amount");
+  ok(await fails(() => go("apitrade/follow", {ch: "-1002223334445", on: true, settings: {amt: 10}}, "f1"), /not available/), "follow unknown channel refused");
+  const f1 = await go("apitrade/follow", {ch: CH2, on: true, settings: {amt: 25, entry: "market", lev: 7, margin: "isolated", blk: ["doge"]}}, "f1");
+  ok(f1.follows[CH2].on === 1 && f1.follows[CH2].amt === 25 && f1.follows[CH2].sizeMode === "fixed" && f1.follows[CH2].size === 25 && f1.follows[CH2].lev === 7 && f1.follows[CH2].margin === "isolated", "follow saves the channel settings");
+  const stF = await go("apitrade/state", {}, "f1");
+  ok(stF.follows[CH2].amt === 25 && stF.chans.every(x => x.stats && x.bio !== undefined), "state returns follows + channel stats");
+  ok((await go("apitrade/channels", {}, "f1")).chans.find(x => x.id === CH2).following === true && (await go("apitrade/channels", {}, "f2")).chans.find(x => x.id === CH2).following === false, "channels shows following");
+  await go("apitrade/follow", {ch: CH, on: true, settings: {amt: 40, entry: "market"}}, "f2");
+  const off = await go("apitrade/follow", {ch: CH2, on: false}, "f1");
+  ok(off.follows[CH2].on === 0 && off.follows[CH2].amt === 25, "stop copying keeps the settings");
+  await go("apitrade/follow", {ch: CH2, on: true, settings: {amt: 25, entry: "market", lev: 7}}, "f1");
+
+  /* per-channel copy: only followed channels, with the channel's amount; owners / legacy users unchanged */
+  const LS = "#LINK/USDT LONG\nEntry: 15\nTarget 1: 16\nTarget 2: 17\nStop Loss: 14";
+  await _takePost(DB, env, CTX, CH2, 7001, LS);
+  const t1 = (await DB.prepare("SELECT v FROM at_trade WHERE acct = ? AND st = 0").bind(fa).all()).results.map(r => JSON.parse(r.v));
+  ok(t1.length === 1 && t1[0].mu === 25 && t1[0].lev === 7 && t1[0].ch === CH2, "follower copies the followed channel with its amount");
+  ok((await DB.prepare("SELECT COUNT(*) n FROM at_trade WHERE acct = ?").bind(fb).first()).n === 0, "user following another channel is skipped");
+  await go("apitrade/follow", {ch: CH2, on: false}, "f1");
+  await _takePost(DB, env, CTX, CH2, 7002, "#ADA/USDT LONG\nEntry: 0.5\nTarget 1: 0.55\nStop Loss: 0.45");
+  ok((await DB.prepare("SELECT COUNT(*) n FROM at_trade WHERE acct = ?").bind(fa).first()).n === 1, "stopped channel is not copied");
+  ok((await DB.prepare("SELECT COUNT(*) n FROM at_trade t JOIN at_acct a ON a.id = t.acct WHERE t.ch = ? AND a.owner = 1 AND json_extract(t.v, '$.msgid') = 7002").bind(CH2).first()).n >= 1, "owner accounts still copy via the legacy row");
+
+  /* positions: merged with copy rows, manual positions marked, errors per account */
+  env.AT_MOCK_POS = () => [{symbol: "LINK/USDT:USDT", side: "long", contracts: 10, entry: 15, mark: 15.5, pnl: 5, lev: 7, margin: 15, liq: 13}, {symbol: "DOGE/USDT:USDT", side: "short", contracts: 100, entry: 0.1, mark: 0.09, pnl: 1, lev: 5, margin: 2, liq: 0.12}];
+  const ps = await go("apitrade/positions", {}, "f1");
+  const pl = ps.positions.find(x => x.symbol === "LINK/USDT"), pd = ps.positions.find(x => x.symbol === "DOGE/USDT");
+  ok(ps.positions.length === 2 && pl.copy === true && pl.chId === CH2 && pl.chName === "Alpha Pro" && pl.sl === 14 && pl.tps.length === 2 && pl.t0 > 0 && near(pl.pnlPct, 33.33, 0.01) && pl.acct === fa && pl.exName === "Binance", "positions: copy row merged");
+  ok(pd.copy === false && pd.chName === "" && pd.side === "short" && near(pd.pnlPct, 50, 0.01), "positions: manual position has copy:false");
+  env.AT_MOCK_POS = () => { throw new Error("boom"); };
+  const pe = await go("apitrade/positions", {}, "f1");
+  ok(pe.positions.length === 0 && pe.errors.length === 1 && pe.errors[0].acct === fa && /boom/.test(pe.errors[0].error), "positions: per-account error");
+  delete env.AT_MOCK_POS;
+
+  /* history: pnl in $ and % over the margin */
+  env.AT_MOCK_SYNC = x => /LINK/.test(x.sym) ? {id: x.id, state: "closed", pnl: 3, exit: 16} : {id: x.id, state: "open"};
+  await _syncTrades(env, CTX); delete env.AT_MOCK_SYNC;
+  const hh = await go("apitrade/history", {}, "f1"), hi = hh.history[0];
+  ok(hi && hi.pnl === 3 && hi.margin === 25 && hi.pnlPct === 12 && hi.chName === "Alpha Pro" && hi.chId === CH2 && hi.exit === 16 && hi.side === "long" && hi.lev === 7 && hi.closed > 0 && typeof hi.why === "string" && hi.entry > 0, "history item has pnlPct, margin, channel");
+  ok(hh.stats.pnlPct7 === 12 && hh.stats.pnlPctAll === 12 && hh.stats.pnlAll === 3 && hh.stats.wins === 1, "history stats pnlPct7 / pnlPctAll");
+}
 
 console.log(`\nSummary: ${pass} passed, ${fail} failed (of ${pass + fail})`);
 process.exit(fail ? 1 : 0);
