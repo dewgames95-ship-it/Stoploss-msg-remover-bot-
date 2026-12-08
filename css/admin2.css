@@ -363,3 +363,9 @@ body.adm-mode [role="switch"]:not(.a4-sw){position:relative}
 .a2-sw i{display:block}
 html[data-theme="light"] .a2-f input,html[data-theme="light"] .a2-f textarea,html[data-theme="light"] .a2-f select{background:#F3F5F7;border:1px solid #D5D8DC}
 html[data-theme="light"] .a2-b:not(.pri):not(.dng){background:#EEF0F3;color:var(--text)}
+
+/* v9.2 polish (CSS only): calmer chips, roomier rows on phones */
+.a8-chips{display:flex;flex-wrap:wrap;gap:6px 8px;margin:8px 0 12px}
+@media (max-width:480px){
+  .a8-chips>*{font-size:11.5px}
+}

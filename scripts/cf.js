@@ -26,6 +26,22 @@ function setDbId(id){
   t = t.replace(/database_id = "[^"]*"/, `database_id = "${id}"`);
   fs.writeFileSync(TOML, t);
 }
+/* v9.2 media storage: Workers KV namespace (free, 1 GB) bound as MEDIA_KV */
+function mediaKv(){
+  log("Checking the media storage (Workers KV)");
+  const want = "novatrade-media";
+  let ns = null;
+  try { ns = json(wr(["kv", "namespace", "list"])).find(x => x.title === want || x.title.endsWith("-" + want)); } catch {}
+  if (!ns){
+    const out = wr(["kv", "namespace", "create", want]);
+    const m = out.match(/id\s*=\s*"([0-9a-f]{32})"/) || out.match(/"id":\s*"([0-9a-f]{32})"/);
+    if (!m) throw new Error("Could not read the new KV namespace id:\n" + out);
+    ns = {id: m[1]};
+  }
+  let t = fs.readFileSync(TOML, "utf8");
+  t = t.replace(/(binding = "MEDIA_KV"\s*\nid = ")[^"]*"/, `$1${ns.id}"`);
+  fs.writeFileSync(TOML, t);
+}
 function setName(n){
   let t = fs.readFileSync(TOML, "utf8");
   t = t.replace(/^name = "[^"]*"/m, `name = "${n}"`);
@@ -63,6 +79,7 @@ function setup(name){
     db = {uuid: m[1]};
   }
   setDbId(db.uuid);
+  try { mediaKv(); } catch (e){ console.log("Could not set up media storage (" + String(e.message).split("\n")[0] + "). Admin -> Media will say it is not set up."); }
   log("Creating tables");
   for (const f of fs.readdirSync(path.join(ROOT, "backend")).filter(x => /^schema.*\.sql$/.test(x)).sort()) wr(["d1", "execute", DB, "--remote", "--file", "backend/" + f], {inherit: true});
   if (fs.existsSync(DEF)){

@@ -8,7 +8,7 @@ const fs = require("fs"), path = require("path"), http = require("http");
 const ROOT = path.resolve(__dirname, ".."), DIR = path.join(ROOT, "i18n");
 const LANG_RE = /\[\s*"([a-zA-Z-]+)",\s*"[a-z]{2}",\s*"[^"]+",\s*"[^"]+"(?:,\s*"rtl")?\s*\]/g;
 const LANGS = [...fs.readFileSync(path.join(ROOT, "js/i18n.js"), "utf8").matchAll(LANG_RE)].map(m => m[1]).filter(c => c !== "en");
-const SKIP_FILES = new Set(["js/admin0.js", "js/admin2.js", "js/admin3.js", "js/admin4.js", "js/admin5.js", "js/admin6.js", "js/admin7.js", "js/admin8.js", "js/admin9.js", "js/admin10.js", "js/admload.js", "js/i18n.js", "js/landing.js", "js/config.js", "js/icons.js", "js/logos.js", "js/names.js"]);
+const SKIP_FILES = new Set(["js/admin0.js", "js/admin2.js", "js/admin3.js", "js/admin4.js", "js/admin5.js", "js/admin6.js", "js/admin7.js", "js/admin8.js", "js/admin9.js", "js/admin10.js", "js/admin11.js", "js/admload.js", "js/i18n.js", "js/landing.js", "js/config.js", "js/icons.js", "js/logos.js", "js/names.js"]);
 const NUM = /[-+]?\d[\d,]*(?:\.\d+)?/g;
 const norm = s => s.replace(/\s+/g, " ").trim();
 const read = f => JSON.parse(fs.readFileSync(f, "utf8"));

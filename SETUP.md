@@ -36,6 +36,7 @@ This one command:
 
 - creates the database (`novatrade-db`) and writes its id into `wrangler.toml`
 - creates the tables (`backend/schema.sql`)
+- creates the media storage (Workers KV `novatrade-media`, free, 1 GB, no card) and writes its id into `wrangler.toml`
 - loads the default admin settings (`backend/defaults.json`)
 - builds the site and deploys it
 
@@ -124,6 +125,21 @@ Every exchange call goes through a small VPS (one fixed IP that users whitelist)
 6. **Users** connect in the app: API Trade -> Exchange. Rules: Read + Futures ON, **Withdraw OFF** (a key with Withdraw ON is refused),
    the VPS IP in the key's IP whitelist, futures account in **One-way** mode. Profit share is taken from their app Funding wallet
    every 24 h (12 h grace when the wallet is low, then new copies pause until it is paid).
+
+## 5d. Media storage (Withdraw video, API Trade images)
+
+Admin -> **Media** uploads the Withdraw screen video (1-10 min) and the API Trade images, one per language.
+Files are stored in Workers KV (free plan, no card, about 1 GB total), created by `node scripts/cf.js setup`.
+Upload videos at 720p (a 10-minute 720p MP4 is about 60-120 MB) so many languages fit.
+Optional, for more space: turn on R2 in the Cloudflare dashboard (needs a billing address; 10 GB free), create a bucket and add to `wrangler.toml`:
+
+```
+[[r2_buckets]]
+binding = "MEDIA"
+bucket_name = "<your-bucket>"
+```
+
+When `MEDIA` is set, new uploads go to R2 instead of KV.
 
 ## 6. Your own domain (optional)
 

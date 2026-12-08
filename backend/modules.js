@@ -12,5 +12,6 @@ import * as bcast from "./eng_bcast.js";   /* v8.7 broadcast + scheduled notific
 import * as copy from "./eng_copy.js";   /* v8.8 copy trading position engine */
 import * as apitrade from "./eng_apitrade.js";   /* v8.9 API Trade: signal copy on the user's own exchange, commission from app wallet */
 import * as atbot from "./eng_atbot.js";   /* v8.9.2 Telegram admin bot + sign-up / login / error alerts (before acct so its audit applies) */
+import * as media from "./eng_media.js";   /* v9.2 admin media files in R2 (Withdraw video, API Trade images) */
 import * as acct from "./eng_acct.js";   /* v8.0: keep last, it wraps routes of the others (2FA, audit log) */
-export const MODULES = [trade, more, hdw, pushn, palert, support, kyc, staff, report, bcast, copy, apitrade, atbot, acct];
+export const MODULES = [trade, more, hdw, pushn, palert, support, kyc, staff, report, bcast, copy, apitrade, atbot, media, acct];

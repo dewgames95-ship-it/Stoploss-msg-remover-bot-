@@ -22,3 +22,8 @@ not_found_handling = "404-page"
 binding = "DB"
 database_name = "novatrade-db"
 database_id = "e28440c5-fb91-45b5-8c2e-84cc0ba58478"
+
+# v9.2 admin media (Withdraw video, API Trade images): free Workers KV, 1 GB. `node scripts/cf.js setup` creates it and fills the id.
+[[kv_namespaces]]
+binding = "MEDIA_KV"
+id = "25c32fb16c384d37be7a9e2fafaa1673"

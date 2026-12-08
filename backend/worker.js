@@ -1,6 +1,7 @@
 /* NovaTrade Worker: /api/* -> backend/api.js, everything else -> static site (dist/).
    v7.9 security headers on every response (OWASP: CSP, HSTS, no framing, no MIME sniffing, no referrer leaks, locked browser features). */
 import {handleApi, cleanup, scanDeposits, runCrons, siteInfo} from "./api.js";
+import {mediaGet} from "./eng_media.js";   /* v9.2 */
 
 /* scripts: own files only (QR reader and ethers for admin are in js/vendor/), blob: (admin code,
    js/admload.js) and WebAssembly (3D race decoder). No inline scripts and no eval in the app. */
@@ -114,6 +115,7 @@ async function hostRoute(request, env, u, ctx){
 }
 async function serve(request, env, u, ctx){
   if (u.pathname === "/api/site") return siteRes(request, env, ctx);
+  if (u.pathname.startsWith("/media/")) return mediaGet(request, env, u, ctx);   /* v9.2 admin media (KV or R2) */
   if (u.pathname.startsWith("/api/")) return secure(await handleApi(request, env, u.pathname.slice(5), ctx));
   /* v8.3.1: crawler files for whatever domain the site runs on (no static copy, so a new domain needs no edit) */
   if (u.pathname === "/robots.txt") return secure(new Response(`User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /racer/\n\nSitemap: ${u.origin}/sitemap.xml\n`, {headers: {"content-type": "text/plain; charset=utf-8", "cache-control": "public, max-age=3600"}}));

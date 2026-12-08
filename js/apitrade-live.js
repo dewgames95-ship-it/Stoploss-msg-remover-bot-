@@ -417,9 +417,11 @@ function lockBanner(){
 const offNote2 = () => isOn() ? "" : `<div class="al-off" role="status"><b>API Trade is turned off right now.</b><span>You can see channels and your trades. Connecting a new exchange opens when the admin turns it on.</span></div>`;
 function summary(){
   const a = accts(); if (!a.length) return "";
-  const seen = [...new Set(a.map(x => x.ex))], pnlU = (D.pos || []).reduce((x, p) => x + num(p.pnl), 0), st = (D.hist && D.hist.stats) || {};
-  return `<div class="al-sumc"><div class="al-logos"><span class="st">${seen.slice(0, 5).map(x => exLogo(x, 26)).join("")}</span><span class="t">${esc(seen.map(x => exOf(x).name).join(" · "))}</span></div>
-    <div class="al-3"><div><span>Futures (USDT)</span><b class="num">${usd(totalFut())}</b></div><div><span>Unrealized PnL</span><b class="num ${cls(pnlU)}">${D.pos ? sgn(pnlU) : "--"}</b></div><div><span>Today's PnL</span><b class="num ${cls(st.pnl24)}">${D.hist ? sgn(st.pnl24) : "--"}</b></div></div></div>`;
+  const seen = [...new Set(a.map(x => x.ex))], pnlU = (D.pos || []).reduce((x, p) => x + num(p.pnl), 0), st = (D.hist && D.hist.stats) || {}, h = !!D.hist;
+  const rz = (l, v) => `<div><span>${l}</span><b class="num ${h ? cls(v) : ""}">${h ? sgn(v) : "--"}</b></div>`;
+  return `<div class="al-sumc"><div class="al-logos"><span class="st">${seen.slice(0, 5).map(x => exLogo(x, 24)).join("")}</span><span class="t">${esc(seen.map(x => exOf(x).name).join(" · "))}</span></div>
+    <div class="al-s2"><div><span>Futures (USDT)</span><b class="num">${usd(totalFut())}</b></div><div><span>Unrealized PnL</span><b class="num ${D.pos ? cls(pnlU) : ""}">${D.pos ? sgn(pnlU) : "--"}</b></div></div>
+    <div class="al-rzh">Realized PnL</div><div class="al-3 al-rz">${rz("Today", st.pnl24)}${rz("7 days", st.pnl7)}${rz("All time", st.pnlAll)}</div></div>`;
 }
 const PROD_TABS = `<div class="tabs pd-strip at-strip"><a class="tab" href="#/futures/BTCUSDT">USDⓈ-M</a><a class="tab" href="#/spot/BTCUSDT">Spot</a><a class="tab" href="#/trade/BTCUSDT">Up / Down</a><a class="tab tab-hot" href="#/predict">Prediction</a><a class="tab tab-hot" href="#/racer">Money Game</a><a class="tab" href="#/options">Options</a><a class="tab" href="#/copy">AI Copy Trading</a><button type="button" class="tab on">API Trade</button></div>`;
 const subTabs = on => { const n = D.pos ? D.pos.length : ((ST && ST.open) || []).length;
@@ -465,11 +467,14 @@ function detailBody(id){
 const tpTxt = p => { const t = p.tps || []; return t.length ? tpv(t[0]) + (t.length > 1 ? " +" + (t.length - 1) : "") : "--"; };
 function posCard(p){
   const L = isLong(p.side), name = String(p.symbol || "").replace(/([\/:]?USDT?)+$/, "").replace(/[\/:]+$/, "") || "?", pnl = num(p.pnl), pp = p.pnlPct != null ? p.pnlPct : p.pnl;
-  const cell = (ico, cl, lb, v) => `<div>${`<span>${gi(ico, cl)}${lb}</span>`}<b class="num">${v}</b></div>`;
-  return `<div class="px-lc ax-lc al-pc"><div class="h">${exLogo(p.ex, 36)}<div class="grow" style="min-width:0"><div class="nm"><span class="ellipsis">${esc(String(p.symbol || ""))}</span></div><div class="al-px"><span class="px-tag ${L ? "up" : "dn"}">${L ? "LONG" : "SHORT"}</span>${num(p.lev) ? `<span class="px-tag">${num(p.lev)}x</span>` : ""}${p.tpHit ? `<span class="al-tp">TP hit</span>` : ""}<span class="num">${esc(px(p.qty))} ${esc(name)}</span></div></div>
-    <div class="r"><b class="num ${cls(pnl)}">${sgn(pnl)}</b><span class="num ${cls(pp)}">${pc(pp)}</span></div></div>
-    <div class="al-g3">${cell("entry", "", "Entry", esc(px(p.entry)))}${cell("mark", "", "Mark", esc(px(p.mark)))}${cell("liq", "wn", "Liq.", esc(px(p.liq)))}${cell("wallet", "", "Margin", usd(p.margin))}${cell("tp", "up", "TP", esc(tpTxt(p)))}${cell("sl", "dn", "SL", esc(px(p.sl)))}</div>
-    <div class="al-ft"><span>${p.copy ? `${chPic(chanOf(p.chId) || {name: p.chName, pic: (chanOf(p.chId) || {}).pic}, 18)}<em>${esc(p.chName || "Channel")}</em>` : `<em>Manual</em>`}</span><span>${esc(ago(p.t0))}</span></div></div>`;
+  const sym = String(p.symbol || "").replace(":USDT", "").replace("/", ""), size = num(p.qty) * (num(p.mark) || num(p.entry));
+  const cell = (l, v, c = "") => `<div><span>${l}</span><b class="num ${c}">${v}</b></div>`;
+  const tps = (p.tps || []).map(tpv), hasTs = tps.length || num(p.sl);
+  return `<div class="fxr al-fxr"><div class="pc al-fp"><div class="pc-h">${exLogo(p.ex, 20)}<span class="side-b ${L ? "l" : "s"}">${L ? "L" : "S"}</span><span class="sym">${esc(sym)}</span><span class="perp">Perp</span>${num(p.lev) ? `<span class="perp">${num(p.lev)}x</span>` : ""}${p.tpHit ? `<span class="al-tp">TP hit</span>` : ""}</div>
+    <div class="pc-big"><div><span>Unrealized PNL (USDT)</span><b class="num ${cls(pnl)}">${sgn(pnl)}</b></div><div style="text-align:right"><span style="justify-content:flex-end">ROI</span><b class="num ${cls(pp)}">${pc(pp)}</b></div></div>
+    <div class="pc-g">${cell("Size (USDT)", usd(size))}${cell("Margin (USDT)", usd(p.margin))}${cell("Qty (" + esc(name) + ")", esc(px(p.qty)))}${cell("Entry Price", esc(px(p.entry)))}${cell("Mark Price", esc(px(p.mark)))}${cell("Liq. Price", esc(px(p.liq)), "liq")}</div>
+    ${hasTs ? `<div class="pc-tp"><span>TP/SL</span><b class="num"><em class="up">${esc(tpTxt(p))}</em><i>/</i><em class="down">${esc(px(p.sl))}</em></b></div>` : ""}
+    <div class="al-ft"><span>${p.copy ? `${chPic(chanOf(p.chId) || {name: p.chName, pic: (chanOf(p.chId) || {}).pic}, 18)}<em>${esc(p.chName || "Channel")}</em>` : `<em>Manual</em>`}</span><span>${esc(ago(p.t0))}</span></div></div></div>`;
 }
 function posBody(){
   if (!accts().length) return connectCard();
@@ -481,9 +486,11 @@ function posBody(){
 /* ---------- history ---------- */
 function histCard(t){
   const p = num(t.pnl != null ? t.pnl : t.profit), L = isLong(t.side), ch = t.chId ? chanOf(t.chId) : null;
-  return `<div class="px-lc ax-lc al-hc"><div class="h"><div class="grow" style="min-width:0"><div class="nm"><span class="ellipsis">${esc(String(t.symbol || t.sym || ""))}</span></div><div class="al-px" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:4px"><span class="px-tag ${L ? "up" : "dn"}">${L ? "LONG" : "SHORT"}</span>${num(t.lev) ? `<span class="px-tag">${num(t.lev)}x</span>` : ""}${t.why ? `<span class="px-tag br">${esc(String(t.why))}</span>` : ""}</div></div><div class="r"><b class="num ${cls(p)}">${sgn(p)}</b><span class="num ${cls(p)}">${pc(t.pnlPct)}</span></div></div>
-    <div class="al-ex2">${gi("entry")}<span>${esc(px(t.entry))}</span>${gi("arrow", "", 14)}<span>${esc(px(t.exit))}</span></div>
-    <div class="al-ft"><span>${t.chName ? `${chPic(ch || {name: t.chName}, 18)}<em>${esc(t.chName)}</em>` : `<em>Manual</em>`}</span><span>${esc(when(t.closed || t.t))}</span></div></div>`;
+  const sym = String(t.symbol || t.sym || "").replace(":USDT", "").replace("/", ""), roi = t.pnlPct != null ? t.pnlPct : (num(t.margin) ? p / num(t.margin) * 100 : null);
+  const cell = (l, v, c = "") => `<div><span>${l}</span><b class="num ${c}">${v}</b></div>`;
+  return `<div class="fxr al-fxr"><div class="pc al-fp al-hc"><div class="pc-h">${t.ex ? exLogo(t.ex, 20) : ""}<span class="side-b ${L ? "l" : "s"}">${L ? "L" : "S"}</span><span class="sym">${esc(sym)}</span><span class="perp">Perp</span>${num(t.lev) ? `<span class="perp">${num(t.lev)}x</span>` : ""}<span class="grow"></span><span class="label" style="font-size:12.5px">${t.why ? esc(String(t.why)) : "Closed"}</span></div>
+    <div class="ph-g fx-hg">${cell("Realized PNL (USDT)", sgn(p), cls(p))}${cell("ROI", roi != null ? pc(roi) : "--", roi != null ? cls(roi) : "")}${cell("Margin (USDT)", t.margin != null ? usd(t.margin) : "--")}${cell("Avg. Entry Price", esc(px(t.entry)))}${cell("Avg. Close Price", esc(px(t.exit)))}</div>
+    <div class="al-ft"><span>${t.chName ? `${chPic(ch || {name: t.chName}, 18)}<em>${esc(t.chName)}</em>` : `<em>Manual</em>`}</span><span>${esc(when(t.closed || t.t))}</span></div></div></div>`;
 }
 function histBody(){
   if (!accts().length) return connectCard();
@@ -512,8 +519,9 @@ function connBody(){
   const gh = s.graceUntil ? Math.max(0, Math.ceil((s.graceUntil - Date.now()) / 3600e3)) : 0;
   const comm = `<div class="at-card al-comm"><span>${ic("info", 16)}</span><span>Profit share ${num(s.comm)}%</span><b class="num">$${usd(s.pendingUsd != null ? s.pendingUsd : s.pending != null && typeof s.pending !== "object" ? s.pending : 0)} pending</b></div>`
     + (gh && !s.onHold ? `<div class="al-pause" style="margin-top:8px"><span>Your Funding wallet is too low for the profit share. Add USDT within ${gh}h or new copies pause.</span><button type="button" class="at-btn primary sm" data-dep>Deposit</button></div>` : "");
-  return `<div class="al-live"><i></i><span>Live: trades run on your own connected exchange account.</span></div>${list.length ? `<div class="al-stack ${list.length > 1 ? "two" : ""}">${list.map(acctCard).join("")}</div>${comm}<div class="al-row" style="margin-top:12px"><button type="button" class="at-btn primary" data-add>Add exchange</button></div>` : connectCard()}
-    <p class="at-fine">Your API key is encrypted and stored on our server. We never ask for Withdraw permission.</p>`;
+  const NM = window.NTMedia, top = NM && NM.imgsHtml ? (NM.imgsHtml(NM.pick("atImgs")) || "") : "", bot = NM && NM.imgHtml ? (NM.imgHtml(NM.pick("atConn")) || "") : "";
+  return `${top ? `<div class="al-media">${top}</div>` : ""}<div class="al-live"><i></i><span>Live: trades run on your own connected exchange account.</span></div>${list.length ? `<div class="al-stack ${list.length > 1 ? "two" : ""}">${list.map(acctCard).join("")}</div>${comm}<div class="al-row" style="margin-top:12px"><button type="button" class="at-btn primary" data-add>Add exchange</button></div>` : connectCard()}
+    <p class="at-fine">Your API key is encrypted and stored on our server. We never ask for Withdraw permission.</p>${bot ? `<div class="al-media">${bot}</div>` : ""}`;
 }
 
 /* ---------- copy sheet (per channel) ---------- */
@@ -613,8 +621,8 @@ function screen(tab, arg){
       root = view.querySelector(".al-root") || view; cur = {draw}; root.onclick = onClick;
       root.onkeydown = e => { if (e.key === "Enter" && e.target.matches && e.target.matches("[data-go]")) location.hash = e.target.dataset.go; };
       if (!loggedIn()){ ST = null; D.ch = D.pos = D.hist = null; draw(); return; }
-      draw();
-      load(true).then(s => { failed = !s; draw(); if (s){ if (tab === "" || tab === "ch") fetchCh(); if (accts().length){ if (tab !== "ch") fetchPos(); if (tab === "history" || tab === "") fetchHist(); } } });
+      draw(); if (window.NTMedia && NTMedia.onChange) try { NTMedia.onChange(() => { if (root && root.isConnected && tab === "connect") draw(); }); } catch {}
+      load(true).then(s => { failed = !s; draw(); if (s){ if (tab === "" || tab === "ch") fetchCh(); if (accts().length){ if (tab !== "ch"){ fetchPos(); fetchHist(); } } } });
       if (tab === "" || tab === "ch") fetchCh();
       timers.push(setInterval(() => { if (document.hidden || !root || !root.isConnected) return; if (tab === "positions" && ST && accts().length) fetchPos(); }, 10000));
       timers.push(setInterval(() => { if (document.hidden || !root || !root.isConnected) return; if ((tab === "" || tab === "ch") && ST) fetchCh(); }, 30000));

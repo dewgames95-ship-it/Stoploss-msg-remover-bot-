@@ -255,3 +255,36 @@ a.at-card{display:flex;text-decoration:none}
 /* v7.6.5 product tab strip (replaces the back header on the API Trade root screens) */
 .at-strip{gap:20px;margin:0 -16px 8px;padding:4px 16px 0;border:0}
 .at-strip .tab{font-size:17px!important}
+
+/* ===== v9.2 polish: Futures-style position/history cards, PnL summary, Exchange media ===== */
+.al-root .al-fxr{display:block!important;grid-template-columns:none!important;margin:0;padding:0}
+.al-root .al-fxr .pc{margin:0!important;padding:14px 14px 12px}
+.al-root .al-fp .pc-h{gap:6px;align-items:center}
+.al-root .al-fp .pc-h .al-i,.al-root .al-fp .pc-h .al-lg{flex:none}
+.al-root .al-fp .pc-h .al-tp{margin-inline-start:auto}
+.al-root .al-fp .pc-big{align-items:flex-end;margin-bottom:10px}
+.al-root .al-fp .pc-big span{text-decoration:none;color:var(--muted);font-size:11.5px}
+.al-root .al-fp .pc-g span{text-decoration:none}
+.al-root .al-fp .pc-g>div:nth-child(3n+2),.al-root .al-fp .ph-g>div:nth-child(3n+2){text-align:center}
+.al-root .al-fp .pc-g>div:nth-child(3n+1),.al-root .al-fp .ph-g>div:nth-child(3n+1){text-align:left}
+.al-root .al-fp .pc-g>div:nth-child(3n),.al-root .al-fp .ph-g>div:nth-child(3n){text-align:right}
+.al-root .al-fp .pc-g b.liq{color:var(--down)}
+.al-root .al-fp .pc-tp{display:flex;justify-content:space-between;align-items:center;margin:10px 0 0;font-size:12.5px;color:var(--muted)}
+.al-root .al-fp .pc-tp b{font-weight:600;font-size:13px}.al-root .al-fp .pc-tp em{font-style:normal}.al-root .al-fp .pc-tp i{font-style:normal;margin:0 5px;color:var(--muted)}
+.al-root .al-fp .al-ft{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:12px;padding-top:10px;border-top:1px solid var(--line);font-size:12px;color:var(--muted)}
+.al-root .al-fp .al-ft>span{display:inline-flex;align-items:center;gap:6px;min-width:0}
+.al-root .al-fp .al-ft em{font-style:normal;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.al-root .al-hc .ph-g{padding-top:2px}
+/* summary: unrealized + realized */
+.al-root .al-sumc{gap:12px}
+.al-root .al-s2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.al-root .al-s2>div{min-width:0}.al-root .al-s2 span{display:block;font-size:11.5px;color:var(--muted)}
+.al-root .al-s2 b{display:block;margin-top:2px;font-size:19px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.al-root .al-rzh{font-size:11.5px;font-weight:600;color:var(--muted);padding-top:10px;border-top:1px solid var(--line);margin-bottom:-4px}
+.al-root .al-rz b{font-size:14px}
+/* Exchange tab media */
+.al-root .al-media{margin:12px 0}
+.al-root .al-media img{max-width:100%}
+/* tidy */
+.al-root .at-sub{margin-bottom:2px}
+.al-root .al-stack{gap:10px}

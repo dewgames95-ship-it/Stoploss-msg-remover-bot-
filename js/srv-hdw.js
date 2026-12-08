@@ -180,7 +180,8 @@ const easyFp = v => /^(\d)\1{5}$/.test(v) || "01234567890".includes(v) || "09876
 const fpField = (id, ph) => `<input class="pm-in wd-fp" id="${id}" type="password" inputmode="numeric" maxlength="6" pattern="[0-9]*" autocomplete="off" placeholder="${esc(ph)}" aria-label="${esc(ph)}">`;
 function rWithdraw(params){
   const c = String((params && params[0]) || "").toUpperCase();
-  return c ? rChainPage(c) : rPickPage();
+  const pg = c ? rChainPage(c) : rPickPage();
+  return window.NTMedia ? NTMedia.wrapPage(pg) : pg;   /* v9.2 admin Withdraw video (nothing set = unchanged) */
 }
 function rPickPage(){
   let q = "", hide0 = false, j = null;

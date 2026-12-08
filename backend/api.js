@@ -18,6 +18,7 @@ import {MODULES} from "./modules.js";
 import {alert as pushAlert} from "./pushn.js";
 import {staffEnsure, loadPerms, parsePerms, isMember, gate as staffGate, seesUsers, recKinds, canRec, canCfg, canField, canEditAccounts, maskPull, maskDeep} from "./eng_staff.js";   /* v8.7 team members */
 import {gcfg} from "./eng_more.js";
+import {mediaPart, MediaErr} from "./eng_media.js";
 import ADMIN_CODE from "./admin.gen.js";   /* built by scripts/build.js (npm run build) */
 export {scanDeposits};
 export const ROUTES_TEST = () => R;   /* tests only (tests/money.test.mjs) */
@@ -39,7 +40,7 @@ export async function siteInfo(env){
   return {brand: {name, logo}, social, reviews: reviews.length ? reviews : null};
 }
 
-const CFG_PUBLIC = new Set(["nt_admin", "nt_brand", "nt_banners", "nt_adm_fin", "nt_adm_rw", "nt_adm_ref"]);
+const CFG_PUBLIC = new Set(["nt_admin", "nt_brand", "nt_banners", "nt_adm_fin", "nt_adm_rw", "nt_adm_ref", "nt_media"]);   /* v9.2 nt_media: Admin -> Media (per-language video / images) */
 const CFG_ADMIN = new Set(["nt_adm_notes", "nt_adm_feedL", "nt_adm_seen"]);
 const REC_KEYS = new Set(["nt_adm_feed", "nt_kyc_req", "nt_adm_msgq", "nt_adm_inbox"]);
 const PROTECTED = new Set(["id", "email", "role", "pass", "passHash", "createdAt", "created", "updated", "staff", "owner"]);
@@ -497,6 +498,11 @@ export async function handleApi(request, env, path, ectx){
   const fn = R[path]; if (!fn) return J({error: "Not found"}, 404);
   /* same-origin only: browsers send Origin on POST */
   const o = request.headers.get("origin"); if (o){ let h = ""; try { h = new URL(o).host; } catch {} if (h !== new URL(request.url).host) return J({error: "Forbidden"}, 403); }
+  /* v9.2 raw media part upload (binary body, up to 20 MB): only the admin owner, never a team member */
+  if (path === "admin/media/part"){
+    try { setPep(env); const me = await auth(env.DB, request); if (me.role !== "admin" || me.staff) throw new E("Not allowed", 403); await limit(env.DB, "mpart:" + me.id, 400, 3600e3); return J(await mediaPart(request, env, me)); }
+    catch (e) { if (e instanceof E || e instanceof MediaErr) return J({error: e.message}, e.s || 400); return J({error: "Upload failed. Please try again."}, 500); }
+  }
   try {
     const len = +(request.headers.get("content-length") || 0); if (len > 4_000_000) throw new E("Request too large", 413);
     /* v7.9: the real body size is checked too (a missing or false content-length cannot get a bigger body through) */

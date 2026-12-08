@@ -309,7 +309,7 @@ function chainPage(coin){
     this.unmount = () => { off(); document.body.classList.remove("no-nav"); };
   }};
 }
-Pages.withdraw = (params) => { const c = String((params && params[0]) || "").toUpperCase(); return c ? chainPage(WD_COINS.includes(c) ? c : "USDT") : pickPage(); };
+Pages.withdraw = (params) => { const c = String((params && params[0]) || "").toUpperCase(), pg = c ? chainPage(WD_COINS.includes(c) ? c : "USDT") : pickPage(); return window.NTMedia ? NTMedia.wrapPage(pg) : pg; };   /* v9.2 admin Withdraw video */
 
 /* ---------- PnL Analysis: joined date, volume per product, fees, exchange comparison ---------- */
 const RATES = {Binance:{fut:0.0005, spot:0.001}, Bybit:{fut:0.00055, spot:0.001}, OKX:{fut:0.0005, spot:0.001}};
