@@ -61,7 +61,7 @@ async function whoHtml(env, title, u, g, extra){
 /* ---------------- bot commands ---------------- */
 const MENU = {inline_keyboard: [
   [{text: "📊 Stats", callback_data: "c:stats"}, {text: "🆕 Sign-ups", callback_data: "c:signups"}, {text: "🔐 Logins", callback_data: "c:logins"}],
-  [{text: "📈 Trades", callback_data: "c:trades"}, {text: "🏦 My accounts", callback_data: "c:accounts"}, {text: "📣 Channels", callback_data: "c:channels"}],
+  [{text: "📈 Trades", callback_data: "c:trades"}, {text: "🏦 Accounts", callback_data: "c:accounts"}, {text: "📣 Channels", callback_data: "c:channels"}],
   [{text: "🐞 Errors", callback_data: "c:errors"}, {text: "💰 Due", callback_data: "c:due"}, {text: "⚙️ On / Off", callback_data: "c:onoff"}],
   [{text: "📅 Last 7 days", callback_data: "c:weekly"}]]};
 
