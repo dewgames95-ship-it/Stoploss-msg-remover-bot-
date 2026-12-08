@@ -70,7 +70,7 @@ const copyNow = () => cstate().active.reduce((a, c) => a + c.amt * (1 + copyPct(
 Pages.assets = (params) => {
   let tab = params[0] || "overview"; if (tab === "binary") tab = "spot"; if (tab === "funding") tab = "fund"; if (tab === "copying") tab = "copy"; if (tab === "predict" || tab === "prediction") tab = "pred"; if (tab === "games" || tab === "racer" || tab === "moneygame") tab = "game";
   let view = "crypto", q = "", showQ = false, sortBy = "value";
-  const TABS = [["overview","Overview"],["fund","Funding"],["spot","Spot"],["futures","Futures"],["copy","Copy"],["earn","Earn"],["pred","Prediction"],["game","Money Game"],["cfd","CFD"]];
+  const TABS = [["overview","Overview"],["fund","Funding"],["spot","Spot"],["futures","Futures"],["copy","Copy"],["earn","VIP Plans"],["pred","Prediction"],["game","Money Game"],["cfd","CFD"]];
   const html = `<div class="px-page px-as"><div class="px-tabs" id="atabs">${TABS.map(([k,n]) => `<button data-at="${k}" class="${tab===k?"on":""}">${n}</button>`).join("")}</div><div id="ab"></div></div>`;
   function totals(){
     const s = S(), bin = s.positions.reduce((a,p) => a + p.amount, 0), fm = s.fut.positions.reduce((a,p) => a + p.margin, 0) + s.fut.orders.reduce((a,o) => a + o.margin + o.fee, 0);
@@ -180,7 +180,7 @@ Pages.assets = (params) => {
     let body = "";
     if (PI){ body = UI.assetsProd(tab, H); }
     else if (tab === "overview" && view === "account"){
-      const wb = store.wb, parts = [["Funding","fund",wb("funding"),"#2E6BFF"],["Spot","spot",wb("spot") + t.hv,"#7FA6FF"],["Futures","futures",Math.max(0,t.fut) + wb("futures"),"#5B6575"],["Up / Down / Options","spot",t.bin,"#8A94A6"],["Copy Trading","copy",t.cv,"#A8B3C4"],["Earn","earn",t.vault + wb("earn"),"#D3D9E2"],["Money Game","games",wb("games"),"#6E7B93"],["Prediction","predict",wb("predict"),"#B9C2D3"]], sum = parts.reduce((a,p) => a + p[2], 0) || 1;
+      const wb = store.wb, parts = [["Funding","fund",wb("funding"),"#2E6BFF"],["Spot","spot",wb("spot") + t.hv,"#7FA6FF"],["Futures","futures",Math.max(0,t.fut) + wb("futures"),"#5B6575"],["Up / Down / Options","spot",t.bin,"#8A94A6"],["Copy Trading","copy",t.cv,"#A8B3C4"],["VIP Plans","earn",t.vault + wb("earn"),"#D3D9E2"],["Money Game","games",wb("games"),"#6E7B93"],["Prediction","predict",wb("predict"),"#B9C2D3"]], sum = parts.reduce((a,p) => a + p[2], 0) || 1;
       body = CHIPS() + `<div class="px-alloc">${parts.filter(p => p[2] > 0).map(p => `<i style="flex:${p[2]/sum};background:${p[3]}"></i>`).join("")}</div>
         ${parts.map(([n,k,v,c]) => `<button class="px-acc" data-go="${k}"><i style="background:${c}"></i><div class="grow"><b>${n}</b><span class="px-mut">${hide ? "**" : (v/sum*100).toFixed(1) + "% of total"}</span></div><div class="r"><b class="num">${H(money(v))}</b><span class="px-mut">USDT</span></div><span class="ch">${ic("chev",14)}</span></button>`).join("")}`;
     } else {

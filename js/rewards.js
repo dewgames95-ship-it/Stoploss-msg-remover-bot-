@@ -161,7 +161,7 @@ function payComm(){
 
 /* ---------------- Trading bonus ---------------- */
 const BW = ["futures", "predict", "games"];   /* v8.7 Up / Down, Options and CFD use the Futures wallet */
-const WN = {spot:"Spot", funding:"Funding", futures:"Futures", binary:"Up / Down", options:"Options", earn:"Earn", games:"Money Game", predict:"Prediction", cfd:"CFD Trade"};
+const WN = {spot:"Spot", funding:"Funding", futures:"Futures", binary:"Up / Down", options:"Options", earn:"VIP Plans", games:"Money Game", predict:"Prediction", cfd:"CFD Trade"};
 const EXT = /^(admin|reward|bonus|checkin|deposit|deposit-approved|withdraw|refund|bot|earn|vault|dust|convert|transfer|referral)$/;
 function BS(){ const s = S(); if (!s.bonus || typeof s.bonus !== "object") s.bonus = {w:{}, log:[]}; if (!s.bonus.w || typeof s.bonus.w !== "object") s.bonus.w = {}; if (!Array.isArray(s.bonus.log)) s.bonus.log = []; return s.bonus; }
 const bEntry = k => { k = store.canon(k); const s = S(), w = s && s.bonus && s.bonus.w; return w && w[k] ? w[k] : null; };

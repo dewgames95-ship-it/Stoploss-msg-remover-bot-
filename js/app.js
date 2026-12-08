@@ -137,7 +137,7 @@ window.App = {route, setTheme, guardNav};
 /* v7.1: one trade tab strip everywhere (USDⓈ-M / Spot / Binary / CFD Trade / Prediction / Money Game / Copy ✓ / Options / API Trade).
    Pages keep their own strip markup; this rebuilds it in the canonical order whenever one appears in the view. */
 (function(){
-  const TABS = [["futures","USDⓈ-M"],["spot","Spot"],["trade","Up / Down"],["cfd","CFD Trade"],["predict","Prediction",1],["racer","Money Game",1],["copy","AI Copy Trading",0,1],["options","Options"],["apitrade","API Trade"]];
+  const TABS = [["futures","USDⓈ-M"],["spot","Spot"],["trade","Up / Down"],["predict","Prediction",1],["racer","Money Game",1],["copy","AI Copy Trading",0,1],["options","Options"],["cfd","CFD Trade"],["apitrade","API Trade"]];
   const MAIN = ["futures","spot","trade","cfd","predict"];
   const ICON = {futures:"layers", spot:"chart", trade:"clock", cfd:"candle", predict:"predict", racer:"car", copy:"users", options:"target", apitrade:"zap"};
   const hrefOf = (k, sym) => k === "futures" || k === "spot" || k === "trade" ? `#/${k}/${sym}` : `#/${k}`;
