@@ -227,6 +227,7 @@ await mk("u8", "user", 0);
   ok(await fails(() => go("admin/airoi/save", {lid: "p_grok", vals: {p: 1, l: 2, lc: 0}}, "u1"), /Not allowed/), "daily ROI save refused for users");
   ok(await fails(() => go("admin/airoi/save", {lid: "p_grok", vals: {p: 1, l: 2, lc: 150}}, "ra"), /between/), "daily ROI range check");
   ok(await fails(() => go("admin/airoi/save", {lid: "p_grok", vals: {p: 1, l: 2}}, "ra"), /between/), "daily ROI all fields needed");
+  const OPP = [];
   const runDay = async (vals, day) => {
     await DB.prepare("DELETE FROM cl_pos").run(); await DB.prepare("DELETE FROM cp_pos").run();
     for (const [s, p] of [["BTCUSDT", 100], ["ETHUSDT", 50], ["SOLUSDT", 20], ["BNBUSDT", 30], ["XRPUSDT", 1]]) await setPx(s, p);
@@ -239,7 +240,7 @@ await mk("u8", "user", 0);
     const rows = (await DB.prepare("SELECT * FROM cl_pos WHERE lid = 'p_grok'").all()).results;
     const sum = rows.reduce((a, x) => a + x.ret * x.frac * 100, 0);
     ok(rows.length >= 3 && rows.every(x => x.st === 1 && x.fx > 0 && Math.abs(x.exit - x.fx) < 1e-9), "fixed trades close at their planned exit " + JSON.stringify(rows.map(x => [x.st, x.fx, x.exit])).slice(0, 300));
-    ok(rows.some(x => x.ret > 0) && rows.some(x => x.ret < 0), "some trades the other way (natural win rate)");
+    OPP.push(rows.some(x => x.ret > 0) && rows.some(x => x.ret < 0));   /* v9.3: seeds now carry a random server secret, so check across both days below */
     const a = (await go("copy/state", {}, "dr" + day)).active.find(c => c.id === cid);
     ok(a && a.closed.length > 0 && a.closed.every(c => rows.some(x => Math.abs(x.exit - c.exit) < 1e-9)), "copier history uses the same planned prices");
     return {sum, a};
@@ -249,6 +250,7 @@ await mk("u8", "user", 0);
   ok(w.a.pct > 0, "copier profit on a profit day " + w.a.pct);
   const L = await runDay({p: 1, l: 0.8, lc: 100}, 4); ok(L.sum < -0.4 && L.sum > -1.3, "loss day ends near -0.8%: " + L.sum.toFixed(3));
   ok(L.a.pct < 0, "copier loss on a loss day " + L.a.pct);
+  ok(OPP.some(Boolean), "some trades the other way (natural win rate)");
   /* mark: entry at open, planned exit at the end */
   const {fxMark} = await import("../backend/eng_copy.js"), o = {pid: "x", entry: 100, fx: 101, lev: 10, t: 0, maxT: 6e5};
   ok(near(fxMark(o, 0), 100, 1e-6) && near(fxMark(o, 6e5), 101, 1e-6) && Math.abs(fxMark(o, 3e5) - 100.5) <= .63, "simulated mark goes from entry to planned exit");
