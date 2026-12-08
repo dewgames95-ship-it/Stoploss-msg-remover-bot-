@@ -20,7 +20,7 @@ const LANGS = () => { const l = (window.I18N && I18N.LANGS) || []; const a = l.m
 const CAP = 200;
 const read = () => { try { const v = JSON.parse(localStorage.getItem(KEY)); if (v && typeof v === "object") return v; } catch {} return {}; };
 const write = v => { v.t = Date.now(); try { localStorage.setItem(KEY, JSON.stringify(v)); return true; } catch { return false; } };
-const imgs = (M, l) => Array.isArray((M.atImgs || {})[l]) ? M.atImgs[l] : [];
+const imgs = (M, l) => Array.isArray((M.atImgs || {})[l]) ? M.atImgs[l].filter(Boolean) : [];
 const has = (M, l) => !!((M.wd || {})[l] || (M.atConn || {})[l] || imgs(M, l).length);
 const keyOf = u => String(u || "").startsWith("/media/") ? String(u).slice(7) : "";
 const urlsOf = M => { const o = []; for (const k of ["wd", "atConn"]) Object.values(M[k] || {}).forEach(x => x && x.url && o.push(x.url)); Object.values(M.atImgs || {}).forEach(a => (a || []).forEach(x => x && x.url && o.push(x.url))); return o; };
@@ -138,7 +138,7 @@ V.media = () => {
         const M = read(), l = LG; let old = "";
         if (kind === "wd"){ M.wd = M.wd || {}; old = (M.wd[l] || {}).url; M.wd[l] = {url, w, h, dur}; }
         else if (kind === "atConn"){ M.atConn = M.atConn || {}; old = (M.atConn[l] || {}).url; M.atConn[l] = {url, w, h}; }
-        else { M.atImgs = M.atImgs || {}; const a = imgs(M, l).slice(); old = (a[idx] || {}).url; a[idx] = {url, w, h, cap: (a[idx] || {}).cap || ""}; M.atImgs[l] = a; }
+        else { M.atImgs = M.atImgs || {}; const a = imgs(M, l).slice(); old = (a[idx] || {}).url; a[idx] = {url, w, h, cap: (a[idx] || {}).cap || ""}; M.atImgs[l] = a.filter(Boolean); }
         if (!write(M)) throw new Error("Could not save. Try again.");
         if (old && old !== url) await delFile(M, old);
         toast(old ? "File replaced" : "File uploaded", "ok");

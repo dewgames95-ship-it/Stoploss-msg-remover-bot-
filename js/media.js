@@ -16,7 +16,9 @@ const okUrl = u => typeof u === "string" && (/^\/media\/[\w\-./%]+$/.test(u) || 
 const dim = (w, h) => { w = +w; h = +h; return w > 0 && h > 0 ? {w, h} : {w: 16, h: 9}; };
 function pick(sec){
   const m = (CF && CF[sec]) || {}, l = lang();
-  const v = m[l] != null && !(Array.isArray(m[l]) && !m[l].length) ? m[l] : m.en;
+  const arr = x => Array.isArray(x) ? x.filter(Boolean) : x;
+  const a = arr(m[l]), e = arr(m.en);
+  const v = a != null && !(Array.isArray(a) && !a.length) ? a : e;
   if (Array.isArray(v)) return v.length ? v : null;
   return v && typeof v === "object" && okUrl(v.url) ? v : null;
 }
@@ -78,9 +80,11 @@ function wrapPage(p){
   p.html = /<div class="wd-bar">/.test(p.html) ? p.html.replace('<div class="wd-bar">', card + '<div class="wd-bar">') : p.html + card;
   const m0 = p.mount;
   p.mount = function(r){
-    const res = m0 ? m0.call(this, r) : undefined;
-    const off = mountVideos(r), prev = this.unmount;
-    this.unmount = () => { off(); if (typeof prev === "function") prev(); };
+    const res = m0 ? m0.call(this, r) : undefined, self = this;
+    const off = mountVideos(r);
+    const hook = () => { const prev = self.unmount; self.unmount = () => { off(); if (typeof prev === "function") prev.call(self); }; };
+    hook();                                                       /* sync mounts */
+    if (res && typeof res.then === "function") res.then(hook, hook);   /* async mounts set this.unmount after an await: wrap again once they are done */
     return res;
   };
   return p;

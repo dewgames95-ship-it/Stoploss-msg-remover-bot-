@@ -176,8 +176,8 @@ function wizard(opts = {}){
   const TTL = ["", "Choose exchange", "Create your API key", "Enter your keys", W.res && W.res.ok ? "Connected" : "Check permissions"];
   const needPass = () => !!exOf(W.ex).pass;
   const hdr = () => `<div class="al-wh"><h3>${esc(TTL[W.step])}</h3><button type="button" class="al-x" data-x aria-label="Close">${ic("close", 16)}</button></div>${bar()}<div class="al-step">Step ${W.step} of 4</div>`;
-  const keyOk = k => /^[A-Za-z0-9]{16,128}$/.test(k);
-  const secOk = (s, k) => s.length >= 16 && s.length <= 256 && !/\s/.test(s) && s !== k;
+  const keyOk = k => /^[A-Za-z0-9_\-+/=]{8,256}$/.test(k);
+  const secOk = (s, k) => s.length >= 8 && s.length <= 512 && !/\s/.test(s) && s !== k;
   function body(){
     if (W.step === 1){
       const L = exList(), tile = x => `<button type="button" role="radio" aria-checked="${x.id === W.ex}" class="al-ex ${x.id === W.ex ? "on" : ""}" data-ex="${esc(x.id)}">${x.tier === "rec" ? `<em class="al-rb">Recommended</em>` : ""}${exLogo(x.id, 46)}<span>${esc(x.name)}</span></button>`;
@@ -201,7 +201,7 @@ function wizard(opts = {}){
       <div class="at-btns"><button type="button" class="at-btn ghost" data-back>Back</button><button type="button" class="at-btn primary" data-next>I created the key</button></div>`;
     }
     if (W.step === 3) return `<form class="al-stack" data-form autocomplete="off" novalidate>
-      <label class="al-fld"><span>API Key</span><input type="text" data-k="key" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Paste your API key" value="${esc(W.key)}"><small class="al-hint" data-hk>16 to 128 letters and numbers.</small></label>
+      <label class="al-fld"><span>API Key</span><input type="text" data-k="key" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Paste your API key" value="${esc(W.key)}"><small class="al-hint" data-hk>Letters and numbers, no spaces.</small></label>
       <label class="al-fld"><span>API Secret</span><input type="password" data-k="secret" autocomplete="new-password" autocapitalize="off" spellcheck="false" placeholder="Paste your API secret" value="${esc(W.secret)}"><small class="al-hint" data-hs>Must be different from the key.</small></label>
       ${exOf(W.ex).pass ? `<label class="al-fld"><span>Passphrase</span><input type="password" data-k="pass" autocomplete="new-password" autocapitalize="off" spellcheck="false" maxlength="64" placeholder="The Passphrase you set for this key" value="${esc(W.pass)}"></label>` : ""}
       <div class="al-cons">Your funds stay on your own exchange. This connects Read + Futures only, never withdraw. Commission (if any) is taken only from your in-app wallet.</div>
@@ -235,8 +235,8 @@ function wizard(opts = {}){
       const k = form.querySelector('[data-k="key"]'), s = form.querySelector('[data-k="secret"]'), hk = q("[data-hk]"), hs = q("[data-hs]");
       const chk = () => { W.key = k.value.trim(); W.secret = s.value.trim();
         const a = !W.key || keyOk(W.key), b = !W.secret || secOk(W.secret, W.key);
-        hk.className = "al-hint " + (W.key ? (a ? "ok" : "bad") : ""); hk.textContent = !W.key ? "16 to 128 letters and numbers." : a ? "Looks good." : "Use 16 to 128 letters and numbers only.";
-        hs.className = "al-hint " + (W.secret ? (b ? "ok" : "bad") : ""); hs.textContent = !W.secret ? "Must be different from the key." : b ? "Looks good." : W.secret === W.key ? "The secret must not be the same as the key." : "Check the secret: no spaces, at least 16 characters."; return keyOk(W.key) && secOk(W.secret, W.key); };
+        hk.className = "al-hint " + (W.key ? (a ? "ok" : "bad") : ""); hk.textContent = !W.key ? "Letters and numbers, no spaces." : a ? "Looks good." : "Use letters and numbers only, no spaces.";
+        hs.className = "al-hint " + (W.secret ? (b ? "ok" : "bad") : ""); hs.textContent = !W.secret ? "Must be different from the key." : b ? "Looks good." : W.secret === W.key ? "The secret must not be the same as the key." : "Check the secret: no spaces, at least 8 characters."; return keyOk(W.key) && secOk(W.secret, W.key); };
       const pf = form.querySelector('[data-k="pass"]'); if (pf) pf.oninput = () => { W.pass = pf.value.trim(); };
       k.oninput = s.oninput = chk; chk();
       form.onsubmit = async e => { e.preventDefault(); if (W.busy) return; if (!chk()){ W.err = "Check the key and secret format."; box.querySelector("[data-err]").textContent = W.err; return; }
@@ -472,7 +472,7 @@ function posCard(p){
   const tps = (p.tps || []).map(tpv), hasTs = tps.length || num(p.sl);
   return `<div class="fxr al-fxr"><div class="pc al-fp"><div class="pc-h">${exLogo(p.ex, 20)}<span class="side-b ${L ? "l" : "s"}">${L ? "L" : "S"}</span><span class="sym">${esc(sym)}</span><span class="perp">Perp</span>${num(p.lev) ? `<span class="perp">${num(p.lev)}x</span>` : ""}${p.tpHit ? `<span class="al-tp">TP hit</span>` : ""}</div>
     <div class="pc-big"><div><span>Unrealized PNL (USDT)</span><b class="num ${cls(pnl)}">${sgn(pnl)}</b></div><div style="text-align:right"><span style="justify-content:flex-end">ROI</span><b class="num ${cls(pp)}">${pc(pp)}</b></div></div>
-    <div class="pc-g">${cell("Size (USDT)", usd(size))}${cell("Margin (USDT)", usd(p.margin))}${cell("Qty (" + esc(name) + ")", esc(px(p.qty)))}${cell("Entry Price", esc(px(p.entry)))}${cell("Mark Price", esc(px(p.mark)))}${cell("Liq. Price", esc(px(p.liq)), "liq")}</div>
+    <div class="pc-g">${cell("Size (USDT)", usd(size))}${cell("Margin (USDT)", usd(p.margin))}${cell("Qty <i style=\"font-style:normal\">(" + esc(name) + ")</i>", esc(px(p.qty)))}${cell("Entry Price", esc(px(p.entry)))}${cell("Mark Price", esc(px(p.mark)))}${cell("Liq. Price", esc(px(p.liq)), "liq")}</div>
     ${hasTs ? `<div class="pc-tp"><span>TP/SL</span><b class="num"><em class="up">${esc(tpTxt(p))}</em><i>/</i><em class="down">${esc(px(p.sl))}</em></b></div>` : ""}
     <div class="al-ft"><span>${p.copy ? `${chPic(chanOf(p.chId) || {name: p.chName, pic: (chanOf(p.chId) || {}).pic}, 18)}<em>${esc(p.chName || "Channel")}</em>` : `<em>Manual</em>`}</span><span>${esc(ago(p.t0))}</span></div></div></div>`;
 }
@@ -591,7 +591,7 @@ function copySheet(chId){
 /* ---------- screens ---------- */
 function refreshView(){ load(true).then(() => { fetchPos(); redraw(); }); }
 function screen(tab, arg){
-  let root = null, timers = [];
+  let root = null, timers = [], offMedia = null;
   const frame = () => {
     if (!loggedIn()) return PROD_TABS + loginCard();
     if (!ST) return PROD_TABS + (failed ? `<div class="at-card al-empty"><b style="font-size:16px">Could not load API Trade</b><p>Check your connection and try again.</p><button type="button" class="at-btn primary" data-retry>Retry</button></div>` : `<p class="al-hint" style="padding:20px 0">Loading...</p>`);
@@ -621,13 +621,13 @@ function screen(tab, arg){
       root = view.querySelector(".al-root") || view; cur = {draw}; root.onclick = onClick;
       root.onkeydown = e => { if (e.key === "Enter" && e.target.matches && e.target.matches("[data-go]")) location.hash = e.target.dataset.go; };
       if (!loggedIn()){ ST = null; D.ch = D.pos = D.hist = null; draw(); return; }
-      draw(); if (window.NTMedia && NTMedia.onChange) try { NTMedia.onChange(() => { if (root && root.isConnected && tab === "connect") draw(); }); } catch {}
+      draw(); if (window.NTMedia && NTMedia.onChange) try { offMedia = NTMedia.onChange(() => { if (root && root.isConnected && tab === "connect") draw(); }); } catch {}
       load(true).then(s => { failed = !s; draw(); if (s){ if (tab === "" || tab === "ch") fetchCh(); if (accts().length){ if (tab !== "ch"){ fetchPos(); fetchHist(); } } } });
       if (tab === "" || tab === "ch") fetchCh();
       timers.push(setInterval(() => { if (document.hidden || !root || !root.isConnected) return; if (tab === "positions" && ST && accts().length) fetchPos(); }, 10000));
       timers.push(setInterval(() => { if (document.hidden || !root || !root.isConnected) return; if ((tab === "" || tab === "ch") && ST) fetchCh(); }, 30000));
     },
-    unmount(){ timers.forEach(clearInterval); timers = []; if (cur && cur.draw === draw) cur = null; root = null; }};
+    unmount(){ if (offMedia){ try { offMedia(); } catch {} offMedia = null; } timers.forEach(clearInterval); timers = []; if (cur && cur.draw === draw) cur = null; root = null; }};
 }
 
 /* ---------- route wrapper ---------- */
