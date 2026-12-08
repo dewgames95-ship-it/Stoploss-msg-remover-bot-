@@ -18,7 +18,7 @@ const AUDS = [{v: "all", l: "All users"}, {v: "active", l: "Active"}, {v: "dead"
 const AUD_NAME = {all: "All users", active: "Active users", dead: "Dead users", dep: "Depositors", nodep: "Not deposited yet", one: "One user"};
 const AUD_HELP = {all: "Every user (blocked and deleted accounts are skipped).", active: "Online or active in the last 2 days.", dead: "Signed up 2+ days ago and no activity in the last 2 days.",
   dep: "Users with at least one credited deposit.", nodep: "Users who have not deposited yet.", one: "One user: type their email or user id."};
-const LINKS = [["", "No link (opens notifications)"], ["#/home", "Home"], ["#/deposit", "Deposit"], ["#/assets", "Assets"], ["#/rewards", "Rewards"], ["#/earn", "Earn"], ["#/futures", "Futures"], ["#/spot", "Spot"],
+const LINKS = [["", "No link (opens notifications)"], ["#/home", "Home"], ["#/deposit", "Deposit"], ["#/assets", "Assets"], ["#/rewards", "Rewards"], ["#/earn", "VIP Plans"], ["#/futures", "Futures"], ["#/spot", "Spot"],
   ["#/options", "Options"], ["#/copy", "AI copy trading"], ["#/referral", "Referral"], ["#/markets", "Markets"], ["#/vip", "VIP"], ["#/security", "Security"], ["#/support", "Support"], ["*", "Custom page…"]];
 const LINK_RE = /^#\/[\w\-./?=&%:]{0,120}$/;
 const pad = n => String(n).padStart(2, "0");

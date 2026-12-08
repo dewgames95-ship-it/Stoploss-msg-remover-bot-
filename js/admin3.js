@@ -22,7 +22,7 @@ const PRODS = [
   {k:"spot", l:"Spot", ic:"chart", w:"spot", tip:["Spot", "<p>Coins the user holds and open limit orders. Sell a holding at market, set TP / SL, or cancel an order.</p>"]},
   {k:"binary", l:"Up / Down", ic:"clock", w:"binary", tip:["Up / Down", "<p>Up / Down trades with a fixed expiry. Close a trade now: refund the stake, or settle it at the current price.</p>"]},
   {k:"options", l:"Options", ic:"target", w:"options", tip:["Options", "<p>Call / put contracts. Closing pays the amount you enter (default = premium paid).</p>"]},
-  {k:"earn", l:"Earn", ic:"earn", w:"earn", tip:["Earn", "<p>Flexible savings and locked subscriptions. Shown for review.</p>"]},
+  {k:"earn", l:"VIP Plans", ic:"earn", w:"funding", tip:["VIP Plans", "<p>VIP Investment Plans (replaced Earn). Edit the plans, order and images, and see every running plan. Profit is paid daily to the Funding wallet.</p>"]},
   {k:"game", l:"Money Game", ic:"car", w:"games", tip:["Money Game", "<p>Bets placed in the racing game, with its limits and win chance.</p>"]},
   {k:"predict", l:"Prediction", ic:"predict", w:"predict", tip:["Prediction", "<p>Prediction-market orders, positions and history, with its limits.</p>"]},
   {k:"copy", l:"Copy Trading", ic:"users", w:"futures", tip:["Copy Trading", "<p>The user's AI-trader copies: invested amount, live PnL and how long each copy runs, plus closed copies with the 10% weekly profit share. Read only.</p>"]},
@@ -190,7 +190,7 @@ function panelHtml(s){
   const pr = PRODS.find(x => x.k === TAB) || PRODS[0];
   const strip = `<div class="a3-stripw" id="a3sw"><div class="a2-chips row a3-strip" id="a3tabs" role="tablist">${PRODS.map(p => `<button type="button" role="tab" aria-selected="${p.k === TAB}" class="a2-chip ${p.k === TAB ? "on" : ""}" data-v="${p.k}"><i class="a3-ti">${pIc(p.ic)}</i><span>${p.l}</span></button>`).join("")}</div></div>`;
   const head = `<div class="a3-wb"><span class="a2-hi">${pIc(pr.ic, 18)}</span><div><b>${pr.k === "copy" ? "Futures wallet (copies are funded from it)" : pr.l + " wallet"}</b><small class="num">${n2(bal(pr.w))} USDT</small></div>${tipBtn("prod")}<a class="a2-b sm" href="${X.walletHref()}">${I("plus", 14)} Balance</a></div>`;
-  const body = TAB === "futures" ? pFut(s) : TAB === "spot" ? pSpot(s) : TAB === "binary" ? pBin(s) : TAB === "options" ? pOpt(s) : TAB === "earn" ? pEarn(s) : TAB === "game" ? pGame() : TAB === "predict" ? pPred() : TAB === "copy" ? pCopy() : pCfd();
+  const body = TAB === "futures" ? pFut(s) : TAB === "spot" ? pSpot(s) : TAB === "binary" ? pBin(s) : TAB === "options" ? pOpt(s) : TAB === "earn" ? `<div id="a13v"></div>` : TAB === "game" ? pGame() : TAB === "predict" ? pPred() : TAB === "copy" ? pCopy() : pCfd();
   return strip + head + `<div class="a3-body">${body}</div>`;
 }
 let ROOT = null, onChange = null;
@@ -200,6 +200,7 @@ function bindPanel(){
   el.querySelectorAll("#a3tabs .a2-chip").forEach(b => b.onclick = () => { TAB = b.dataset.v; SUB = "open"; U.buzz && U.buzz(8); redraw(true); });
   const tb = el.querySelector("#a3tabs"), sw = el.querySelector("#a3sw");
   if (tb && sw){ const f = () => { sw.classList.toggle("fl", tb.scrollLeft > 4); sw.classList.toggle("fr", tb.scrollLeft + tb.clientWidth < tb.scrollWidth - 4); }; tb.addEventListener("scroll", f, {passive:true}); f(); setTimeout(f, 80); }
+  const vb = el.querySelector("#a13v"); if (vb && X.vipMount) X.vipMount(vb); else if (vb) vb.innerHTML = `<p class="a2-hint">VIP Plans editor is loading. Reopen this tab.</p>`;
   el.querySelectorAll("[data-sub]").forEach(b => b.onclick = () => { SUB = b.dataset.sub; redraw(); });
   el.querySelectorAll("[data-adjw]").forEach(b => b.onclick = () => X.adjustSheet(b.dataset.adjw));
   el.querySelectorAll("[data-tip=prod]").forEach(b => b.onclick = () => { const p = PRODS.find(x => x.k === TAB); X.showTip(p.tip[0], p.tip[1]); });
@@ -403,7 +404,7 @@ const predForm = () => { const a = A.adminSettings().predict; return tog("a3pe",
 const binForm = () => { const a = A.adminSettings(), pin = (g, l) => field(l + " payout %", "a3p_" + g, a.payout[g] ?? "", {min:0, step:1, ph:"Auto"}); return field("Max bet (USDT per trade)", "a3max", a.maxBet, {min:1, step:1}) + `<p class="a2-hint">Payout override per market type. Leave empty for automatic payout.</p><div class="a2-g3">${pin("crypto", "Crypto")}${pin("forex", "Forex")}${pin("stocks", "Stocks")}</div><button class="a2-b pri" id="a3sb">Save binary settings</button>`; };
 V.trading = tab => {
   if (tab && PRODS.some(p => p.k === tab)){ TAB = tab; SUB = "open"; }
-  const sets = {binary:["Up / Down settings", binForm], game:["Money Game settings", gameForm], predict:["Prediction settings", predForm], copy:["AI Copy Trading settings", copyForm], earn:["Earn rates", earnForm]};
+  const sets = {binary:["Up / Down settings", binForm], game:["Money Game settings", gameForm], predict:["Prediction settings", predForm], copy:["AI Copy Trading settings", copyForm]};
   const html = `<section class="a2-card s2">${secH(I("trade", 18), "Positions and orders", "trading")}<div class="a3-kp" id="a3kp"></div><div id="a3p"></div></section><div id="a3set"></div>`;
   return {title:"Trading", html, mount(r){
     const q = x => r.querySelector(x);
