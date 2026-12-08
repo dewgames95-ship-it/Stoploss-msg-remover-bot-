@@ -385,7 +385,7 @@ async function partial(ex, t, q) {
 async function syncOne(p) {
   const ex = await client(p), syms = [...new Set(p.trades.map(t => t.sym))];
   const ps = await ex.fetchPositions(syms);
-  const pos = {}; (ps || []).forEach(x => { const q = Math.abs(+x.contracts || 0); if (q > 0) pos[x.symbol] = { q, entry: +x.entryPrice || 0 }; });
+  const pos = {}; (ps || []).forEach(x => { const q = Math.abs(+x.contracts || 0); if (q > 0) pos[x.symbol] = { q, entry: +x.entryPrice || 0, mark: +x.markPrice || 0, liq: +x.liquidationPrice || 0 }; });
   const out = [];
   for (const t of p.trades) {
     const ps1 = pos[t.sym], q = ps1 ? ps1.q : 0;
@@ -414,7 +414,7 @@ async function syncOne(p) {
         const o = await ex.createOrder(t.sym, 'market', closeSide(t.side), q, undefined, { stopLossPrice: P(ex, t.sym, t.entry), reduceOnly: true });
         out.push(Object.assign({ id: t.id, state: 'open', patch: { be: true, slId: o.id, sl: t.entry, qty: q, tp1: true } }, await partial(ex, t, q))); continue;
       }
-      out.push(Object.assign({ id: t.id, state: 'open', patch: q !== t.qty ? { qty: q } : undefined }, await partial(ex, t, q)));
+      out.push(Object.assign({ id: t.id, state: 'open', patch: q !== t.qty ? { qty: q } : undefined, risk: { mark: ps1.mark, liq: ps1.liq } }, await partial(ex, t, q)));
     } catch (e) { const m = mapErr(e); out.push({ id: t.id, state: 'error', code: m.code, error: m.reason }); }
   }
   return { acct: p.acct, trades: out };

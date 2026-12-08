@@ -5,7 +5,7 @@ import {Miniflare} from "miniflare";
 import fs from "node:fs";
 import {CTX, ROUTES_TEST} from "../backend/api.js";
 import {move, balances} from "../backend/wallet.js";
-import {cron, tpAlloc, entrySplit, resolveSl, retryDue, _takePost, _syncTrades} from "../backend/eng_apitrade.js";
+import {cron, tpAlloc, entrySplit, resolveSl, retryDue, _takePost, _syncTrades, _nudge} from "../backend/eng_apitrade.js";
 
 let pass = 0, fail = 0;
 const ok = (c, m) => { if (c) pass++; else { fail++; console.log("FAIL", m); } };
@@ -273,6 +273,34 @@ const stt = await go("admin/apitrade/stats", {}, "ad");
 ok(Array.isArray(stt.top) && typeof stt.totals.pnl === "number", "copy stats");
 await go("admin/apitrade/ucomm", {uid: "u2", pct: ""}, "ad");
 ok(!("u2" in (await go("admin/apitrade/ucomm", {}, "ad")).map), "per-user commission cleared");
+
+/* v8.9.2 symbol blacklist: admin list stops everyone, user list only that user */
+const cf0 = (await go("admin/apitrade/cfg", {}, "ad")).cfg;
+const cf1 = (await go("admin/apitrade/cfg", {set: {blk: "btc, pepeusdt;  doge"}}, "ad")).cfg;
+ok(JSON.stringify(cf1.blk) === JSON.stringify(["BTC", "PEPE", "DOGE"]), "admin blacklist cleaned (" + cf1.blk + ")");
+ok(cf1.comm === cf0.comm && cf1.chans.length === cf0.chans.length, "blacklist save keeps other settings");
+ok((await _takePost(DB, env, CTX, CH, 9501, SIG)).skipped === "blocked symbol", "blocked coin is not copied");
+await go("admin/apitrade/cfg", {set: {blk: ""}}, "ad");
+ok(((await go("admin/apitrade/cfg", {}, "ad")).cfg.blk || []).length === 0, "admin blacklist cleared");
+ok(JSON.stringify((await go("apitrade/settings", {patch: {blk: ["eth", "x$y", "SOLUSDT"]}}, "u2")).settings.blk) === JSON.stringify(["ETH", "XY", "SOL"]), "user blacklist cleaned");
+await go("apitrade/settings", {patch: {blk: []}}, "u2");
+
+/* v8.9.2 liquidation warning: mark within 3% of liq -> trade marked + warned once */
+await _takePost(DB, env, CTX, CH, 9601, "#XRP/USDT LONG\nEntry: 0.5\nTarget 1: 0.55\nStop Loss: 0.45");
+env.AT_MOCK_SYNC = x => /XRP/.test(x.sym) ? {id: x.id, state: "open", risk: {mark: 0.5, liq: 0.49}} : {id: x.id, state: "open"};
+await _syncTrades(env, CTX);
+const xr = (await DB.prepare("SELECT v FROM at_trade WHERE sym LIKE '%XRP%' AND st = 0").all()).results.map(r => JSON.parse(r.v));
+ok(xr.length > 0 && xr.every(v => v.lw > 0 && v.liq === 0.49), "close-to-liquidation copies warned (" + xr.length + ")");
+const lw0 = xr[0] && xr[0].lw; await _syncTrades(env, CTX);
+ok(JSON.parse((await DB.prepare("SELECT v FROM at_trade WHERE sym LIKE '%XRP%' AND st = 0").first()).v).lw === lw0, "warned only once per 6 h");
+delete env.AT_MOCK_SYNC;
+
+/* v8.9.2 re-engagement: user who signed up yesterday without an exchange gets one reminder, once a day */
+await go("admin/apitrade/cfg", {set: {on: 1}}, "ad");
+await DB.prepare("INSERT INTO users (id, email, name, pass, role, created, updated) VALUES ('nw1', 'nw1@test.local', 'NW', ?, 'user', ?, 0)").bind(ph, Date.now() - 30 * 3600e3).run();
+ok(await _nudge(env, CTX) === 1, "new user without an exchange nudged");
+ok((await DB.prepare("SELECT COUNT(*) n FROM recs WHERE k = 'nt_adm_msgq' AND uid = 'nw1'").first()).n === 1, "reminder stored for the user");
+ok(await _nudge(env, CTX) === 0, "only once a day");
 
 console.log(`\nSummary: ${pass} passed, ${fail} failed (of ${pass + fail})`);
 process.exit(fail ? 1 : 0);

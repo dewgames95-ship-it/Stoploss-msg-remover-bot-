@@ -76,13 +76,14 @@ page("apitrade", "API Trade", "c2", () => ({
         ${tog("a8on", +c.on === 1 || c.on === true, "API Trade", "Lets users connect an exchange account and trade through the server")}
         <div class="a2-g2">${field("Commission % (0 to 90)", "a8cm", c.comm ?? 0, {step: "any", min: 0})}${field("Minimum due (USD)", "a8mn", c.min ?? 0, {step: "any", min: 0})}</div>
         ${field("Egress IP users must whitelist", "a8ip", c.ip || "", {type: "text", ph: "e.g. 203.0.113.10"})}
+        ${field("Blocked coins (never copied, comma separated)", "a8bk", (c.blk || []).join(", "), {type: "text", ph: "e.g. PEPE, LUNA"})}
         <div class="a2-btns"><button class="a2-b pri" id="a8sv" type="button">Save settings</button></div>`;
       q("#a8sv").onclick = async e => {
         const b = e.currentTarget, comm = +q("#a8cm").value, min = +q("#a8mn").value;
         if (!(comm >= 0 && comm <= 90)) return toast("Commission must be 0 to 90", "bad");
         if (!(min >= 0)) return toast("Minimum due must be 0 or more", "bad");
         b.disabled = true;
-        try { await call("admin/apitrade/cfg", {set: {on: q("#a8on").checked ? 1 : 0, comm, min, ip: q("#a8ip").value.trim()}}); toast("Settings saved", "ok"); }
+        try { await call("admin/apitrade/cfg", {set: {on: q("#a8on").checked ? 1 : 0, comm, min, ip: q("#a8ip").value.trim(), blk: q("#a8bk").value}}); toast("Settings saved", "ok"); }
         catch (x) { toast(x.message, "bad"); }
         b.disabled = false;
       };

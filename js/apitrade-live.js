@@ -281,6 +281,7 @@ function settingsSheet(){
     ${sw("beTp", "Move stop to entry after TP1")}
     <div><div class="lbl">Entry tolerance <em>0.05 to 0.2</em></div><input data-n="grace" inputmode="decimal" value="${d.grace}" style="margin-top:6px"></div>
     <div><div class="lbl">Max open trades <em>0 = no limit</em></div><input data-n="maxTrades" inputmode="numeric" value="${d.maxTrades}" style="margin-top:6px"></div>
+    <div><div class="lbl">Blocked coins <em>never copied</em></div><input data-n="blk" autocapitalize="characters" placeholder="e.g. PEPE, DOGE" value="${esc(Array.isArray(d.blk) ? d.blk.join(", ") : String(d.blk || ""))}" style="margin-top:6px"></div>
     <div><div class="lbl">Alerts</div>${sw("tp", "Take profit hit", 1)}${sw("daily", "Daily summary", 1)}${sw("warn", "Risk warnings", 1)}</div>
     <div class="at-err" data-err role="alert"></div><button type="button" class="at-btn primary" data-save>Save settings</button></div>`;
   U.sheet("Copy settings", `<div data-sbox></div>`, el => {
@@ -302,7 +303,7 @@ function settingsSheet(){
         if (cap < 0 || mt < 0) return er.textContent = "Values cannot be negative.";
         if (d.sl === "fixed" && !(slp > 0 && slp < 100)) return er.textContent = "Stop loss percent must be between 0 and 100.";
         if (gr < 0.05 || gr > 0.2) return er.textContent = "Entry tolerance must be 0.05 to 0.2.";
-        const patch = {levMode: d.levMode === "signal" ? "signal" : "fixed", lev, margin: d.margin, sizeMode: d.sizeMode, size, capMax: cap, entry: d.entry, tp: d.tp, sl: d.sl, slPct: slp, beTp: !!d.beTp, grace: gr, maxTrades: mt, alerts: d.alerts, chans: d.chans || []};
+        const patch = {levMode: d.levMode === "signal" ? "signal" : "fixed", lev, margin: d.margin, sizeMode: d.sizeMode, size, capMax: cap, entry: d.entry, tp: d.tp, sl: d.sl, slPct: slp, beTp: !!d.beTp, grace: gr, maxTrades: mt, alerts: d.alerts, chans: d.chans || [], blk: Array.isArray(d.blk) ? d.blk : String(d.blk || "").split(/[\s,;]+/).filter(Boolean).slice(0, 30)};
         e.currentTarget.disabled = true;
         try { const r = await call("apitrade/settings", {patch}); if (ST) ST.settings = (r && r.settings) || patch; hap(10); toast("Settings saved", "ok"); U.closeLayer && U.closeLayer(); }
         catch (x){ er.textContent = errMsg(x); box.querySelector("[data-save]").disabled = false; }
@@ -410,7 +411,7 @@ function channelsScreen(){
     const body = !data && !err ? `<p class="al-hint" style="padding:16px 0">Loading channels...</p>`
       : err && !data ? `<div class="at-err" role="alert">${esc(err)}</div>`
       : !data.length ? `<div class="at-card al-empty"><b style="font-size:16px">No channels yet</b><p>Signal channels will show up here once the admin adds them.</p></div>`
-      : `<div class="al-stack">${data.map(c => `<div class="at-card al-ch"><div class="al-chh">${chPic(c, 42)}<b>${esc(c.name || c.id)}</b><small>${(c.posts || []).length} posts</small></div>${(c.posts || []).length ? (c.posts || []).map(postHtml).join("") : `<p class="al-hint">No posts yet.</p>`}</div>`).join("")}</div>`;
+      : `<div class="al-stack ${data.length > 1 ? "two" : ""}">${data.map(c => `<div class="at-card al-ch"><div class="al-chh">${chPic(c, 42)}<b>${esc(c.name || c.id)}</b><small>${(c.posts || []).length} posts</small></div>${(c.posts || []).length ? (c.posts || []).map(postHtml).join("") : `<p class="al-hint">No posts yet.</p>`}</div>`).join("")}</div>`;
     root.innerHTML = `${head()}${tabs("")}<div class="al-tbar" style="margin-top:12px"><div class="at-h3">Live channels</div><button type="button" class="al-rf" data-rf ${busy ? "disabled" : ""}>${busy ? "Updating..." : "Refresh"}</button></div>${body}<p class="at-fine">Signals are posts from the channels. They only trade on your exchange once an API key is connected.</p>`;
     const b = root.querySelector("[data-rf]"); if (b) b.onclick = () => { hap(5); fetchIt(); }; };
   const fetchIt = async () => { if (busy) return; busy = true; draw();
@@ -452,8 +453,8 @@ function tradesScreen(){
     let body;
     if (!ST) body = `<p class="al-hint" style="padding:16px 0">Loading...</p>`;
     else if (!accts.length) body = `<div class="at-card al-empty"><svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="var(--brand)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg><b style="font-size:16px">Connect your exchange</b><p>Connect an exchange API key and the signals will trade for you. Your trades will show up here.</p><a class="at-btn primary" href="#/apitrade/connect" style="text-decoration:none;display:inline-flex;align-items:center;justify-content:center;padding:0 22px">Connect exchange</a></div>`;
-    else if (seg === "open") body = open.length ? `<div class="al-stack">${open.map(openCard).join("")}</div>` : empty("No open trades", "New signals from your channels will appear here as soon as they are placed on your exchange.");
-    else if (seg === "part") body = part.length ? `<div class="al-stack">${part.map(partialCard).join("")}</div>` : empty("No partly closed trades", "When a take profit closes part of a trade, it shows here.");
+    else if (seg === "open") body = open.length ? `<div class="al-stack ${open.length > 1 ? "two" : ""}">${open.map(openCard).join("")}</div>` : empty("No open trades", "New signals from your channels will appear here as soon as they are placed on your exchange.");
+    else if (seg === "part") body = part.length ? `<div class="al-stack ${part.length > 1 ? "two" : ""}">${part.map(partialCard).join("")}</div>` : empty("No partly closed trades", "When a take profit closes part of a trade, it shows here.");
     else body = loadingH ? `<p class="al-hint" style="padding:16px 0">Loading history...</p>` : herr ? `<div class="at-err" role="alert">${esc(herr)}</div>` : h.length ? `<div class="al-stack">${h.map(closedCard).join("")}</div>` : empty("No closed trades yet", "Finished trades and their profit or loss will be listed here.");
     const sg = [["open", "Open", open.length], ["part", "Partly closed", part.length], ["closed", "Closed", 0]];
     root.innerHTML = `${head()}${tabs("trades")}<div style="margin-top:12px">${sum}</div>

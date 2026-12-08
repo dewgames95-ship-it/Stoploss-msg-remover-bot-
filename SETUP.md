@@ -262,4 +262,5 @@ Every admin setting is saved on the server and applies to all users right away.
 - HD wallet: seed entered, hot wallets funded, destinations set, auto-pay decided.
 - Legal details (Admin -> Branding -> Legal) filled.
 - APK: `KEYSTORE_PASS` secret set in GitHub; after the APK action, deploy again.
-- Not built yet: per-channel copy settings, symbol blacklist, weekly report, SOL / BTC deposits.
+- Built in v8.9.2 (signal-bot parity): symbol blacklist (Admin -> API Trade -> Blocked coins, and each user's Copy settings), weekly report to the admin bot (Mondays 03:15 UTC, `/weekly`), close-to-liquidation warning (mark within 3% of liq, once per 6 h), one reminder to new users who have not connected an exchange (10:21 UTC).
+- Not built yet: per-channel copy settings (each user has one set for all channels), VIP plans, IP pool (one VPS IP), automatic DB backups (use `wrangler d1 export`), SOL / BTC deposits.

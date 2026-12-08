@@ -54,7 +54,12 @@ async function ensure(db){
 async function cfg(db){
   let c = {}; try { const r = await db.prepare("SELECT v FROM gcfg WHERE k = 'nt_at'").first(); if (r && r.v) c = JP(r.v) || {}; } catch {}
   const chans = Array.isArray(c.chans) ? c.chans.map(x => ({id: String(x.id || "").trim(), name: String(x.name || "").slice(0, 40), on: x.on === 0 || x.on === false ? 0 : 1})).filter(x => /^-?\d{5,20}$/.test(x.id)).slice(0, 30) : [];
-  return {on: c.on ? 1 : 0, comm: c.comm != null && +c.comm >= 0 ? +c.comm : 20, min: c.min != null && +c.min >= 0 ? +c.min : 5, ip: String(c.ip || ""), chans};
+  return {on: c.on ? 1 : 0, comm: c.comm != null && +c.comm >= 0 ? +c.comm : 20, min: c.min != null && +c.min >= 0 ? +c.min : 5, ip: String(c.ip || ""), chans, blk: blkList(c.blk, 100)};
+}
+/* v8.9.2 symbol blacklist: base coins (BTC, PEPE ...) that are never copied. Admin list = everyone, user list = that user only */
+function blkList(v, max){
+  const a = Array.isArray(v) ? v : String(v || "").split(/[\s,;]+/);
+  return [...new Set(a.map(x => String(x || "").toUpperCase().replace(/[^A-Z0-9]/g, "").replace(/(USDT|USDC|USD|PERP)$/, "")).filter(x => x && x.length <= 15))].slice(0, max);
 }
 /* channel pictures (data URIs, small) are kept apart from the config so the config stays light */
 async function chPics(db){ try { const r = await db.prepare("SELECT v FROM gcfg WHERE k = 'nt_at_chpic'").first(); return (r && JP(r.v)) || {}; } catch { return {}; } }
@@ -284,7 +289,7 @@ export function routes(R, ctx){
   R["admin/apitrade/cfg"] = async ({db, body, me, env}) => {
     adm(me); await ensure(db);
     if (body.set){ const c = await cfg(db); const n = {on: body.set.on != null ? (body.set.on ? 1 : 0) : c.on, comm: body.set.comm != null ? Math.max(0, Math.min(90, +body.set.comm || 0)) : c.comm, min: body.set.min != null ? Math.max(0, +body.set.min || 0) : c.min, ip: body.set.ip != null ? String(body.set.ip).slice(0, 64) : c.ip,
-      chans: Array.isArray(body.set.chans) ? body.set.chans : c.chans}; await saveCfg(db, n); return {cfg: await cfg(db)}; }
+      chans: Array.isArray(body.set.chans) ? body.set.chans : c.chans, blk: body.set.blk != null ? blkList(body.set.blk, 100) : c.blk}; await saveCfg(db, n); return {cfg: await cfg(db)}; }
     if (body.wl != null && Array.isArray(body.wl)){ const list = body.wl.map(x => ({addr: String(x.addr || x).trim().slice(0, 120), note: String(x.note || "").slice(0, 40), coin: String(x.coin || "").slice(0, 12), network: String(x.network || "").slice(0, 20)})).filter(x => x.addr).slice(0, 40); await db.prepare("INSERT OR REPLACE INTO gcfg (k, v, t) VALUES ('nt_at_wl', ?, ?)").bind(JSON.stringify(list), now()).run(); return {wl: list.map(x => x.addr)}; }
     const sig = (await db.prepare("SELECT ch, kind, sym, side, t FROM at_sig ORDER BY id DESC LIMIT 15").all()).results;
     return {cfg: await cfg(db), pics: await chPics(db), exs: exList(), wl: await wlAddrs(db), wlFull: await wlFull(db), proxy: !!(env && env.PROXY_URL && env.PROXY_SECRET), vault: !!(env && env.API_VAULT_KEY), tg: !!(env && env.AT_BOT_TOKEN && env.AT_TG_SECRET), signals: sig};
@@ -299,7 +304,7 @@ export function routes(R, ctx){
     if (!body.check){
       await tg("setWebhook", {url, secret_token: env.AT_TG_SECRET, allowed_updates: ["channel_post", "edited_channel_post", "message", "callback_query", "my_chat_member"], drop_pending_updates: true});
       /* v8.9.2 the bot's command menu (admin chats only answer after linking) + the admin panel address for the "Open panel" button */
-      try { await tg("setMyCommands", {commands: [["menu", "Admin menu"], ["stats", "Today at a glance"], ["signups", "New sign-ups"], ["logins", "Latest logins"], ["errors", "App errors"], ["trades", "Copy trades"], ["accounts", "My exchange accounts"], ["channels", "Signal channels"], ["due", "Profit share due"], ["on", "Turn API Trade on"], ["off", "Turn API Trade off"], ["panel", "Open the admin panel"]].map(([command, description]) => ({command, description}))}); } catch {}
+      try { await tg("setMyCommands", {commands: [["menu", "Admin menu"], ["stats", "Today at a glance"], ["signups", "New sign-ups"], ["logins", "Latest logins"], ["errors", "App errors"], ["trades", "Copy trades"], ["accounts", "My exchange accounts"], ["channels", "Signal channels"], ["weekly", "Last 7 days"], ["due", "Profit share due"], ["on", "Turn API Trade on"], ["off", "Turn API Trade off"], ["panel", "Open the admin panel"]].map(([command, description]) => ({command, description}))}); } catch {}
       try { const base = host.replace(/^api\./, ""); const r = await db.prepare("SELECT v FROM gcfg WHERE k = 'nt_at_tgadm'").first(); const st = (r && JP(r.v)) || {}; st.panel = `https://admin.${base}/`; st.bot = bot.username; await db.prepare("INSERT OR REPLACE INTO gcfg (k, v, t) VALUES ('nt_at_tgadm', ?, ?)").bind(JSON.stringify(st), now()).run(); } catch {}
     }
     const info = await tg("getWebhookInfo");
@@ -496,6 +501,7 @@ async function takePost(db, env, ctx, ch, msgid, text){
   if (sig){
     const bad = validateSignal(sig);
     if (bad.length){ await mark("invalid", sig.symbol, sig.side, {sig, bad}); return {ok: 1, skipped: bad.join(", ")}; }
+    if (c.blk.includes(String(sig.base || "").toUpperCase())){ await mark("blocked", sig.symbol, sig.side, {sig}); return {ok: 1, skipped: "blocked symbol"}; }
     const r = await openSignal(db, env, ctx, c, chan, msgid, sig);
     await mark("signal", sig.symbol, sig.side, {sig, opened: r.opened, failed: r.failed});
     return Object.assign({ok: 1}, r);
@@ -520,6 +526,7 @@ async function openSignal(db, env, ctx, c, chan, msgid, sig){
   for (const a of accts){
     const s = sanitizeSettings(JP(a.sv) || {});
     if (s.chans.length && !s.chans.includes(chan.id)) continue;
+    if (s.blk.includes(String(sig.base || "").toUpperCase())) continue;   /* user's own blocked coins */
     if (!a.owner && debt.has(a.uid)){ skips.push([a, s, "your profit share is unpaid (add USDT to your Funding wallet)"]); continue; }
     const mine = openRows.filter(r => r.acct === a.id);
     if (mine.some(r => r.sym === sig.symbol)){ skips.push([a, s, `${sig.base} is already open on this account`]); continue; }
@@ -589,6 +596,17 @@ async function syncTrades(env, ctx){
     const g = accts[i], out = (res[i] && res[i].trades) || [], s = sanitizeSettings(JP(g.r.sv) || {});
     for (const x of out){
       const v = g.trades.find(y => y.id === x.id); if (!v) continue;
+      /* v8.9.2 liquidation warning: mark price within 3% of the liquidation price, at most once per 6 h per trade */
+      let lw = false;
+      if (x.state === "open" && x.risk && +x.risk.liq > 0 && +x.risk.mark > 0){
+        const mk = +x.risk.mark, lq = +x.risk.liq, d = Math.abs(mk - lq) / mk;
+        v.liq = lq;
+        if (d < 0.03 && (!v.lw || t - v.lw > 6 * 3600e3)){
+          v.lw = t; lw = true;
+          if (s.alerts.warn) await say(env, ctx, bud, g.r.uid, `${v.symbol || v.sym}: close to liquidation`, `Mark price ${mk} is ${(d * 100).toFixed(1)}% from the liquidation price ${lq}. Add margin or reduce the position.`, "warn", "#/apitrade/trades");
+          if (g.r.owner && ctx.botAlert) try { await ctx.botAlert(env, "trade", `🚨 <b>Close to liquidation</b> ${String(v.symbol || v.sym).replace(/[<>&]/g, "")} ${(v.side || "").toUpperCase()} ${v.lev || ""}x\nMark ${mk} · liq ${lq} (${(d * 100).toFixed(1)}% away) · ${exName(g.r.ex)}`); } catch {}
+        }
+      }
       const newEv = Array.isArray(x.ev) ? x.ev.filter(e => e && e.k === "partial") : [], nTp = (v.events || []).filter(e => e.k === "partial").length;
       for (let k = 0; k < newEv.length && k < 3; k++) if (s.alerts.tp)
         await say(env, ctx, bud, g.r.uid, `${v.symbol || v.sym} TP${nTp + k + 1} hit`, `${(v.side || "").toUpperCase()} ${v.lev || ""}x: ${+newEv[k].qty || ""} closed at ${+newEv[k].px || ""}.${v.beTp && !v.be && nTp + k === 0 ? " Stop moves to entry." : ""}`, "info", "#/apitrade/trades");
@@ -606,7 +624,7 @@ async function syncTrades(env, ctx){
         Object.assign(v, {st: "cancelled", reason: x.reason || "", closed: t});
         if (s.alerts.warn) await say(env, ctx, bud, g.r.uid, `${v.symbol || v.sym}: entry cancelled`, `${(v.side || "").toUpperCase()} copy was not filled: ${x.reason || "entry order cancelled"}.`, "info", "#/apitrade/trades");
         st.push(db.prepare("UPDATE at_trade SET st = 2, v = ?, t = ? WHERE id = ? AND st = 0").bind(JSON.stringify(v), t, x.id));
-      } else if (x.patch || (x.ev && x.ev.length)){
+      } else if (x.patch || (x.ev && x.ev.length) || lw){
         if (x.patch && x.patch.filled && !v.filled && s.alerts.tp) await say(env, ctx, bud, g.r.uid, `${v.symbol || v.sym} entry filled`, `${(v.side || "").toUpperCase()} ${v.lev || ""}x at ${+x.patch.entry || v.entry}. Stop loss and targets are set.`, "info", "#/apitrade/trades");
         Object.assign(v, x.patch || {});
         st.push(db.prepare("UPDATE at_trade SET v = ?, t = ? WHERE id = ? AND st = 0").bind(JSON.stringify(v), t, x.id));
@@ -636,6 +654,7 @@ function sanitizeSettings(s){
   out.maxTrades = +s.maxTrades === 0 ? 0 : Math.round(num(s.maxTrades, 1, 50, 0));
   out.chans = Array.isArray(s.chans) ? [...new Set(s.chans.map(x => String(x).trim()).filter(x => /^-?\d{5,20}$/.test(x)))].slice(0, 30) : [];
   out.alerts = {tp: s.alerts?.tp !== false, daily: s.alerts?.daily !== false, warn: s.alerts?.warn !== false};
+  out.blk = blkList(s.blk, 30);
   return out;
 }
 
@@ -741,5 +760,15 @@ export async function cron(env, ctx, minute){
   if (minute % 5 === 3) try { await healthExec(env, ctx); } catch {}
   if (minute % 15 === 7) try { await healthKeys(env, ctx); } catch {}
   if (minute % 2 === 0) await syncTrades(env, ctx);
+  if (new Date().getUTCHours() === 10 && minute === 21) try { await nudge(env, ctx); } catch {}
 }
-export {takePost as _takePost, syncTrades as _syncTrades};
+/* v8.9.2 re-engagement: once a day, users who signed up 1-2 days ago and have not connected an exchange get one in-app reminder */
+async function nudge(env, ctx){
+  const db = env.DB, t = now(), c = await cfg(db); if (!c.on || !c.chans.length) return 0;
+  const d = new Date(t).toISOString().slice(0, 10);
+  if (!(await throttle(db, "atnudge:" + d, 20 * 3600e3))) return 0;
+  const rows = (await db.prepare("SELECT u.id FROM users u WHERE u.created > ? AND u.created <= ? AND NOT EXISTS (SELECT 1 FROM at_acct a WHERE a.uid = u.id) LIMIT 200").bind(t - 2 * DAY, t - DAY).all()).results;
+  for (const r of rows) try { await ctx.notify(db, r.id, "Copy signals on your own exchange", "Connect a Futures API key (no withdraw) and trades from the signal channels open for you automatically.", "info", "#/apitrade/connect"); } catch {}
+  return rows.length;
+}
+export {takePost as _takePost, syncTrades as _syncTrades, nudge as _nudge};

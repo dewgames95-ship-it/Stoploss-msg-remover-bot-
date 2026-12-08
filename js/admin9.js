@@ -315,7 +315,7 @@ page("userapi", "User API accounts", "c1", () => ({
 }));
 
 /* ================= Signal channels ================= */
-const KIND = {signal: "Signal", invalid: "Invalid", cancel: "Cancel", close: "Close", other: "Other", post: "Post", sl: "SL hit"};
+const KIND = {signal: "Signal", invalid: "Invalid", blocked: "Blocked coin", cancel: "Cancel", close: "Close", other: "Other", post: "Post", sl: "SL hit"};
 const resizePic = file => new Promise((res, rej) => {
   const fr = new FileReader();
   fr.onerror = () => rej(new Error("Could not read the file"));
@@ -374,7 +374,7 @@ page("channels", "Signal channels", "c2", () => ({
 
 /* ================= Telegram bot ================= */
 const PREF_LB = {signup: ["New sign-up", "A user registers"], login: ["Login", "A user signs in"], lock: ["Account locked", "Too many wrong passwords"], connect: ["Exchange connected", "A user connects an API account"], errors: ["App errors", "New error in the app"], daily: ["Daily summary", "One message every morning"], trade: ["Copy failures", "A copy trade could not be placed"], key: ["API key problems", "A user or owner key stops working"], comm: ["Profit share", "Profit share due or a user paused"], exec: ["Executor status", "VPS executor down or back"]};
-const CMDS = ["/menu", "/stats", "/signups", "/logins", "/errors", "/trades", "/accounts", "/channels", "/due", "/on", "/off", "/panel"];
+const CMDS = ["/menu", "/stats", "/signups", "/logins", "/errors", "/trades", "/accounts", "/channels", "/weekly", "/due", "/on", "/off", "/panel"];
 page("tgbot", "Telegram bot", "c2", () => {
   let stop = null;
   return {

@@ -62,7 +62,8 @@ async function whoHtml(env, title, u, g, extra){
 const MENU = {inline_keyboard: [
   [{text: "📊 Stats", callback_data: "c:stats"}, {text: "🆕 Sign-ups", callback_data: "c:signups"}, {text: "🔐 Logins", callback_data: "c:logins"}],
   [{text: "📈 Trades", callback_data: "c:trades"}, {text: "🏦 My accounts", callback_data: "c:accounts"}, {text: "📣 Channels", callback_data: "c:channels"}],
-  [{text: "🐞 Errors", callback_data: "c:errors"}, {text: "💰 Due", callback_data: "c:due"}, {text: "⚙️ On / Off", callback_data: "c:onoff"}]]};
+  [{text: "🐞 Errors", callback_data: "c:errors"}, {text: "💰 Due", callback_data: "c:due"}, {text: "⚙️ On / Off", callback_data: "c:onoff"}],
+  [{text: "📅 Last 7 days", callback_data: "c:weekly"}]]};
 
 async function cmd(env, ctx, name){
   const db = env.DB, t = now(); await atEnsure(db);
@@ -112,6 +113,19 @@ async function cmd(env, ctx, name){
   if (name === "on" || name === "off"){
     const c = await atCfg(db); c.on = name === "on" ? 1 : 0; await atSaveCfg(db, c);
     return `⚙️ API Trade is now <b>${c.on ? "ON" : "OFF"}</b>.${c.on ? "" : " Users stop copying; your own accounts keep copying."}`;
+  }
+  if (name === "weekly"){   /* v8.9.2 last 7 days */
+    const w = t - 7 * DAY;
+    const u = await one("SELECT COUNT(*) n FROM users WHERE created > ?", w);
+    const lg = await one("SELECT COUNT(DISTINCT uid) u FROM acct_log WHERE kind = 'login' AND t > ?", w);
+    const ac = await one("SELECT COUNT(*) n FROM at_acct WHERE owner = 0 AND deleted = 0 AND created > ?", w);
+    const tr = await one("SELECT COUNT(*) n, SUM(CASE WHEN pnl > 0 THEN 1 ELSE 0 END) win, COALESCE(SUM(pnl),0) p, COALESCE(SUM(CASE WHEN a.owner = 1 THEN t.pnl END),0) mine FROM at_trade t JOIN at_acct a ON a.id = t.acct WHERE t.st = 1 AND t.t > ?", w);
+    const cm = await one("SELECT COALESCE(SUM(CASE WHEN status = 'paid' THEN taken END),0) paid FROM at_comm WHERE t > ?", w);
+    const sg = await all("SELECT ch, COUNT(*) n FROM at_sig WHERE kind = 'signal' AND t > ? GROUP BY ch ORDER BY n DESC LIMIT 5", w);
+    const c = await atCfg(db), cn = id => (c.chans.find(x => x.id === id) || {}).name || id;
+    const n = tr.n || 0;
+    return `📅 <b>Last 7 days</b>\n👥 New users: <b>${u.n || 0}</b> · active: ${lg.u || 0}\n🔗 New API accounts: ${ac.n || 0}\n📈 Closed copies: ${n} · win ${n ? Math.round(100 * (tr.win || 0) / n) : 0}% · PnL ${r2(fromM(tr.p))} USDT (mine ${r2(fromM(tr.mine))})\n💰 Profit share paid: ${r2(fromM(cm.paid))} USDT` +
+      (sg.length ? "\n\n📣 <b>Signals per channel</b>\n" + sg.map(r => `${esc(cn(r.ch))}: ${r.n}`).join("\n") : "");
   }
   return null;
 }
@@ -174,6 +188,17 @@ async function daily(env, ctx){
   const stats = await cmd(env, ctx, "stats"), acc = await cmd(env, ctx, "accounts");
   await botAlert(env, "daily", "🗓 <b>Daily report</b>\n\n" + stats + "\n\n" + acc, MENU);
   await appAlert(env, ctx, "Daily report", stats.replace(/<[^>]+>/g, "").split("\n").slice(1, 6).join(" · "), "#/admin");
+}
+
+/* v8.9.2 weekly report: Mondays after 03:15 UTC (same switch as the daily report) */
+async function weekly(env, ctx){
+  const db = env.DB, wk = new Date().toISOString().slice(0, 10);
+  const r = await db.prepare("SELECT v FROM gcfg WHERE k = 'nt_at_weekly'").first().catch(() => null);
+  if (r && r.v === JSON.stringify(wk)) return;
+  await db.prepare("INSERT OR REPLACE INTO gcfg (k, v, t) VALUES ('nt_at_weekly', ?, ?)").bind(JSON.stringify(wk), now()).run();
+  const rep = await cmd(env, ctx, "weekly");
+  await botAlert(env, "daily", "🗓 <b>Weekly report</b>\n\n" + rep, MENU);
+  await appAlert(env, ctx, "Weekly report", rep.replace(/<[^>]+>/g, "").split("\n").slice(1, 5).join(" · "), "#/admin");
 }
 
 export function routes(R, ctx){
@@ -266,5 +291,7 @@ export function routes(R, ctx){
 
 export async function cron(env, ctx, minute){
   if (!env.AT_BOT_TOKEN) return;
-  if (new Date().getUTCHours() === 3 && minute >= 5 && minute < 15){ try { await daily(env, ctx); } catch {} }
+  const d = new Date();
+  if (d.getUTCHours() === 3 && minute >= 5 && minute < 15){ try { await daily(env, ctx); } catch {} }
+  if (d.getUTCDay() === 1 && d.getUTCHours() === 3 && minute >= 15 && minute < 25){ try { await weekly(env, ctx); } catch {} }
 }
