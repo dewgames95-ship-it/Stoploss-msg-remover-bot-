@@ -3,6 +3,7 @@
    Wallets: predict -> "predict", Money Game -> "games", Earn -> "earn" (+ interest to "funding"), rewards -> their own wallet, referral -> "spot".
    Other engines can count volume / fees for Rewards and referral commission with ctx.recordActivity(db, uid, product, volume, fee).
    products: fut spot bin opt cfd pred game copy earn */
+import {atomicMove as aMove, balances as wBal, notify as wNotify} from "./wallet.js";   /* v9.4 old Earn refund */
 const GAMMA = "https://gamma-api.polymarket.com", CLOB = "https://clob.polymarket.com";
 const DAY = 864e5, YR = 365 * DAY;
 const r2 = v => Math.round((+v || 0) * 100) / 100, r4 = v => Math.round((+v || 0) * 1e4) / 1e4, r6 = v => Math.round((+v || 0) * 1e6) / 1e6;
@@ -29,6 +30,50 @@ export async function gcfg(db, k){
   const c = CC.get(k); if (c && now() - c.t < 15000) return c.v;
   let v = {}; try { const r = await db.prepare("SELECT v FROM gcfg WHERE k = ?").bind(k).first(); if (r && r.v) v = P(await gunz(r.v), {}) || {}; } catch {}
   CC.set(k, {t: now(), v}); return v;
+}
+
+/* ================= v9.4 Earn -> VIP Plans: one-time refund of every old Earn position =================
+   For each user: every earn_pos (principal "amount" in USDT as stored + interest accrued since the last payout, full 24 h periods,
+   the same formula the old code used) -> Funding (ledger "earn_refund"), row deleted; any balance in the "earn" wallet -> Funding.
+   One D1 batch per user (rows deleted with "AND last = ?" guards, the earn wallet debit needs the exact balance), so a parallel run
+   or a redeem at the same moment can never pay twice. When no user is left the flag gcfg "nt_mig_earn_v94" is written and it never runs again. */
+const MIG_K = "nt_mig_earn_v94";
+let MIG_DONE = false;
+export const earnMigDone = () => MIG_DONE;
+export const EARN_MIG_TEST = {reset(){ MIG_DONE = false; }};
+const accOfP = (p, t = now()) => p.amount * p.apr * Math.floor(Math.max(0, Math.min(t, p.flex ? Infinity : p.start + p.days * DAY) - p.last) / DAY) * DAY / YR;
+export async function earnRefundUser(db, uid){
+  const ps = (await db.prepare("SELECT * FROM earn_pos WHERE uid = ? ORDER BY start LIMIT 40").bind(uid).all()).results;
+  const w = await db.prepare("SELECT bal FROM wallets WHERE uid = ? AND w = 'earn'").bind(uid).first(), eb = w ? Math.max(0, +w.bal || 0) / 1e6 : 0;
+  if (!ps.length && !(eb > 0)) return 0;
+  const mv = [], st = [];
+  let tot = 0;
+  for (const p of ps){
+    const v = r6(p.amount + accOfP(p)); st.push(db.prepare("DELETE FROM earn_pos WHERE id = ? AND last = ?").bind(p.id, p.last));
+    if (v > 0){ mv.push({uid, w: "funding", amt: v, kind: "earn_refund", ref: p.id, note: `Earn closed (${p.coin} ${p.flex ? "Flexible" : p.days + "D Locked"}): principal + interest`}); tot += v; }
+  }
+  if (eb > 0){
+    mv.unshift({uid, w: "earn", amt: -eb, kind: "earn_refund", ref: "earn94", note: "Earn closed: balance moved to Funding"});
+    mv.push({uid, w: "funding", amt: eb, kind: "earn_refund", ref: "earn94", note: "Earn wallet balance moved to Funding"}); tot += eb;
+  }
+  if (!st.length) st.push(db.prepare("UPDATE wallets SET bal = bal WHERE uid = ? AND w = 'earn'").bind(uid));
+  if (!(await aMove(db, st, mv))) return 0;
+  tot = r6(tot);
+  try { await wNotify(db, uid, "Earn moved to VIP Plans", `Your Earn balance and positions were closed: ${r2(tot)} USDT (principal + interest) is now in your Funding wallet.`, "ok", "#/earn"); } catch {}
+  return tot;
+}
+export async function earnRefundAll(env){
+  if (MIG_DONE) return 0;
+  const db = env.DB;
+  try { if (await db.prepare("SELECT 1 FROM gcfg WHERE k = ?").bind(MIG_K).first()){ MIG_DONE = true; return 0; } } catch { return 0; }
+  const us = (await db.prepare("SELECT uid FROM (SELECT DISTINCT uid FROM earn_pos UNION SELECT uid FROM wallets WHERE w = 'earn' AND bal > 0) LIMIT 50").all()).results;
+  let n = 0;
+  for (const u of us) try { if (await earnRefundUser(db, u.uid)) n++; } catch (e) { console.log("earnRefund", u.uid, e && e.message); }
+  if (!us.length){
+    await db.prepare("INSERT OR REPLACE INTO gcfg (k, v, t) VALUES (?, ?, ?)").bind(MIG_K, JSON.stringify({t: now()}), now()).run();
+    MIG_DONE = true;
+  }
+  return n;
 }
 
 export function routes(R, ctx){
@@ -572,8 +617,10 @@ export function routes(R, ctx){
   const addInt = (db, uid, flex, v) => db.prepare(`INSERT INTO earn_user (uid, ${flex ? "flexint" : "lockedint"}) VALUES (?, ?) ON CONFLICT(uid) DO UPDATE SET ${flex ? "flexint = flexint" : "lockedint = lockedint"} + excluded.${flex ? "flexint" : "lockedint"}`).bind(uid, v).run();
   /* v8.2: interest only for full 24 h periods. A day that is not finished (less than 24 h) earns nothing. */
   const accOf = (p, t = now()) => p.amount * p.apr * Math.floor(Math.max(0, Math.min(t, p.flex ? Infinity : p.start + p.days * DAY) - p.last) / DAY) * DAY / YR;
-  R["earn/state"] = async ({db, me}) => earnState(db, me.id);
+  /* v9.4 Earn has moved to VIP Plans: state is empty (the user's old positions are refunded first), new subscriptions are refused */
+  R["earn/state"] = async ({db, me}) => { if (!MIG_DONE) try { await earnRefundUser(db, me.id); } catch {} const st = await earnState(db, me.id); return Object.assign(st, {locked: [], moved: true}); };
   R["earn/sub"] = async ({db, body, me}) => {
+    throw new E("Earn has moved to VIP Plans. Open VIP Plans to invest.");
     real(me); const coin = String(body.coin || ""), d = +body.days || 0;
     if (!EARN_COINS.includes(coin)) throw new E("Choose a coin"); if (d && !TERMS.includes(d)) throw new E("Choose a term");
     const usd = r2(+body.usd), min = d ? 10 : 1; if (!(usd >= min)) throw new E(`Minimum subscription is ${min} USDT.`);
@@ -890,9 +937,9 @@ export function routes(R, ctx){
 }
 
 export async function cron(env, ctx, minute){
-  /* spread: prediction every minute (3 markets), earn payout every minute (15 positions); both are cheap when there is nothing to do */
+  /* spread: prediction every minute (3 markets); cheap when there is nothing to do */
   try { await ctx.__more.predictCron(env, minute); } catch (e) { console.log("predictCron", e && e.message); }
-  try { await ctx.__more.earnCron(env); } catch (e) { console.log("earnCron", e && e.message); }
+  /* v9.4 the old Earn payout cron is off: Earn was refunded and replaced by VIP Plans (backend/eng_vip.js runs earnRefundAll) */
   try { await ctx.__more.bonusCron(env); } catch (e) { console.log("bonusCron", e && e.message); }
   try { await ctx.__more.copyCron(env); } catch (e) { console.log("copyCron", e && e.message); }
   try { await ctx.__more.refPayCron(env); } catch (e) { console.log("refPayCron", e && e.message); }

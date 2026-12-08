@@ -104,10 +104,11 @@ const M = {}; moreRoutes(M, CTX);
 const more = (name, body) => M[name]({db: DB, env, me, body});
 await move(DB, "u1", "earn", 100, "test");
 const e0 = await bal("earn");
-const es = await more("earn/sub", {coin: "USDT", usd: 40});
-ok(Math.abs(e0 - await bal("earn") - 40) < 1e-9, "Earn subscribe takes 40");
-await throws(() => more("earn/sub", {coin: "USDT", usd: 1e6}), /Insufficient|Max|exceed/i, "Earn more than balance");
-ok(Math.abs(e0 - await bal("earn") - 40) < 1e-9, "failed Earn takes nothing");
+/* v9.4 Earn moved to VIP Plans: new subscriptions are refused; a position that is still there can be redeemed */
+await throws(() => more("earn/sub", {coin: "USDT", usd: 40}), /moved to VIP/i, "Earn subscribe refused");
+ok(Math.abs(e0 - await bal("earn")) < 1e-9, "refused Earn takes nothing");
+const es = {id: "eold1"}; await move(DB, "u1", "earn", -40, "earn_sub", "USDT");
+await DB.prepare("INSERT INTO earn_pos (id, uid, coin, days, flex, apr, amount, qty, start, last, auto) VALUES ('eold1', 'u1', 'USDT', 36500, 1, 0.48, 40, 40, ?, ?, 0)").bind(Date.now(), Date.now()).run();
 await more("earn/redeem", {id: es.id});
 ok(Math.abs(await bal("earn") - e0) < 0.01, "Earn redeem returns the money");
 await throws(() => more("earn/redeem", {id: es.id}), /not found/i, "Earn redeem twice");

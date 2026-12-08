@@ -63,7 +63,7 @@ const PERM_OF = {
   "admin/userlog": ["users_view", "logs"], "admin/userwallet": ["users_view", "finance_view"],
   "admin/logs": ["logs"], "admin/errclear": ["logs"],
   "admin/realfin": FIN, "admin/copy/list": ["finance_view"], "admin/withdraw": ["withdraw_approve"],
-  "admin/racer": ["trading"], "admin/wdctl": ["users_view", "users_edit"]
+  "admin/racer": ["trading"], "admin/vip/list": ["finance_view", "trading"], "admin/wdctl": ["users_view", "users_edit"]
 };
 /* prefixes are checked in this order */
 const PERM_PREFIX = [["admin/kyc/", ["kyc"]], ["admin/support/", ["support"]], ["admin/report/segments", ["users_view"]], ["admin/report/", ["finance_view"]], ["admin/bcast/", ["content"]], ["admin/aistats/", ["trading"]]];
@@ -109,7 +109,7 @@ export const recKinds = st => Object.keys(REC_PERM).filter(k => REC_PERM[k].some
 export const canRec = (st, k) => !!REC_PERM[k] && REC_PERM[k].some(p => st.includes(p));
 const CFG_PERM = {nt_brand: "content", nt_banners: "content", nt_adm_rw: "content", nt_adm_ref: "content"};   /* nt_adm_fin (payment mode) is owner only */
 const CFG_PERSONAL = new Set(["nt_adm_notes", "nt_adm_feedL", "nt_adm_seen"]);   /* the panel's own notes and read marks */
-const TRADING_KEYS = new Set(["racer", "predict", "payout"]);   /* inside nt_admin: Money Game, Prediction, payouts */
+const TRADING_KEYS = new Set(["racer", "predict", "payout", "vip"]);   /* inside nt_admin: Money Game, Prediction, payouts, v9.4 VIP Plans */
 async function gunz(v){
   v = String(v == null ? "" : v); if (!v.startsWith("z:")) return v;
   try { const bin = atob(v.slice(2)), b = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) b[i] = bin.charCodeAt(i);

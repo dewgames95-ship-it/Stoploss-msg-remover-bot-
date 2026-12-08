@@ -88,10 +88,12 @@ try { const exp = Math.ceil(Date.now() / 864e5) * 864e5 + (Math.ceil(Date.now() 
   ok(okN(rs) === 1, `options close x${N}: ${okN(rs)} closed, +${(await bal("options") - o1).toFixed(4)}`); await inStep("options close");
 } catch (e) { console.log("options skipped:", e.message); }
 
-/* Earn: subscribe 600 of 1000 20x at once -> one; redeem 20x at once -> paid once */
+/* Earn (v9.4 moved to VIP Plans): subscribe is refused; an old position redeemed 20x at once -> paid once */
 await clr();
 try { const e0 = await bal("earn"); const rs = await burst("earn/sub", {coin: "USDT", usd: 600});
-  ok(okN(rs) === 1 && near(await bal("earn"), e0 - 600), `earn subscribe x${N}: ${okN(rs)}, earn ${await bal("earn")}`); await inStep("earn sub");
+  ok(okN(rs) === 0 && near(await bal("earn"), e0), `earn subscribe refused x${N}: ${okN(rs)}, earn ${await bal("earn")}`);
+  await move(DB, "r1", "earn", -600, "earn_sub", "USDT");
+  await DB.prepare("INSERT INTO earn_pos (id, uid, coin, days, flex, apr, amount, qty, start, last, auto) VALUES ('eold-r1', 'r1', 'USDT', 36500, 1, 0.48, 600, 600, ?, ?, 0)").bind(Date.now(), Date.now()).run(); await inStep("earn sub");
   const p = await DB.prepare("SELECT id FROM earn_pos WHERE uid = 'r1'").first(); const e1 = await bal("earn");
   const rr = await burst("earn/redeem", {id: p.id});
   ok(okN(rr) === 1 && near(await bal("earn") - e1, 600, 0.01), `earn redeem x${N}: ${okN(rr)}, +${(await bal("earn") - e1).toFixed(4)}`); await inStep("earn redeem");
