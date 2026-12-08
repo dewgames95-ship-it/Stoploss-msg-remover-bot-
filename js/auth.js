@@ -129,7 +129,7 @@ const SLAB = ["", "Weak", "Fair", "Good", "Strong"];
 /* v8.0: forgot password on a server account = recovery code (created in Security). No email needed. */
 function forgotSheet(emailEl){
   const fi = (id, ph, type) => `<input class="pm-in" id="${id}" type="${type}" placeholder="${ph}" aria-label="${ph}" autocomplete="off" style="margin-bottom:10px">`;
-  U.sheet("Forgot password?", `<p class="pm-s" style="font-size:13px;line-height:1.6;margin:0 0 12px">Enter your email and your <b>backup code</b> (Profile → Security → Backup code). You can then set a new password. The backup code works every time. No backup code? Contact Support from the app's Help page.</p>
+  U.sheet("Forgot password?", `<p class="pm-s" style="font-size:13px;line-height:1.6;margin:0 0 12px">Enter your email and your <b>backup code</b> (Profile → Security → Backup code). You can then set a new password. The backup code works once: after a reset you get a new one, so save it. No backup code? Contact Support from the app's Help page.</p>
     ${fi("fgE", "Email", "email")}${fi("fgC", "Backup code (XXXX-XXXX-XXXX-XXXX)", "text")}${fi("fgP", "New password (min 8 characters)", "password")}<div class="pm-err" id="fgX"></div>
     <button class="btn btn-primary au-btn" data-ok>Reset password</button>`, el => {
     const v = id => el.querySelector(id).value, er = el.querySelector("#fgX"), b = el.querySelector("[data-ok]");
@@ -139,10 +139,18 @@ function forgotSheet(emailEl){
       b.disabled = true;
       try {
         const em = v("#fgE").trim(), np = v("#fgP");
-        await Cloud.call("auth/recover", {email: em, code: v("#fgC"), pass: np}); U.closeLayer(); if (emailEl) emailEl.value = em;
+        const rr = await Cloud.call("auth/recover", {email: em, code: v("#fgC"), pass: np}); U.closeLayer(); if (emailEl) emailEl.value = em;
         /* v8.9.2 owner: the backup code signs you straight in with the new password */
-        toast("Password reset. Signing you in…", "ok");
-        try { setGuest(false); await Cloud.login(em, np, takeRet() || "#/home"); } catch { toast("Password reset. Log in with your new password.", "ok"); }
+        const go = async () => { toast("Password reset. Signing you in…", "ok");
+          try { setGuest(false); await Cloud.login(em, np, takeRet() || "#/home"); } catch { toast("Password reset. Log in with your new password.", "ok"); } };
+        /* v9.3: the used code stops working; show the new one once */
+        if (rr && rr.code) U.sheet("Your new backup code", `<p class="pm-s" style="font-size:13px;line-height:1.6;margin:0 0 12px">Your old backup code no longer works. Save this new code somewhere safe. It works once.</p>
+          <div style="font:600 18px/1.4 monospace;letter-spacing:1px;text-align:center;padding:12px;border-radius:10px;background:var(--bg2,rgba(127,127,127,.1));user-select:all">${esc(rr.code)}</div>
+          <button class="btn btn-ghost btn-block" data-cp style="margin-top:12px">Copy</button><button class="btn btn-primary btn-block" data-go style="margin-top:8px">I saved it, continue</button>`, el => {
+            el.querySelector("[data-cp]").onclick = () => { try { navigator.clipboard.writeText(rr.code); toast("Copied", "ok"); } catch {} };
+            el.querySelector("[data-go]").onclick = () => { U.closeLayer(); go(); };
+          });
+        else go();
       }
       catch (e){ er.textContent = e.message || "Could not reset the password"; b.disabled = false; }
     };

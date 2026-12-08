@@ -252,7 +252,7 @@ await mk("u8", "user", 0);
   /* mark: entry at open, planned exit at the end */
   const {fxMark} = await import("../backend/eng_copy.js"), o = {pid: "x", entry: 100, fx: 101, lev: 10, t: 0, maxT: 6e5};
   ok(near(fxMark(o, 0), 100, 1e-6) && near(fxMark(o, 6e5), 101, 1e-6) && Math.abs(fxMark(o, 3e5) - 100.5) <= .63, "simulated mark goes from entry to planned exit");
-  ok((await go("copy/stats", {}, "u1")).droi.p_grok, "copy/stats sends the daily ROI to the app");
+  { const st = await go("copy/stats", {}, "u1"); ok(st && !st.droi, "copy/stats does not send the daily ROI plan to the app (v9.3)"); }
   const rs = await go("admin/airoi/save", {lid: "p_grok", reset: true}, "ra"); ok(!rs.droi.p_grok, "reset to default");
   await DB.prepare("DELETE FROM cl_pos").run(); const t1 = Math.floor(Date.now() / 6e4) * 6e4; for (let i = 0; i < 120; i++) await COPY_TEST.leaderTick(env, t1 + i * 6e4);
   ok((await DB.prepare("SELECT COUNT(*) n FROM cl_pos WHERE fx IS NOT NULL").first()).n === 0, "after reset new trades follow live prices");
