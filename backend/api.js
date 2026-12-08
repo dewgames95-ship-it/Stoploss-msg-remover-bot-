@@ -47,6 +47,7 @@ const PROTECTED = new Set(["id", "email", "role", "pass", "passHash", "createdAt
 const USER_SELF = new Set(["name", "kyc", "lastActive", "bal", "acct"]);            // fields a user may change on their own account (v8.2: the referral code is set by the server only)
 const KEY_RE = /^[\w.\-]{1,64}$/;
 const DOC_MAX = 1_500_000, REC_MAX = 1_500_000, SESSION_DAYS = 30, ITER = 60000;
+const Q_DOCS = 300, Q_BYTES = 3_000_000, Q_RECS = 2000;   /* v9.3 per-user storage quota for synced data (users and team members; the owner has none) */
 
 const J = (o, s = 200) => new Response(JSON.stringify(o), {status: s, headers: {"content-type": "application/json", "cache-control": "no-store"}});
 class E extends Error { constructor(m, s = 400){ super(m); this.s = s; } }
@@ -182,6 +183,7 @@ function passErr(p){
   return "";
 }
 const DUMMY_HASH = `pbkdf2$${ITER}$AAAAAAAAAAAAAAAAAAAAAA==$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=`;
+const DUMMY_HASH_P = "pbkdf2p" + DUMMY_HASH.slice(6);   /* v9.3 same work as a peppered hash (HMAC + PBKDF2) */
 
 const R = {};
 
@@ -208,12 +210,12 @@ R["auth/login"] = async ({db, body, req, ip}) => {
   const tries = await limit(db, "em:" + email + "|" + ip, 5, 900e3);
   await limit(db, "emx:" + email, 60, 900e3);
   const u = await db.prepare("SELECT * FROM users WHERE email = ?").bind(email).first();
-  /* v7.9: an unknown email costs the same time as a wrong password (no account discovery by timing) */
-  /* v8.8.3 owner: say which field is wrong (login stays rate limited) */
-  if (!u){ await checkPass(pass, DUMMY_HASH); throw new E("No account found with this email.", 401); }
-  if (!(await checkPass(pass, u.pass))){
+  /* v7.9: an unknown email costs the same time as a wrong password (no account discovery by timing)
+     v9.3: and gets the same answer (one message for a wrong email or a wrong password, same tries count, same status) */
+  const good = await checkPass(pass, u ? u.pass : (PEP ? DUMMY_HASH_P : DUMMY_HASH));
+  if (!u || !good){
     const left = 5 - tries;
-    throw new E(left > 0 ? `Incorrect password. ${left} ${left === 1 ? "try" : "tries"} left.` : "Incorrect password. Too many attempts. Try again in 15 min.", left > 0 ? 401 : 429);
+    throw new E(left > 0 ? `Incorrect email or password. ${left} ${left === 1 ? "try" : "tries"} left.` : "Incorrect email or password. Too many attempts. Try again in 15 min.", left > 0 ? 401 : 429);
   }
   if (u.blocked) throw new E("This account has been suspended. Please contact support.", 403);
   if (oldHash(u.pass)) await db.prepare("UPDATE users SET pass = ? WHERE id = ?").bind(await hashPass(pass), u.id).run();   /* v8.6 upgrade to the peppered hash */
@@ -261,13 +263,21 @@ R["sync/pull"] = async ({db, body, me, env}) => {
 R["sync/push"] = async ({db, body, me}) => {
   const stf = me.staff || null, adm = me.role === "admin" && !stf, t = now(), st = [], conflicts = [];
   if (!adm && !stf) await limit(db, "sync:" + me.id, 120, 60e3);   /* v8.5.4 no flooding the database */
+  /* v9.3 quota: at most Q_DOCS documents and Q_BYTES in total per user (removing data is always allowed) */
+  const qd = adm ? null : new Map((await db.prepare("SELECT k, length(v) n FROM docs WHERE uid = ?").bind(me.id).all()).results.map(r => [r.k, +r.n || 0]));
   for (const x of (Array.isArray(body.docs) ? body.docs : []).slice(0, 80)){
     const k = String(x.k || ""); if (!KEY_RE.test(k) || CFG_PUBLIC.has(k) || CFG_ADMIN.has(k) || REC_KEYS.has(k)) continue;
     /* optimistic check: another device (or the admin) saved a newer copy than the one this device started from -> keep the server copy */
     const cur = await db.prepare("SELECT t FROM docs WHERE uid = ? AND k = ?").bind(me.id, k).first();
     if (cur && cur.t > (+x.base || 0)){ conflicts.push(k); continue; }
-    if (x.v == null){ st.push(db.prepare("DELETE FROM docs WHERE uid = ? AND k = ?").bind(me.id, k)); continue; }
+    if (x.v == null){ st.push(db.prepare("DELETE FROM docs WHERE uid = ? AND k = ?").bind(me.id, k)); if (qd) qd.delete(k); continue; }
     const v = String(x.v); if (v.length > DOC_MAX) throw new E("Data too large: " + k, 413);
+    if (qd){
+      const grow = !qd.has(k), bigger = v.length > (qd.get(k) || 0); qd.set(k, v.length);
+      if (grow && qd.size > Q_DOCS) throw new E("Storage limit reached: too many saved items on this account.", 413);
+      let tot = 0; for (const n of qd.values()) tot += n;
+      if (bigger && tot > Q_BYTES) throw new E("Storage limit reached (3 MB of saved app data on this account).", 413);
+    }
     st.push(db.prepare("INSERT OR REPLACE INTO docs (uid, k, v, t) VALUES (?, ?, ?, ?)").bind(me.id, k, v, t));
   }
   for (const x of (Array.isArray(body.cfg) ? body.cfg : []).slice(0, 20)){
@@ -277,6 +287,8 @@ R["sync/push"] = async ({db, body, me}) => {
     st.push(db.prepare("INSERT OR REPLACE INTO gcfg (k, v, t) VALUES (?, ?, ?)").bind(k, v, t));
   }
   const recIn = (Array.isArray(body.recs) ? body.recs : []).slice(0, 400);
+  /* v9.3 quota: at most Q_RECS shared records written for this user (new ones only; changes and removals are always allowed) */
+  let recNew = 0, recHave = null;
   if (recIn.length){
     const own = new Map();
     if (!adm){   /* a team member's records of an allowed kind skip these checks (see canRec) */
@@ -297,6 +309,10 @@ R["sync/push"] = async ({db, body, me}) => {
         if (k === "nt_adm_feed" && prev) continue;                     // v8.5.4 admin feed rows can be added, never changed or deleted by users
       }
       let v = x.v == null ? null : String(x.v); if (v && v.length > REC_MAX) throw new E("Data too large: " + k, 413);
+      if (!adm && v != null && uid === me.id && !own.get(k + "\u0000" + id)){
+        if (recHave == null){ const c = await db.prepare("SELECT COUNT(*) n FROM recs WHERE uid = ?").bind(me.id).first(); recHave = c ? +c.n || 0 : 0; }
+        if (recHave + (++recNew) > Q_RECS) throw new E("Storage limit reached: too many saved records on this account.", 413);
+      }
       /* v8.6 activity feed rows written by a user's app: never "server" rows, always the user's own name, and no Real deposit / withdrawal rows
          (those come only from the server), so nobody can fake a deposit in the admin feed */
       if (!adm && !(stf && canRec(stf, k)) && k === "nt_adm_feed" && v != null){
@@ -353,8 +369,14 @@ R["admin/setpass"] = async ({db, body, me}) => {
   return {ok: true};
 };
 
+/* v9.3 a team member can't read or change the owner's (role admin) synced data or devices */
+async function notOwnerTarget(db, me, uid){
+  if (!me.staff) return;
+  if (await db.prepare("SELECT 1 FROM users WHERE id = ? AND role = 'admin'").bind(String(uid || "")).first()) throw new E("Only the owner can open the owner's data.", 403);
+}
 R["admin/userdocs"] = async ({db, body, me}) => {
   if (me.role !== "admin") throw new E("Not allowed", 403);
+  await notOwnerTarget(db, me, body.uid);
   const d = await db.prepare("SELECT k, v, t FROM docs WHERE uid = ?").bind(String(body.uid || "")).all();
   const docs = {}; for (const r of d.results) docs[r.k] = {v: r.v, t: r.t};
   const ss = await db.prepare("SELECT created, exp, dev FROM sessions WHERE uid = ? ORDER BY created DESC LIMIT 20").bind(String(body.uid || "")).all();
@@ -364,6 +386,7 @@ R["admin/userdocs"] = async ({db, body, me}) => {
 R["admin/setdoc"] = async ({db, body, me}) => {
   if (me.role !== "admin") throw new E("Not allowed", 403);
   const uid = String(body.uid || ""), k = String(body.k || "");
+  await notOwnerTarget(db, me, uid);
   if (!KEY_RE.test(k) || CFG_PUBLIC.has(k) || CFG_ADMIN.has(k) || REC_KEYS.has(k)) throw new E("Bad key");
   if (!(await db.prepare("SELECT 1 FROM users WHERE id = ?").bind(uid).first())) throw new E("User not found", 404);
   if (body.v == null) await db.prepare("DELETE FROM docs WHERE uid = ? AND k = ?").bind(uid, k).run();
@@ -388,7 +411,7 @@ const AI_DEF = {
     "Q: How do I turn on 2FA? A: Profile -> Security -> Google Authenticator, scan the QR code and enter the 6-digit code.",
     "Q: Which coins can I deposit? A: Deposit (#/deposit): USDT, USDC and BNB on BNB Smart Chain (BEP20), SOL on Solana and TRX on Tron. SOL and TRX are deposit only. Deposits are credited in USDT to the Spot wallet.",
     "Q: How do I withdraw? A: Withdraw (#/withdraw): USDT on BEP20. Withdrawals need your 2FA code if it is on, and pause for 24 hours after a password, 2FA or backup code change.",
-    "Q: I forgot my password. A: On Log in tap Forgot password?, enter your email, your backup code and a new password. The backup code is in Profile -> Security -> Backup code and works every time.",
+    "Q: I forgot my password. A: On Log in tap Forgot password?, enter your email, your backup code and a new password. The backup code is in Profile -> Security -> Backup code. It works once: after you use it (or change your password) you get a new one.",
     "Q: What is the daily check-in bonus? A: Rewards (#/rewards) -> Check in. The Real bonus is a Futures Trading bonus: it can only be used on BTCUSDT with up to 5x leverage and expires after 24 hours. Accounts that got a bonus must deposit at least 10 USDT before they can withdraw.",
     "Q: How does Earn interest work? A: Earn (#/earn) pays interest for every full 24 hours. Cancelling a Locked product early returns the principal; the current day (less than 24 h) earns no interest, and it asks for your 2FA code.",
     "Q: How do price alerts work? A: Set an alert from the chart bell or Price alerts (#/alerts). You get a notification when the price is reached, even when the app is closed (allow notifications).",
@@ -471,6 +494,8 @@ async function alert(env, uid, title, body, tone = "info", link = "", o = {}){
 }
 export const CTX = {canon, E, passErr, oldHash, limit, move, moveStmts, atomicMove, balances, notify, feed, alert, WALLETS, now, pubUser, auth, checkPass, hashPass};
 for (const m of MODULES) m.routes(R, CTX);
+/* v9.3 trade/state: at most 60 a minute per user (the app asks every 5 s while trades are open); the owner is not limited */
+{ const ts = R["trade/state"]; if (ts) R["trade/state"] = async a => { if (a.me && !(a.me.role === "admin" && !a.me.staff)) await limit(a.db, "trs:" + a.me.id, 60, 60e3); return ts(a); }; }
 /* v8.6.1 duplicate-request guard (race conditions, double taps, scripts sending the same call 20 times at once).
    Every call that changes something gets a lock keyed by user (or IP) + route + exact body: while it runs, and for 1.5 s after it
    succeeds, the same call is refused (409). One INSERT ... ON CONFLICT ... RETURNING is atomic in D1, so parallel calls can't both pass.
@@ -500,7 +525,10 @@ export async function handleApi(request, env, path, ectx){
   const o = request.headers.get("origin"); if (o){ let h = ""; try { h = new URL(o).host; } catch {} if (h !== new URL(request.url).host) return J({error: "Forbidden"}, 403); }
   /* v9.2 raw media part upload (binary body, up to 20 MB): only the admin owner, never a team member */
   if (path === "admin/media/part"){
-    try { setPep(env); const me = await auth(env.DB, request); if (me.role !== "admin" || me.staff) throw new E("Not allowed", 403); await limit(env.DB, "mpart:" + me.id, 400, 3600e3); return J(await mediaPart(request, env, me)); }
+    try { setPep(env); const me = await auth(env.DB, request); if (me.role !== "admin" || me.staff) throw new E("Not allowed", 403); await limit(env.DB, "mpart:" + me.id, 400, 3600e3);
+      /* v9.3 parts are covered by the 15-minute Fund Password window opened by admin/media/start */
+      if (!(CTX.sudoOk && await CTX.sudoOk(env.DB, me))) throw new E("Confirm with your Fund Password first: start the upload again.", 403);
+      return J(await mediaPart(request, env, me)); }
     catch (e) { if (e instanceof E || e instanceof MediaErr) return J({error: e.message}, e.s || 400); return J({error: "Upload failed. Please try again."}, 500); }
   }
   try {

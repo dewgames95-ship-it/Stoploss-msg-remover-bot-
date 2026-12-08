@@ -199,6 +199,7 @@ async function cycle(force){
     Cloud.ok = true;
   } catch (e) {
     Cloud.ok = false;
+    if (e.cancel) lastPush = Date.now() + 45000;   /* v9.3 the owner closed the Fund Password prompt for saving settings: ask again in about a minute, not every 15 s */
     if (e.status === 401 || e.status === 403) end(e.message);
   } finally { busy = false; if (again){ again = false; setTimeout(() => cycle(true), 0); } }
 }

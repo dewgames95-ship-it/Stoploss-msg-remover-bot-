@@ -5,7 +5,7 @@ import {alertTo} from "./eng_staff.js";
    Routes (login):  support/list, support/open {topic, text, imgs}, support/get {no}, support/send {no, text, imgs}, support/close {no}, support/img {id}
    Routes (admin):  admin/support/list {st}, admin/support/get {no}, admin/support/send {no, text, imgs}, admin/support/close {no, open}, admin/support/unread */
 const now = () => Date.now();
-const DAY = 864e5, MAXIMG = 4, IMGLEN = 700000, IMG_DAY = 50, KEEP_IMG = 48 * 3600e3;   /* 4 per request (the app sends more as several messages), 50 a day per user, images removed 48 h after a ticket is closed */
+const DAY = 864e5, MAXIMG = 4, IMGLEN = 700000, IMG_DAY = 10, KEEP_IMG = 48 * 3600e3;   /* 4 per request (the app sends more as several messages), 10 a day per user (v9.3, was 50), images removed 48 h after a ticket is closed */
 const TOPICS = ["Deposit", "Withdraw", "KYC", "Trading", "Account", "Other"];
 let READY = false;
 async function ensure(db){

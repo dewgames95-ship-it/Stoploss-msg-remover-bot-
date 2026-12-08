@@ -33,6 +33,8 @@ await mk("n1", "user", {created: T - 3600e3});    /* signed up an hour ago: acti
 await mk("bl", "user", {blocked: true});          /* blocked: never gets anything */
 await mk("de", "user", {extra: {deleted: T}});    /* deleted: never */
 await mk("dp", "user", {extra: {delUntil: T + DAY}}); /* deletion pending: never */
+/* v9.3 owner admin writes need the Fund Password (then a 15-minute window for this session) */
+await go("auth/fundpass", {pass: "secret123", fp: "482915"}); await go("admin/errclear", {fundpass: "482915"});
 await go("admin/bcast/count", {aud: "all"});   /* creates the bcast + seen tables */
 await DB.prepare("INSERT OR REPLACE INTO seen (uid, t) VALUES ('a1', ?)").bind(T - 60e3).run();
 await DB.prepare("INSERT INTO acct_log (uid, kind, t) VALUES ('a2', 'login', ?)").bind(T - DAY).run();

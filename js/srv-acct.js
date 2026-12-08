@@ -87,6 +87,12 @@ function paint(r){
   const n = r.querySelector("[data-wdlock]"); if (n) n.remove();
   if (SEC.wdLock){ const p = document.createElement("p"); p.className = "pm-note"; p.dataset.wdlock = 1; p.textContent = "Withdrawals are paused until " + fdt(SEC.wdLock) + " after a security change. This keeps your funds safe if someone else changed your account."; r.querySelector("#scBody")?.prepend(p); }
 }
+/* v9.3 show a backup code (new after creating it, changing the password, or the saved one) */
+function showCode(code, old){
+  U.sheet("Your backup keys", note(old ? "This is your saved backup code. It works once: after you use it you get a new one." : "This is your new backup code. The old one no longer works. Write it down or save it in a password manager. It works once: after you use it (or change your password) you get a new one.") +
+    `<div class="pm-row"><div class="pm-main"><div class="pm-t mono" style="font-size:18px;letter-spacing:1px">${esc(code)}</div></div><button class="pm-btn" data-cp>Copy</button></div><button class="btn btn-primary pm-cta" data-ok style="margin-top:12px">I saved it</button>`, e2 => {
+    e2.querySelector("[data-cp]").onclick = () => U.copyText(code, "Backup code copied"); e2.querySelector("[data-ok]").onclick = U.closeLayer; });
+}
 const H = {
   async fund(r){
     await loadSec();
@@ -99,20 +105,19 @@ const H = {
       b.onclick = async () => {
         if (window.PASS_ERR && PASS_ERR(v("#pwN"))) return er.textContent = PASS_ERR(v("#pwN")) + ".";
         if (v("#pwN") !== v("#pwC")) return er.textContent = "Passwords do not match.";
-        busy(b, true); try { await call("auth/password", {old: v("#pwO"), pass: v("#pwN")}); U.closeLayer(); toast("Password changed", "ok"); await loadSec(); paint(r); } catch (e){ if (!e.cancel) er.textContent = e.message; busy(b, false); }
+        busy(b, true); try { const j = await call("auth/password", {old: v("#pwO"), pass: v("#pwN")}); U.closeLayer(); toast("Password changed", "ok"); if (j && j.code) setTimeout(() => showCode(j.code, false), 300); await loadSec(); paint(r); } catch (e){ if (!e.cancel) er.textContent = e.message; busy(b, false); }
       };
     });
   },
   async recovery(r){
-    /* v8.2 backup code: works every time you forget the password. Show = see the saved code again; New = replace it */
+    /* v9.3 backup code: works once (a new code is made after it is used and after every password change). Show = see the saved code again; New = replace it.
+       Both also ask the Fund Password when one is set (the server answers 428). */
     const has = !!(SEC && SEC.rec);
-    U.sheet("Your backup keys", note("If you forget your password, tap <b>Forgot password?</b> on the Log in page and enter your email + this backup code to set a new password. The code <b>works every time</b>; creating a new code replaces the old one.<br><b>Save it somewhere safe and never share it.</b>") + inp("rcP", "Current password") +
+    U.sheet("Your backup keys", note("If you forget your password, tap <b>Forgot password?</b> on the Log in page and enter your email + this backup code to set a new password. The code <b>works once</b>: after you use it, or when you change your password, you get a new one. Creating a new code replaces the old one.<br><b>Save it somewhere safe and never share it.</b>") + inp("rcP", "Current password") +
       `<div class="pm-err" id="rcE"></div>${has ? `<button class="btn btn-primary pm-cta" data-v>Show my backup code</button><button class="btn pm-cta" data-ok style="margin-top:8px">Create a new code</button>` : `<button class="btn btn-primary pm-cta" data-ok>Create backup code</button>`}`, el => {
       const go = async (b, view) => { busy(b, true);
         try { const j = await call("auth/recovery", {pass: el.querySelector("#rcP").value, view: !!view}); await loadSec(); paint(r);
-          U.sheet("Your backup keys", note(j.old ? "This is your saved backup code. It works every time." : "Write this down or save it in a password manager. You can see it again here with your password.") +
-            `<div class="pm-row"><div class="pm-main"><div class="pm-t mono" style="font-size:18px;letter-spacing:1px">${esc(j.code)}</div></div><button class="pm-btn" data-cp>Copy</button></div><button class="btn btn-primary pm-cta" data-ok style="margin-top:12px">I saved it</button>`, e2 => {
-            e2.querySelector("[data-cp]").onclick = () => U.copyText(j.code, "Backup code copied"); e2.querySelector("[data-ok]").onclick = U.closeLayer; });
+          showCode(j.code, !!j.old);
         } catch (e){ if (!e.cancel) el.querySelector("#rcE").textContent = e.message; busy(b, false); } };
       el.querySelector("[data-ok]").onclick = e => go(e.currentTarget, false);
       const v = el.querySelector("[data-v]"); if (v) v.onclick = e => go(e.currentTarget, true);

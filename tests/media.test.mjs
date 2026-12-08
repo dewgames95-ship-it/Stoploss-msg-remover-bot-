@@ -1,6 +1,6 @@
 /* v9.2 admin media (Miniflare): KV store (free) and R2 store: part upload, Range download, admin-only, no storage = 503. Run: node tests/media.test.mjs */
 import {Miniflare} from "miniflare";
-import {ROUTES_TEST} from "../backend/api.js";
+import {ROUTES_TEST, CTX} from "../backend/api.js";
 import {mediaPart, mediaGet} from "../backend/eng_media.js";
 let pass = 0, fail = 0;
 const ok = (c, m) => { if (c) pass++; else { fail++; console.log("FAIL", m); } };
@@ -8,13 +8,15 @@ const mf = new Miniflare({modules: true, script: "export default {fetch(){return
 const DB = await mf.getD1Database("DB"), MEDIA = await mf.getR2Bucket("MEDIA"), MEDIA_KV = await mf.getKVNamespace("MEDIA_KV");
 await DB.prepare("CREATE TABLE IF NOT EXISTS attempts (key TEXT PRIMARY KEY, n INTEGER NOT NULL, t INTEGER NOT NULL)").run();
 const R = ROUTES_TEST();
-const ad = {id: "ad", role: "admin", owner: true}, usr = {id: "u1", role: "user"}, stf = {id: "s1", role: "admin", staff: {}};
+const ad = {id: "ad", role: "admin", owner: true, th: "th-ad", pass: await CTX.hashPass("secret123")}, usr = {id: "u1", role: "user"}, stf = {id: "s1", role: "admin", staff: {}};
 const fails = async (f, re) => { try { await f(); return false; } catch (e) { return re ? re.test(e.message) : true; } };
 const MB = 1024 * 1024, CH = 10 * MB;
+/* v9.3 owner admin writes need the Fund Password (then a 15-minute window for this session) */
+await R["auth/fundpass"]({db: DB, env: {DB}, me: ad, body: {pass: "secret123", fp: "482915"}, req: {headers: new Headers()}, ip: "1.1.1.1"});
 for (const [name, env] of [["KV", {DB, MEDIA_KV}], ["R2", {DB, MEDIA}]]){
   const go = (p, body, me, e = env) => R[p]({db: DB, env: e, me, body, req: {headers: new Headers()}, ip: "1.1.1.1"});
   const t = m => name + ": " + m;
-  ok(await fails(() => go("admin/media/start", {type: "video/mp4", size: 100}, ad, {DB}), /not set up/), t("no storage -> clear message"));
+  ok(await fails(() => go("admin/media/start", {type: "video/mp4", size: 100, fundpass: "482915"}, ad, {DB}), /not set up/), t("no storage -> clear message"));
   ok(await fails(() => go("admin/media/start", {type: "video/mp4", size: 100}, usr), /Not allowed/), t("user refused"));
   ok(await fails(() => go("admin/media/start", {type: "video/mp4", size: 100}, stf), /Not allowed/), t("team member refused"));
   ok(await fails(() => go("admin/media/start", {type: "text/html", size: 100}, ad), /video/), t("html refused"));

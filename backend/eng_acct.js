@@ -8,6 +8,8 @@
           with body.fundpass. 5 wrong tries lock it for 30 minutes.
    Guards (wrappers, registered last so every route exists): per-user withdraw stop / limits, 24 h withdrawal pause after a password /
           fund password change / recovery, login + signup history (with Cloudflare country / region / city), admin audit log on every admin change.
+   v9.3: owner admin writes need the Fund Password by default (FP_READ / COND = reads) with a 15-minute window per session (table sudo);
+          the backup code works once and is never stored in plain text.
    App errors: log/err (OPEN, rate limited) -> admin/logs. */
 const now = () => Date.now();
 const DAY = 864e5, LOCK = DAY;
@@ -37,7 +39,8 @@ function ensure(db){
       db.prepare("CREATE INDEX IF NOT EXISTS errlog_t ON errlog(t)"),
       db.prepare("CREATE TABLE IF NOT EXISTS wd_ctl (uid TEXT PRIMARY KEY, stop INTEGER NOT NULL DEFAULT 0, msg TEXT DEFAULT '', max_req REAL NOT NULL DEFAULT 0, max_day REAL NOT NULL DEFAULT 0, t INTEGER NOT NULL DEFAULT 0)"),
       db.prepare("CREATE TABLE IF NOT EXISTS del_users (uid TEXT PRIMARY KEY, email TEXT NOT NULL, name TEXT DEFAULT '', created INTEGER NOT NULL DEFAULT 0, data TEXT DEFAULT '{}', t INTEGER NOT NULL, purge INTEGER NOT NULL)"),
-      db.prepare("CREATE TABLE IF NOT EXISTS rw_ci (uid TEXT NOT NULL, d TEXT NOT NULL, amt REAL NOT NULL, w TEXT NOT NULL, t INTEGER NOT NULL, PRIMARY KEY (uid, d))")]); }
+      db.prepare("CREATE TABLE IF NOT EXISTS rw_ci (uid TEXT NOT NULL, d TEXT NOT NULL, amt REAL NOT NULL, w TEXT NOT NULL, t INTEGER NOT NULL, PRIMARY KEY (uid, d))"),
+      db.prepare("CREATE TABLE IF NOT EXISTS sudo (th TEXT PRIMARY KEY, uid TEXT NOT NULL, until INTEGER NOT NULL)")]); }   /* v9.3 15-minute admin confirmation window per session */
     catch { READY = null; return; }
     /* older databases: add the newer columns (harmless when they exist) */
     for (const q of ["ALTER TABLE acct ADD COLUMN rec_enc TEXT DEFAULT ''", "ALTER TABLE acct ADD COLUMN fp TEXT DEFAULT ''", "ALTER TABLE acct ADD COLUMN fp_at INTEGER NOT NULL DEFAULT 0",
@@ -62,6 +65,13 @@ async function log(db, uid, kind, req){ try { await ensure(db); const g = geoOf(
 const RC_AB = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 function newCode(){ const b = crypto.getRandomValues(new Uint8Array(16)); let s = ""; for (let i = 0; i < 16; i++){ s += RC_AB[b[i] & 31]; if (i % 4 === 3 && i < 15) s += "-"; } return s; }
 const codeNorm = c => String(c || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+/* v9.3 a new backup code: only its hash is kept for the check; a copy that can be shown again is kept only encrypted (SEED_KEY),
+   never in plain text. Without SEED_KEY the code is shown once (when it is created) and can't be shown again. */
+async function newRec(db, env, uid){
+  const code = newCode();
+  await put(db, uid, {rec: await sha("rc|" + uid + "|" + codeNorm(code)), rec_enc: env && env.SEED_KEY ? await seal(env, code) : ""});
+  return code;
+}
 const eq = (a, b) => { a = String(a); b = String(b); if (a.length !== b.length) return false; let d = 0; for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i); return d === 0; };
 
 async function gunz(v){
@@ -99,6 +109,20 @@ export function routes(R, ctx){
     if (ctx.oldHash(a.fp)) await db.prepare("UPDATE acct SET fp = ? WHERE uid = ?").bind(await ctx.hashPass(fp), uid).run();   /* v8.6 upgrade to the peppered hash */
   }
   ctx.needFundPass = needFundPass;
+  /* v9.3 admin "sudo" window: after one correct Fund Password on an admin write, the same session (sessions.th) is not asked again for
+     15 minutes. Kept per session in the sudo table; a session without th (never in real requests) gets no window. */
+  const SUDO_MS = 15 * 60e3;
+  async function sudoOk(db, me){
+    if (!me || !me.th) return false; await ensure(db);
+    const r = await db.prepare("SELECT until FROM sudo WHERE th = ? AND uid = ?").bind(me.th, me.id).first().catch(() => null);
+    return !!(r && r.until > now());
+  }
+  ctx.sudoOk = sudoOk;
+  async function adminFp(a, what = "confirm this admin action"){
+    if (await sudoOk(a.db, a.me)) return;
+    await needFundPass(a.db, a.me.id, a.body && a.body.fundpass, what);
+    if (a.me.th) await a.db.prepare("INSERT OR REPLACE INTO sudo (th, uid, until) VALUES (?, ?, ?)").bind(a.me.th, a.me.id, now() + SUDO_MS).run();
+  }
   const passOk = async (me, pass) => { if (!(await ctx.checkPass(String(pass || ""), me.pass))) throw new E("Your login password is not correct.", 403); };
   const easyFp = fp => /^(\d)\1{5}$/.test(fp) || "01234567890".includes(fp) || "09876543210".includes(fp);
   /* per-user withdrawal controls set by the admin */
@@ -129,8 +153,10 @@ export function routes(R, ctx){
     await db.batch([db.prepare("UPDATE users SET pass = ?, updated = ? WHERE id = ?").bind(await ctx.hashPass(pass), t, me.id),
       db.prepare("DELETE FROM sessions WHERE uid = ? AND th != ?").bind(me.id, me.th)]);
     await put(db, me.id, {pw_at: t, wd_lock: t + LOCK}); await log(db, me.id, "password", req);
-    await alert(env, me.id, "Password changed", "Your password was changed. Other devices were signed out and withdrawals are paused for 24 hours.", "info", "#/security");
-    return {ok: true, wdLock: t + LOCK};
+    /* v9.3 every password change makes a new backup code (the old one stops working); the app shows it once */
+    const code = await newRec(db, env, me.id);
+    await alert(env, me.id, "Password changed", "Your password was changed. Other devices were signed out, withdrawals are paused for 24 hours and you have a new backup code.", "info", "#/security");
+    return {ok: true, wdLock: t + LOCK, code};
   };
   /* v8.6 set (first time, login password) or change (login password + current Fund Password = 24 h withdrawal pause) */
   R["auth/fundpass"] = async ({db, body, me, env, req}) => {
@@ -149,9 +175,17 @@ export function routes(R, ctx){
   R["auth/recovery"] = async ({db, body, me, env, req}) => {
     await limit(db, "pw:" + me.id, 6, 900e3);
     await passOk(me, body.pass);
-    /* v8.2 backup code: works every time (not only once). view = show the saved code, otherwise a new code replaces the old one */
-    if (body.view){ const a = await row(db, me.id); if (a.rec && a.rec_enc){ const c = await open(env, a.rec_enc).catch(() => ""); if (c) return {code: c, old: true}; } }
-    const code = newCode(); await put(db, me.id, {rec: await sha("rc|" + me.id + "|" + codeNorm(code)), rec_enc: await seal(env, code)}); await log(db, me.id, "recovery_code", req);
+    /* v9.3 the backup code works ONCE (a new one is made after it is used and after every password change).
+       Seeing it again or making a new one also needs the Fund Password when one is set (login password only when none is set).
+       view = show the saved code (only an encrypted copy, needs SEED_KEY); otherwise a new code replaces the old one. */
+    const a = await row(db, me.id);
+    if (a.fp) await needFundPass(db, me.id, body.fundpass, body.view ? "see your backup code" : "create a new backup code");
+    if (body.view){
+      if (a.rec && String(a.rec_enc || "").startsWith("e1:")){ const c = await open(env, a.rec_enc).catch(() => ""); if (c) return {code: c, old: true}; }
+      if (a.rec_enc) await put(db, me.id, {rec_enc: ""});   /* an older plain-text copy is removed */
+      throw new E("Your backup code can't be shown again. Create a new code (the old one stops working).");
+    }
+    const code = await newRec(db, env, me.id); await log(db, me.id, "recovery_code", req);
     return {code};
   };
   R["auth/recover"] = async ({db, body, req, ip, env}) => {
@@ -166,10 +200,12 @@ export function routes(R, ctx){
     const t = now();
     await db.batch([db.prepare("UPDATE users SET pass = ?, updated = ? WHERE id = ?").bind(await ctx.hashPass(pass), t, u.id), db.prepare("DELETE FROM sessions WHERE uid = ?").bind(u.id)]);
     const isAdm = !!(await db.prepare("SELECT 1 FROM users WHERE id = ? AND role = 'admin'").bind(u.id).first());
-    await put(db, u.id, isAdm ? {pw_at: t, wd_lock: t + LOCK} : {fp: "", fp_at: 0, pw_at: t, wd_lock: t + LOCK}); await log(db, u.id, "recovered", req);   /* v8.6 the admin keeps the Fund Password (a backup code alone can't open the admin panel) */   /* the backup code stays valid; the Fund Password is cleared (set a new one) */
+    await put(db, u.id, isAdm ? {pw_at: t, wd_lock: t + LOCK} : {fp: "", fp_at: 0, pw_at: t, wd_lock: t + LOCK}); await log(db, u.id, "recovered", req);   /* v8.6 the admin keeps the Fund Password (a backup code alone can't open the admin panel); a user's Fund Password is cleared (set a new one) */
+    /* v9.3 the used backup code stops working: a new one replaces it (returned once here; Security -> Backup keys shows it again only when it is stored encrypted) */
+    const code = await newRec(db, env, u.id);
     await db.prepare("DELETE FROM attempts WHERE key LIKE ?").bind("em:" + email + "|%").run();
-    await alert(env, u.id, "Account recovered", "Your password was reset with your backup code. Your Fund Password was cleared (set a new one in Security) and withdrawals are paused for 24 hours.", "info", "#/security");
-    return {ok: true};
+    await alert(env, u.id, "Account recovered", "Your password was reset with your backup code. The used code no longer works: open Security -> Backup keys for a new one. " + (isAdm ? "" : "Your Fund Password was cleared (set a new one in Security). ") + "Withdrawals are paused for 24 hours.", "info", "#/security");
+    return {ok: true, code};
   };
   R["auth/sessions"] = async ({db, me}) => {
     const r = await db.prepare("SELECT th, created, exp, dev FROM sessions WHERE uid = ? AND exp > ? ORDER BY created DESC LIMIT 30").bind(me.id, now()).all();
@@ -340,9 +376,48 @@ export function routes(R, ctx){
     if (p && !p.flex) await needFundPass(a.db, a.me.id, a.body.fundpass, "cancel this Locked Earn early");
     return o(a);
   });
-  /* admin money / key routes: the admin's own Fund Password (a stolen admin session alone can't move money) */
-  for (const k of ["admin/hdw/key", "admin/hdw/seed", "admin/hdw/cfg", "admin/hdw/wd", "admin/hdw/sweep", "admin/withdraw", "admin/credit", "admin/setpass", "admin/racer", "admin/wdctl"])
-    wrap(k, async (o, a) => { if (a.me && a.me.role === "admin" && (k !== "admin/wdctl" || a.body.set || a.body.resetFp) && (k !== "admin/racer" || a.body.set)) await needFundPass(a.db, a.me.id, a.body.fundpass, "confirm this admin action"); return o(a); });
+  /* admin money / key routes: the admin's own Fund Password (a stolen admin session alone can't move money). Owner and team members.
+     v9.3: a correct Fund Password opens the 15-minute window (adminFp), except showing a key / the seed: always asked. */
+  const FP_LIST = ["admin/hdw/key", "admin/hdw/seed", "admin/hdw/cfg", "admin/hdw/wd", "admin/hdw/sweep", "admin/withdraw", "admin/credit", "admin/setpass", "admin/racer", "admin/wdctl"];
+  const FP_EVERY_TIME = new Set(["admin/hdw/key", "admin/hdw/seed"]);
+  for (const k of FP_LIST)
+    wrap(k, async (o, a) => { if (a.me && a.me.role === "admin" && (k !== "admin/wdctl" || a.body.set || a.body.resetFp) && (k !== "admin/racer" || a.body.set)){
+      if (FP_EVERY_TIME.has(k)) await needFundPass(a.db, a.me.id, a.body.fundpass, "confirm this admin action"); else await adminFp(a); } return o(a); });
+  /* v9.3 deny by default: every OTHER owner route that changes something needs the Fund Password too (once per 15-minute window).
+     Read-only routes are listed here (exact names); a route that reads or writes depending on the body is in COND (write = true).
+     A new admin route is a write until it is added to FP_READ. Team members are limited by their permissions (backend/eng_staff.js). */
+  const FP_READ = new Set(["admin/code", "admin/userdocs", "admin/logs", "admin/userlog", "admin/deleted", "admin/moreuser", "admin/realfin", "admin/userwallet",
+    "admin/aiconfig/get", "admin/aistats/get", "admin/copy/list", "admin/hdw/lists", "admin/hdw/status", "admin/hdw/user", "admin/hdw/hot",
+    "admin/support/list", "admin/support/get", "admin/support/unread", "admin/kyc/list", "admin/kyc/get", "admin/media/usage",
+    "admin/report/stats", "admin/report/payments", "admin/report/segments", "admin/staff/list", "admin/staff/activity", "admin/bcast/list", "admin/bcast/count",
+    "admin/atbot/state", "admin/atbot/signins", "admin/apitrade/accounts", "admin/apitrade/stats", "admin/apitrade/trades", "admin/apitrade/ustate",
+    "admin/apitrade/comm", "admin/apitrade/parse", "admin/apitrade/detail", "admin/apitrade/balances"]);
+  const COND = {
+    "admin/apitrade/cfg": b => !!b.set || b.wl != null,
+    "admin/apitrade/chmeta": b => !!b.set,
+    "admin/apitrade/chfetch": b => !!b.add,
+    "admin/apitrade/ucomm": b => !!b.uid,
+    "admin/apitrade/wl": b => !!b.import,
+    "admin/atbot/prefs": b => !!b.prefs || b.watch != null
+  };
+  const isOwner = me => !!(me && me.role === "admin" && !me.staff);
+  const fpWrite = (p, b) => !FP_READ.has(p) && (!COND[p] || COND[p](b || {}));
+  for (const p of Object.keys(R).filter(k => (k.startsWith("admin/") && !FP_LIST.includes(k) && k !== "admin/media/part") || k === "trade/opt/admin" || k === "trade/bin/admin"))
+    wrap(p, async (o, a) => { if (isOwner(a.me) && a.req && fpWrite(p, a.body)) await adminFp(a); return o(a); });   /* a.req is null only for the server's own calls (Telegram admin bot buttons, eng_atbot.js) */
+  /* the owner's settings go through sync/push (cfg): a changed setting needs the Fund Password too */
+  wrap("sync/push", async (o, a) => {
+    if (isOwner(a.me) && Array.isArray(a.body.cfg) && a.body.cfg.length){
+      let changed = false;
+      for (const x of a.body.cfg.slice(0, 20)){
+        const k = String((x && x.k) || ""); if (!k) continue;
+        const cur = await a.db.prepare("SELECT v FROM gcfg WHERE k = ?").bind(k).first().catch(() => null);
+        if ((cur ? cur.v : null) !== (x.v == null ? null : String(x.v))){ changed = true; break; }
+      }
+      if (changed) await adminFp(a, "save the admin settings");
+    }
+    return o(a);
+  });
+  ctx.FP_TEST = {FP_READ, COND, fpWrite};
   wrap("rewards/state", async (o, a) => { const st = await o(a); try { st.ci = Object.assign(await ciCfg(a.db), await ciState(a.db, a.me.id)); } catch {} return st; });
 
   /* admin audit: every admin route that changes something (reads with only an id are skipped). Secrets are never written to the log. */
@@ -393,5 +468,5 @@ export async function cron(env, ctx, minute){
     }
     await db.prepare("DELETE FROM del_users WHERE purge < ?").bind(t).run();
   } catch {}
-  await db.batch([db.prepare("DELETE FROM errlog WHERE t < ?").bind(t - 30 * DAY), db.prepare("DELETE FROM acct_log WHERE t < ?").bind(t - 180 * DAY), db.prepare("DELETE FROM audit WHERE t < ?").bind(t - 365 * DAY)]);
+  await db.batch([db.prepare("DELETE FROM errlog WHERE t < ?").bind(t - 30 * DAY), db.prepare("DELETE FROM acct_log WHERE t < ?").bind(t - 180 * DAY), db.prepare("DELETE FROM audit WHERE t < ?").bind(t - 365 * DAY), db.prepare("DELETE FROM sudo WHERE until < ?").bind(t)]);
 }

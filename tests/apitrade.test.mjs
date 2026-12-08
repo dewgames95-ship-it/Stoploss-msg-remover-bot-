@@ -21,7 +21,7 @@ const R = ROUTES_TEST(), ph = await CTX.hashPass("secret123"), req = {headers: n
 const U = {};
 async function mk(id, role = "user", fund = 0){
   await DB.prepare("INSERT OR IGNORE INTO users (id, email, name, pass, role, created, updated) VALUES (?, ?, ?, ?, ?, 0, 0)").bind(id, id + "@test.local", id.toUpperCase(), ph, role).run();
-  U[id] = {id, role, name: id.toUpperCase(), pass: ph, extra: "{}"}; if (fund) await move(DB, id, "funding", fund, "test");
+  U[id] = {id, role, name: id.toUpperCase(), pass: ph, extra: "{}", th: "th-" + id}; if (fund) await move(DB, id, "funding", fund, "test");
 }
 let nn = 0;
 const go = (p, body, who) => R[p]({db: DB, env, me: U[who], body: Object.assign({n: ++nn}, body), req, ip: "1.2.3.4"});
@@ -35,8 +35,10 @@ await mk("u1", "user", 0); await mk("u2", "user", 100); await mk("ad", "admin", 
 ok((await go("apitrade/state", {}, "u1")).on === 0, "feature off by default");
 ok(await fails(() => go("apitrade/connect", {ex: "binance", key: KEY, secret: SEC}, "u1"), /turned off/), "connect blocked when off");
 
-/* admin turns it on */
-await go("admin/apitrade/cfg", {set: {on: 1, comm: 20, min: 5, ip: "203.0.113.9"}}, "ad");
+/* admin turns it on (v9.3: owner admin writes need the Fund Password, then a 15-minute window for this session) */
+await go("auth/fundpass", {pass: "secret123", fp: "482915"}, "ad");
+ok(await fails(() => go("admin/apitrade/cfg", {set: {on: 1, comm: 20, min: 5, ip: "203.0.113.9"}}, "ad"), /Fund Password/), "owner settings change needs the Fund Password");
+await go("admin/apitrade/cfg", {set: {on: 1, comm: 20, min: 5, ip: "203.0.113.9"}, fundpass: "482915"}, "ad");
 ok((await go("apitrade/state", {}, "u1")).on === 1, "feature on");
 ok((await go("apitrade/state", {}, "u1")).ip === "203.0.113.9", "assigned ip shown");
 
@@ -74,7 +76,6 @@ ok(await fails(() => go("admin/apitrade/withdraw", {acct: ownerId, address: "0xa
 /* add to allowlist, then owner withdraw works */
 await DB.prepare("INSERT OR REPLACE INTO gcfg (k, v, t) VALUES ('nt_at_wl', ?, ?)").bind(JSON.stringify([{addr: "0xMyOwnAddr"}]), Date.now()).run();
 ok(await fails(() => go("admin/apitrade/withdraw", {acct: ownerId, address: "0xMyOwnAddr", coin: "USDT", network: "BEP20", amount: 10}, "ad"), /Fund Password/), "owner withdraw needs the Fund Password");
-await go("auth/fundpass", {pass: "secret123", fp: "482915"}, "ad");
 const wd = await go("admin/apitrade/withdraw", {acct: ownerId, address: "0xMyOwnAddr", coin: "USDT", network: "BEP20", amount: 10, fundpass: "482915"}, "ad");
 ok(wd.ok === 1 && wd.txid, "owner withdraw to allowlisted addr ok");
 /* a regular user cannot call admin routes */

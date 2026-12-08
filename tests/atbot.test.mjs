@@ -30,7 +30,10 @@ for (let i = 1; i <= 14; i++){
   await DB.prepare("INSERT INTO wallets (uid, w, bal) VALUES (?, 'funding', ?)").bind("u_t" + i + "x", i * 1e6).run();
 }
 await DB.prepare("INSERT INTO withdrawals (id, uid, chain, addr, amt, fee, status, t) VALUES ('w1', 'u_t1x', 'BEP20', '0x1234567890abcdef1234567890abcdef12345678', 5000000, 1000000, 'pending', ?)").bind(Date.now()).run();
-await R["admin/atbot/ids"]({db: DB, env, me: {id: "adm", role: "admin"}, body: {ids: String(ADM)}});
+/* v9.3 owner admin writes need the Fund Password */
+{ const me = {id: "adm", role: "admin", pass: ph, th: "th-adm"}, rq = {headers: new Headers()};
+  await R["auth/fundpass"]({db: DB, env, me, body: {pass: "secret123", fp: "482915"}, req: rq, ip: "1.2.3.4"});
+  await R["admin/atbot/ids"]({db: DB, env, me, body: {ids: String(ADM), fundpass: "482915"}, req: rq, ip: "1.2.3.4"}); }
 
 /* 1. non-admin chats get nothing */
 sent.length = 0; await msg(111, "/users"); await msg(111, "/stats"); await tap(111, "c:users");

@@ -10,6 +10,7 @@
 
    Security:
      - Every request must carry x-sig = HMAC_SHA256(EXEC_SECRET, rawBody). Unsigned / wrong-sig requests are rejected.
+     - v9.3: each command carries a random nonce; a repeated nonce (replay) within 10 minutes is refused. PROXY_URL must be https.
      - Bind to 127.0.0.1 and let your reverse proxy terminate TLS, OR run on a private network. Never expose it without the HMAC check.
      - This service never decides amounts or addresses for a withdraw — it does exactly what the signed command says. All limits live in the Worker. */
 'use strict';
@@ -425,6 +426,16 @@ const closeBatch = async p => ({ results: await pool(p.jobs || [], 6, closeOne) 
 const syncBatch = async p => ({ results: await pool(p.jobs || [], 6, syncOne) });
 
 
+// v9.3 nonces seen in the last 10 minutes (requests older than 2 minutes are refused anyway)
+const NONCES = new Map(), NONCE_MS = 10 * 60 * 1000;
+function seenNonce(n) {
+  const t = Date.now();
+  const v = NONCES.get(n);
+  if (v && t - v <= NONCE_MS) return true;
+  NONCES.set(n, t); return false;
+}
+setInterval(() => { const t = Date.now(); for (const [k, v] of NONCES) if (t - v > NONCE_MS) NONCES.delete(k); }, 60 * 1000).unref();
+
 const ACTIONS = { validate, balances: balancesOf, positions: positionsOf, wl_list, detail, order, close, transfer, withdraw, open_batch: openBatch, close_batch: closeBatch, sync_batch: syncBatch };
 
 app.post('/exec', async (req, res) => {
@@ -433,6 +444,13 @@ app.post('/exec', async (req, res) => {
   const fn = ACTIONS[msg.action];
   if (!fn) return res.status(404).json({ error: 'unknown action' });
   if (Math.abs(Date.now() - (+msg.t || 0)) > 120000) return res.status(408).json({ error: 'stale request' });
+  // v9.3 replay guard: each signed command carries a random nonce; a nonce seen in the last 10 minutes is refused.
+  // Commands without a nonce (older Worker) are still accepted for now, with a warning.
+  if (msg.nonce != null) {
+    const n = String(msg.nonce);
+    if (!/^[0-9a-f]{16,64}$/.test(n)) return res.status(400).json({ error: 'bad nonce' });
+    if (seenNonce(n)) return res.status(409).json({ error: 'replayed request' });
+  } else console.warn('exec: command without nonce (update the Worker)');
   try { const out = await fn(msg.params || {}); res.json(out); }
   catch (e) { const m = e && e.code ? e : mapErr(e); res.status(200).json({ error: m.reason || 'exchange error', code: m.code || 'ex', reason: m.reason }); }
 });

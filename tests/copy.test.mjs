@@ -37,6 +37,8 @@ const FINC = async () => (await DB.prepare("SELECT COALESCE(SUM(f),0) s FROM act
 
 /* ---------- start ---------- */
 await mk("u1"); await mk("ra", "admin", 0);
+/* v9.3 owner admin writes need the Fund Password (then a 15-minute window for this session) */
+await go("auth/fundpass", {pass: "secret123", fp: "482915"}, "ra"); await go("admin/errclear", {fundpass: "482915"}, "ra");
 ok(await fails(() => go("copy/start", {lid: "p_gpt", amt: 5}, "u1"), /Minimum/), "min 10");
 ok(await fails(() => go("copy/start", {lid: "p_gpt", amt: 100001}, "u1"), /Maximum/), "max 100000");
 ok(await fails(() => go("copy/start", {lid: "b_gpt", amt: 100}, "u1"), /AI trader not found/), "b_ refused");

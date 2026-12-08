@@ -106,8 +106,9 @@ Every exchange call goes through a small VPS (one fixed IP that users whitelist)
 2. **Worker secrets** (random values: `openssl rand -hex 32`):
    ```
    npx wrangler secret put API_VAULT_KEY    # encrypts stored exchange keys. Never change it later.
-   npx wrangler secret put PROXY_URL        # https://exec.YOUR-DOMAIN
+   npx wrangler secret put PROXY_URL        # https://exec.YOUR-DOMAIN (must start with https://)
    npx wrangler secret put PROXY_SECRET     # the SAME value as EXEC_SECRET on the VPS
+   npx wrangler secret put INGEST_SECRET    # optional: HMAC secret for a custom signal listener (apitrade/ingest); not set = PROXY_SECRET is used
    npx wrangler secret put AT_BOT_TOKEN     # Telegram bot token from @BotFather
    npx wrangler secret put AT_TG_SECRET     # random; Telegram sends it back with every update
    ```
@@ -270,6 +271,7 @@ Every admin setting is saved on the server and applies to all users right away.
 | `TRONGRID_KEY` | optional TRON deposits | **owner** |
 | `API_VAULT_KEY` | API Trade key encryption | random hex, never change |
 | `PROXY_URL`, `PROXY_SECRET` | VPS executor address + shared secret | **owner** (VPS domain); secret = VPS `EXEC_SECRET` |
+| `INGEST_SECRET` | optional signal-listener secret (`apitrade/ingest`) | random hex; not set = `PROXY_SECRET` |
 | `AT_BOT_TOKEN`, `AT_TG_SECRET` | Telegram bot | **owner** (BotFather token); random secret |
 
 ### Deploy an update

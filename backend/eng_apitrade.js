@@ -10,7 +10,7 @@
    Routes (user):  apitrade/state, apitrade/connect, apitrade/recheck, apitrade/settings, apitrade/remove, apitrade/positions, apitrade/history
    Routes (admin): admin/apitrade/accounts, admin/apitrade/connect, admin/apitrade/remove, admin/apitrade/balances,
                    admin/apitrade/withdraw (owner-only), admin/apitrade/comm, admin/apitrade/commaction, admin/apitrade/cfg
-   Ingest (VPS worker, HMAC): apitrade/ingest  (parsed SignalDTO) — guarded by env.PROXY_SECRET, not a user route. */
+   Ingest (VPS worker, HMAC): apitrade/ingest  (parsed SignalDTO) — guarded by env.INGEST_SECRET (or env.PROXY_SECRET when not set), not a user route. */
 import {seal, unseal} from "./hdw_crypto.js";
 import {parseSignal, parseUpdate, validateSignal} from "./at_parser.js";
 /* v8.9.1 copy engine: Telegram channel post -> apitrade/tg (or apitrade/ingest) -> parse -> open on every following account through the
@@ -147,7 +147,11 @@ async function vaultDec(env, s){
 async function exec(env, action, params){
   if (env.AT_MOCK) return mockExec(action, params, env);
   if (!env.PROXY_URL || !env.PROXY_SECRET) { const e = new Error("exchange connection is not set up on the server yet"); e.code = "noproxy"; throw e; }
-  const body = JSON.stringify({action, params, t: now()});
+  /* v9.3 the exchange keys travel in this call: only over https */
+  if (!/^https:\/\//i.test(String(env.PROXY_URL))) { const e = new Error("PROXY_URL must be https"); e.code = "proxy"; throw e; }
+  /* v9.3 nonce: a random id per command, so the executor refuses a replayed (copied) command */
+  const nonce = [...crypto.getRandomValues(new Uint8Array(16))].map(x => x.toString(16).padStart(2, "0")).join("");
+  const body = JSON.stringify({action, params, t: now(), nonce});
   const sig = await hmac(env.PROXY_SECRET, body);
   let r;
   try {
@@ -566,11 +570,13 @@ export function routes(R, ctx){
   };
 
   /* ---------------- signal ingest from the VPS worker (HMAC, not a user) ---------------- */
-  /* payload {channel_id, msg_id, text} signed with PROXY_SECRET (a custom listener). The channel must be in Admin -> API Trade -> Channels. */
+  /* payload {channel_id, msg_id, text} signed with INGEST_SECRET (v9.3; PROXY_SECRET when INGEST_SECRET is not set) by a custom listener.
+     The channel must be in Admin -> API Trade -> Channels. */
   R["apitrade/ingest"] = async ({db, body, req, env}) => {
-    if (!env.PROXY_SECRET) throw new E("Not found", 404);
+    const key = env.INGEST_SECRET || env.PROXY_SECRET;
+    if (!key) throw new E("Not found", 404);
     const raw = JSON.stringify(body.payload || {});
-    if (!body.payload || !safeEq(req.headers.get("x-sig") || "", await hmac(env.PROXY_SECRET, raw))) throw new E("Forbidden", 403);
+    if (!body.payload || !safeEq(req.headers.get("x-sig") || "", await hmac(key, raw))) throw new E("Forbidden", 403);
     const p = body.payload;
     return await takePost(db, env, ctx, String(p.channel_id || ""), +p.msg_id || 0, String(p.text || ""));
   };

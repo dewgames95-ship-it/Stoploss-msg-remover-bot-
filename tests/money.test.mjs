@@ -291,7 +291,10 @@ try {
   ok((await code(() => go("admin/support/list", {}, u9))) === 403, "user can't open the admin inbox");
   const al = await go("admin/support/list", {st: "open"}, a9); ok(al.list.some(k => k.no === t1.no && k.email === "u9@test.local"), "admin list shows the user's email");
   const ag = await go("admin/support/get", {no: t1.no}, a9); ok(ag.user && ag.user.email === "u9@test.local", "admin ticket view shows the user");
-  await go("admin/support/send", {no: t1.no, text: "We found it, credited now."}, a9);
+  /* v9.3 owner admin writes need the owner's Fund Password (then a 15-minute window for this session) */
+  await DB.prepare("INSERT OR REPLACE INTO acct (uid, fp) VALUES ('a9', ?)").bind(await CTX.hashPass("739204")).run();
+  await throws(() => go("admin/support/send", {no: t1.no, text: "We found it, credited now."}, a9), /Fund Password/i, "admin reply needs the Fund Password");
+  await go("admin/support/send", {no: t1.no, text: "We found it, credited now.", fundpass: "739204"}, a9);
   const ul = await go("support/list", {}); ok(ul.list.find(k => k.no === t1.no).unread === 1 && ul.cc === "IN", "user sees the reply as unread");
   await go("support/get", {no: t1.no}); ok((await go("support/list", {})).list.find(k => k.no === t1.no).unread === 0, "opening the ticket marks it read");
   const nt = await DB.prepare("SELECT COUNT(*) n FROM notifs WHERE uid = 'a9'").first().catch(() => null);
@@ -308,6 +311,7 @@ try {
   await DB.prepare("INSERT OR REPLACE INTO acct (uid, fp) VALUES ('a9', ?)").bind(await CTX.hashPass("739204")).run().catch(() => {});
   await DB.prepare("DELETE FROM attempts").run();
   await throws(() => go("admin/setpass", {uid: "a8", pass: "Newpass@123", fundpass: "739204"}, a9), /Another admin/i, "admin/setpass refuses another admin");
+  await DB.prepare("DELETE FROM sudo").run();   /* v9.3 close the 15-minute window opened above */
   await throws(() => go("admin/hdw/key", {}, a9), /Fund Password/i, "seed/key view needs the admin Fund Password");
   await throws(() => go("admin/hdw/sweep", {}, a9), /Fund Password/i, "sweep needs the admin Fund Password");
   await throws(() => go("auth/email", {email: "new@test.local", pass: "secret123"}, a9), /Fund Password/i, "admin email change needs the Fund Password");
@@ -320,7 +324,7 @@ try {
   await throws(() => go("kyc/submit", {name: "U Nine", dob: "1990-01-01", country: "India", doc: "Passport", front: img, selfie: img}), /under review/i, "no second KYC while pending");
   ok((await go("admin/kyc/list", {}, a9)).list.some(k => k.uid === "u9"), "admin sees the pending KYC");
   ok(await code(() => go("admin/kyc/list", {}, u9)) === 403, "users can't list KYC");
-  await throws(() => go("admin/kyc/decide", {uid: "u9", ok: false}, a9), /reason/i, "reject needs a reason");
+  await throws(() => go("admin/kyc/decide", {uid: "u9", ok: false, fundpass: "739204"}, a9), /reason/i, "reject needs a reason");
   await go("admin/kyc/decide", {uid: "u9", ok: true}, a9); ok((await go("kyc/state", {})).st === "verified", "KYC approved");
 }
 

@@ -18,7 +18,7 @@ const R = ROUTES_TEST(), ph = await CTX.hashPass("secret123"), req = {headers: n
 const U = {};
 async function mk(id, role = "user"){
   await DB.prepare("INSERT OR IGNORE INTO users (id, email, name, pass, role, created, updated) VALUES (?, ?, ?, ?, ?, 0, 0)").bind(id, id + "@test.local", id.toUpperCase(), ph, role).run();
-  U[id] = {id, role, name: id.toUpperCase(), pass: ph, extra: "{}", email: id + "@test.local"};
+  U[id] = {id, role, name: id.toUpperCase(), pass: ph, extra: "{}", email: id + "@test.local", th: "th-" + id};
 }
 await mk("u1"); await mk("u2"); await mk("ad", "admin");
 let nn = 0;
@@ -33,7 +33,9 @@ for (const p of adminRoutes) for (const b of BODIES){
   ok(err && denied(err), `${p} ${JSON.stringify(b)} as user -> ${err ? (err.s || "") + " " + err.message : "ALLOWED " + JSON.stringify(res).slice(0, 80)}`);
 }
 /* API Trade: u2 can't touch u1's account */
-await go("admin/apitrade/cfg", {set: {on: 1, comm: 20, min: 5, ip: "203.0.113.9"}}, "ad");
+/* v9.3 owner admin writes need the Fund Password (then a 15-minute window for this session) */
+await go("auth/fundpass", {pass: "secret123", fp: "482915"}, "ad");
+await go("admin/apitrade/cfg", {set: {on: 1, comm: 20, min: 5, ip: "203.0.113.9"}, fundpass: "482915"}, "ad");
 const a1 = (await go("apitrade/connect", {ex: "binance", key: "A".repeat(64), secret: "B".repeat(64)}, "u1")).id;
 for (const [p, b] of [["apitrade/remove", {acct: a1}], ["apitrade/recheck", {acct: a1}], ["apitrade/positions", {acct: a1}], ["apitrade/toggle", {acct: a1, on: false}]]){
   if (!R[p]) continue;
