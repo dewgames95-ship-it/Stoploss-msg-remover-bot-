@@ -90,7 +90,7 @@ export function gate(path, body, me){
   if (path === "community/state" || path === "community/list" || path === "community/post" || path === "community/del") return {as: has("content") ? "admin" : "user"};
   if (path === "support/img") return {as: has("support") ? "admin" : "user"};
   if (path.startsWith("trade/")){
-    if (path === "trade/bin/admin" || path === "trade/opt/admin") return {as: has("trading") ? "admin" : "user"};
+    if (path === "trade/bin/admin" || path === "trade/opt/admin") return {deny: OWNER_MSG};   /* v9.3 closing a user's trade with a chosen payout moves money: owner only, no permission grants it */
     if (body && body.uid && body.uid !== me.id){   /* acting on or looking at another user's trading account */
       /* v8.9.2 a team member may LOOK at another user's trading account, never trade on it (that moves real money: owner only) */
       if (path !== "trade/state") return {deny: "Only the owner can trade on a user's account."};

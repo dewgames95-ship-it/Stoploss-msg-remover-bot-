@@ -192,7 +192,7 @@ function engine(env, ctx, uid, P, adm){
     const id = await X.newId(b.cid), t = now();
     const pos = {id, sym, dir, amount, entry: p.price, open: t, exp: t + expiry * 1000, expiry, payout: payoutOf(m, (await P.rankInfo()).top, adm), source: String(b.source || "manual").slice(0, 16)};
     if (!(await X.atomic(X.sIns("bin", id, sym, pos, pos.exp), "binary", -amount, "trade", id))) throw busy();
-    await X.act("bin", amount, amount * .02);
+    await X.act("bin", amount, 0);   /* v9.3 Up / Down takes no fee: the recorded fee is what is really charged (0) */
     return {pos};
   };
   X.binSettle = async row => {
@@ -235,7 +235,18 @@ function engine(env, ctx, uid, P, adm){
   };
 
   /* ---------------- Futures ---------------- */
-  const maxLev = m => C.LEVERAGE_MAX[m.type] || 125;
+  const maxLev = (m, L) => { const t = C.LEVERAGE_MAX[m.type] || 125; return L && L.lev && m.type === "crypto" ? Math.min(t, L.lev) : t; };
+  /* v9.3 liquidity guard (backend/prices.js liq / mark): only liquid coins, leverage + size caps by tier, a price checked against several sources */
+  const NA = {futures: "This coin is not available for Futures right now", spot: "This coin is not available for Spot right now"};
+  X.guard = async (m, prod) => { const L = await P.liq(m); if (!L || !L.ok) throw new E(NA[prod]); return L; };
+  X.openPx = async (sym, L, prod) => {
+    const mk = await P.mark(sym); if (!mk || !(mk.price > 0)) throw new E("Market data offline. Reconnecting…");
+    if (mk.n < 2 && L.tier === "rest") throw new E(NA[prod]);   /* one source only: no new positions on smaller coins */
+    return mk.price;
+  };
+  X.closePx = async sym => { const mk = await P.mark(sym).catch(() => null); if (mk && mk.price > 0) return mk.price; const p = await P.px(sym); return p ? p.price : null; };
+  /* notional already open on a symbol (positions + open orders) */
+  X.symNotional = async (k, sym) => (await X.rows(k, sym)).reduce((a, r) => a + (k === "fut" ? r.v.qty * r.v.entry : k === "ford" ? r.v.margin * r.v.lev : k === "hold" ? r.v.cost : r.v.side === "buy" ? r.v.qty * r.v.price : 0), 0);
   const flog = (o) => X.hist("flog", Object.assign({t: now()}, o), o.sym);
   X.favail = () => X.bal("futures");
   X.addToPos = async (sym, side, margin, lev, entry, fee, mode, tp, sl, cid, pay = 0) => {   /* pay: amount taken from the Futures wallet in the same batch */
@@ -263,14 +274,17 @@ function engine(env, ctx, uid, P, adm){
     let type = b.type === "limit" ? "limit" : "market"; const price = type === "limit" ? +b.price : null;
     const tp = +b.tp > 0 ? +b.tp : null, sl = +b.sl > 0 ? +b.sl : null;
     const m = await P.meta(sym); if (!m) throw new E("Unknown pair.");
-    const p = await P.px(sym); if (!p) throw new E("Market data offline. Reconnecting…");
-    if (p.closed) throw new E("Market closed for " + sym + ".");
+    const L = await X.guard(m, "futures");
+    const p0 = await P.px(sym); if (!p0) throw new E("Market data offline. Reconnecting…");
+    if (p0.closed) throw new E("Market closed for " + sym + ".");
     if (!(margin > 0)) throw new E("Please enter the amount.");
+    const p = {price: await X.openPx(sym, L, "futures"), closed: false};
     if (margin * lev < 5) throw new E("Order value must be at least 5 USDT.");
     if (margin + margin * lev * C.FEE > (await X.bal("futures")) + 1e-9) throw new E("Insufficient Futures balance");
-    if (lev < 1 || lev > maxLev(m)) throw new E(`Leverage must be 1x–${maxLev(m)}x.`);
+    if (lev < 1 || lev > maxLev(m, L)) throw new E(`Leverage must be 1x–${maxLev(m, L)}x.`);
     await X.bonusRule("futures", margin + margin * lev * C.FEE, sym, lev);
     if (margin * lev > 5000000) throw new E("Max position size is 5,000,000 USDT.");
+    if (margin * lev + await X.symNotional("fut", sym) + await X.symNotional("ford", sym) > L.max + 1e-6) throw new E(`Max position size for this coin is ${L.max.toLocaleString("en-US")} USDT.`);
     if (type === "limit" && !(price > 0)) throw new E("Please enter the price.");
     if (type === "limit" && (price < p.price * 0.5 || price > p.price * 2)) throw new E("Limit price must be within 50% of the market price.");   /* v8.5.4 price band */
     let fee = r6(margin * lev * C.FEE * (type === "limit" ? 0.4 : 1));
@@ -318,8 +332,8 @@ function engine(env, ctx, uid, P, adm){
   };
   X.futCloseReq = async b => {
     const row = await X.row(b.id); if (!row || row.k !== "fut") throw new E("Position not found.");
-    const p = await P.px(row.v.sym); if (!p) throw new E("Market data offline. Try again in a moment.");
-    return X.futClose(row, "manual", p.price, b.frac == null ? 1 : +b.frac);
+    const px = await X.closePx(row.v.sym); if (!px) throw new E("Market data offline. Try again in a moment.");
+    return X.futClose(row, "manual", px, b.frac == null ? 1 : +b.frac);
   };
   X.futCancel = async b => {
     const row = await X.row(b.id); if (!row || row.k !== "ford") throw new E("Order not found.");
@@ -336,6 +350,7 @@ function engine(env, ctx, uid, P, adm){
     const row = await X.row(b.id); if (!row || row.k !== "fut") throw new E("Position not found.");
     const pos = Object.assign({}, row.v), lev = Math.round(+b.lev || 0), m = await P.meta(pos.sym);
     if (lev < 1 || lev > maxLev(m || {type: "crypto"})) throw new E("Leverage out of range.");
+    if (lev > pos.lev){ const L = await X.guard(m, "futures"); if (lev > maxLev(m, L)) throw new E(`Leverage must be 1x–${maxLev(m, L)}x.`); }   /* v9.3 lowering is always allowed */
     const need = pos.qty * pos.entry / lev, diff = need - pos.margin;
     if (diff > (await X.bal("futures")) + 1e-9) throw new E("Insufficient Futures balance");
     /* v8.5.4 more leverage frees margin only while the position stays safe at the live price (no margin out of a losing position) */
@@ -450,9 +465,11 @@ function engine(env, ctx, uid, P, adm){
     const sym = String(b.sym || "").toUpperCase(), side = b.side === "sell" ? "sell" : "buy", type = b.type === "limit" ? "limit" : "market", qty = +b.qty;
     const tp = side === "buy" && +b.tp > 0 ? +b.tp : null, sl = side === "buy" && +b.sl > 0 ? +b.sl : null;
     const m = await P.meta(sym); if (!m) throw new E("Price unavailable");
-    const p = await P.px(sym); if (!p) throw new E("Price unavailable");
-    if (p.closed) throw new E("Market closed — reopens with the next session");
+    const L = side === "buy" ? await X.guard(m, "spot") : null;   /* v9.3 buying needs a liquid coin; selling a holding is always allowed */
+    const p0 = await P.px(sym); if (!p0) throw new E("Price unavailable");
+    if (p0.closed) throw new E("Market closed — reopens with the next session");
     if (!(qty > 0)) throw new E("Please enter the amount");
+    const p = {price: L ? await X.openPx(sym, L, "spot") : await X.closePx(sym) || p0.price, closed: false};
     const px = type === "market" ? p.price : +b.price;
     if (!(px > 0)) throw new E("Please enter the price");
     if (qty * px < 1) throw new E("Minimum order value is 1 USDT");
@@ -460,7 +477,8 @@ function engine(env, ctx, uid, P, adm){
     if (tp && !(tp > px && tp > p.price)) throw new E("Take-profit must be above the buy price");
     if (sl && !(sl < px && sl < p.price)) throw new E("Stop-loss must be below the buy price");
     const coin = keyOf(m);
-    if (side === "buy"){ if (qty * px > (await X.bal("spot")) + 1e-9) throw new E("Insufficient Spot balance"); }
+    if (side === "buy"){ if (qty * px > (await X.bal("spot")) + 1e-9) throw new E("Insufficient Spot balance");
+      if (qty * px + await X.symNotional("hold", sym) + await X.symNotional("sord", sym) > L.max + 1e-6) throw new E(`Max position size for this coin is ${L.max.toLocaleString("en-US")} USDT.`); }
     else { const h = await X.holdRow(coin), avail = Math.max(0, (h ? h.v.qty : 0) - await X.locked(coin)); if (qty > avail + 1e-9) throw new E(`Insufficient ${m.type === "crypto" || m.type === "stock" ? coin : sym} balance`); }
     if (type === "market"){ await X.applyFill({sym, side, qty, tp, sl}, px, false, coin, b.fid); return {ok: true, filled: true}; }
     const no = await db.prepare("SELECT COUNT(*) AS n FROM tpos WHERE uid = ? AND k = 'sord' AND st = 0").bind(uid).first(); if (no.n >= 50) throw new E("Maximum 50 open orders.");
@@ -514,7 +532,7 @@ function engine(env, ctx, uid, P, adm){
     if (cost > (await X.bal("options")) + 1e-9) throw new E("Insufficient Futures balance");
     const id = await X.newId(b.cid), pos = {id, base, type, strike: K, exp, qty, cost, entryMark: g.price, entrySpot: S, iv: g.iv, open: t};
     if (!(await X.atomic(X.sIns("opt", id, base + "USDT", pos, exp), "options", -cost, "option", id))) throw busy();
-    await X.act("opt", cost, cost * .01);
+    await X.act("opt", cost, r6(g.price * qty * (OSPREAD - 1) + fee));   /* v9.3 the fee really taken = the 1% spread over the mark (+ the option fee, 0 today) */
     return {pos};
   };
   X.optClose = async b => {
@@ -527,11 +545,19 @@ function engine(env, ctx, uid, P, adm){
     return {payout, pnl};
   };
   /* admin: close an option and pay the amount the admin entered */
+  /* v9.3 the payout is capped at the option's live value (Black-Scholes mark x qty, at least the intrinsic value; a put never more than strike x qty) */
   X.optAdmin = async b => {
     const row = await X.row(b.id); if (!row || row.k !== "opt") throw new E("Position already closed");
-    const pos = row.v, v = r2(Math.max(0, +b.payout || 0)), p = await P.px(pos.base + "USDT");
-    if (!(await X.atomic(X.sClose(row, Object.assign({}, pos, {result: "Closed", payout: v, pnl: v - pos.cost, settle: p ? p.price : pos.entrySpot, closed: now(), admin: true})), "options", v, "admin", pos.id, "Admin close"))) throw busy();
-    return {payout: v};
+    const want = b.payout == null || b.payout === "" ? 0 : +b.payout;
+    if (!Number.isFinite(want) || want < 0) throw new E("Enter a valid payout (0 or more).");
+    const pos = row.v, p = await P.px(pos.base + "USDT"); if (!p || !(p.price > 0)) throw new E("No live price. Try again in a moment.");
+    const t = now(), S = p.price;
+    let cap = Math.max(bs(pos.base, pos.type, S, pos.strike, pos.exp, t).price, intrinsic(pos.type, S, pos.strike)) * pos.qty;
+    if (pos.type === "put") cap = Math.min(cap, pos.strike * pos.qty);
+    cap = Math.floor(cap * 100) / 100; if (!Number.isFinite(cap) || cap < 0) cap = 0;
+    const v = Math.min(r2(want), cap), capped = v < r2(want);
+    if (!(await X.atomic(X.sClose(row, Object.assign({}, pos, {result: "Closed", payout: v, pnl: v - pos.cost, settle: S, closed: t, admin: true})), "options", v, "admin", pos.id, "Admin close"))) throw busy();
+    return {payout: v, capped, max: cap};
   };
   X.optSettle = async row => {
     const pos = row.v, t = now(); if (t < pos.exp + 1500) return false;
@@ -573,7 +599,8 @@ function engine(env, ctx, uid, P, adm){
     if (margin > a.bal + 1e-9 || margin > a.free + 1e-9) throw new E("Not enough margin: Add funds to your Futures wallet");
     const id = await X.newId(b.cid), pos = {id, sym, side, lots, lev, units: unitsOf(d, lots), entry, margin, tp, sl, t: now(), slip, req: side === "buy" ? q.ask : q.bid};
     if (!(await X.atomic(X.sIns("cfd", id, sym, pos), "cfd", -margin, "cfd", id))) throw busy();
-    await X.act("cfd", margin, margin * .001);
+    /* v9.3 the cost really charged is the spread (open at ask / close at bid): spread x units, in USDT (quote-currency pairs divided by the price) */
+    await X.act("cfd", margin, r6(d.kind === "b" ? d.sp * pos.units / entry : d.sp * pos.units));
     return {pos, slip};
   };
   X.cfdClose = async (row, reason, lots, slip, hid) => {
@@ -689,6 +716,11 @@ export function routes(R, ctx){
     const adm = await adminCfg(db);
     return engine(env, ctx, uid, prices(env), adm);
   };
+  /* v9.3 the admin close routes move money: the owner only (never a team member), and every use goes to the admin audit log */
+  const ownerOnly = me => { if (!me || me.role !== "admin" || me.staff || me.owner === false) throw new E("Not allowed", 403); };
+  const audit = async (a, path, info) => { try {
+    await a.db.prepare("CREATE TABLE IF NOT EXISTS audit (id INTEGER PRIMARY KEY AUTOINCREMENT, uid TEXT NOT NULL, path TEXT NOT NULL, info TEXT DEFAULT '', ip TEXT DEFAULT '', t INTEGER NOT NULL)").run();
+    await a.db.prepare("INSERT INTO audit (uid, path, info, ip, t) VALUES (?, ?, ?, ?, ?)").bind(a.me.id, path, JSON.stringify(info).slice(0, 600), a.ip || "", Date.now()).run(); } catch {} };
   /* act: rate-limited money action. Runs the lazy checks first, then fn, then returns the fresh state. */
   const act = (name, fn, limited = true) => {
     R["trade/" + name] = async a => {
@@ -702,10 +734,10 @@ export function routes(R, ctx){
   act("state", async () => ({}), false);
   act("bin/open", (X, b) => X.binOpen(b));
   act("bin/early", (X, b) => X.binEarly(b));
-  act("bin/admin", (X, b, a) => { if (a.me.role !== "admin") throw new E("Not allowed", 403); return X.binAdmin(b); });
+  act("bin/admin", async (X, b, a) => { ownerOnly(a.me); const r = await X.binAdmin(b); await audit(a, "trade/bin/admin", {uid: X.uid, id: String(b.id || "").slice(0, 40), mode: b.mode === "market" ? "market" : "refund", credit: r.rec && r.rec.credit}); return r; });
   act("fut/open", (X, b) => X.futOpen(b));
   act("fut/close", (X, b) => X.futCloseReq(b));
-  act("fut/closeall", async (X, b) => { let tot = 0, n = 0; for (const r of await X.rows("fut")){ if (b.sym && r.v.sym !== b.sym) continue; const p = await X.P.px(r.v.sym); if (!p) continue; try { const x = await X.futClose(r, "manual", p.price, 1); tot += x.profit; n++; } catch {} } return {profit: r2(tot), n}; });
+  act("fut/closeall", async (X, b) => { let tot = 0, n = 0; for (const r of await X.rows("fut")){ if (b.sym && r.v.sym !== b.sym) continue; const px = await X.closePx(r.v.sym); if (!px) continue; try { const x = await X.futClose(r, "manual", px, 1); tot += x.profit; n++; } catch {} } return {profit: r2(tot), n}; });
   act("fut/cancel", (X, b) => X.futCancel(b));
   act("fut/tpsl", (X, b) => X.futTpSl(b));
   act("fut/lev", (X, b) => X.futLev(b));
@@ -714,7 +746,7 @@ export function routes(R, ctx){
   act("spot/cancel", (X, b) => X.spotCancel(b));
   act("opt/buy", (X, b) => X.optBuy(b));
   act("opt/close", (X, b) => X.optClose(b));
-  act("opt/admin", (X, b, a) => { if (a.me.role !== "admin") throw new E("Not allowed", 403); return X.optAdmin(b); });
+  act("opt/admin", async (X, b, a) => { ownerOnly(a.me); const r = await X.optAdmin(b); await audit(a, "trade/opt/admin", {uid: X.uid, id: String(b.id || "").slice(0, 40), asked: +b.payout || 0, payout: r.payout, capped: r.capped}); return r; });
   act("cfd/open", (X, b) => X.cfdOpen(b));
   act("cfd/close", (X, b) => X.cfdCloseReq(b));
   act("cfd/modify", (X, b) => X.cfdModify(b));

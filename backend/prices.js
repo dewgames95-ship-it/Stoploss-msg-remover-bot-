@@ -49,6 +49,40 @@ function tfType(base){
   return "stock";
 }
 
+/* v9.3 liquidity guard for Futures / Spot (Binance USDT pairs only; forex / metals / indices from biquote are a fixed list).
+   A coin may be opened only when its Binance 24h quote volume (spot or USDT-M futures, the bigger) is >= LIQ_MIN.
+   Tiers by volume: BTC / ETH = "major" (125x, 5M per symbol), the next TOP_N = "top" (50x, 1M), the rest = "rest" (20x, 200k).
+   The 24h tickers are cached in memory for 10 minutes; if they can't be fetched, the built-in FALLBACK list below decides. */
+export const LIQ = {
+  MIN: 20e6, TOP_N: 20, TTL: 600e3,
+  TIER: {major: {lev: 125, max: 5e6}, top: {lev: 50, max: 1e6}, rest: {lev: 20, max: 2e5}},
+  MAJOR: ["BTC", "ETH"],
+  FALLBACK_TOP: ["SOL","XRP","BNB","DOGE","ADA","TRX","SUI","LINK","AVAX","LTC","BCH","TON","DOT","NEAR","PEPE","UNI","APT","ARB","OP","WIF"],
+  FALLBACK_REST: ["AAVE","ENA","FET","INJ","ATOM","FIL","ETC","XLM","HBAR","TIA","SEI","WLD","ONDO","SHIB","TAO","RENDER","ICP","BONK","USDC","XAU","XAG"]
+};
+let VOL = null, VOL_T = 0, VOL_FAIL = 0;   /* per isolate: {rank: Map base -> tier, vol: Map sym -> 24h quote volume} */
+async function volTable(){
+  const t = Date.now();
+  if (VOL && t - VOL_T < LIQ.TTL) return VOL;
+  if (t - VOL_FAIL < 60e3) return VOL;   /* a failed fetch is retried after a minute (the last good table, or the fallback list, is used meanwhile) */
+  const [s, f] = await Promise.allSettled([jget(SPOT_H[0] + "/api/v3/ticker/24hr?type=MINI", 8000).catch(() => jget(SPOT_H[1] + "/api/v3/ticker/24hr?type=MINI", 8000)), fapi("/fapi/v1/ticker/24hr")]);
+  const vol = new Map();
+  for (const r of [s, f]) if (r.status === "fulfilled" && Array.isArray(r.value)) for (const x of r.value){
+    const sym = String(x.symbol || ""), q = +x.quoteVolume || 0; if (!/USDT$/.test(sym) || !(q > 0)) continue;
+    if (!(vol.get(sym) >= q)) vol.set(sym, q);
+  }
+  if (vol.size < 20){ VOL_FAIL = t; return VOL; }
+  const ranked = [...vol.entries()].filter(([sym]) => { const b = sym.slice(0, -4); return !C.STABLES.includes(b) && !LIQ.MAJOR.includes(b); }).sort((a, b) => b[1] - a[1]);
+  const top = new Set(ranked.slice(0, LIQ.TOP_N).map(x => x[0]));
+  VOL = {vol, top}; VOL_T = t; return VOL;
+}
+function fallbackTier(sym){
+  const b = sym.replace(/USDT$/, "");
+  return LIQ.MAJOR.includes(b) ? "major" : LIQ.FALLBACK_TOP.includes(b) ? "top" : LIQ.FALLBACK_REST.includes(b) ? "rest" : null;
+}
+/* median of the numbers > 0 */
+const median = a => { a = a.filter(x => x > 0 && isFinite(x)).sort((x, y) => x - y); const n = a.length; return !n ? 0 : n % 2 ? a[(n - 1) / 2] : (a[n / 2 - 1] + a[n / 2]) / 2; };
+
 /* one price context per request / cron run (caches every lookup) */
 export function prices(env){
   const db = env.DB, test = env.TEST_PRICES === "1";
@@ -162,5 +196,39 @@ export function prices(env){
     if (m.sym === "USDCUSDT") return false;
     try { const j = await spot(`/api/v3/ticker/24hr?type=MINI&symbol=${m.sym}`); return +j.quoteVolume >= 1e6; } catch { return false; }
   }
-  return {meta, px, many, at, range, rankInfo, binTradable, test};
+  /* v9.3 liquidity tier of a Binance USDT pair: {ok, tier, lev, max}. Non-Binance instruments (biquote) are always ok (their own caps apply).
+     Test mode (TEST_PRICES) with a test price uses only the built-in list, so tests never need the network. */
+  async function liq(m){
+    if (!m) return {ok: false};
+    if (m.src !== "spot" && m.src !== "fapi") return {ok: true, tier: "fixed", lev: 0, max: 5e6};
+    const sym = m.sym, b = sym.replace(/USDT$/, "");
+    let tier = null;
+    const tv = test && await testPx(sym) ? null : await volTable().catch(() => null);
+    if (tv){
+      if (LIQ.MAJOR.includes(b)) tier = "major";
+      else if ((tv.vol.get(sym) || 0) >= LIQ.MIN) tier = tv.top.has(sym) ? "top" : "rest";
+    } else tier = fallbackTier(sym);
+    if (!tier) return {ok: false};
+    return Object.assign({ok: true, tier}, LIQ.TIER[tier]);
+  }
+  /* v9.3 mark price for opening / closing by the user: median of Binance USDT-M mark price, Binance last price, Bybit and OKX last prices.
+     {price, n} where n = how many sources answered (0 -> price is the plain live price, or null when none). */
+  async function mark(sym){
+    sym = String(sym || "").toUpperCase();
+    const m = await meta(sym); if (!m) return null;
+    const t = await testPx(sym); if (t) return {price: t, n: 3};
+    if (m.src !== "spot" && m.src !== "fapi"){ const p = await px(sym); return p ? {price: p.price, n: 3, closed: p.closed} : null; }
+    const b = sym.slice(0, -4), q = (u, f) => jget(u, 2500).then(f).catch(() => 0);
+    const fut = m.src === "fapi";
+    const src = await Promise.all([
+      q(FAPI_H[0] + "/fapi/v1/premiumIndex?symbol=" + sym, j => +j.markPrice),
+      fut ? q(FAPI_H[0] + "/fapi/v1/ticker/price?symbol=" + sym, j => +j.price) : q(SPOT_H[0] + "/api/v3/ticker/price?symbol=" + sym, j => +j.price),
+      q("https://api.bybit.com/v5/market/tickers?category=" + (fut ? "linear" : "spot") + "&symbol=" + sym, j => +(j && j.result && j.result.list && j.result.list[0] || {}).lastPrice),
+      q("https://www.okx.com/api/v5/market/ticker?instId=" + b + "-USDT" + (fut ? "-SWAP" : ""), j => +(j && j.data && j.data[0] || {}).last)
+    ]);
+    const ok = src.filter(x => x > 0 && isFinite(x));
+    if (!ok.length){ const p = await px(sym); return p ? {price: p.price, n: 1, closed: p.closed} : null; }
+    return {price: median(ok), n: ok.length, closed: false};
+  }
+  return {meta, px, many, at, range, rankInfo, binTradable, liq, mark, test};
 }
