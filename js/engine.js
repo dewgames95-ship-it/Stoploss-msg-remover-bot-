@@ -122,7 +122,9 @@ function todaySeries(){
 const F = () => S().fut;
 const r2 = v => Math.round(v * 100) / 100;
 const r6 = v => Math.round(v * 1e6) / 1e6;   /* fees keep 6 decimals (small orders must not round to 0) */
-function maxLev(p){ return C.LEVERAGE_MAX[p?.type] || 125; }
+/* v9.3 crypto leverage tiers match the server (backend/prices.js LIQ): BTC/ETH 125x, top coins 50x, the rest 20x */
+const LEV_TOP = ["SOL","XRP","BNB","DOGE","ADA","TRX","SUI","LINK","AVAX","LTC","BCH","TON","DOT","NEAR","PEPE","UNI","APT","ARB","OP","WIF"];
+function maxLev(p){ const m = C.LEVERAGE_MAX[p?.type] || 125; if (p?.type !== "crypto") return m; const b = p.base || ""; return b === "BTC" || b === "ETH" ? m : LEV_TOP.includes(b) ? Math.min(m, 50) : Math.min(m, 20); }
 function crossAvail(){ return store.wb("futures"); }
 // Liquidation: margin balance (margin [+ free balance for cross]) + uPnL = maintenance margin
 function liqPrice(side, entry, lev, mode="cross", qty=null, margin=null){
