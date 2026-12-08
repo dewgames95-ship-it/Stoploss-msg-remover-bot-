@@ -233,6 +233,21 @@ await tg(H, {callback_query: {id: "q1", from: {id: 777}, message: {chat: {id: 77
 ok((await go("admin/apitrade/cfg", {}, "ad")).cfg.chans.some(c => c.id === "-1009998887776" && c.name === "Test Channel"), "channel added from the bot button");
 await tg(H, {callback_query: {id: "q2", from: {id: 999}, message: {chat: {id: 999}}, data: "c:off"}});
 ok((await go("apitrade/state", {}, "u2")).on === 1, "button from unlinked chat ignored");
+/* v9.1 admin Telegram IDs: no code needed */
+ok(await fails(() => go("admin/atbot/ids", {ids: "abc"}, "ad")), "ids: only digits");
+ok(await fails(() => go("admin/atbot/ids", {ids: "5555"}, "u1")), "ids: users can't set them");
+await go("admin/atbot/ids", {ids: "5551234, 5551234"}, "ad");
+ok(JSON.stringify((await go("admin/atbot/state", {}, "ad")).ids) === '["5551234"]', "ids saved (deduped)");
+sent.length = 0; await tg(H, {message: {chat: {id: 5551234, type: "private"}, from: {id: 5551234, first_name: "Boss"}, text: "/start"}});
+ok(sent.some(x => /Welcome, admin/.test(x.b.text || "")) && (await go("admin/atbot/state", {}, "ad")).chats.some(c => c.id === "5551234"), "listed id: /start works without a code and joins alerts");
+sent.length = 0; await tg(H, {message: {chat: {id: 5551234, type: "private"}, from: {id: 5551234}, text: "/stats"}});
+ok(sent.some(x => /Users:/.test(x.b.text || "")), "listed id: commands answered");
+sent.length = 0; await tg(H, {message: {chat: {id: 4440000, type: "private"}, from: {id: 4440000}, text: "/start"}});
+ok(sent.some(x => /private bot/.test(x.b.text || "") && /4440000/.test(x.b.text || "")), "other id: private bot + shows its id");
+await go("admin/atbot/ids", {ids: ""}, "ad");
+ok(!(await go("admin/atbot/state", {}, "ad")).chats.some(c => c.id === "5551234"), "removing the id removes its chat");
+sent.length = 0; await tg(H, {message: {chat: {id: 5551234, type: "private"}, from: {id: 5551234}, text: "/stats"}});
+ok(!sent.some(x => /Users:/.test(x.b.text || "")), "removed id: no access");
 
 /* sign-up alert with country + same-IP check, sign-in list */
 const rq2 = {headers: new Headers({"cf-connecting-ip": "9.9.9.9", "user-agent": "Mozilla/5.0 (Linux; Android 14) Chrome/120"}), cf: {country: "DE", city: "Berlin"}, url: "https://api.x/api/auth/register"};

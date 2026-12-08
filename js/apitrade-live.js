@@ -304,6 +304,75 @@ function wizard(opts = {}){
   document.head.appendChild(s);
 })();
 
+/* ---------- v9.1 polish: icons + clean cards (prefix al-) ---------- */
+(function css3(){
+  if (document.getElementById("al3-css")) return;
+  const s = document.createElement("style"); s.id = "al3-css";
+  s.textContent = `
+.al-i{display:inline-flex;flex:none;width:18px;height:18px;color:var(--muted)}.al-i svg{width:100%;height:100%}
+.al-i.up{color:var(--up)}.al-i.dn{color:var(--down)}.al-i.wn{color:var(--warn,#F0B90B)}
+.al-ahd{display:flex;align-items:flex-end;justify-content:space-between;gap:8px;min-width:0}.al-ahd>span:first-child{font-size:12.5px;font-weight:600;color:var(--text-2)}
+.al-bl{display:inline-flex;align-items:center;gap:5px;font-size:12px;color:var(--muted);min-width:0;white-space:nowrap}.al-bl b{color:var(--text);font-weight:700}
+.al-chp button{height:32px;padding:0 14px}.al-chp button.mx{margin-inline-start:auto;color:var(--brand)}
+.al-amt.over input{box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--down) 55%,transparent)}
+.al-over{display:none;align-items:center;gap:6px;font-size:12px;color:var(--down)}.al-over.on{display:flex}
+.al-advb{gap:0}
+.al-ar{display:flex;flex-direction:column;gap:8px;padding:12px 0;border-top:1px solid var(--line);min-width:0}
+.al-ar:first-child{border-top:0;padding-top:4px}
+.al-arh{display:flex;align-items:center;gap:10px;min-width:0;min-height:30px}
+.al-arh>label,.al-arh>span.t{flex:1;min-width:0;font-size:14px;font-weight:600;color:var(--text);display:flex;align-items:center;gap:6px}
+.al-arh .at-seg{margin:0;flex:none;width:auto;min-width:150px}
+.al-set .al-arh .at-seg button{padding:0 10px;height:30px;font-size:12.5px}
+.al-set input.al-mn{width:84px;height:34px;padding:0 10px;text-align:end;font-size:14px;font-weight:700;flex:none}
+.al-arh .at-sw{margin-inline-start:auto}
+.al-ar .at-chips button{height:28px;min-width:40px;padding:0 10px;font-size:12.5px}
+.al-ar .al-hint{display:flex;align-items:center;gap:6px}
+.al-adv{background:transparent;padding:10px 0;border-top:1px solid var(--line);border-radius:0}
+.al-adv>span:first-child{display:inline-flex;align-items:center;gap:8px}
+.al-pc,.al-hc{padding-bottom:12px}
+.al-pc .al-px{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:4px;color:var(--muted);font-size:12px}
+.al-g3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px 8px;margin-top:12px}
+.al-g3>div{min-width:0}.al-g3 span{display:flex;align-items:center;gap:4px;font-size:11.5px;color:var(--muted);white-space:nowrap}.al-g3 .al-i{width:13px;height:13px}
+.al-g3 b{display:block;margin-top:3px;font-size:13.5px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.al-ft{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:12px;font-size:12px;color:var(--muted);min-width:0}
+.al-ft>span{display:inline-flex;align-items:center;gap:6px;min-width:0}.al-ft>span>em{font-style:normal;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.al-ft .at-lg{flex:none}
+.al-pc .r b{font-size:22px}.al-pc .r span{font-size:13px}
+.al-hc .r b{font-size:20px}.al-hc .r span{font-size:13px}
+.al-ex2{display:flex;align-items:center;gap:8px;margin-top:10px;font-size:13px;font-weight:600;font-variant-numeric:tabular-nums}.al-ex2 .al-i{width:15px;height:15px}
+.al-em{display:flex;flex-direction:column;align-items:center;gap:10px;text-align:center;padding:36px 14px;color:var(--muted);font-size:14px}
+.al-em svg{width:44px;height:44px;opacity:.7}
+.al-wi{width:48px;height:48px;border-radius:50%;margin:0 auto 12px;display:flex;align-items:center;justify-content:center;background:var(--down-bg);color:var(--down)}
+.al-wi~.title,.al-wi~.sub{text-align:center}
+.al-sum small{display:block}`;
+  document.head.appendChild(s);
+})();
+const IP = {
+  wallet: '<path d="M3 7a2 2 0 0 1 2-2h12v3"/><path d="M3 7v11a2 2 0 0 0 2 2h14a1 1 0 0 0 1-1v-9a1 1 0 0 0-1-1H5a2 2 0 0 1-2-2z"/><circle cx="16.5" cy="14" r="1"/>',
+  lev: '<path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/>',
+  margin: '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M4 12h16"/>',
+  entry: '<path d="M3 5v14"/><path d="M8 12h12"/><path d="M15 7l5 5-5 5"/>',
+  tp: '<path d="M5 21V4"/><path d="M5 4h12l-2 4 2 4H5"/>',
+  sl: '<path d="M3 7l6 6 4-4 8 8"/><path d="M21 11v6h-6"/>',
+  shield: '<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/>',
+  layers: '<path d="M12 3l9 5-9 5-9-5z"/><path d="M3 13l9 5 9-5"/>',
+  ban: '<circle cx="12" cy="12" r="9"/><path d="M5.6 5.6l12.8 12.8"/>',
+  mark: '<circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="8"/>',
+  liq: '<path d="M13 2L4 14h7l-1 8 9-12h-7z"/>',
+  warn: '<path d="M12 3l10 18H2z"/><path d="M12 10v5"/><path d="M12 18h.01"/>',
+  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  arrow: '<path d="M5 12h14"/><path d="M13 6l6 6-6 6"/>',
+  stack: '<path d="M4 20V10"/><path d="M10 20V4"/><path d="M16 20v-7"/><path d="M22 20H2"/>',
+  chev: '<path d="M6 9l6 6 6-6"/>',
+  sliders: '<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>'
+};
+const gi = (n, cl = "", sz) => `<span class="al-i ${cl}"${sz ? ` style="width:${sz}px;height:${sz}px"` : ""}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${IP[n] || ""}</svg></span>`;
+async function warnBox(title, text, ok){
+  const p = U.confirmBox(title, text, ok, true);
+  try { const t = document.querySelector("#modal .title"); if (t) t.insertAdjacentHTML("beforebegin", `<div class="al-wi">${gi("warn", "", 26)}</div>`); } catch {}
+  return p;
+}
+
 /* ---------- mode, login, shared data ---------- */
 const loggedIn = () => { try { return !!(window.Auth && Auth.me && Auth.me()); } catch { return false; } };
 const isDemo = () => !window.ACCT || ACCT.isDemo();
@@ -337,6 +406,7 @@ function spark(pts, big){
 }
 const statsRow = s => { s = s || {}; return `<div class="b four"><div><span>Win rate</span><b class="num">${fmt(num(s.wr), 1)}%</b></div><div><span>1D ROI</span><b class="num ${cls(s.roi1)}">${pc(s.roi1)}</b></div><div><span>7D ROI</span><b class="num ${cls(s.roi7)}">${pc(s.roi7)}</b></div><div><span>30D ROI</span><b class="num ${cls(s.roi30)}">${pc(s.roi30)}</b></div></div>`; };
 const emptyCard = (t, p, extra = "") => `<div class="at-card al-empty"><b style="font-size:16px">${esc(t)}</b><p>${esc(p)}</p>${extra}</div>`;
+const emptyIc = (ico, t) => `<div class="al-em"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${IP[ico] || ""}</svg><span>${esc(t)}</span></div>`;
 const LINK_SVG = `<svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="var(--brand)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg>`;
 const connectCard = () => `<div class="at-card al-empty">${LINK_SVG}<b style="font-size:16px">Connect your exchange</b><p>Link a Read + Futures API key so channel signals can trade on your own exchange account. Funds never leave it.</p><button type="button" class="at-btn primary" data-add>Connect exchange</button></div>`;
 const loginCard = () => `<div class="at-card al-empty"><svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="var(--brand)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg><b style="font-size:16px">Log in to use API Trade</b><p>Copy signal channels on your own exchange account. Log in to see channels, positions and history.</p><a class="at-btn primary" href="#/login" style="text-decoration:none">Log in</a></div>`;
@@ -394,26 +464,26 @@ function detailBody(id){
 /* ---------- positions ---------- */
 const tpTxt = p => { const t = p.tps || []; return t.length ? tpv(t[0]) + (t.length > 1 ? " +" + (t.length - 1) : "") : "--"; };
 function posCard(p){
-  const L = isLong(p.side), name = String(p.symbol || "").replace(/USDT$/, "") || "?";
-  return `<div class="px-lc ax-lc al-pc"><div class="h">${exLogo(p.ex, 34)}<div class="grow" style="min-width:0"><div class="nm"><span class="ellipsis">${esc(String(p.symbol || ""))}</span></div><div class="px-mut" style="margin-top:4px;gap:6px;flex-wrap:wrap"><span class="px-tag ${L ? "up" : "dn"}">${L ? "LONG" : "SHORT"}</span>${num(p.lev) ? `<span class="px-tag">${num(p.lev)}x</span>` : ""}${p.tpHit ? `<span class="al-tp">TP hit</span>` : ""}</div></div>
-    <div class="r"><b class="num ${cls(p.pnl)}">${sgn(p.pnl)}</b><span class="num ${cls(p.pnlPct != null ? p.pnlPct : p.pnl)}">${pc(p.pnlPct)}</span></div></div>
-    <div class="b four"><div><span>Entry</span><b class="num">${esc(px(p.entry))}</b></div><div><span>Mark</span><b class="num">${esc(px(p.mark))}</b></div><div><span>Size</span><b class="num">${esc(px(p.qty))}</b></div><div><span>Margin</span><b class="num">${usd(p.margin)}</b></div></div>
-    <div class="b"><div><span>Liq. price</span><b class="num">${esc(px(p.liq))}</b></div><div><span>TP</span><b class="num">${esc(tpTxt(p))}</b></div><div><span>SL</span><b class="num">${esc(px(p.sl))}</b></div></div>
-    <div class="ft"><span>${p.copy ? `<em>${esc(p.chName || "Channel")}</em>` : `<em>Manual</em>`}<em>· ${esc(p.exName || exOf(p.ex).name)}</em></span><span>${esc(ago(p.t0))}</span></div></div>`;
+  const L = isLong(p.side), name = String(p.symbol || "").replace(/([\/:]?USDT?)+$/, "").replace(/[\/:]+$/, "") || "?", pnl = num(p.pnl), pp = p.pnlPct != null ? p.pnlPct : p.pnl;
+  const cell = (ico, cl, lb, v) => `<div>${`<span>${gi(ico, cl)}${lb}</span>`}<b class="num">${v}</b></div>`;
+  return `<div class="px-lc ax-lc al-pc"><div class="h">${exLogo(p.ex, 36)}<div class="grow" style="min-width:0"><div class="nm"><span class="ellipsis">${esc(String(p.symbol || ""))}</span></div><div class="al-px"><span class="px-tag ${L ? "up" : "dn"}">${L ? "LONG" : "SHORT"}</span>${num(p.lev) ? `<span class="px-tag">${num(p.lev)}x</span>` : ""}${p.tpHit ? `<span class="al-tp">TP hit</span>` : ""}<span class="num">${esc(px(p.qty))} ${esc(name)}</span></div></div>
+    <div class="r"><b class="num ${cls(pnl)}">${sgn(pnl)}</b><span class="num ${cls(pp)}">${pc(pp)}</span></div></div>
+    <div class="al-g3">${cell("entry", "", "Entry", esc(px(p.entry)))}${cell("mark", "", "Mark", esc(px(p.mark)))}${cell("liq", "wn", "Liq.", esc(px(p.liq)))}${cell("wallet", "", "Margin", usd(p.margin))}${cell("tp", "up", "TP", esc(tpTxt(p)))}${cell("sl", "dn", "SL", esc(px(p.sl)))}</div>
+    <div class="al-ft"><span>${p.copy ? `${chPic(chanOf(p.chId) || {name: p.chName, pic: (chanOf(p.chId) || {}).pic}, 18)}<em>${esc(p.chName || "Channel")}</em>` : `<em>Manual</em>`}</span><span>${esc(ago(p.t0))}</span></div></div>`;
 }
 function posBody(){
   if (!accts().length) return connectCard();
   const errs = (D.perr || []).map(e => `<div class="al-note" role="status">${e.exName ? `<b>${esc(e.exName)}:</b> ` : ""}${esc(e.error || "Could not read positions.")}</div>`).join("");
   if (!D.pos) return `<p class="al-hint" style="padding:16px 0">Loading positions...</p>${errs}`;
-  return `${errs ? `<div class="al-stack" style="margin-bottom:10px">${errs}</div>` : ""}${D.pos.length ? `<div class="al-stack ${D.pos.length > 1 ? "two" : ""}">${D.pos.map(posCard).join("")}</div>` : emptyCard("No open positions", "Copied trades and your own exchange positions appear here. Updates every 10 seconds.")}`;
+  return `${errs ? `<div class="al-stack" style="margin-bottom:10px">${errs}</div>` : ""}${D.pos.length ? `<div class="al-stack ${D.pos.length > 1 ? "two" : ""}">${D.pos.map(posCard).join("")}</div>` : emptyIc("stack", "No open positions")}`;
 }
 
 /* ---------- history ---------- */
 function histCard(t){
-  const p = num(t.pnl != null ? t.pnl : t.profit), L = isLong(t.side);
-  return `<div class="px-lc ax-lc al-hc"><div class="h"><div class="grow" style="min-width:0"><div class="nm"><span class="ellipsis">${esc(String(t.symbol || t.sym || ""))}</span></div><div class="px-mut" style="margin-top:4px;gap:6px"><span class="px-tag ${L ? "up" : "dn"}">${L ? "LONG" : "SHORT"}</span>${num(t.lev) ? `<span class="px-tag">${num(t.lev)}x</span>` : ""}${t.why ? `<span class="px-tag br">${esc(String(t.why))}</span>` : ""}</div></div><div class="r"><b class="num ${cls(p)}">${sgn(p)}</b><span class="num ${cls(p)}">${pc(t.pnlPct)}</span></div></div>
-    <div class="al-kvs" style="margin-top:10px"><div class="w"><span>Entry → Exit</span><b>${esc(px(t.entry))} → ${esc(px(t.exit))}</b></div></div>
-    <div class="ft"><span>${esc(t.chName || "Manual")}</span><span>${esc(when(t.closed || t.t))}</span></div></div>`;
+  const p = num(t.pnl != null ? t.pnl : t.profit), L = isLong(t.side), ch = t.chId ? chanOf(t.chId) : null;
+  return `<div class="px-lc ax-lc al-hc"><div class="h"><div class="grow" style="min-width:0"><div class="nm"><span class="ellipsis">${esc(String(t.symbol || t.sym || ""))}</span></div><div class="al-px" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:4px"><span class="px-tag ${L ? "up" : "dn"}">${L ? "LONG" : "SHORT"}</span>${num(t.lev) ? `<span class="px-tag">${num(t.lev)}x</span>` : ""}${t.why ? `<span class="px-tag br">${esc(String(t.why))}</span>` : ""}</div></div><div class="r"><b class="num ${cls(p)}">${sgn(p)}</b><span class="num ${cls(p)}">${pc(t.pnlPct)}</span></div></div>
+    <div class="al-ex2">${gi("entry")}<span>${esc(px(t.entry))}</span>${gi("arrow", "", 14)}<span>${esc(px(t.exit))}</span></div>
+    <div class="al-ft"><span>${t.chName ? `${chPic(ch || {name: t.chName}, 18)}<em>${esc(t.chName)}</em>` : `<em>Manual</em>`}</span><span>${esc(when(t.closed || t.t))}</span></div></div>`;
 }
 function histBody(){
   if (!accts().length) return connectCard();
@@ -421,7 +491,7 @@ function histBody(){
   if (!D.hist) return `<div class="at-err" role="alert">${esc(D.herr)}</div>`;
   const st = D.hist.stats || {}, h = D.hist.history || [];
   const sum = `<div class="al-sum"><div><span>24h</span><b class="num ${cls(st.pnl24)}">${sgn(st.pnl24)}</b></div><div><span>7d</span><b class="num ${cls(st.pnl7)}">${sgn(st.pnl7)}</b>${st.pnlPct7 != null ? `<small class="num ${cls(st.pnlPct7)}">${pc(st.pnlPct7)}</small>` : ""}</div><div><span>All time</span><b class="num ${cls(st.pnlAll)}">${sgn(st.pnlAll)}</b>${st.pnlPctAll != null ? `<small class="num ${cls(st.pnlPctAll)}">${pc(st.pnlPctAll)}</small>` : ""}</div><div><span>Win / Loss</span><b class="num">${num(st.wins)} / ${num(st.losses)}</b></div></div>`;
-  return `${sum}<div style="margin-top:12px">${h.length ? `<div class="al-stack ${h.length > 1 ? "two" : ""}">${h.map(histCard).join("")}</div>` : emptyCard("No closed trades yet", "Finished trades and their profit or loss will be listed here.")}</div>`;
+  return `${sum}<div style="margin-top:12px">${h.length ? `<div class="al-stack ${h.length > 1 ? "two" : ""}">${h.map(histCard).join("")}</div>` : emptyIc("clock", "No closed trades yet")}</div>`;
 }
 
 /* ---------- Exchange tab ---------- */
@@ -458,24 +528,24 @@ function copySheet(chId){
   d.amt = f && num(f.amt || f.size) ? String(num(f.amt || f.size)) : "";
   let adv = false;
   const seg = (k, o) => `<div class="at-seg" role="radiogroup">${o.map(([v, l]) => `<button type="button" role="radio" aria-checked="${d[k] === v}" class="${d[k] === v ? "on" : ""}" data-s="${k}" data-v="${v}">${l}</button>`).join("")}</div>`;
-  const html = () => `<div class="al-set">
+  const row = (ico, label, ctl, extra = "") => `<div class="al-ar"><div class="al-arh"><span class="t">${gi(ico)}${label}</span>${ctl}</div>${extra}</div>`;
+  const html = () => { const bal = totalFut(), over = num(d.amt) > bal; return `<div class="al-set">
     <div class="al-chs">${chPic(c, 36)}<b>${esc(c.name || c.id)}</b>${c.verified ? tick(15) : ""}</div>
-    <div class="al-fld"><span>Amount per trade (USDT margin)</span><div class="al-amt"><input data-amt inputmode="decimal" autocomplete="off" placeholder="0.00" value="${esc(d.amt)}" aria-label="Amount per trade in USDT"><em>USDT</em></div>
-      <div class="al-chp">${[10, 25, 50, 100].map(v => `<button type="button" data-q="${v}" class="${+d.amt === v ? "on" : ""}">${v}</button>`).join("")}</div>
-      <small class="al-hint">Available Futures balance: <b class="num">${usd(totalFut())}</b> USDT</small></div>
-    <button type="button" class="al-adv ${adv ? "open" : ""}" data-advt aria-expanded="${adv}"><span>Advanced</span><span class="cv">${ic("chevd", 16, 2.4)}</span></button>
+    <div class="al-fld"><div class="al-ahd"><span>Amount per trade</span><span class="al-bl">${gi("wallet", "", 16)}Balance <b class="num">${usd(bal)}</b> USDT</span></div><div class="al-amt ${over ? "over" : ""}"><input data-amt inputmode="decimal" autocomplete="off" placeholder="0.00" value="${esc(d.amt)}" aria-label="Amount per trade in USDT"><em>USDT</em></div>
+      <div class="al-chp">${[10, 25, 50, 100].map(v => `<button type="button" data-q="${v}" class="${+d.amt === v ? "on" : ""}">${v}</button>`).join("")}<button type="button" class="mx" data-max>Max</button></div>
+      <div class="al-over ${over ? "on" : ""}" data-over>${gi("warn", "dn", 14)}<span>Above your balance</span></div></div>
+    <button type="button" class="al-adv ${adv ? "open" : ""}" data-advt aria-expanded="${adv}"><span>${gi("sliders")}Advanced</span><span class="cv">${ic("chevd", 16, 2.4)}</span></button>
     ${adv ? `<div class="al-advb">
-      <div><div class="lbl">Leverage source</div>${seg("levMode", [["fixed", "Fixed"], ["signal", "From signal"]])}</div>
-      <div><div class="lbl">${d.levMode === "signal" ? "Used when the signal has no leverage" : "Leverage"} <em>1 to 125x</em></div><input data-n="lev" inputmode="numeric" value="${esc(d.lev)}" style="margin:6px 0"><div class="at-chips">${[3, 5, 10, 20, 50].map(v => `<button type="button" data-lev="${v}" class="${+d.lev === v ? "on" : ""}">${v}x</button>`).join("")}</div></div>
-      <div><div class="lbl">Margin mode</div>${seg("margin", [["isolated", "Isolated"], ["cross", "Cross"]])}</div>
-      <div><div class="lbl">Entry</div>${seg("entry", [["limit", "Limit"], ["market", "Market"], ["even", "Split"]])}</div>
-      <div><div class="lbl">Take profit</div>${seg("tp", [["smart", "Smart"], ["even", "Even"], ["tp1_30", "TP1 30%"], ["tp1_all", "TP1 all"], ["custom", "Custom"]])}</div>
-      <div><div class="lbl">Stop loss</div>${seg("sl", [["signal", "From signal"], ["fixed", "Fixed %"], ["off", "Off"]])}${d.sl === "fixed" ? `<input data-n="slPct" inputmode="decimal" value="${esc(d.slPct)}" style="margin-top:8px" aria-label="Stop loss percent"><small class="al-hint">% from entry</small>` : ""}${d.sl === "off" ? `<small class="al-hint bad">Without a stop loss a trade can lose your whole margin.</small>` : ""}</div>
-      <div class="at-fld row"><label>Move stop to entry after TP1</label><button type="button" class="at-sw ${d.beTp ? "on" : ""}" role="switch" aria-checked="${!!d.beTp}" data-sw="beTp" aria-label="Move stop to entry after TP1"><i></i></button></div>
-      <div><div class="lbl">Max open trades <em>0 = no limit</em></div><input data-n="maxTrades" inputmode="numeric" value="${esc(d.maxTrades)}" style="margin-top:6px"></div>
-      <div><div class="lbl">Blocked coins <em>never copied</em></div><input data-n="blk" autocapitalize="characters" placeholder="e.g. PEPE, DOGE" value="${esc(Array.isArray(d.blk) ? d.blk.join(", ") : String(d.blk || ""))}" style="margin-top:6px"></div></div>` : ""}
+      ${row("lev", "Leverage", seg("levMode", [["fixed", "Fixed"], ["signal", "Signal"]]), `<div class="al-arh"><input class="al-mn" data-n="lev" inputmode="numeric" value="${esc(d.lev)}" aria-label="Leverage" style="width:72px"><div class="at-chips" style="flex:1;justify-content:flex-end">${[3, 5, 10, 20, 50].map(v => `<button type="button" data-lev="${v}" class="${+d.lev === v ? "on" : ""}">${v}x</button>`).join("")}</div></div>`)}
+      ${row("margin", "Margin", seg("margin", [["isolated", "Isolated"], ["cross", "Cross"]]))}
+      ${row("entry", "Entry", seg("entry", [["limit", "Limit"], ["market", "Market"], ["even", "Split"]]))}
+      ${row("tp", "Take profit", "", seg("tp", [["smart", "Smart"], ["even", "Even"], ["tp1_30", "TP1 30%"], ["tp1_all", "TP1 all"], ["custom", "Custom"]]))}
+      ${row("sl", "Stop loss", "", seg("sl", [["signal", "Signal"], ["fixed", "Fixed %"], ["off", "Off"]]) + (d.sl === "fixed" ? `<div class="al-arh"><span class="al-hint">% from entry</span><input class="al-mn" data-n="slPct" inputmode="decimal" value="${esc(d.slPct)}" aria-label="Stop loss percent" style="margin-inline-start:auto"></div>` : "") + (d.sl === "off" ? `<div class="al-hint bad al-over on" style="display:flex">${gi("warn", "dn", 14)}<span>No stop loss: you can lose the whole margin</span></div>` : ""))}
+      ${row("shield", "Move stop to entry after TP1", `<button type="button" class="at-sw ${d.beTp ? "on" : ""}" role="switch" aria-checked="${!!d.beTp}" data-sw="beTp" aria-label="Move stop to entry after TP1"><i></i></button>`)}
+      ${row("layers", "Max trades", `<input class="al-mn" data-n="maxTrades" inputmode="numeric" value="${esc(d.maxTrades)}" aria-label="Max open trades (0 = no limit)" placeholder="0">`)}
+      ${row("ban", "Blocked coins", "", `<input data-n="blk" autocapitalize="characters" placeholder="PEPE, DOGE" value="${esc(Array.isArray(d.blk) ? d.blk.join(", ") : String(d.blk || ""))}" aria-label="Blocked coins">`)}</div>` : ""}
     <div class="at-err" data-err role="alert"></div>
-    <div class="at-btns">${fol ? `<button type="button" class="at-btn sell" data-stop>Stop copying</button>` : ""}<button type="button" class="at-btn primary" data-save>${fol ? "Save" : "Copy"}</button></div></div>`;
+    <div class="at-btns">${fol ? `<button type="button" class="at-btn sell" data-stop>Stop copying</button>` : ""}<button type="button" class="at-btn primary" data-save>${fol ? "Save" : "Copy"}</button></div></div>`; };
   U.sheet("Copy · " + (c.name || c.id), `<div data-sbox></div>`, el => {
     const box = el.querySelector("[data-sbox]");
     const grab = () => { const a = box.querySelector("[data-amt]"); if (a) d.amt = a.value.trim().replace(",", "."); box.querySelectorAll("[data-n]").forEach(i => d[i.dataset.n] = i.value.trim()); };
@@ -483,12 +553,14 @@ function copySheet(chId){
     function bind(){
       const er = () => box.querySelector("[data-err]");
       box.querySelectorAll("[data-q]").forEach(b => b.onclick = () => { grab(); hap(4); d.amt = b.dataset.q; paint(); });
+      const mx = box.querySelector("[data-max]"); if (mx) mx.onclick = () => { grab(); hap(4); const v = Math.floor(totalFut() * 100) / 100; d.amt = v > 0 ? String(v) : ""; paint(); };
+      const ai = box.querySelector("[data-amt]"); if (ai) ai.oninput = () => { const o = num(ai.value.replace(",", ".")) > totalFut(); const w = box.querySelector("[data-over]"), p = ai.closest(".al-amt"); if (w) w.classList.toggle("on", o); if (p) p.classList.toggle("over", o); };
       box.querySelector("[data-advt]").onclick = () => { grab(); hap(4); adv = !adv; paint(); };
       box.querySelectorAll("[data-s]").forEach(b => b.onclick = () => { grab(); hap(4); d[b.dataset.s] = b.dataset.v; paint(); });
       box.querySelectorAll("[data-lev]").forEach(b => b.onclick = () => { grab(); hap(4); d.lev = +b.dataset.lev; paint(); });
       box.querySelectorAll("[data-sw]").forEach(b => b.onclick = () => { grab(); hap(5); d[b.dataset.sw] = !d[b.dataset.sw]; paint(); });
       const stop = box.querySelector("[data-stop]");
-      if (stop) stop.onclick = async () => { stop.disabled = true;
+      if (stop) stop.onclick = async () => { grab(); if (!(await warnBox("Stop copying?", "New signals from " + (c.name || "this channel") + " will not be copied. Open trades stay.", "Stop copying"))) return copySheet(chId); stop.disabled = true;
         try { const r = await call("apitrade/follow", {ch: chId, on: false, settings: f || {}}); if (ST && r && r.follows) ST.follows = r.follows; else if (ST) { ST.follows = Object.assign({}, follows(), {[chId]: Object.assign({}, f, {on: 0})}); } hap(8); toast("Copying stopped", "ok"); U.closeLayer && U.closeLayer(); redraw(); }
         catch (x){ er().textContent = errMsg(x); stop.disabled = false; } };
       box.querySelector("[data-save]").onclick = async e => {
@@ -528,15 +600,13 @@ function screen(tab, arg){
     const go = b("[data-go]"); if (go){ hap(3); location.hash = go.dataset.go; return; }
     if (b("[data-add]")){ if (!loggedIn()){ location.hash = "#/login"; return; } if (locked()) return; hap(8); return wizard(); }
     if (b("[data-dep]")){ hap(6); location.hash = "#/deposit"; return; }
-    const pz = b("[data-pz]"); if (pz){ if (pz.disabled || locked()) return; hap(6); const id = pz.dataset.pz, a = accts().find(x => x.id === id); if (!a) return; pz.disabled = true;
+    const pz = b("[data-pz]"); if (pz){ if (pz.disabled || locked()) return; hap(6); const id = pz.dataset.pz, a = accts().find(x => x.id === id); if (!a) return; if (!a.paused && !(await warnBox("Turn copying off?", "No new trades will be opened on this account.", "Turn off"))) return; pz.disabled = true;
       try { const r = await call("apitrade/pause", {acct: id, on: !a.paused}); a.paused = r && r.paused != null ? !!r.paused : !a.paused; toast(a.paused ? "Copying paused" : "Copying resumed", "ok"); } catch (x){ toast(errMsg(x), "bad"); }
       return refreshView(); }
     const rc = b("[data-rc]"); if (rc){ if (locked()) return; hap(8); const a = accts().find(x => x.id === rc.dataset.rc); return wizard({ex: a && a.ex, acct: rc.dataset.rc, recheck: 1}); }
     const rm = b("[data-rm]"); if (rm){ if (locked()) return; hap(8); const id = rm.dataset.rm;
-      return U.modal(`<div class="al-wz"><h3>Remove this exchange?</h3><p class="al-hint" style="font-size:13px">Copying stops for this account. Your funds stay on your exchange. You can delete the API key there too.</p><div class="at-btns"><button type="button" class="at-btn ghost" data-no>Cancel</button><button type="button" class="at-btn sell" data-yes>Remove</button></div><div class="at-err" data-err role="alert"></div></div>`, el => {
-        el.querySelector("[data-no]").onclick = () => U.closeLayer && U.closeLayer();
-        el.querySelector("[data-yes]").onclick = async ev => { ev.currentTarget.disabled = true; try { await call("apitrade/remove", {acct: id}); hap(10); toast("Exchange removed", "ok"); U.closeLayer && U.closeLayer(); refreshView(); } catch (x){ el.querySelector("[data-err]").textContent = errMsg(x); ev.currentTarget.disabled = false; } };
-      }); }
+      if (!(await warnBox("Remove exchange?", "Copying stops for this account. Your funds stay on your exchange.", "Remove"))) return;
+      try { await call("apitrade/remove", {acct: id}); hap(10); toast("Exchange removed", "ok"); refreshView(); } catch (x){ toast(errMsg(x), "bad"); } }
   };
   return {html: `<div class="at-root al-root"></div>`, title: "API Trade",
     mount(view){

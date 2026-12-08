@@ -18,7 +18,7 @@ const devName = ua => { ua = String(ua || ""); const os = /Android/i.test(ua) ? 
 const KIND = {login: "Login", email_change: "Login email changed", signup: "Account created", password: "Password changed", recovered: "Password reset with backup keys", recovery_code: "Backup keys created",
   fundpass_set: "Fund Password set", fundpass_change: "Fund Password changed", fundpass_reset_admin: "Fund Password reset by support", signout_device: "Device signed out", deleted: "Account deleted", delete_request: "Account deletion requested", delete_cancel: "Account deletion cancelled"};
 window.SEC_KIND = KIND; window.DEV_NAME = devName;
-/* v8.6 account waiting for deletion (10 days): after login the user can keep it or log out */
+/* v8.6 account waiting for deletion (30 days): after login the user can keep it or log out */
 setTimeout(async () => {
   if (!on()) return;
   try { const j = await call("auth/me"), u = j.user || {}; if (!(u.delUntil > Date.now())) return;
@@ -133,15 +133,15 @@ const H = {
   /* v8.6 delete: balance 0 (server checks too), confirm twice, then password + type DELETE */
   async del(){
     try { const w = await call("wallet/state", {}); const tot = Object.values(w.wallets || {}).reduce((a, v) => a + (+v || 0), 0); if (tot >= 0.01) return U.confirmBox("Delete account", `Your balance is ${tot.toFixed(2)} USDT. Withdraw or move everything first; only an account with 0 balance can be deleted.`, "OK"); } catch {}
-    if (!(await U.confirmBox("Delete account?", "Your account will be deleted 10 days from now. Until then you can log in and cancel the deletion. After 10 days your profile and history are removed and this can't be undone.", "Continue", true))) return;
-    if (!(await U.confirmBox("Are you sure?", "You will be logged out now. To keep your account, log in again within 10 days and tap Keep my account.", "Yes, delete", true))) return;
+    if (!(await U.confirmBox("Delete account?", "Your account will be deleted 30 days from now. Until then you can log in and cancel the deletion. After 30 days your profile and history are removed and this can't be undone.", "Continue", true))) return;
+    if (!(await U.confirmBox("Are you sure?", "You will be logged out now. To keep your account, log in again within 30 days and tap Keep my account.", "Yes, delete", true))) return;
     U.sheet("Delete account", note("Enter your login password and type <b>DELETE</b> to confirm.") + inp("dlP", "Login password") + inp("dlC", "Type DELETE", "text", 'autocapitalize="characters"') +
       `<div class="pm-err" id="dlE"></div><button class="btn pm-cta pm-danger-btn" data-ok style="background:var(--down);color:#fff">Delete my account</button>`, el => {
       const b = el.querySelector("[data-ok]"), er = el.querySelector("#dlE");
       b.onclick = async () => {
         if (el.querySelector("#dlC").value.trim().toUpperCase() !== "DELETE") return er.textContent = "Type DELETE to confirm.";
         busy(b, true);
-        try { await call("auth/delete", {pass: el.querySelector("#dlP").value, confirm: "DELETE"}); U.closeLayer(); toast("Your account will be deleted in 10 days", "ok"); setTimeout(() => Cloud.logout(), 900); }
+        try { await call("auth/delete", {pass: el.querySelector("#dlP").value, confirm: "DELETE"}); U.closeLayer(); toast("Your account will be deleted in 30 days", "ok"); setTimeout(() => Cloud.logout(), 900); }
         catch (e){ er.textContent = e.message; busy(b, false); }
       };
     });

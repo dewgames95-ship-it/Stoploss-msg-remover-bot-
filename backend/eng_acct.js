@@ -198,9 +198,12 @@ export function routes(R, ctx){
     const open = [["tpos", "SELECT COUNT(*) n FROM tpos WHERE uid = ? AND st = 0"], ["earn", "SELECT COUNT(*) n FROM earn_pos WHERE uid = ?"], ["copy", "SELECT COUNT(*) n FROM cp_pos WHERE uid = ? AND st = 0"],
       ["predict", "SELECT COUNT(*) n FROM pm_pos WHERE uid = ? AND shares > 0.000001"], ["wd", "SELECT COUNT(*) n FROM hd_wd WHERE uid = ? AND status IN ('review', 'queued', 'sending', 'new', 'pending')"]];
     for (const [, q] of open) if (await cnt(q)) throw new E("Close your open trades, Earn and withdrawals first, then try again.");
-    /* v8.6 the account is deleted after 10 days: until then the user can log in and keep it (auth/undelete) */
+    /* v9.1 deleting the account also needs the 6-digit Fund Password */
+    await needFundPass(db, me.id, body.fundpass, "delete your account");
+    /* v9.1 the account is deleted after 30 days (was 10): until then everything stays as it is, the user can log in and keep it
+       (auth/undelete) and the admin can recover it on request (admin/undelete) */
     const t = now(); let ex = {}; try { ex = JSON.parse(me.extra || "{}"); } catch {}
-    ex.delAt = t; ex.delUntil = t + 10 * DAY;
+    ex.delAt = t; ex.delUntil = t + 30 * DAY;
     await db.batch([db.prepare("UPDATE users SET extra = ?, updated = ? WHERE id = ? AND role != 'admin'").bind(JSON.stringify(ex), t, me.id),
       db.prepare("DELETE FROM sessions WHERE uid = ?").bind(me.id)]);
     await log(db, me.id, "delete_request", req);
@@ -213,6 +216,17 @@ export function routes(R, ctx){
     delete ex.delAt; delete ex.delUntil;
     await db.prepare("UPDATE users SET extra = ?, updated = ? WHERE id = ?").bind(JSON.stringify(ex), now(), me.id).run();
     await log(db, me.id, "delete_cancel", req);
+    return {ok: true};
+  };
+  /* v9.1 admin: recover an account that is waiting for deletion (user asked support) */
+  R["admin/undelete"] = async ({db, body, me, req}) => {
+    adm(me); const uid = String(body.uid || "");
+    const u = await db.prepare("SELECT id, extra FROM users WHERE id = ? AND role != 'admin'").bind(uid).first();
+    if (!u) throw new E("User not found", 404);
+    const ex = P(u.extra, {}); if (!ex.delUntil) return {ok: true};
+    delete ex.delAt; delete ex.delUntil;
+    await db.prepare("UPDATE users SET extra = ?, updated = ? WHERE id = ?").bind(JSON.stringify(ex), now(), uid).run();
+    await log(db, uid, "delete_cancel_admin", req);
     return {ok: true};
   };
   /* admin: accounts waiting for deletion + deleted accounts (kept 30 days) */
@@ -360,7 +374,7 @@ export function routes(R, ctx){
 export async function cron(env, ctx, minute){
   if (minute !== 23) return;
   const db = env.DB, t = now(); await ensure(db);
-  /* v8.6 accounts past their 10 days: a copy for the admin (30 days), then the account is anonymised (email free again) */
+  /* v8.6 accounts past their 30 days (v9.1): a copy for the admin (30 days), then the account is anonymised (email free again) */
   try {
     const due = (await db.prepare("SELECT * FROM users WHERE role != 'admin' AND json_extract(extra, '$.delUntil') > 0 AND json_extract(extra, '$.delUntil') < ? LIMIT 50").bind(t).all()).results;
     for (const u of due){

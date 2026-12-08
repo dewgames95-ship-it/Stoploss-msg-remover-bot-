@@ -324,3 +324,42 @@ kbd{font:600 11px/1 ui-monospace,Menlo,monospace;padding:3px 6px;border-radius:5
 .a10-hit{outline:2px solid var(--a2);outline-offset:3px;border-radius:8px;animation:a10f 1.3s ease 2}
 @keyframes a10f{50%{outline-color:transparent}}
 @media (prefers-reduced-motion:reduce){.a10-hit{animation:none}}
+
+/* ===== v9.1 admin look: less-dark Binance-like dark theme, readable text, clear switches (CSS only) ===== */
+html[data-theme="dark"] body.adm-mode,html[data-theme="dark"] .a2{
+  --bg:#181A20;--card:#1E2329;--card-2:#2B3139;--input:#2B3139;--panel:#2B3139;--hover:#333A44;
+  --card-g1:#222830;--card-g2:#1C2127;--card-bd:#2B3139;--line:#2B3139;--line-2:#3B424C;
+  --text:#EAECEF;--text-2:#C3C9D2;--muted:#9AA3AF;--a2-soft:rgba(61,139,255,.16);
+}
+html[data-theme="dark"] body.adm-mode{background:#181A20}
+html[data-theme="dark"] .a2{background:#181A20}
+html[data-theme="dark"] .a2-top{background:linear-gradient(180deg,#1E2329,#181A20)}
+html[data-theme="dark"] .a2-nav,html[data-theme="dark"] .a2-drawer{background:#1A1E24}
+html[data-theme="dark"] .a2-k,html[data-theme="dark"] .a3-wt,html[data-theme="dark"] .a3-g3>div{background:linear-gradient(180deg,#2D343D,#272D35)}
+html[data-theme="dark"] .a2-b.pri,html[data-theme="dark"] .a2-mseg button.on,html[data-theme="dark"] .a2-chips.seg .a2-chip.on,html[data-theme="dark"] .a2-mchip button.on{background:linear-gradient(180deg,#4C97FF,#2F7BF0);color:#fff}
+html[data-theme="dark"] .a2-mode{background:linear-gradient(90deg,rgba(61,139,255,.2),rgba(61,139,255,.07))}
+html[data-theme="dark"] .a2-f input,html[data-theme="dark"] .a2-f textarea,html[data-theme="dark"] .a2-f select{background:#2B3139}
+/* contrast: muted text, hints, labels, table headers */
+body.adm-mode .a2-lbl,body.adm-mode .a2-t th,body.adm-mode .a2-tg small{color:var(--muted)}
+html[data-theme="light"] body.adm-mode,html[data-theme="light"] .a2{--muted:#5B6776;--text-2:#374151}
+html[data-theme="dark"] body.adm-mode .a2-t th{color:#B0B8C4}
+html[data-theme="dark"] .a2 ::placeholder{color:#8B94A1;opacity:1}
+html[data-theme="light"] .a2 ::placeholder{color:#6B7482;opacity:1}
+html[data-theme="dark"] .a2-pill.mute{background:#323943;color:#C9CFD8}
+html[data-theme="light"] .a2-pill.ok,html[data-theme="light"] .a3-tag.up{color:#0A7D4F}
+html[data-theme="light"] .a2-pill.bad{color:#C0302F}
+html[data-theme="light"] .a2-pill.warn{color:#9A5B00}
+/* switches: ON green + white knob, OFF grey + white knob */
+.a2-tg i,.a4-sw,body.adm-mode [role="switch"]{background:#474D57}
+html[data-theme="light"] .a2-tg i,html[data-theme="light"] .a4-sw,html[data-theme="light"] body.adm-mode [role="switch"]{background:#D5D8DC}
+.a2-tg i:after,.a4-sw::after{box-shadow:0 1px 3px rgba(0,0,0,.35)}
+.a2-sw input:checked+i,.a4-sw.on,body.adm-mode [role="switch"][aria-checked="true"]{background:#0ECB81!important}
+body.adm-mode [role="switch"]:not(.a4-sw){position:relative}
+.a2-sw input:focus-visible+i,.a4-sw:focus-visible{box-shadow:0 0 0 3px rgba(14,203,129,.3)}
+/* mobile: nothing cut off */
+.a2 table{max-width:100%}.a2-body,.a2-card{overflow-wrap:anywhere}
+.a2 img,.a2 svg{max-width:100%}
+@media (max-width:380px){.a2-top{padding:8px 10px}.a2-card{padding:12px}.a2-chips{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.a2-sw i{display:block}
+html[data-theme="light"] .a2-f input,html[data-theme="light"] .a2-f textarea,html[data-theme="light"] .a2-f select{background:#F3F5F7;border:1px solid #D5D8DC}
+html[data-theme="light"] .a2-b:not(.pri):not(.dng){background:#EEF0F3;color:var(--text)}

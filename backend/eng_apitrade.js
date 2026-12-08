@@ -291,6 +291,8 @@ export function routes(R, ctx){
     db.prepare("UPDATE at_trade SET st = 3, t = ? WHERE acct = ? AND st = 0").bind(now(), a.id)]);
   R["apitrade/remove"] = async ({db, body, me, env}) => {
     await ensure(db); const a = await getAcct(db, me, body.acct);
+    /* v9.1 removing an exchange account needs the 6-digit Fund Password (js/cloud.js asks on 428) */
+    if (ctx.needFundPass && !env.AT_MOCK) await ctx.needFundPass(db, me.id, body.fundpass, "remove this exchange account");
     await removeAcct(db, a);
     return {ok: 1};
   };

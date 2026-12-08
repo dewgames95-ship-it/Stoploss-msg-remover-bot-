@@ -131,7 +131,10 @@ async function cmd(env, ctx, name){
 }
 
 async function onUpdate(env, ctx, body){
-  const db = env.DB, s = await st(db), linked = id => s.chats.some(c => String(c.id) === String(id));
+  const db = env.DB, s = await st(db), ids = (Array.isArray(s.ids) ? s.ids : []).map(String);
+  /* v9.1 a chat is allowed when it was linked with a code OR its Telegram user id is in the admin's list (Admin -> API Trade -> Telegram).
+     Telegram user ids can't be faked here: the webhook is checked with the secret token (AT_TG_SECRET). */
+  const linked = id => s.chats.some(c => String(c.id) === String(id)) || ids.includes(String(id));
   /* bot added to / removed from a channel */
   const mc = body.my_chat_member;
   if (mc && mc.chat && mc.chat.type === "channel"){
@@ -172,7 +175,12 @@ async function onUpdate(env, ctx, body){
     } else await send(env, m.chat.id, "This code is wrong or expired. Make a new one in Admin → API Trade → Telegram.");
     return;
   }
-  if (!linked(m.chat.id)){ await send(env, m.chat.id, "This is a private bot."); return; }
+  if (!linked(m.chat.id)){ await send(env, m.chat.id, "This is a private bot. Your Telegram ID is <code>" + esc(String(m.from && m.from.id || "")) + "</code>. Ask the admin to add it in Admin → API Trade → Telegram."); return; }
+  /* v9.1 an allowed id that is not in the alert list yet: add it, so alerts come here too */
+  if (!s.chats.some(c => String(c.id) === String(m.chat.id)) && s.chats.length < 5){
+    s.chats = s.chats.concat([{id: m.chat.id, name: String([m.from.first_name, m.from.username ? "@" + m.from.username : ""].filter(Boolean).join(" ")).slice(0, 60), t: now()}]); await save(db, s);
+    if (c0 === "start"){ await send(env, m.chat.id, "✅ <b>Welcome, admin.</b> You will get admin alerts here. Tap a button:", MENU); return; }
+  }
   if (c0 === "panel"){ await send(env, m.chat.id, "🛠 Admin panel", {inline_keyboard: [[s.panel ? {text: "Open admin panel", web_app: {url: s.panel}} : {text: "Open admin panel", url: "https://t.me"}]]}); return; }
   if (c0 === "unlink"){ s.chats = s.chats.filter(c => String(c.id) !== String(m.chat.id)); await save(db, s); await send(env, m.chat.id, "Unlinked. No more alerts here."); return; }
   const out = ["start", "menu", "help"].includes(c0) ? "🤖 <b>Admin bot</b>\nPick one:" : await cmd(env, ctx, c0);
@@ -259,7 +267,17 @@ export function routes(R, ctx){
   /* ---------------- admin routes ---------------- */
   R["admin/atbot/state"] = async ({db, me, env}) => {
     adm(me); const s = await st(db);
-    return {token: !!env.AT_BOT_TOKEN, bot: s.bot || "", chats: s.chats.map(c => ({id: String(c.id), name: c.name, t: c.t})), prefs: s.prefs, watch: s.watch || "", panel: s.panel || ""};
+    return {token: !!env.AT_BOT_TOKEN, bot: s.bot || "", chats: s.chats.map(c => ({id: String(c.id), name: c.name, t: c.t})), prefs: s.prefs, watch: s.watch || "", panel: s.panel || "", ids: Array.isArray(s.ids) ? s.ids : []};
+  };
+  /* v9.1 admin Telegram user ids that may use the bot without a link code (max 5, digits only) */
+  R["admin/atbot/ids"] = async ({db, body, me}) => {
+    adm(me); const s = await st(db);
+    const list = (Array.isArray(body.ids) ? body.ids : String(body.ids || "").split(/[\s,]+/)).map(x => String(x).trim()).filter(Boolean);
+    for (const x of list) if (!/^\d{4,15}$/.test(x)) throw new E("A Telegram ID has only digits, like 123456789");
+    s.ids = [...new Set(list)].slice(0, 5);
+    const keep = new Set(s.ids); s.chats = s.chats.filter(c => keep.has(String(c.id)) || !s.idsOld || !s.idsOld.includes(String(c.id)));
+    s.idsOld = s.ids.slice(); await save(db, s);
+    return {ok: 1, ids: s.ids};
   };
   R["admin/atbot/link"] = async ({db, me, env}) => {
     adm(me); if (!env.AT_BOT_TOKEN) throw new E("Set the Worker secret AT_BOT_TOKEN first.", 503);

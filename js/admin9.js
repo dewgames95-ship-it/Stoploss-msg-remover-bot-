@@ -433,6 +433,7 @@ page("tgbot", "Telegram bot", "c2", () => {
   let stop = null;
   return {
     html: card(secH(I("bell", 18), "Bot status"), `<div id="a9b"><p class="a2-hint a2-ld">Loading…</p></div>`)
+      + card(secH(I("shield", 18), "Admin Telegram IDs"), `<div id="a9id"></div>`)
       + card(secH(I("users", 18), "Link my Telegram"), `<div id="a9l"></div><div id="a9cs"></div>`)
       + card(secH(I("cog", 18), "Alerts"), `<div id="a9p"></div>`)
       + card(secH(I("help", 18), "How to use"), `<ol class="a9-fine"><li>Create a bot with @BotFather and set the Worker secrets AT_BOT_TOKEN and AT_TG_SECRET, then redeploy.</li><li>Press <b>Connect webhook</b> above.</li><li>Press <b>Open bot</b> under Link my Telegram and send the code.</li><li>Add the bot as <b>ADMIN</b> in each signal channel (Channel info, Administrators, Add admin).</li></ol><p class="a9-h">Bot commands</p><div class="a9-cmd">${CMDS.map(c => `<code>${c}</code>`).join("")}</div>`),
@@ -468,6 +469,14 @@ page("tgbot", "Telegram bot", "c2", () => {
           poll = setInterval(async () => { if (Date.now() > pollEnd){ halt(); drawLink(null); return; } try { const s = await call("admin/atbot/state"); const n = (s.chats || []).find(c => !had.has(c.id)); if (n){ halt(); S = Object.assign(S, s); toast("Linked: " + (n.name || "chat"), "ok"); drawLink(null); drawChats(); } } catch {} }, 5000); }
         catch (x) { toast(x.message, "bad"); }
       }
+      /* v9.1 Telegram user ids that may use the bot without a link code (backend/eng_atbot.js admin/atbot/ids) */
+      function drawIds(){
+        q("#a9id").innerHTML = `<p class="a2-hint">These Telegram accounts can use the bot right away: send <b>/start</b> to the bot. No code needed. Up to 5. Your ID is shown when you message the bot, or ask @userinfobot.</p>
+          <label class="a2-f"><span>Telegram user IDs (comma separated)</span><input id="a9ids" type="text" inputmode="numeric" value="${esc((S.ids || []).join(", "))}" placeholder="123456789" autocomplete="off" spellcheck="false"></label>
+          <div class="a2-btns"><button class="a2-b pri" id="a9ids_s" type="button">Save IDs</button></div>`;
+        q("#a9ids_s").onclick = async e => { const b = e.currentTarget; b.disabled = true;
+          try { const k = await call("admin/atbot/ids", {ids: q("#a9ids").value}); S.ids = k.ids; q("#a9ids").value = k.ids.join(", "); toast("Saved. Send /start to the bot.", "ok"); refresh(); } catch (x) { toast(x.message, "bad"); } b.disabled = false; };
+      }
       function drawPrefs(){
         q("#a9p").innerHTML = Object.keys(PREF_LB).map(k => tog("a9pf_" + k, !!(S.prefs && S.prefs[k]), PREF_LB[k][0], PREF_LB[k][1])).join("")
           + `<label class="a2-f"><span>Watch-list countries (flag sign-ins from these, like US, CN)</span><input id="a9wc" type="text" value="${esc(S.watch || "")}" placeholder="US, CN" autocomplete="off" spellcheck="false"></label><div class="a2-btns"><button class="a2-b pri" id="a9ps" type="button">Save alerts</button></div>`;
@@ -477,7 +486,7 @@ page("tgbot", "Telegram bot", "c2", () => {
       async function refresh(){ try { S = Object.assign(S || {}, await call("admin/atbot/state")); drawChats(); } catch (e) { toast(e.message, "bad"); } }
       (async () => {
         try { S = await call("admin/atbot/state"); } catch (e) { q("#a9b").innerHTML = empty(esc((e && e.message) || "Could not load")); return; }
-        drawStatus(); drawLink(null); drawChats(); drawPrefs();
+        drawStatus(); drawIds(); drawLink(null); drawChats(); drawPrefs();
       })();
     },
     unmount(){ stop && stop(); }

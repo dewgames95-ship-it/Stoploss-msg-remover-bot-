@@ -112,7 +112,7 @@ Every exchange call goes through a small VPS (one fixed IP that users whitelist)
 3. **Telegram bot** (one bot does both jobs: reads signal channels + is your admin bot).
    - Create it with @BotFather. Add it as an **admin** of each signal channel. The bot tells you in your admin chat
      "The bot is now an admin of X" with a button **Add as signal channel** (name + picture are fetched).
-   - Admin -> API Trade -> **Telegram bot** -> **Connect webhook**, then **Link my Telegram** (one-time code, send `/start CODE` to the bot).
+   - Admin -> API Trade -> **Telegram bot** -> **Connect webhook**. Then either type your Telegram user ID in **Admin Telegram IDs** and send `/start` to the bot (no code), or use **Link my Telegram** (one-time code, send `/start CODE`).
    - Linked chats get alerts: new sign-up (IP, country flag, city, device, "same IP as N other accounts"), login, login locked,
      API connected, app errors, daily report. Each alert can be switched off; add "watch-list countries" to get a red flag.
    - Bot commands: `/menu /stats /signups /logins /errors /trades /accounts /channels /due /on /off /panel`.
