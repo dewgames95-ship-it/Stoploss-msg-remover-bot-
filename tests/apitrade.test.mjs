@@ -124,11 +124,13 @@ await mk("u4", "user", 100);
 const a4 = (await go("apitrade/connect", {ex: "binance", key: "O".repeat(64), secret: "P".repeat(64)}, "u4")).id;
 await go("apitrade/settings", {patch: {chans: [CH, "nope"], entry: "market"}}, "u4");
 ok(JSON.stringify((await go("apitrade/state", {}, "u4")).settings.chans) === JSON.stringify([CH]), "settings: channel list cleaned");
+await go("apitrade/follow", {ch: CH, on: true, settings: {amt: 2, entry: "market"}}, "u4");   /* v9.1 users copy only channels they tapped Copy on */
 const SIG = "#BTC/USDT LONG\nEntry: 84000\nTarget 1: 85000\nTarget 2: 86000\nStop Loss: 82000\nLeverage 10x";
 const r1 = await _takePost(DB, env, CTX, CH, 101, SIG);
 ok(r1.opened >= 1, `signal copied (opened ${r1.opened})`);
 const tr4 = await DB.prepare("SELECT * FROM at_trade WHERE acct = ? AND st = 0").bind(a4).all();
 ok(tr4.results.length === 1 && JSON.parse(tr4.results[0].v).filled === true, "copy recorded as open (market entry filled)");
+ok(!(await DB.prepare("SELECT COUNT(*) n FROM at_trade t JOIN at_acct a ON a.id = t.acct WHERE a.uid = 'u2' AND t.ch = '" + CH + "'").first()).n, "v9.1: a connected user who never tapped Copy gets no trade");
 ok((await DB.prepare("SELECT act_at FROM at_acct WHERE id = ?").bind(a4).first()).act_at > 0, "24h cycle starts at the first copy");
 ok((await _takePost(DB, env, CTX, CH, 101, SIG)).skipped === "duplicate", "same post twice is ignored");
 ok((await _takePost(DB, env, CTX, "-1009999999999", 5, SIG)).skipped, "channel not in the list ignored");

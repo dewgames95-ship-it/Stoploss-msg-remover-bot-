@@ -353,7 +353,7 @@ page("channels", "Signal channels", "c2", () => ({
       const st = MT.stats[id];
       U.sheet("Edit profile", `<div class="a2-sh a9-ep" style="--a2:var(--brand,#3D8BFF)">
         <div class="a9-hd">${av(c)}<div class="a9-chm"><small class="a8-mono" style="margin:0">${esc(c.id)}</small>${st ? `<div class="a9-st" style="margin-top:4px"><span>Shown now: win <b>${num2(st.wr)}%</b></span>${pill(st.real ? "Real data" : "Admin numbers", st.real ? "ok" : "blue")}</div>` : ""}</div></div>
-        <label class="a2-f"><span>Name shown to users</span><input id="a9en" type="text" maxlength="60" autocomplete="off" value="${esc(c.name || "")}"></label>
+        <label class="a2-f"><span>Name shown to users</span><input id="a9en" type="text" maxlength="40" autocomplete="off" value="${esc(c.name || "")}"></label>
         <label class="a2-f"><span>Bio (up to 300 characters)</span><textarea id="a9eb" class="a9-ta" maxlength="300" rows="3">${esc(m.bio || "")}</textarea></label>
         <div class="a8-act" style="margin-bottom:8px"><button class="a2-b sm" data-f type="button">Fetch name + picture</button><label class="a2-b sm" style="cursor:pointer">Upload picture<input data-up type="file" accept="image/png,image/jpeg,image/webp" hidden></label>${C.pics[id] ? `<button class="a2-b sm" data-cp type="button">Clear picture</button>` : ""}</div>
         ${tog("a9ev", m.verified !== false && m.verified !== 0, "Verified", "Shows a blue tick next to the name")}

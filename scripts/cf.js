@@ -13,7 +13,7 @@ const {execFileSync} = require("child_process");
 const fs = require("fs"), path = require("path"), zlib = require("zlib");
 const ROOT = path.join(__dirname, ".."), TOML = path.join(ROOT, "wrangler.toml"), DEF = path.join(ROOT, "backend", "defaults.json");
 const DB = "novatrade-db";
-const CFG_KEYS = ["nt_admin", "nt_brand", "nt_banners", "nt_adm_fin", "nt_adm_rw", "nt_adm_ref", "nt_aistats", "nt_airoi", "nt_at"];   /* nt_at_wl (the owner's own withdraw addresses) is never exported */
+const CFG_KEYS = ["nt_admin", "nt_brand", "nt_banners", "nt_adm_fin", "nt_adm_rw", "nt_adm_ref", "nt_aistats", "nt_airoi", "nt_at", "nt_at_chmeta", "nt_at_chpic"];   /* nt_at_wl (the owner's own withdraw addresses) is never exported */
 
 const wr = (args, opt = {}) => execFileSync(process.platform === "win32" ? "npx.cmd" : "npx", ["wrangler", ...args], {cwd: ROOT, encoding: "utf8", stdio: opt.inherit ? "inherit" : ["ignore", "pipe", "pipe"], maxBuffer: 64 << 20});
 const json = out => JSON.parse(out.slice(out.indexOf(out.trimStart().startsWith("{") ? "{" : "[")));

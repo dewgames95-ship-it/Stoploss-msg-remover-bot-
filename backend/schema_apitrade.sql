@@ -45,6 +45,7 @@ CREATE TABLE IF NOT EXISTS at_trade (
 );
 CREATE INDEX IF NOT EXISTS at_trade_acct ON at_trade(acct, st, t);
 CREATE INDEX IF NOT EXISTS at_trade_uid ON at_trade(uid, st, t);
+CREATE INDEX IF NOT EXISTS at_trade_ch ON at_trade(ch, st, t);
 
 -- Per (user, channel) settings. ch = '0' is the user default edited by the UI.
 CREATE TABLE IF NOT EXISTS at_set (

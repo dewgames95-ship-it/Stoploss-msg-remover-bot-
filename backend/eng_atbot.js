@@ -177,12 +177,17 @@ async function onUpdate(env, ctx, body){
   }
   if (!linked(m.chat.id)){ await send(env, m.chat.id, "This is a private bot. Your Telegram ID is <code>" + esc(String(m.from && m.from.id || "")) + "</code>. Ask the admin to add it in Admin → API Trade → Telegram."); return; }
   /* v9.1 an allowed id that is not in the alert list yet: add it, so alerts come here too */
-  if (!s.chats.some(c => String(c.id) === String(m.chat.id)) && s.chats.length < 5){
+  const mute = (Array.isArray(s.mute) ? s.mute : []).map(String);
+  if (c0 === "start" && mute.includes(String(m.chat.id))){ s.mute = mute.filter(x => x !== String(m.chat.id)); await save(db, s); }
+  if (!s.chats.some(c => String(c.id) === String(m.chat.id)) && s.chats.length < 5 && (c0 === "start" || !mute.includes(String(m.chat.id)))){
     s.chats = s.chats.concat([{id: m.chat.id, name: String([m.from.first_name, m.from.username ? "@" + m.from.username : ""].filter(Boolean).join(" ")).slice(0, 60), t: now()}]); await save(db, s);
     if (c0 === "start"){ await send(env, m.chat.id, "✅ <b>Welcome, admin.</b> You will get admin alerts here. Tap a button:", MENU); return; }
   }
   if (c0 === "panel"){ await send(env, m.chat.id, "🛠 Admin panel", {inline_keyboard: [[s.panel ? {text: "Open admin panel", web_app: {url: s.panel}} : {text: "Open admin panel", url: "https://t.me"}]]}); return; }
-  if (c0 === "unlink"){ s.chats = s.chats.filter(c => String(c.id) !== String(m.chat.id)); await save(db, s); await send(env, m.chat.id, "Unlinked. No more alerts here."); return; }
+  if (c0 === "unlink"){ s.chats = s.chats.filter(c => String(c.id) !== String(m.chat.id));
+    /* v9.1 an admin-ID chat keeps command access (remove the ID in the admin panel to block it) but gets no alerts until /start */
+    if (ids.includes(String(m.chat.id))) s.mute = [...new Set((Array.isArray(s.mute) ? s.mute : []).map(String).concat(String(m.chat.id)))].slice(-10);
+    await save(db, s); await send(env, m.chat.id, ids.includes(String(m.chat.id)) ? "Alerts stopped here. Send /start to get them again." : "Unlinked. No more alerts here."); return; }
   const out = ["start", "menu", "help"].includes(c0) ? "🤖 <b>Admin bot</b>\nPick one:" : await cmd(env, ctx, c0);
   await send(env, m.chat.id, out || "Unknown command. Send /menu.", MENU);
 }

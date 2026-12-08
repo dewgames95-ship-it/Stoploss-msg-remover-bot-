@@ -42,6 +42,7 @@ async function ensure(db){
     db.prepare("CREATE TABLE IF NOT EXISTS at_trade (id TEXT PRIMARY KEY, uid TEXT NOT NULL, acct TEXT NOT NULL, ch TEXT DEFAULT '', sym TEXT NOT NULL, side TEXT NOT NULL, st INTEGER NOT NULL DEFAULT 0, cycle INTEGER NOT NULL DEFAULT 0, pnl INTEGER NOT NULL DEFAULT 0, v TEXT NOT NULL, t0 INTEGER NOT NULL, t INTEGER NOT NULL)"),
     db.prepare("CREATE INDEX IF NOT EXISTS at_trade_acct ON at_trade(acct, st, t)"),
     db.prepare("CREATE INDEX IF NOT EXISTS at_trade_uid ON at_trade(uid, st, t)"),
+    db.prepare("CREATE INDEX IF NOT EXISTS at_trade_ch ON at_trade(ch, st, t)"),
     db.prepare("CREATE TABLE IF NOT EXISTS at_set (uid TEXT NOT NULL, ch TEXT NOT NULL DEFAULT '0', v TEXT NOT NULL DEFAULT '{}', t INTEGER NOT NULL, PRIMARY KEY (uid, ch))"),
     db.prepare("CREATE TABLE IF NOT EXISTS at_comm (id INTEGER PRIMARY KEY AUTOINCREMENT, uid TEXT NOT NULL, acct TEXT NOT NULL, cycle INTEGER NOT NULL, net INTEGER NOT NULL DEFAULT 0, share INTEGER NOT NULL DEFAULT 0, taken INTEGER NOT NULL DEFAULT 0, status TEXT NOT NULL DEFAULT 'pending', txid TEXT DEFAULT '', t INTEGER NOT NULL, UNIQUE (acct, cycle))"),
     db.prepare("CREATE INDEX IF NOT EXISTS at_comm_uid ON at_comm(uid, t)"),
@@ -72,9 +73,16 @@ const MG = "(CASE WHEN json_type(v,'$.alloc') IN ('integer','real') THEN json_ex
 async function chMetaMap(db){ try { const r = await db.prepare("SELECT v FROM gcfg WHERE k = 'nt_at_chmeta'").first(); const m = r && JP(r.v); return m && typeof m === "object" ? m : {}; } catch { return {}; } }
 const metaOf = (m, id) => Object.assign({}, CMD, (m && m[id]) || {});
 function rnd(s, d){ let h = 2166136261; for (const c of s + ":" + d) h = Math.imul(h ^ c.charCodeAt(0), 16777619); h ^= h >>> 15; h = Math.imul(h, 2246822507); h ^= h >>> 13; h = Math.imul(h, 3266489909); h ^= h >>> 16; return (h >>> 0) / 4294967296; }
-async function chStats(db, id, meta, t){
-  t = t || now(); meta = meta || CMD;
-  const rows = (await db.prepare(`SELECT t, pnl, ${MG} m FROM at_trade WHERE ch = ? AND st = 1 AND t > ?`).bind(id, t - 30 * DAY).all()).results, n = rows.length, day = Math.floor(t / DAY);
+/* v9.1 closed copies per channel are cached for a minute (the Channels tab refreshes often; D1 free plan reads) */
+const CH_ROWS = new Map();
+async function chRows(db, id, t){
+  const c = CH_ROWS.get(id); if (c && t - c.t < 60e3 && t >= c.t) return c.rows;
+  const rows = (await db.prepare(`SELECT t, pnl, ${MG} m FROM at_trade WHERE ch = ? AND st = 1 AND t > ?`).bind(id, t - 30 * DAY).all()).results.filter(r => r.m > 0);
+  if (CH_ROWS.size > 200) CH_ROWS.clear(); CH_ROWS.set(id, {t, rows}); return rows;
+}
+async function chStats(db, id, meta, t, cached){
+  const live = !!cached && !(globalThis.process && process.env && process.env.AT_NOCACHE); t = t || now(); meta = meta || CMD;
+  const rows = live ? await chRows(db, id, t) : (await db.prepare(`SELECT t, pnl, ${MG} m FROM at_trade WHERE ch = ? AND st = 1 AND t > ?`).bind(id, t - 30 * DAY).all()).results.filter(r => r.m > 0), n = rows.length, day = Math.floor(t / DAY);
   if (n >= meta.realMin){
     const roi = d => { let p = 0, m = 0; for (const r of rows) if (r.m > 0 && r.t > t - d * DAY){ p += r.pnl; m += r.m; } return m > 0 ? r2(fromM(p) / m * 100) : 0; };
     const P = Array(30).fill(0), M = Array(30).fill(0); for (const r of rows) if (r.m > 0){ const i = day - Math.floor(r.t / DAY); if (i >= 0 && i < 30){ P[i] += fromM(r.pnl); M[i] += r.m; } }
@@ -149,7 +157,7 @@ async function balOf(env, creds, bal){
   try { const r = await exec(env, "balances", creds); return Object.assign({}, bal || {}, r.bal || {}); } catch { return bal || {}; }
 }
 function mockExec(action, p, env){
-  if (action === "open_batch") return {results: (p.jobs || []).map(j => env.AT_MOCK_OPEN ? env.AT_MOCK_OPEN(j) : ({ok: true, qty: 1, entry: (j.entries.find(e => e.px > 0) || {}).px || 100, filled: j.entryMode === "market", orders: {entry: ["m" + gid()]}, sl: j.sl}))};
+  if (action === "open_batch") return {results: (p.jobs || []).map(j => env.AT_MOCK_OPEN ? env.AT_MOCK_OPEN(j) : ({ok: true, qty: j.size && j.size.mode === "fixed" && j.lev ? j.size.val * j.lev / ((j.entries.find(e => e.px > 0) || {}).px || 100) : 1, entry: (j.entries.find(e => e.px > 0) || {}).px || 100, filled: j.entryMode === "market", orders: {entry: ["m" + gid()]}, sl: j.sl}))};
   if (action === "close_batch") return {results: (p.jobs || []).map(() => ({ok: true}))};
   if (action === "sync_batch") return {results: (p.jobs || []).map(j => ({acct: j.acct, trades: j.trades.map(t => env.AT_MOCK_SYNC ? env.AT_MOCK_SYNC(t) : {id: t.id, state: "open"})}))};
   if (action === "validate") return {perms: {read: true, futures: true, withdraw: !!p.wantWithdraw || !!(env && env.AT_MOCK_WD), transfer: true, ip: true, wl: !!p.wantWl}, bal: {futures: 1000, spot: 0, funding: 0},
@@ -260,7 +268,7 @@ export function routes(R, ctx){
     /* pending includes removed accounts: a profit share still owed does not disappear with the key */
     const pr = await db.prepare("SELECT COALESCE(SUM(pend),0) p, MAX(grace) g, MAX(CASE WHEN paused = 2 THEN 1 ELSE 0 END) hold FROM at_acct WHERE uid = ? AND owner = 0").bind(me.id).first();
     const pics = await chPics(db), mm = await chMetaMap(db), t = now(), fl = await follows(db, me.id);
-    const chans = await Promise.all(c.chans.filter(x => x.on !== 0).map(async x => { const m = metaOf(mm, x.id); return {id: x.id, name: x.name, pic: pics[x.id] || "", bio: m.bio, verified: !!m.verified, stats: await chStats(db, x.id, m, t)}; }));
+    const chans = await Promise.all(c.chans.filter(x => x.on !== 0).map(async x => { const m = metaOf(mm, x.id); return {id: x.id, name: x.name, pic: pics[x.id] || "", bio: m.bio, verified: !!m.verified, stats: await chStats(db, x.id, m, t, 1)}; }));
     return {on: c.on ? 1 : 0, comm: c.comm, min: c.min, ip: c.ip, exs: exList(), chans, follows: fl, accounts: accts.map(a => acctOut(a)), settings: set ? sanitizeSettings(JP(set.v) || {}) : {}, open,
       pending: r2(fromM(pr.p)), graceUntil: pr.g > now() ? pr.g : 0, onHold: !!pr.hold};
   };
@@ -334,7 +342,7 @@ export function routes(R, ctx){
   R["apitrade/channels"] = async ({db, me}) => {
     await ensure(db); const c = await cfg(db), pics = await chPics(db), mm = await chMetaMap(db), t = now(), fl = await follows(db, me.id);
     const rows = (await db.prepare("SELECT ch, kind, sym, side, v, t FROM at_sig WHERE kind IN ('signal','close','cancel','tp1','tp2','tp3','tp4','sl') ORDER BY id DESC LIMIT 120").all()).results;
-    return {on: c.on ? 1 : 0, chans: await Promise.all(c.chans.filter(x => x.on !== 0).map(async x => { const m = metaOf(mm, x.id); return {id: x.id, name: x.name, bio: m.bio, pic: pics[x.id] || "", verified: !!m.verified, stats: await chStats(db, x.id, m, t), following: !!(fl[x.id] && fl[x.id].on), posts: rows.filter(r => r.ch === x.id).slice(0, 10).map(r => {
+    return {on: c.on ? 1 : 0, chans: await Promise.all(c.chans.filter(x => x.on !== 0).map(async x => { const m = metaOf(mm, x.id); return {id: x.id, name: x.name, bio: m.bio, pic: pics[x.id] || "", verified: !!m.verified, stats: await chStats(db, x.id, m, t, 1), following: !!(fl[x.id] && fl[x.id].on), posts: rows.filter(r => r.ch === x.id).slice(0, 10).map(r => {
       const v = JP(r.v) || {}, g = v.sig || {};
       return {kind: r.kind, sym: r.sym, side: r.side, t: r.t, entry: g.entry || 0, sl: g.stop_loss || 0, tps: (g.targets || []).slice(0, 6), lev: g.leverage || 0};
     })}; }))};
@@ -608,15 +616,15 @@ async function takePost(db, env, ctx, ch, msgid, text){
 async function openSignal(db, env, ctx, c, chan, msgid, sig){
   const t = now(), minM = toM(c.min);
   const accts = (await db.prepare(`SELECT a.*, s.v sv, s2.v sv2 FROM at_acct a LEFT JOIN at_set s ON s.uid = a.uid AND s.ch = '0' LEFT JOIN at_set s2 ON s2.uid = a.uid AND s2.ch = ? WHERE a.deleted = 0 AND a.st = 'ok' AND a.paused = 0 ${c.on ? "" : "AND a.owner = 1"} ORDER BY a.owner DESC, a.created LIMIT 150`).bind(chan.id).all()).results;
-  /* v9 users with per-channel copy rows copy only the channels they follow, with that channel's settings; users with none keep the legacy '0' row */
-  const per = new Set((await db.prepare("SELECT DISTINCT uid FROM at_set WHERE ch != '0'").all()).results.map(r => r.uid));
+  /* v9.1 users copy ONLY the channels they tapped Copy on (per-channel row with on:1), with that channel's settings. No row = no copy.
+     Owner accounts keep the global '0' row (they copy every channel). */
   if (!accts.length) return {opened: 0, failed: 0};
   const openRows = (await db.prepare("SELECT acct, sym FROM at_trade WHERE st = 0").all()).results;
   const debt = new Set((await db.prepare("SELECT DISTINCT uid FROM at_acct WHERE owner = 0 AND pend > 0 AND pend >= ? AND grace > 0 AND grace <= ?").bind(minM, t).all()).results.map(r => r.uid));
   const jobs = [], meta = [], skips = [];
   for (const a of accts){
     let sv = a.sv;
-    if (!a.owner && per.has(a.uid)){ const f = JP(a.sv2); if (!f || !(f.on === 1 || f.on === true)) continue; sv = a.sv2; }
+    if (!a.owner){ const f = JP(a.sv2); if (!f || !(f.on === 1 || f.on === true)) continue; sv = a.sv2; }
     const s = sanitizeSettings(JP(sv) || {});
     if (s.chans.length && !s.chans.includes(chan.id)) continue;
     if (s.blk.includes(String(sig.base || "").toUpperCase())) continue;   /* user's own blocked coins */
@@ -652,7 +660,7 @@ async function openSignal(db, env, ctx, c, chan, msgid, sig){
     }
     opened++;
     const id = gid(), sym = r.sym || sig.symbol, v = {id, acct: a.id, sym, symbol: sig.base + "/" + sig.quote, side: sig.side, ch: chan.id, chName: chan.name, msgid,
-      lev, mu: s.sizeMode === "fixed" ? s.size : r2(r.margin > 0 ? r.margin : (+r.qty * +r.entry / lev) || 0), qty: r.qty, entry: r.entry, filled: !!r.filled, orders: r.orders || {}, sl: r.sl || j.sl, slPct: j.slPct, tps: j.tps, alloc: j.alloc, grace: j.grace, beTp: s.beTp,
+      lev, mu: r2(r.margin > 0 ? r.margin : +r.qty > 0 && +r.entry > 0 ? +r.qty * +r.entry / lev : s.sizeMode === "fixed" ? s.size : 0), qty: r.qty, entry: r.entry, filled: !!r.filled, orders: r.orders || {}, sl: r.sl || j.sl, slPct: j.slPct, tps: j.tps, alloc: j.alloc, grace: j.grace, beTp: s.beTp,
       protQty: r.filled ? r.qty : 0, slId: r.prot ? r.prot.slId : null, tpIds: r.prot ? r.prot.tpIds : [], be: false, t0: t, owner: !!a.owner};
     st.push(db.prepare("INSERT INTO at_trade (id, uid, acct, ch, sym, side, st, cycle, pnl, v, t0, t) VALUES (?,?,?,?,?,?,0,0,0,?,?,?)").bind(id, a.uid, a.id, chan.id, sig.symbol, sig.side, JSON.stringify(v), t, t));   /* column = the signal symbol; v.sym = the exchange market (PEPE may be 1000PEPE) */
     if (!a.act_at) st.push(db.prepare("UPDATE at_acct SET act_at = ?, cyc_at = ? WHERE id = ? AND act_at = 0").bind(t, t, a.id));   /* the 24h cycles start at the first copy */
@@ -676,7 +684,7 @@ async function closeSymbol(db, env, ch, symbol){
 /* every 2 min: ask the executor about every open copy (one batch call) and apply the answers */
 async function syncTrades(env, ctx){
   const db = env.DB, t = now();
-  const rows = (await db.prepare("SELECT t.id, t.uid, t.acct, t.v, a.ex, a.key_enc, a.act_at, a.owner, s.v sv FROM at_trade t JOIN at_acct a ON a.id = t.acct LEFT JOIN at_set s ON s.uid = t.uid AND s.ch = '0' WHERE t.st = 0 AND a.deleted = 0 ORDER BY t.t LIMIT 120").all()).results;
+  const rows = (await db.prepare("SELECT t.id, t.uid, t.acct, t.v, a.ex, a.key_enc, a.act_at, a.owner, s.v sv FROM at_trade t JOIN at_acct a ON a.id = t.acct LEFT JOIN at_set s ON s.uid = t.uid AND s.ch = (CASE WHEN a.owner = 1 THEN '0' ELSE t.ch END) WHERE t.st = 0 AND a.deleted = 0 ORDER BY t.t LIMIT 120").all()).results;
   if (!rows.length) return 0;
   const by = new Map();
   for (const r of rows){ if (!by.has(r.acct)){ if (by.size >= 30) continue; by.set(r.acct, {r, trades: []}); } by.get(r.acct).trades.push(Object.assign(JP(r.v) || {}, {id: r.id})); }
@@ -707,11 +715,11 @@ async function syncTrades(env, ctx){
       if (x.state === "closed"){
         const pnl = +x.pnl || 0, cycle = g.r.act_at ? Math.max(0, Math.floor((t - g.r.act_at) / DAY)) : 0;
         Object.assign(v, {pnl: r2(pnl), exit: x.exit || 0, closed: t, st: "closed"});
-        st.push(db.prepare("UPDATE at_trade SET st = 1, pnl = ?, cycle = ?, v = ?, t = ? WHERE id = ? AND st = 0").bind(toM(pnl), cycle, JSON.stringify(v), t, x.id));
-        closed++;
         const L = v.side === "long", ex = +x.exit || 0, lastTp = (v.tps || []).slice(-1)[0];
         const why = v.closing ? "Closed by the channel" : v.be && Math.abs(pnl) < Math.max(0.5, Math.abs(+v.qty * +v.entry) * 0.002) ? "Breakeven hit" : lastTp && ex && (L ? ex >= lastTp * 0.999 : ex <= lastTp * 1.001) ? "All targets hit" : pnl < 0 ? "Stop loss hit" : "Closed";
-        v.why = why;
+        v.why = why;   /* v9.1 saved with the row (History shows it) */
+        st.push(db.prepare("UPDATE at_trade SET st = 1, pnl = ?, cycle = ?, v = ?, t = ? WHERE id = ? AND st = 0").bind(toM(pnl), cycle, JSON.stringify(v), t, x.id));
+        closed++;
         if (s.alerts.tp) await say(env, ctx, bud, g.r.uid, `${v.symbol || v.sym}: ${why} ${pnl >= 0 ? "+" : ""}${r2(pnl)} USDT`, `${(v.side || "").toUpperCase()} ${v.lev || ""}x copy from ${v.chName || "the channel"} is closed.`, pnl >= 0 ? "info" : "warn", "#/apitrade/trades");
       } else if (x.state === "cancelled"){
         Object.assign(v, {st: "cancelled", reason: x.reason || "", closed: t});

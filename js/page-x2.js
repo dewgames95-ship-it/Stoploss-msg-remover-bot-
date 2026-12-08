@@ -158,8 +158,15 @@ Pages.assets = (params) => {
       const sg = v => (+v > 0 ? "+" : +v < 0 ? "-" : "") + money(Math.abs(+v || 0));
       sec.innerHTML = `<div class="px-sec-h"><h2>API Trade positions (${list.length})</h2><a href="#/apitrade/positions">All</a></div>` + list.slice(0, 5).map(p => { const L = /^l|^buy/i.test(String(p.side || ""));
         return `<a class="px-row" href="#/apitrade/positions"><div class="grow"><b>${esc(String(p.symbol || ""))}</b> <span class="px-tag ${L ? "up" : "dn"}">${L ? "Long" : "Short"}${+p.lev ? " " + (+p.lev) + "x" : ""}</span><div class="px-mut">${esc(p.copy ? (p.chName || "Channel") : "Manual")} · ${esc(p.exName || p.ex || "")}</div></div><div class="r"><b class="num ${cls(p.pnl)}">${H(sg(p.pnl))}</b><span class="px-mut num">${H(sgnPct(+p.pnlPct || 0))}</span></div></a>`; }).join(""); };
-    if (ATP.list && Date.now() - ATP.t < 8000) return paint(ATP.list);
-    Cloud.call("apitrade/positions", {}).then(r => { ATP = {t: Date.now(), list: (r && r.positions) || []}; paint(ATP.list); }).catch(() => sec.remove());
+    /* v9.1 light on the server: 30 s cache (5 min when the user has no positions), one request at a time, none while the app is hidden
+       or when the API Trade state says no exchange is connected */
+    const st = window.APITRADE_LIVE && APITRADE_LIVE.state && APITRADE_LIVE.state();
+    if (st && Array.isArray(st.accounts) && !st.accounts.length) return sec.remove();
+    const ttl = ATP.list && !ATP.list.length ? 300e3 : 30e3;
+    if (ATP.list && Date.now() - ATP.t < ttl) return paint(ATP.list);
+    if (ATP.busy || document.hidden){ if (ATP.list) paint(ATP.list); else sec.remove(); return; }
+    ATP.busy = true;
+    Cloud.call("apitrade/positions", {}).then(r => { ATP = {t: Date.now(), list: (r && r.positions) || []}; paint(ATP.list); }).catch(() => { ATP = {t: Date.now(), list: []}; sec.remove(); });
   }
   function render(r){
     const s = S(), t = totals(), hide = !!s.settings.hideBal, H = v => hide ? "******" : v, box = r.querySelector("#ab");

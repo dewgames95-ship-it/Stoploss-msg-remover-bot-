@@ -206,6 +206,8 @@ export function routes(R, ctx){
     ex.delAt = t; ex.delUntil = t + 30 * DAY;
     await db.batch([db.prepare("UPDATE users SET extra = ?, updated = ? WHERE id = ? AND role != 'admin'").bind(JSON.stringify(ex), t, me.id),
       db.prepare("DELETE FROM sessions WHERE uid = ?").bind(me.id)]);
+    /* v9.1 API Trade: no new copies while the account waits for deletion (open ones are still followed; the user turns copying back on after recovery) */
+    try { await db.prepare("UPDATE at_acct SET paused = 1 WHERE uid = ? AND owner = 0").bind(me.id).run(); } catch {}
     await log(db, me.id, "delete_request", req);
     return {ok: true, until: ex.delUntil, _cookie: ""};
   };
@@ -385,6 +387,8 @@ export async function cron(env, ctx, minute){
         db.prepare("INSERT OR REPLACE INTO del_users (uid, email, name, created, data, t, purge) VALUES (?, ?, ?, ?, ?, ?, ?)").bind(u.id, u.email, u.name, u.created, data.slice(0, 200000), t, t + 30 * DAY),
         db.prepare("UPDATE users SET email = ?, name = 'Deleted user', pass = ?, blocked = 1, extra = ?, updated = ? WHERE id = ? AND role != 'admin'").bind("deleted-" + u.id + "@deleted.invalid", await ctx.hashPass(hex(crypto.getRandomValues(new Uint8Array(24)))), JSON.stringify({deleted: t}), t, u.id),
         db.prepare("DELETE FROM sessions WHERE uid = ?").bind(u.id), db.prepare("DELETE FROM docs WHERE uid = ?").bind(u.id)]);
+      /* v9.1 the stored exchange keys go with the account */
+      try { await db.prepare("UPDATE at_acct SET deleted = 1, paused = 1, key_enc = '' WHERE uid = ? AND owner = 0").bind(u.id).run(); await db.prepare("DELETE FROM at_set WHERE uid = ?").bind(u.id).run(); } catch {}
     }
     await db.prepare("DELETE FROM del_users WHERE purge < ?").bind(t).run();
   } catch {}
