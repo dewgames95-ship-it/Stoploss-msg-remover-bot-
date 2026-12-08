@@ -18,15 +18,15 @@ const amt = o => +(o && (o.amount ?? o.size ?? o.cost ?? o.margin ?? o.stake)) |
 
 /* ================= product panel (shared by Trading and the user dashboard) ================= */
 const PRODS = [
+  {k:"earn", l:"VIP INVESTMENT PLANS", ic:"earn", w:"funding", tip:["VIP INVESTMENT PLANS", "<p>VIP Investment Plans. Edit the plans, order and images, and see every running plan. Profit is paid daily to the Funding wallet.</p>"]},
   {k:"futures", l:"Futures", ic:"layers", w:"futures", tip:["Futures", "<p>Leveraged long / short positions. You can change TP / SL and leverage, or close a position at market (fully or partly). Limit orders can be cancelled and the margin is refunded.</p>"]},
   {k:"spot", l:"Spot", ic:"chart", w:"spot", tip:["Spot", "<p>Coins the user holds and open limit orders. Sell a holding at market, set TP / SL, or cancel an order.</p>"]},
   {k:"binary", l:"Up / Down", ic:"clock", w:"binary", tip:["Up / Down", "<p>Up / Down trades with a fixed expiry. Close a trade now: refund the stake, or settle it at the current price.</p>"]},
   {k:"options", l:"Options", ic:"target", w:"options", tip:["Options", "<p>Call / put contracts. Closing pays the amount you enter (default = premium paid).</p>"]},
-  {k:"earn", l:"VIP Plans", ic:"earn", w:"funding", tip:["VIP Plans", "<p>VIP Investment Plans (replaced Earn). Edit the plans, order and images, and see every running plan. Profit is paid daily to the Funding wallet.</p>"]},
+  {k:"cfd", l:"CFD Trade", ic:"candle", w:"cfd", tip:["CFD Trade", "<p>Open CFD positions (forex, gold, indices, crypto). Change TP / SL or close at market.</p>"]},
   {k:"game", l:"Money Game", ic:"car", w:"games", tip:["Money Game", "<p>Bets placed in the racing game, with its limits and win chance.</p>"]},
   {k:"predict", l:"Prediction", ic:"predict", w:"predict", tip:["Prediction", "<p>Prediction-market orders, positions and history, with its limits.</p>"]},
-  {k:"copy", l:"Copy Trading", ic:"users", w:"futures", tip:["Copy Trading", "<p>The user's AI-trader copies: invested amount, live PnL and how long each copy runs, plus closed copies with the 10% weekly profit share. Read only.</p>"]},
-  {k:"cfd", l:"CFD Trade", ic:"candle", w:"cfd", tip:["CFD Trade", "<p>Open CFD positions (forex, gold, indices, crypto). Change TP / SL or close at market.</p>"]}
+  {k:"copy", l:"Copy Trading", ic:"users", w:"futures", tip:["Copy Trading", "<p>The user's AI-trader copies: invested amount, live PnL and how long each copy runs, plus closed copies with the 10% weekly profit share. Read only.</p>"]}
 ];
 let TAB = "futures", SUB = "open";
 const emp = t => empty(t, "Add balance in the user wallet", `href="${X.walletHref()}"`);

@@ -37,7 +37,7 @@ const crown = '<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColo
 const logoHtml = p => p.logo ? `<span class="a13-lg"><img src="${esc(p.logo)}" alt="" data-oe="rm"></span>` : `<span class="a13-lg" style="color:${esc(p.color)};background:color-mix(in srgb,${esc(p.color)} 16%,transparent)">${crown}</span>`;
 
 const css = document.getElementById("a13-css") || Object.assign(document.createElement("style"), {id: "a13-css"});
-css.textContent = `.a13-row{display:flex;align-items:center;gap:10px;padding:10px 0;border-top:1px solid var(--line);flex-wrap:wrap}.a13-row:first-child{border-top:0}
+css.textContent = `.a13-row .a2-b{font-size:12px;padding:5px 9px;white-space:nowrap;min-width:0}.a13-row{display:flex;align-items:center;gap:10px;padding:10px 0;border-top:1px solid var(--line);flex-wrap:wrap}.a13-row:first-child{border-top:0}
 .a13-row.off{opacity:.55}
 .a13-lg{flex:none;width:40px;height:40px;border-radius:50%;display:grid;place-items:center;overflow:hidden;background:var(--input)}.a13-lg img{width:100%;height:100%;object-fit:cover}
 .a13-m{flex:1 1 150px;min-width:0}.a13-m b{display:block;font-size:14px}.a13-m small{display:block;color:var(--muted);font-size:12px;margin-top:2px}
@@ -168,12 +168,12 @@ X.vipMount = function(root){
   const cur = () => A.adminSettings() || {};
   const draw = () => {
     const d = draft(), L = d.plans;
-    root.innerHTML = `<section class="a2-card">${secH(I("earn", 18), "VIP Plans", null)}<p class="a2-hint">VIP Investment Plans replace Earn. Users stake USDT, profit is paid to their Funding wallet every 24 h, the principal comes back at the end. Running plans keep the terms they started with.</p>
+    root.innerHTML = `<section class="a2-card">${secH(I("earn", 18), "VIP Plans", null)}<p class="a2-hint">VIP Investment Plans replaced the old staking. Users stake USDT, profit is paid to their Funding wallet every 24 h, the principal comes back at the end. Running plans keep the terms they started with.</p>
       ${tog("a13en", d.enabled, "VIP Plans enabled", "Users can see and buy plans")}
       <div id="a13l">${L.length ? L.map((p, i) => `<div class="a13-row ${p.on ? "" : "off"}" data-i="${i}">${logoHtml(p)}<div class="a13-m"><b>${esc(p.tier ? p.tier + " · " : "")}${esc(p.name)}</b><small>${pct(p.rate)} daily · ${p.days} days · ${usd(p.min)} to ${usd(p.max)} USDT${p.popular ? `<i style="background:${esc(p.color)}">${esc(p.tag || "Popular")}</i>` : ""}</small></div>
         <div class="a13-ac"><label class="a2-sw"><input type="checkbox" data-on ${p.on ? "checked" : ""} aria-label="Shown to users"><i></i></label>
         <button type="button" class="a2-b sq" data-mv="-1" aria-label="Move up" ${i === 0 ? "disabled" : ""}>&#8593;</button><button type="button" class="a2-b sq" data-mv="1" aria-label="Move down" ${i === L.length - 1 ? "disabled" : ""}>&#8595;</button>
-        <button type="button" class="a2-b" data-ed>Edit</button><button type="button" class="a2-b" data-dup>Duplicate</button><button type="button" class="a2-b" data-del>Delete</button></div></div>`).join("") : `<p class="a2-hint">No plans yet.</p>`}</div>
+        <button type="button" class="a2-b" data-ed>Edit</button><button type="button" class="a2-b" data-del>Delete</button></div></div>`).join("") : `<p class="a2-hint">No plans yet.</p>`}</div>
       <div class="a13-bar"><button type="button" class="a2-b" id="a13add">${I("plus", 14)} Add plan</button><button type="button" class="a2-b pri" id="a13sv">Save VIP Plans</button><button type="button" class="a2-b" id="a13rs">Reset to defaults</button></div>
       ${DIRTY ? `<p class="a13-dirty">Unsaved changes. Press Save VIP Plans.</p>` : ""}</section>
       <section class="a2-card">${secH(I("chart", 18), "VIP Plans live stats", null)}<div id="a13st"></div></section>`;
@@ -186,7 +186,6 @@ X.vipMount = function(root){
       r.querySelector("[data-on]").onchange = e => { d.plans[i].on = e.target.checked; dirty(); };
       r.querySelectorAll("[data-mv]").forEach(b => b.onclick = () => { const j = i + +b.dataset.mv; if (j < 0 || j >= d.plans.length) return; d.plans.splice(j, 0, d.plans.splice(i, 1)[0]); re(); dirty(); });
       r.querySelector("[data-ed]").onclick = () => editor(d.plans[i], false, v => { d.plans[i] = {...v, id: d.plans[i].id, on: d.plans[i].on, order: i + 1}; dirty(); });
-      r.querySelector("[data-dup]").onclick = () => { const ids = new Set(d.plans.map(x => x.id)); let n = d.plans.length + 1; while (ids.has("p" + n)) n++; d.plans.splice(i + 1, 0, {...d.plans[i], perks: d.plans[i].perks.slice(), id: "p" + n, name: (d.plans[i].name + " copy").slice(0, 40), on: false}); re(); dirty(); };
       r.querySelector("[data-del]").onclick = async () => { if (!(await U.confirmBox("Delete plan?", `${d.plans[i].name} will be removed for new buyers. Running plans keep paying.`, "Delete", true))) return; d.plans.splice(i, 1); re(); dirty(); };
     });
     q("#a13add").onclick = () => { if (d.plans.length >= 20) return toast("Up to 20 plans", "bad"); const ids = new Set(d.plans.map(x => x.id)); let n = d.plans.length + 1; while (ids.has("p" + n)) n++;

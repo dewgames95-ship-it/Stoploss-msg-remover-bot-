@@ -62,7 +62,7 @@ const actH = x => { const a = Array.isArray(x.activity) ? x.activity.filter(r =>
 function posCard(x){
   const lk = posLook(x), p = planOf(x.pid) || {}, d = Math.min(x.days, x.last || 0), c = colOf(lk);
   return `<article class="vp-pos" style="--c:${c}"><div class="vp-ph">${head(lk)}<span class="pm-pill g">Running</span></div>
-    <div class="pm-pos-g"><div><span>${x.auto && x.amount0 != null && +x.amount > +x.amount0 + 1e-9 ? "Plan value" : "Invested"}</span><b class="num">${f2(x.amount)}</b></div><div><span>Per day (after ${esc(lab(p).toLowerCase())})</span><b class="num up">+${f4(daily(x))}</b></div><div><span>Paid so far</span><b class="num up">${f4(+x.paid || 0)}</b></div></div>
+    <div class="pm-pos-g"><div><span>${x.auto && x.amount0 != null && +x.amount > +x.amount0 + 1e-9 ? "Plan value" : "Invested"}</span><b class="num">${f2(x.amount)}</b></div><div><span>Per day (after ${esc(lab(p).toLowerCase())})</span><b class="num up">+${f4(daily(x))}</b></div><div><span>Paid so far</span><b class="num up">${f4(+x.paid || 0)}</b></div><div><span>PnL $</span><b class="num up">+$${f2(+x.paid || 0)}</b></div><div><span>ROI %</span><b class="num up">+${(+(x.amount0 ?? x.amount) > 0 ? (+x.paid || 0) / +(x.amount0 ?? x.amount) * 100 : 0).toFixed(2)}%</b></div></div>
     <div class="pm-bar"><i style="width:${(d / x.days * 100).toFixed(2)}%;background:${c}"></i></div>
     <div class="pm-pos-f"><span>Day ${d} / ${x.days}</span><span>Ends ${dts(endOf(x))}</span></div>
     <div class="vp-np"><span>${x.nextIsPrincipal ? "Principal returns in" : "Next profit in"}</span><b class="num" data-np="${esc(x.id)}">${left(nextOf(x) - Date.now())}</b></div>
