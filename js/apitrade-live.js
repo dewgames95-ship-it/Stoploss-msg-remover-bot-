@@ -16,7 +16,7 @@ function load(force){
   if (loading) return loading;
   if (!force && ST) return Promise.resolve(ST);
   lastTry = Date.now();
-  loading = call("apitrade/state", {}).then(s => { const was = ST && ST.on; ST = s && typeof s === "object" ? s : null; if (ST && ST.on && !was) rerouteIfOpen(); return ST; })
+  loading = call("apitrade/state", {}).then(s => { const was = !!ST; ST = s && typeof s === "object" ? s : null; if (ST && !was) rerouteIfOpen(); return ST; })
     .catch(() => ST).finally(() => { loading = null; });
   return loading;
 }
@@ -49,6 +49,7 @@ const copyTxt = (t, m) => U.copyText ? U.copyText(t, m) : toast("Copied", "ok");
   if (document.getElementById("al-css")) return;
   const s = document.createElement("style"); s.id = "al-css";
   s.textContent = `
+.al-off{display:flex;flex-direction:column;gap:2px;margin:10px 0 4px;padding:10px 12px;border-radius:var(--r-ctl,8px);background:var(--warn-bg,rgba(240,185,11,.12));color:var(--text-2,inherit);font-size:13px;line-height:1.4}.al-off b{color:var(--warn,#F0B90B);font-weight:700}
 .al-live{display:flex;align-items:center;gap:8px;margin:12px 0 4px;padding:10px 12px;border-radius:var(--r-ctl,8px);background:var(--up-bg);color:var(--up);font-size:13px;font-weight:600}
 .al-live i{width:8px;height:8px;border-radius:50%;background:var(--up);flex:none;animation:alp 1.6s infinite}
 @keyframes alp{50%{opacity:.35}}
@@ -171,6 +172,7 @@ const SV_PASS = sv("0 0 300 56", "Create a passphrase and keep it",
 
 /* ---------- connect wizard (popup) ---------- */
 function wizard(opts = {}){
+  if (!isOn()) return toast("API Trade is turned off right now.", "bad");
   const W = {step: opts.recheck ? 4 : opts.ex ? 2 : 1, ex: opts.ex || "binance", key: "", secret: "", pass: "", busy: false, err: "", res: opts.recheck ? {ok: false, miss: []} : null, id: opts.acct || null};
   const ip = () => (ST && ST.ip) || "";
   const bar = () => `<div class="al-bar" aria-hidden="true">${[1, 2, 3, 4].map(i => `<i class="${i <= W.step ? "on" : ""}"></i>`).join("")}</div>`;
@@ -329,7 +331,8 @@ function historySheet(){
 
 /* ---------- dashboard (Exchange tab) ---------- */
 const head = () => `<div class="tabs pd-strip at-strip"><a class="tab" href="#/futures/BTCUSDT">USDⓈ-M</a><a class="tab" href="#/spot/BTCUSDT">Spot</a><a class="tab" href="#/trade/BTCUSDT">Up / Down</a><a class="tab tab-hot" href="#/predict">Prediction</a><a class="tab tab-hot" href="#/racer">Money Game</a><a class="tab" href="#/options">Options</a><a class="tab" href="#/copy">AI Copy Trading</a><button type="button" class="tab on">API Trade</button></div>`;
-const tabs = on => `<nav class="at-sub" aria-label="API Trade sections">${[["", "Channels"], ["trades", "My API trades"], ["connect", "Exchange"]].map(([k, l]) => `<a href="#/apitrade${k ? "/" + k : ""}" class="${on === k ? "on" : ""}" ${on === k ? 'aria-current="page"' : ""}>${l}${k === "trades" && ST && ST.open && ST.open.length ? `<i>${ST.open.length}</i>` : ""}</a>`).join("")}</nav>`;
+const offNote = () => isOn() ? "" : `<div class="al-off" role="status"><b>API Trade is turned off right now.</b><span>You can see channels and your trades. Connecting a new exchange opens when the admin turns it on.</span></div>`;
+const tabs = on => offNote() + `<nav class="at-sub" aria-label="API Trade sections">${[["", "Channels"], ["trades", "My API trades"], ["connect", "Exchange"]].map(([k, l]) => `<a href="#/apitrade${k ? "/" + k : ""}" class="${on === k ? "on" : ""}" ${on === k ? 'aria-current="page"' : ""}>${l}${k === "trades" && ST && ST.open && ST.open.length ? `<i>${ST.open.length}</i>` : ""}</a>`).join("")}</nav>`;
 let viewRoot = null;
 function refreshView(){ load(true).then(() => { if (viewRoot && viewRoot.isConnected) paint(viewRoot); }); }
 const chip = a => a.paused ? `<span class="al-chip warn">Paused</span>` : a.st === "ok" ? `<span class="al-chip ok"><i class="at-dot" style="margin:0"></i>Connected</span>` : a.st === "bad" ? `<span class="al-chip bad">Needs attention</span>` : `<span class="al-chip">Pending</span>`;
@@ -469,7 +472,7 @@ function tradesScreen(){
 /* ---------- wrap the original page ---------- */
 Pages.apitrade = (params = []) => {
   if (!ST && !loading && Date.now() - lastTry > 20000) load();
-  if (isOn()){
+  if (ST){   /* v8.9.2 new screens whether API Trade is on or off */
     const a = params[0];
     if (a === "connect" || a === "live") return liveScreen();
     if (!a) return channelsScreen();

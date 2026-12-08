@@ -302,5 +302,12 @@ ok(await _nudge(env, CTX) === 1, "new user without an exchange nudged");
 ok((await DB.prepare("SELECT COUNT(*) n FROM recs WHERE k = 'nt_adm_msgq' AND uid = 'nw1'").first()).n === 1, "reminder stored for the user");
 ok(await _nudge(env, CTX) === 0, "only once a day");
 
+/* v8.9.2 OFF: state still returns the user's own data (new screens show), connect stays blocked */
+await go("admin/apitrade/cfg", {set: {on: 0}}, "ad");
+const so = await go("apitrade/state", {}, "u2");
+ok(so.on === 0 && Array.isArray(so.accounts) && so.accounts.length >= 1 && Array.isArray(so.exs), "OFF: own accounts still shown");
+ok(await fails(() => go("apitrade/connect", {ex: "binance", key: "k".repeat(40), secret: "s".repeat(40)}, "u2"), /turned off/), "OFF: connect blocked");
+await go("admin/apitrade/cfg", {set: {on: 1}}, "ad");
+
 console.log(`\nSummary: ${pass} passed, ${fail} failed (of ${pass + fail})`);
 process.exit(fail ? 1 : 0);

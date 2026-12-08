@@ -220,14 +220,14 @@ export function routes(R, ctx){
   /* ---------------- user routes ---------------- */
   R["apitrade/state"] = async ({db, me, env}) => {
     await ensure(db); const c = await cfg(db);
-    if (!c.on) return {on: 0};
+    /* v8.9.2 OFF still returns the user's own data: the new screens show with a "turned off" note (connect / recheck stay blocked) */
     const accts = (await db.prepare("SELECT * FROM at_acct WHERE uid = ? AND owner = 0 AND deleted = 0 ORDER BY created").bind(me.id).all()).results;
     const set = await db.prepare("SELECT v FROM at_set WHERE uid = ? AND ch = '0'").bind(me.id).first();
     const open = (await db.prepare("SELECT v FROM at_trade WHERE uid = ? AND st = 0 ORDER BY t DESC LIMIT 50").bind(me.id).all()).results.map(r => JP(r.v));
     /* pending includes removed accounts: a profit share still owed does not disappear with the key */
     const pr = await db.prepare("SELECT COALESCE(SUM(pend),0) p, MAX(grace) g, MAX(CASE WHEN paused = 2 THEN 1 ELSE 0 END) hold FROM at_acct WHERE uid = ? AND owner = 0").bind(me.id).first();
     const pics = await chPics(db);
-    return {on: 1, comm: c.comm, min: c.min, ip: c.ip, exs: exList(), chans: c.chans.map(x => ({id: x.id, name: x.name, pic: pics[x.id] || ""})), accounts: accts.map(a => acctOut(a)), settings: set ? sanitizeSettings(JP(set.v) || {}) : {}, open,
+    return {on: c.on ? 1 : 0, comm: c.comm, min: c.min, ip: c.ip, exs: exList(), chans: c.chans.map(x => ({id: x.id, name: x.name, pic: pics[x.id] || ""})), accounts: accts.map(a => acctOut(a)), settings: set ? sanitizeSettings(JP(set.v) || {}) : {}, open,
       pending: r2(fromM(pr.p)), graceUntil: pr.g > now() ? pr.g : 0, onHold: !!pr.hold};
   };
   R["apitrade/connect"] = async ({db, body, me, env}) => {
