@@ -37,6 +37,7 @@ try {
 .a9-av{position:relative;flex:none;width:44px;height:44px;border-radius:50%;background:var(--input);border:1px solid var(--line);display:grid;place-items:center;overflow:hidden;font-weight:700;color:var(--text-2)}.a9-av img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .a9-chm{flex:1 1 150px;min-width:0}.a9-chm input{width:100%;height:36px;padding:0 10px;background:var(--input);border:1px solid transparent;border-radius:8px;color:var(--text);font:inherit;font-size:13px;font-weight:600}.a9-chm small{display:block;margin-top:3px;font-size:11px;color:var(--muted);overflow-wrap:anywhere}
 .a9-st{flex:1 1 100%;display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center;font-size:12px;color:var(--text-2)}.a9-st b{font-weight:600}.a9-hd{display:flex;gap:10px;align-items:center;margin-bottom:8px}.a9-hd .a9-chm{flex:1}.a9-ta{width:100%;min-height:64px;padding:8px 10px;background:var(--input);border:1px solid transparent;border-radius:8px;color:var(--text);font:inherit;font-size:13px;resize:vertical;box-sizing:border-box}
+.a9-ep .a2-sw i{display:block;width:44px;height:26px}
 .a9-add{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:10px}.a9-add input{min-width:0;height:40px;padding:0 10px;background:var(--input);border:1px solid transparent;border-radius:8px;color:var(--text);font:inherit;font-size:13px}.a9-add .a2-btns{grid-column:1/-1;margin-top:0}
 .a9-code{font-size:26px;font-weight:800;letter-spacing:4px;text-align:center;padding:12px;border-radius:12px;background:var(--input);margin:8px 0;font-family:ui-monospace,Menlo,monospace}
 .a9-big{display:flex;align-items:center;justify-content:center;gap:8px;height:50px;border-radius:12px;background:var(--a2);color:#fff;font-weight:700;font-size:15px;text-decoration:none;width:100%}
@@ -350,7 +351,7 @@ page("channels", "Signal channels", "c2", () => ({
       const c = C.chans.find(x => x.id === id); if (!c) return;
       const m = Object.assign({bio: "", verified: true, wr: 65, roi1: 0.8, roi7: 6.5, roi30: 21, lo: -1.5, hi: 2.5, realMin: 20}, MT.meta[id] || {});
       const st = MT.stats[id];
-      U.sheet("Edit profile", `<div class="a2-sh" style="--a2:var(--brand,#3D8BFF)">
+      U.sheet("Edit profile", `<div class="a2-sh a9-ep" style="--a2:var(--brand,#3D8BFF)">
         <div class="a9-hd">${av(c)}<div class="a9-chm"><small class="a8-mono" style="margin:0">${esc(c.id)}</small>${st ? `<div class="a9-st" style="margin-top:4px"><span>Shown now: win <b>${num2(st.wr)}%</b></span>${pill(st.real ? "Real data" : "Admin numbers", st.real ? "ok" : "blue")}</div>` : ""}</div></div>
         <label class="a2-f"><span>Name shown to users</span><input id="a9en" type="text" maxlength="60" autocomplete="off" value="${esc(c.name || "")}"></label>
         <label class="a2-f"><span>Bio (up to 300 characters)</span><textarea id="a9eb" class="a9-ta" maxlength="300" rows="3">${esc(m.bio || "")}</textarea></label>

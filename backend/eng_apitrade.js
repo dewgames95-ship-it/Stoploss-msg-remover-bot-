@@ -65,6 +65,32 @@ function blkList(v, max){
 async function chPics(db){ try { const r = await db.prepare("SELECT v FROM gcfg WHERE k = 'nt_at_chpic'").first(); return (r && JP(r.v)) || {}; } catch { return {}; } }
 async function setChPic(db, id, pic){ const m = await chPics(db); if (pic) m[id] = pic; else delete m[id]; await db.prepare("INSERT OR REPLACE INTO gcfg (k, v, t) VALUES ('nt_at_chpic', ?, ?)").bind(JSON.stringify(m), now()).run(); }
 const picOk = p => typeof p === "string" && /^data:image\/(png|jpe?g|webp);base64,[A-Za-z0-9+/=]+$/.test(p) && p.length <= 120000;
+/* v9 channel profile + shown stats. meta map in gcfg nt_at_chmeta {chId: {bio, verified, wr, roi1, roi7, roi30, lo, hi, realMin}}.
+   Admin numbers move a little every UTC day inside [lo, hi]; with >= realMin closed copies in 30 days the stats come from real trades. */
+const CMD = {bio: "Futures signals with entry, targets and stop loss.", verified: true, wr: 65, roi1: 0.8, roi7: 6.5, roi30: 21, lo: -1.5, hi: 2.5, realMin: 20};
+const MG = "(CASE WHEN json_type(v,'$.alloc') IN ('integer','real') THEN json_extract(v,'$.alloc') ELSE COALESCE(json_extract(v,'$.mu'),0) END)";   /* margin of a trade (v.alloc is the TP split array on new copies, v.mu the margin used) */
+async function chMetaMap(db){ try { const r = await db.prepare("SELECT v FROM gcfg WHERE k = 'nt_at_chmeta'").first(); const m = r && JP(r.v); return m && typeof m === "object" ? m : {}; } catch { return {}; } }
+const metaOf = (m, id) => Object.assign({}, CMD, (m && m[id]) || {});
+function rnd(s, d){ let h = 2166136261; for (const c of s + ":" + d) h = Math.imul(h ^ c.charCodeAt(0), 16777619); h ^= h >>> 15; h = Math.imul(h, 2246822507); h ^= h >>> 13; h = Math.imul(h, 3266489909); h ^= h >>> 16; return (h >>> 0) / 4294967296; }
+async function chStats(db, id, meta, t){
+  t = t || now(); meta = meta || CMD;
+  const rows = (await db.prepare(`SELECT t, pnl, ${MG} m FROM at_trade WHERE ch = ? AND st = 1 AND t > ?`).bind(id, t - 30 * DAY).all()).results, n = rows.length, day = Math.floor(t / DAY);
+  if (n >= meta.realMin){
+    const roi = d => { let p = 0, m = 0; for (const r of rows) if (r.m > 0 && r.t > t - d * DAY){ p += r.pnl; m += r.m; } return m > 0 ? r2(fromM(p) / m * 100) : 0; };
+    const P = Array(30).fill(0), M = Array(30).fill(0); for (const r of rows) if (r.m > 0){ const i = day - Math.floor(r.t / DAY); if (i >= 0 && i < 30){ P[i] += fromM(r.pnl); M[i] += r.m; } }
+    let c = 0; const spark = []; for (let i = 29; i >= 0; i--){ c += M[i] > 0 ? P[i] / M[i] * 100 : 0; spark.push(r2(c)); }
+    return {wr: r2(rows.filter(r => r.pnl > 0).length / n * 100), roi1: roi(1), roi7: roi(7), roi30: roi(30), spark, real: true, n};
+  }
+  const d = k => meta.lo + rnd(id, k) * (meta.hi - meta.lo), dt = d(day), roi30 = meta.roi30 + dt;
+  const cum = []; let c = 0; for (let k = day - 29; k <= day; k++){ c += d(k); cum.push(c); }
+  const spark = cum.map((x, i) => r2(roi30 * (i + 1) / 30 + x - cum[29] * (i + 1) / 30));
+  return {wr: r2(Math.max(0, Math.min(100, meta.wr + dt * 0.5))), roi1: r2(meta.roi1 + dt * 0.2), roi7: r2(meta.roi7 + dt * 0.6), roi30: r2(roi30), spark, real: false, n};
+}
+/* the user's per-channel copy rows (at_set ch != '0'): {chId: {...sanitized settings, on, amt}} */
+async function follows(db, uid){
+  const out = {}; for (const r of (await db.prepare("SELECT ch, v FROM at_set WHERE uid = ? AND ch != '0'").bind(uid).all()).results){ const v = JP(r.v) || {}; out[r.ch] = Object.assign(sanitizeSettings(v), {on: v.on === 1 || v.on === true ? 1 : 0, amt: +v.amt || sanitizeSettings(v).size}); }
+  return out;
+}
 /* Telegram: channel title + small photo as a data URI (the file URL carries the bot token, so it never reaches the browser) */
 export async function fetchChan(env, id){
   if (!env.AT_BOT_TOKEN) throw new Error("Set the Worker secret AT_BOT_TOKEN first.");
@@ -117,6 +143,11 @@ async function hmac(secret, msg){
   const s = await crypto.subtle.sign("HMAC", k, new TextEncoder().encode(msg));
   return [...new Uint8Array(s)].map(x => x.toString(16).padStart(2, "0")).join("");
 }
+/* v9 the Futures balance must always be there after connect / recheck: ask "balances" when validate did not return it */
+async function balOf(env, creds, bal){
+  if (bal && bal.futures != null) return bal;
+  try { const r = await exec(env, "balances", creds); return Object.assign({}, bal || {}, r.bal || {}); } catch { return bal || {}; }
+}
 function mockExec(action, p, env){
   if (action === "open_batch") return {results: (p.jobs || []).map(j => env.AT_MOCK_OPEN ? env.AT_MOCK_OPEN(j) : ({ok: true, qty: 1, entry: (j.entries.find(e => e.px > 0) || {}).px || 100, filled: j.entryMode === "market", orders: {entry: ["m" + gid()]}, sl: j.sl}))};
   if (action === "close_batch") return {results: (p.jobs || []).map(() => ({ok: true}))};
@@ -126,7 +157,7 @@ function mockExec(action, p, env){
   if (action === "wl_list") return {supported: true, addrs: [{addr: "0xMOCKWL000000000000000000000000000000001", coin: "USDT", network: "BSC", note: "mock"}]};
   if (action === "detail") return {equity: 1000, bal: {futures: 1000, spot: 0, funding: 0}, assets: [{coin: "USDT", total: 1000, free: 900, wallet: "futures"}], positions: [], openOrders: 0, trades: [], errors: []};
   if (action === "balances") return {bal: {futures: 1000, spot: 0, funding: 0}};
-  if (action === "positions") return {positions: []};
+  if (action === "positions") return {positions: env && env.AT_MOCK_POS ? env.AT_MOCK_POS(p) : []};
   if (action === "order") return {ok: true, orderId: "mock" + gid(), entry: p.price || 100};
   if (action === "close") return {ok: true, pnl: 0};
   if (action === "transfer") return {ok: true};
@@ -192,6 +223,7 @@ export function routes(R, ctx){
     const ip = c.ip || "";
     let v; try { v = await exec(env, "validate", {ex, key, secret, pass: EXS[ex].pass ? pass : undefined, ip, wantWithdraw: owner, wantWl: owner}); }
     catch (e) { throw new E(e.code === "noproxy" ? "Exchange connection is not set up on the server yet. Add the VPS executor (PROXY_URL / PROXY_SECRET), then try again." : "Connection failed: " + e.message); }
+    v.bal = await balOf(env, {ex, key, secret, pass: EXS[ex].pass ? pass : undefined, ip}, v.bal);
     const chk = checkPerms(v.perms || {}, owner);
     const enc = await vaultEnc(env, {key, secret, pass: pass || undefined});
     const id = gid(), t = now();
@@ -204,6 +236,7 @@ export function routes(R, ctx){
   async function recheck(db, env, a){
     const dec = await vaultDec(env, a.key_enc);
     const v = await exec(env, "validate", {ex: a.ex, key: dec.key, secret: dec.secret, pass: dec.pass, ip: a.ip, wantWithdraw: !!a.owner, wantWl: !!a.owner});
+    v.bal = await balOf(env, {ex: a.ex, key: dec.key, secret: dec.secret, pass: dec.pass, ip: a.ip}, v.bal);
     const chk = checkPerms(v.perms || {}, !!a.owner);
     await db.prepare("UPDATE at_acct SET perms = ?, st = ?, reason = ?, last_bal = ?, t = ? WHERE id = ?")
       .bind(JSON.stringify(v.perms || {}), chk.ok ? "ok" : "bad", chk.ok ? "" : "Missing: " + chk.miss.map(k => PERM_LABEL[k]).join(", "), JSON.stringify(v.bal || {}), now(), a.id).run();
@@ -226,8 +259,9 @@ export function routes(R, ctx){
     const open = (await db.prepare("SELECT v FROM at_trade WHERE uid = ? AND st = 0 ORDER BY t DESC LIMIT 50").bind(me.id).all()).results.map(r => JP(r.v));
     /* pending includes removed accounts: a profit share still owed does not disappear with the key */
     const pr = await db.prepare("SELECT COALESCE(SUM(pend),0) p, MAX(grace) g, MAX(CASE WHEN paused = 2 THEN 1 ELSE 0 END) hold FROM at_acct WHERE uid = ? AND owner = 0").bind(me.id).first();
-    const pics = await chPics(db);
-    return {on: c.on ? 1 : 0, comm: c.comm, min: c.min, ip: c.ip, exs: exList(), chans: c.chans.map(x => ({id: x.id, name: x.name, pic: pics[x.id] || ""})), accounts: accts.map(a => acctOut(a)), settings: set ? sanitizeSettings(JP(set.v) || {}) : {}, open,
+    const pics = await chPics(db), mm = await chMetaMap(db), t = now(), fl = await follows(db, me.id);
+    const chans = await Promise.all(c.chans.filter(x => x.on !== 0).map(async x => { const m = metaOf(mm, x.id); return {id: x.id, name: x.name, pic: pics[x.id] || "", bio: m.bio, verified: !!m.verified, stats: await chStats(db, x.id, m, t)}; }));
+    return {on: c.on ? 1 : 0, comm: c.comm, min: c.min, ip: c.ip, exs: exList(), chans, follows: fl, accounts: accts.map(a => acctOut(a)), settings: set ? sanitizeSettings(JP(set.v) || {}) : {}, open,
       pending: r2(fromM(pr.p)), graceUntil: pr.g > now() ? pr.g : 0, onHold: !!pr.hold};
   };
   R["apitrade/connect"] = async ({db, body, me, env}) => {
@@ -260,28 +294,62 @@ export function routes(R, ctx){
     await removeAcct(db, a);
     return {ok: 1};
   };
+  /* v9 positions of all the user's connected exchanges, merged with the open copy rows (copy:true = opened by a channel copy) */
+  const symKey = x => String(x || "").toUpperCase().split(":")[0].replace(/[^A-Z0-9]/g, "");
   R["apitrade/positions"] = async ({db, body, me, env}) => {
-    await limit(db, "atpos:" + me.id, 30, 60e3); const a = await getAcct(db, me, body.acct); const dec = await vaultDec(env, a.key_enc);
-    try { const v = await exec(env, "positions", {ex: a.ex, key: dec.key, secret: dec.secret, pass: dec.pass, ip: a.ip}); return {positions: v.positions || []}; }
-    catch (e) { throw new E("Could not read positions: " + e.message); }
+    await ensure(db); await limit(db, "atpos:" + me.id, 30, 60e3);
+    const list = body.acct ? [await getAcct(db, me, body.acct)] : (await db.prepare("SELECT * FROM at_acct WHERE uid = ? AND owner = 0 AND deleted = 0 AND st = 'ok' ORDER BY created LIMIT 5").bind(me.id).all()).results;
+    const open = (await db.prepare("SELECT acct, sym, t0, v FROM at_trade WHERE uid = ? AND st = 0").bind(me.id).all()).results;
+    const positions = [], errors = [];
+    await Promise.all(list.map(async a => {
+      try {
+        const dec = await vaultDec(env, a.key_enc), v = await exec(env, "positions", {ex: a.ex, key: dec.key, secret: dec.secret, pass: dec.pass, ip: a.ip});
+        for (const p of v.positions || []){
+          const k = symKey(p.symbol), row = open.find(r => r.acct === a.id && [r.sym, (JP(r.v) || {}).sym, (JP(r.v) || {}).symbol].some(x => symKey(x) === k)), tv = row ? JP(row.v) || {} : null;
+          const margin = r2(+p.margin), pnl = r2(+p.pnl);
+          positions.push({acct: a.id, ex: a.ex, exName: exName(a.ex), symbol: String(p.symbol || "").split(":")[0], side: String(p.side || "").toLowerCase(), lev: +p.lev || 0, qty: +p.qty || +p.contracts || 0, entry: +p.entry || 0, mark: +p.mark || 0,
+            margin, pnl, pnlPct: margin > 0 ? r2(pnl / margin * 100) : 0, liq: +p.liq || 0, sl: tv ? tv.sl || 0 : +p.sl || 0, tps: tv ? tv.tps || [] : Array.isArray(p.tps) ? p.tps : [], chName: tv ? tv.chName || "" : "", chId: tv ? tv.ch || "" : "", t0: tv ? row.t0 : 0, copy: !!tv});
+        }
+      } catch (e) { errors.push({acct: a.id, exName: exName(a.ex), error: String(e.message || "error").slice(0, 160)}); }
+    }));
+    return {positions, errors};
   };
   R["apitrade/history"] = async ({db, me}) => {
     await ensure(db);
-    const h = (await db.prepare("SELECT v, pnl FROM at_trade WHERE uid = ? AND st = 1 ORDER BY t DESC LIMIT 100").bind(me.id).all()).results.map(r => JP(r.v));
+    const h = (await db.prepare("SELECT v, pnl FROM at_trade WHERE uid = ? AND st = 1 ORDER BY t DESC LIMIT 100").bind(me.id).all()).results.map(r => {
+      const v = JP(r.v) || {}, al = Array.isArray(v.alloc) ? 0 : +v.alloc || 0, margin = al > 0 ? al : +v.mu || 0, pnl = r2(fromM(r.pnl));
+      return Object.assign(v, {pnl, margin: r2(margin), pnlPct: margin > 0 ? r2(pnl / margin * 100) : 0, chName: v.chName || "", chId: v.ch || "", entry: v.entry || 0, exit: v.exit || 0, side: v.side || "", lev: v.lev || 0, closed: v.closed || 0, why: v.why || ""});
+    });
     const comm = (await db.prepare("SELECT acct, cycle, net, share, taken, status, txid, t FROM at_comm WHERE uid = ? ORDER BY t DESC LIMIT 60").bind(me.id).all()).results
       .map(r => ({cycle: r.cycle, net: r2(fromM(r.net)), share: r2(fromM(r.share)), taken: r2(fromM(r.taken)), status: r.status, txid: r.txid, t: r.t}));
-    /* v8.9.2 PnL summary (closed copies) */
-    const t = now(), sum = (await db.prepare("SELECT COALESCE(SUM(CASE WHEN t > ? THEN pnl END),0) d1, COALESCE(SUM(CASE WHEN t > ? THEN pnl END),0) d7, COALESCE(SUM(pnl),0) a, SUM(CASE WHEN pnl > 0 THEN 1 ELSE 0 END) w, SUM(CASE WHEN pnl < 0 THEN 1 ELSE 0 END) l, COUNT(*) n FROM at_trade WHERE uid = ? AND st = 1").bind(t - DAY, t - 7 * DAY, me.id).first()) || {};
-    return {history: h, commissions: comm, stats: {pnl24: r2(fromM(sum.d1)), pnl7: r2(fromM(sum.d7)), pnlAll: r2(fromM(sum.a)), wins: sum.w || 0, losses: sum.l || 0, trades: sum.n || 0}};
+    /* v8.9.2 PnL summary (closed copies); v9 adds the % over the margin used */
+    const t = now(), sum = (await db.prepare(`SELECT COALESCE(SUM(CASE WHEN t > ? THEN pnl END),0) d1, COALESCE(SUM(CASE WHEN t > ? THEN pnl END),0) d7, COALESCE(SUM(pnl),0) a, SUM(CASE WHEN pnl > 0 THEN 1 ELSE 0 END) w, SUM(CASE WHEN pnl < 0 THEN 1 ELSE 0 END) l, COUNT(*) n,
+      COALESCE(SUM(CASE WHEN m > 0 AND t > ? THEN pnl END),0) p7, COALESCE(SUM(CASE WHEN m > 0 AND t > ? THEN m END),0) m7, COALESCE(SUM(CASE WHEN m > 0 THEN pnl END),0) pa, COALESCE(SUM(m),0) ma
+      FROM (SELECT t, pnl, ${MG} m FROM at_trade WHERE uid = ? AND st = 1)`).bind(t - DAY, t - 7 * DAY, t - 7 * DAY, t - 7 * DAY, me.id).first()) || {};
+    return {history: h, commissions: comm, stats: {pnl24: r2(fromM(sum.d1)), pnl7: r2(fromM(sum.d7)), pnlAll: r2(fromM(sum.a)), pnlPct7: sum.m7 > 0 ? r2(fromM(sum.p7) / sum.m7 * 100) : 0, pnlPctAll: sum.ma > 0 ? r2(fromM(sum.pa) / sum.ma * 100) : 0, wins: sum.w || 0, losses: sum.l || 0, trades: sum.n || 0}};
   };
-  /* v8.9.2 live channels: name, picture and the latest signals of each channel the copy engine follows */
-  R["apitrade/channels"] = async ({db}) => {
-    await ensure(db); const c = await cfg(db), pics = await chPics(db);
+  /* v8.9.2 live channels: name, picture and the latest signals of each channel the copy engine follows. v9: bio, verified, stats, following */
+  R["apitrade/channels"] = async ({db, me}) => {
+    await ensure(db); const c = await cfg(db), pics = await chPics(db), mm = await chMetaMap(db), t = now(), fl = await follows(db, me.id);
     const rows = (await db.prepare("SELECT ch, kind, sym, side, v, t FROM at_sig WHERE kind IN ('signal','close','cancel','tp1','tp2','tp3','tp4','sl') ORDER BY id DESC LIMIT 120").all()).results;
-    return {chans: c.chans.map(x => ({id: x.id, name: x.name, pic: pics[x.id] || "", posts: rows.filter(r => r.ch === x.id).slice(0, 10).map(r => {
+    return {on: c.on ? 1 : 0, chans: await Promise.all(c.chans.filter(x => x.on !== 0).map(async x => { const m = metaOf(mm, x.id); return {id: x.id, name: x.name, bio: m.bio, pic: pics[x.id] || "", verified: !!m.verified, stats: await chStats(db, x.id, m, t), following: !!(fl[x.id] && fl[x.id].on), posts: rows.filter(r => r.ch === x.id).slice(0, 10).map(r => {
       const v = JP(r.v) || {}, g = v.sig || {};
       return {kind: r.kind, sym: r.sym, side: r.side, t: r.t, entry: g.entry || 0, sl: g.stop_loss || 0, tps: (g.targets || []).slice(0, 6), lev: g.leverage || 0};
-    })}))};
+    })}; }))};
+  };
+  /* v9 copy one channel with its own amount + advanced settings (at_set row ch = channel id). on:false keeps the settings (on:0) */
+  R["apitrade/follow"] = async ({db, body, me}) => {
+    await ensure(db); const ch = String(body.ch || "").trim(); if (!/^-?\d{5,20}$/.test(ch)) throw new E("Unknown channel.");
+    await limit(db, "atfol:" + me.id, 60, 3600e3);
+    const row = await db.prepare("SELECT v FROM at_set WHERE uid = ? AND ch = ?").bind(me.id, ch).first(), cur = row ? JP(row.v) || {} : null;
+    if (body.on){
+      const c = await mustCfgOn(db); if (!c.chans.some(x => x.id === ch && x.on !== 0)) throw new E("This channel is not available.", 404);
+      const s = body.settings && typeof body.settings === "object" && !Array.isArray(body.settings) ? body.settings : {}, amt = +s.amt;
+      if (!(amt >= 1 && amt <= 100000)) throw new E("Enter an amount per trade between 1 and 100000 USDT.");
+      const v = Object.assign(sanitizeSettings(Object.assign({}, s, {sizeMode: "fixed", size: amt, chans: []})), {on: 1, amt});
+      await db.prepare("INSERT OR REPLACE INTO at_set (uid, ch, v, t) VALUES (?, ?, ?, ?)").bind(me.id, ch, JSON.stringify(v), now()).run();
+    } else if (cur) await db.prepare("UPDATE at_set SET v = ?, t = ? WHERE uid = ? AND ch = ?").bind(JSON.stringify(Object.assign(cur, {on: 0})), now(), me.id, ch).run();
+    return {follows: await follows(db, me.id)};
   };
 
   /* ---------------- admin routes ---------------- */
@@ -415,6 +483,25 @@ export function routes(R, ctx){
     return {top, channels: ch.map(r => ({id: r.ch, name: (c.chans.find(x => x.id === r.ch) || {}).name || r.ch, trades: r.n, wins: r.w, pnl: r2(fromM(r.p))})),
       totals: {open: tot.open || 0, closed: tot.closed || 0, pnl: r2(fromM(tot.p)), commPaid: r2(fromM(cm.paid)), commDue: r2(fromM(cm.due))}, parseFails: inv};
   };
+  /* v9 channel profile + admin numbers (name, bio, verified, wr, roi 1D/7D/30D, daily range, switch-to-real count) */
+  const chmetaOut = async db => { const c = await cfg(db), mm = await chMetaMap(db), t = now(), meta = {}, stats = {};
+    await Promise.all(c.chans.map(async x => { meta[x.id] = metaOf(mm, x.id); stats[x.id] = await chStats(db, x.id, meta[x.id], t); })); return {meta, stats}; };
+  R["admin/apitrade/chmeta"] = async ({db, body, me}) => {
+    adm(me); await ensure(db);
+    if (body.set && typeof body.set === "object"){
+      const id = String(body.id || "").trim(), c = await cfg(db), ch = c.chans.find(x => x.id === id); if (!ch) throw new E("Unknown channel.");
+      const S = body.set, mm = await chMetaMap(db), m = Object.assign({}, mm[id] || {});
+      const num = (k, lo, hi) => { if (S[k] == null || S[k] === "") return; const n = +S[k]; if (!Number.isFinite(n)) throw new E(k + " must be a number."); m[k] = Math.max(lo, Math.min(hi, n)); };
+      if (S.bio != null) m.bio = String(S.bio).slice(0, 300);
+      if (S.verified != null) m.verified = !!S.verified;
+      num("wr", 0, 100); num("roi1", -100, 10000); num("roi7", -100, 10000); num("roi30", -100, 10000); num("lo", -50, 50); num("hi", -50, 50); num("realMin", 1, 1000);
+      if (m.realMin != null) m.realMin = Math.round(m.realMin);
+      const f = metaOf({[id]: m}, id); if (f.lo > f.hi) throw new E("The daily range low must not be above the high.");
+      mm[id] = m; await db.prepare("INSERT OR REPLACE INTO gcfg (k, v, t) VALUES ('nt_at_chmeta', ?, ?)").bind(JSON.stringify(mm), now()).run();
+      if (S.name != null){ const nm = String(S.name).trim().slice(0, 40); if (nm){ ch.name = nm; await saveCfg(db, c); } }
+    }
+    return await chmetaOut(db);
+  };
   R["admin/apitrade/chfetch"] = async ({db, body, me, env}) => {
     adm(me); const id = String(body.id || "").trim(); if (!/^-?\d{5,20}$/.test(id)) throw new E("Enter the channel id (like -1001234567890).");
     let f; try { f = await fetchChan(env, id); } catch (e) { throw new E(e.message); }
@@ -518,13 +605,17 @@ async function takePost(db, env, ctx, ch, msgid, text){
 
 async function openSignal(db, env, ctx, c, chan, msgid, sig){
   const t = now(), minM = toM(c.min);
-  const accts = (await db.prepare(`SELECT a.*, s.v sv FROM at_acct a LEFT JOIN at_set s ON s.uid = a.uid AND s.ch = '0' WHERE a.deleted = 0 AND a.st = 'ok' AND a.paused = 0 ${c.on ? "" : "AND a.owner = 1"} ORDER BY a.owner DESC, a.created LIMIT 150`).all()).results;
+  const accts = (await db.prepare(`SELECT a.*, s.v sv, s2.v sv2 FROM at_acct a LEFT JOIN at_set s ON s.uid = a.uid AND s.ch = '0' LEFT JOIN at_set s2 ON s2.uid = a.uid AND s2.ch = ? WHERE a.deleted = 0 AND a.st = 'ok' AND a.paused = 0 ${c.on ? "" : "AND a.owner = 1"} ORDER BY a.owner DESC, a.created LIMIT 150`).bind(chan.id).all()).results;
+  /* v9 users with per-channel copy rows copy only the channels they follow, with that channel's settings; users with none keep the legacy '0' row */
+  const per = new Set((await db.prepare("SELECT DISTINCT uid FROM at_set WHERE ch != '0'").all()).results.map(r => r.uid));
   if (!accts.length) return {opened: 0, failed: 0};
   const openRows = (await db.prepare("SELECT acct, sym FROM at_trade WHERE st = 0").all()).results;
   const debt = new Set((await db.prepare("SELECT DISTINCT uid FROM at_acct WHERE owner = 0 AND pend > 0 AND pend >= ? AND grace > 0 AND grace <= ?").bind(minM, t).all()).results.map(r => r.uid));
   const jobs = [], meta = [], skips = [];
   for (const a of accts){
-    const s = sanitizeSettings(JP(a.sv) || {});
+    let sv = a.sv;
+    if (!a.owner && per.has(a.uid)){ const f = JP(a.sv2); if (!f || !(f.on === 1 || f.on === true)) continue; sv = a.sv2; }
+    const s = sanitizeSettings(JP(sv) || {});
     if (s.chans.length && !s.chans.includes(chan.id)) continue;
     if (s.blk.includes(String(sig.base || "").toUpperCase())) continue;   /* user's own blocked coins */
     if (!a.owner && debt.has(a.uid)){ skips.push([a, s, "your profit share is unpaid (add USDT to your Funding wallet)"]); continue; }
@@ -559,7 +650,7 @@ async function openSignal(db, env, ctx, c, chan, msgid, sig){
     }
     opened++;
     const id = gid(), sym = r.sym || sig.symbol, v = {id, acct: a.id, sym, symbol: sig.base + "/" + sig.quote, side: sig.side, ch: chan.id, chName: chan.name, msgid,
-      lev, qty: r.qty, entry: r.entry, filled: !!r.filled, orders: r.orders || {}, sl: r.sl || j.sl, slPct: j.slPct, tps: j.tps, alloc: j.alloc, grace: j.grace, beTp: s.beTp,
+      lev, mu: s.sizeMode === "fixed" ? s.size : r2(r.margin > 0 ? r.margin : (+r.qty * +r.entry / lev) || 0), qty: r.qty, entry: r.entry, filled: !!r.filled, orders: r.orders || {}, sl: r.sl || j.sl, slPct: j.slPct, tps: j.tps, alloc: j.alloc, grace: j.grace, beTp: s.beTp,
       protQty: r.filled ? r.qty : 0, slId: r.prot ? r.prot.slId : null, tpIds: r.prot ? r.prot.tpIds : [], be: false, t0: t, owner: !!a.owner};
     st.push(db.prepare("INSERT INTO at_trade (id, uid, acct, ch, sym, side, st, cycle, pnl, v, t0, t) VALUES (?,?,?,?,?,?,0,0,0,?,?,?)").bind(id, a.uid, a.id, chan.id, sig.symbol, sig.side, JSON.stringify(v), t, t));   /* column = the signal symbol; v.sym = the exchange market (PEPE may be 1000PEPE) */
     if (!a.act_at) st.push(db.prepare("UPDATE at_acct SET act_at = ?, cyc_at = ? WHERE id = ? AND act_at = 0").bind(t, t, a.id));   /* the 24h cycles start at the first copy */
