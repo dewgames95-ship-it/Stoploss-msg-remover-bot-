@@ -241,7 +241,7 @@ export function routes(R, ctx){
     }
     const ip = c.ip || "";
     let v; try { v = await exec(env, "validate", {ex, key, secret, pass: EXS[ex].pass ? pass : undefined, ip, wantWithdraw: owner, wantWl: owner}); }
-    catch (e) { throw new E(e.code === "noproxy" ? "Exchange connection is not set up on the server yet. Add the VPS executor (PROXY_URL / PROXY_SECRET), then try again." : "Connection failed: " + e.message); }
+    catch (e) { throw new E(e.code === "noproxy" ? (me.role === "admin" ? "Exchange connection is not set up on the server yet. Add the VPS executor (PROXY_URL / PROXY_SECRET), then try again." : "Connecting an exchange is not available right now. Please try again later.") : "Connection failed: " + e.message); }
     v.bal = await balOf(env, {ex, key, secret, pass: EXS[ex].pass ? pass : undefined, ip}, v.bal);
     const chk = checkPerms(v.perms || {}, owner);
     const enc = await vaultEnc(env, {key, secret, pass: pass || undefined});

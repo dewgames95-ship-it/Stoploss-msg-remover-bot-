@@ -7,7 +7,7 @@ import {mediaGet} from "./eng_media.js";   /* v9.2 */
    js/admload.js) and WebAssembly (3D race decoder). No inline scripts and no eval in the app. */
 const CSP = [
   "default-src 'self'",
-  "script-src 'self' 'wasm-unsafe-eval' blob:",   /* v8.6 no CDN scripts: QR reader and ethers are in js/vendor/ */
+  "script-src 'self' 'wasm-unsafe-eval' blob: https://static.cloudflareinsights.com",   /* v8.6 no CDN scripts: QR reader and ethers are in js/vendor/ */
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
   "font-src 'self' data: https://fonts.gstatic.com",
   "img-src 'self' data: blob: https:",
