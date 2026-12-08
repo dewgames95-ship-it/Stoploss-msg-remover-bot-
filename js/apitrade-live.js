@@ -166,14 +166,42 @@ const GUIDE = {
 const SV_PASS = sv("0 0 300 56", "Create a passphrase and keep it",
   `<rect class="bx" x="12" y="8" width="190" height="40" rx="9"/><text x="24" y="32" class="tb">Passphrase</text><text x="108" y="32" class="ts">••••••••</text><rect class="bx on" x="214" y="8" width="74" height="40" rx="9"/><text x="251" y="32" text-anchor="middle" class="tb">Save it</text>`);
 
+/* ---------- permission checks (shared by the wizard result screen and the exchange card) ---------- */
+function checkRows(a, miss, bal, ipNow){
+  const p = (a && a.perms) || {}, m = miss || [], has = k => !m.some(x => x.k === k);
+  const known = Object.keys(p).length > 0;
+  const read = known ? !!p.read : has("read"), fut = known ? !!p.futures : has("futures");
+  const wdBad = p.withdraw === true || !has("nowd");
+  const wdUnk = !wdBad && p.withdraw == null;
+  const ipBad = p.ipOk === false || !has("ipwrong");
+  const ipOk = !ipBad && (p.ipOk === true || (p.ip === true && known));
+  const list = Array.isArray(p.ipList) ? p.ipList.slice(0, 6) : null;
+  const fb = bal && bal.futures != null ? num(bal.futures) : (a && a.bal && a.bal.futures != null ? num(a.bal.futures) : null);
+  const rows = [
+    {k: "read", l: "Read permission", st: read ? "ok" : "bad", t: read ? "ON" : "Missing", fix: "Turn Read ON for this key.", step: 2},
+    {k: "futures", l: "Futures trading", st: fut ? "ok" : "bad", t: fut ? "ON" : "Missing", fix: "Turn Futures trading ON for this key.", step: 2},
+    {k: "withdraw", l: "Withdraw OFF", st: wdBad ? "bad" : wdUnk ? "warn" : "ok", t: wdBad ? "Turn OFF" : wdUnk ? "Check it" : "OFF", fix: wdBad ? "Turn Withdraw off for your safety." : wdUnk ? "This exchange does not let us check it. Make sure Withdraw is OFF." : "", step: 2},
+    {k: "ip", l: "IP whitelist has the server IP", st: ipBad ? "bad" : ipOk ? "ok" : "warn", t: ipBad ? "Missing" : ipOk ? "Confirmed" : "Not confirmed",
+      fix: ipBad ? "Add " + (ipNow || "the server IP") + " to the key's IP whitelist." + (list && list.length ? " The key has: " + list.join(", ") + "." : "") : ipOk ? "" : "Add " + (ipNow || "the server IP") + " to the key's IP whitelist.", step: 2},
+    {k: "bal", l: "Futures balance found", st: fb != null ? "ok" : (known || m.length ? "warn" : "ok"), t: fb != null ? usd(fb) + " USDT" : "Not found", fix: fb != null ? "" : "Move USDT to your Futures wallet on the exchange.", step: 2}
+  ];
+  if (fb == null && !known && !m.length) rows[4].st = "warn";
+  return rows;
+}
+const failedRow = rows => rows.find(r => r.st === "bad");
+const rowHtml = r => `<div class="al-ci ${r.st}"><span>${r.st === "ok" ? "✅" : r.st === "bad" ? "❌" : "⚠️"}</span><div class="al-cx"><i>${esc(r.l)}</i>${r.st !== "ok" && r.fix ? `<small>${esc(r.fix)}</small>` : ""}</div><b>${esc(r.t)}</b></div>`;
+const agoTxt = t => { const n = num(t); if (!n) return ""; const d = Math.max(0, Date.now() - (n < 1e12 ? n * 1000 : n)), m = Math.floor(d / 60000);
+  return m < 1 ? "just now" : m < 60 ? m + " min ago" : m < 1440 ? Math.floor(m / 60) + " h ago" : when(n); };
+
 /* ---------- connect wizard (popup) ---------- */
 function wizard(opts = {}){
   if (!isOn()) return toast("API Trade is turned off right now.", "bad");
   if (window.ACCT && ACCT.isDemo()){ hap(6); return toast("API Trade works only in Real mode", "bad"); }
-  const W = {step: opts.recheck ? 4 : opts.ex ? 2 : 1, ex: opts.ex || "binance", key: "", secret: "", pass: "", busy: false, err: "", res: opts.recheck ? {ok: false, miss: []} : null, id: opts.acct || null};
+  const acc0 = opts.acct && accts().find(x => x.id === opts.acct) || null;
+  const W = {step: opts.fix ? 2 : opts.recheck ? 4 : opts.ex ? 2 : 1, ex: opts.ex || "binance", key: "", secret: "", pass: "", busy: false, err: "", fix: !!opts.fix, res: opts.recheck || opts.fix ? {ok: false, miss: [], perms: acc0 && acc0.perms || {}, bal: acc0 && acc0.bal || null} : null, id: opts.acct || null};
   const ip = () => (ST && ST.ip) || "";
   const bar = () => `<div class="al-bar" aria-hidden="true">${[1, 2, 3, 4].map(i => `<i class="${i <= W.step ? "on" : ""}"></i>`).join("")}</div>`;
-  const TTL = ["", "Choose exchange", "Create your API key", "Enter your keys", W.res && W.res.ok ? "Connected" : "Check permissions"];
+  const TTL = ["", "Choose exchange", W.fix ? "Fix your API key" : "Create your API key", "Enter your keys", W.res && W.res.ok ? "Connected" : "Permission check"];
   const needPass = () => !!exOf(W.ex).pass;
   const hdr = () => `<div class="al-wh"><h3>${esc(TTL[W.step])}</h3><button type="button" class="al-x" data-x aria-label="Close">${ic("close", 16)}</button></div>${bar()}<div class="al-step">Step ${W.step} of 4</div>`;
   const keyOk = k => /^[A-Za-z0-9_\-+/=]{8,256}$/.test(k);
@@ -194,11 +222,12 @@ function wizard(opts = {}){
       const x = exOf(W.ex), g = GUIDE[W.ex] || ["Profile → API Management → Create API", "Turn on Read and Futures trading only. Leave Withdraw off.", "Add the IP to the IP whitelist, then save."];
       return `<div class="al-g"><h4><em>1</em>Create the API key on ${esc(x.name)}</h4><p>Open the ${esc(x.name)} app or website and go to <span class="al-path">${esc(g[0])}</span>. Give it any label.</p>${SV_OPEN}</div>
       <div class="al-g"><h4><em>2</em>Turn on ONLY Read and Futures</h4><p>${esc(g[1])} Do <b>NOT</b> enable Withdraw.</p>${SV_PERM}</div>
-      <div class="al-g"><h4><em>3</em>Paste this IP in the IP whitelist</h4><p>${esc(g[2])}</p>
+      <div class="al-g"><h4><em>3</em>Add this IP to the IP whitelist</h4><p>${esc(g[2])}</p>
+        <ol class="al-ol"><li>Open the key's IP whitelist box on ${esc(x.name)}.</li><li>Tap Copy below and paste the IP.</li><li>Save, then confirm with your 2FA or email code if asked.</li></ol>
         <div class="al-ip al-ipbig"><span class="num" data-ipv>${esc(ip() || "IP not available yet")}</span><button type="button" data-cpip ${ip() ? "" : "disabled"}>Copy</button></div>
         ${ip() ? "" : `<p class="al-hint">The IP will appear here once the admin sets it. Come back to this step then.</p>`}${SV_IP(ip())}</div>
       ${x.pass ? `<div class="al-g"><h4><em>4</em>Keep your Passphrase</h4><p>${esc(x.name)} asks you to choose a Passphrase while creating the key. Write it down: you enter it on the next screen together with the key and secret.</p>${SV_PASS}</div>` : ""}
-      <div class="at-btns"><button type="button" class="at-btn ghost" data-back>Back</button><button type="button" class="at-btn primary" data-next>I created the key</button></div>`;
+      ${W.fix ? `<div class="at-btns"><button type="button" class="at-btn ghost" data-back4>Back</button><button type="button" class="at-btn primary" data-fixed>I fixed it, re-check</button></div>` : `<div class="at-btns"><button type="button" class="at-btn ghost" data-back>Back</button><button type="button" class="at-btn primary" data-next>I created the key</button></div>`}`;
     }
     if (W.step === 3) return `<form class="al-stack" data-form autocomplete="off" novalidate>
       <label class="al-fld"><span>API Key</span><input type="text" data-k="key" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Paste your API key" value="${esc(W.key)}"><small class="al-hint" data-hk>Letters and numbers, no spaces.</small></label>
@@ -208,15 +237,13 @@ function wizard(opts = {}){
       <div class="al-cons">Your API key is encrypted and stored on our server. We never ask for Withdraw permission.</div>
       <div class="at-err" data-err role="alert">${esc(W.err)}</div>
       <div class="at-btns"><button type="button" class="at-btn ghost" data-back ${W.busy ? "disabled" : ""}>Back</button><button type="submit" class="at-btn primary" data-go ${W.busy ? "disabled" : ""}>${W.busy ? "Checking..." : "Connect " + esc(exOf(W.ex).name)}</button></div></form>`;
-    const r = W.res || {}, miss = r.miss || [], has = k => !miss.some(m => m.k === k);
-    if (r.ok) return `<div class="al-big"><span class="c">${ic("check", 30, 3)}</span><b style="font-size:17px">${esc(exOf(W.ex).name)} is connected</b><p class="al-hint">Read, Futures and IP whitelist confirmed.${r.bal && r.bal.futures != null ? " Futures balance: " + usd(r.bal.futures) + " USDT." : ""}</p></div>${r.wdUnknown ? `<div class="al-note">Make sure Withdraw is OFF on this key. ${esc(exOf(W.ex).name)} does not let us check it for you.</div>` : ""}<button type="button" class="at-btn primary" data-done>Done</button>`;
-    const rows = [["read", "Read permission"], ["futures", "Futures permission"], ["ipwrong", "IP whitelist"]];
-    const extra = miss.filter(m => !["read", "futures", "ipwrong", "ip"].includes(m.k));
-    const wdn = r.wdUnknown ? `<div class="al-note">Make sure Withdraw is OFF on this key. ${esc(exOf(W.ex).name)} does not let us check it for you.</div>` : "";
-    return `<div class="al-chk">${rows.map(([k, l]) => `<div class="al-ci ${has(k) ? "ok" : "no"}"><span>${has(k) ? "✅" : "❌"}</span>${l}<b>${has(k) ? "Confirmed" : "Missing"}</b></div>`).join("")}${extra.map(m => `<div class="al-ci no"><span>❌</span>${esc(m.label || m.k)}<b>${m.k === "nowd" ? "Turn OFF" : "Missing"}</b></div>`).join("")}</div>${wdn}
-      <div class="al-cons"><b>How to fix:</b> open your exchange API Management, edit this key, enable the missing items (Read and Futures only, never Withdraw), add the IP <b class="num">${esc(ip())}</b> to the whitelist, save, then tap Re-check.</div>
+    const r = W.res || {}, rows = checkRows({perms: r.perms, bal: r.bal}, r.miss, r.bal, ip()), bad = failedRow(rows), nm = esc(exOf(W.ex).name);
+    const when4 = r.checked ? `<small class="al-hint">Last checked ${esc(agoTxt(r.checked))}</small>` : "";
+    if (r.ok) return `<div class="al-big"><span class="c">${ic("check", 30, 3)}</span><b style="font-size:17px">${nm} is connected</b><p class="al-hint">All required checks passed.</p></div><div class="al-chk">${rows.map(rowHtml).join("")}</div>${when4}<button type="button" class="at-btn primary" data-done>Done</button>`;
+    return `<div class="al-chk">${rows.map(rowHtml).join("")}</div>${when4}
+      ${bad ? `<div class="al-cons"><b>How to fix:</b> ${esc(bad.fix)} Open ${nm} API Management, edit this key, save, then tap Re-check.</div>` : ""}
       <div class="at-err" data-err role="alert">${esc(W.err)}</div>
-      <div class="at-btns"><button type="button" class="at-btn ghost" data-done>Close</button><button type="button" class="at-btn primary" data-re ${W.busy ? "disabled" : ""}>${W.busy ? "Checking..." : "Re-check"}</button></div>`;
+      <div class="at-btns"><button type="button" class="at-btn ghost" data-guide>Show steps</button><button type="button" class="at-btn primary" data-re ${W.busy ? "disabled" : ""}>${W.busy ? "Checking..." : "Re-check"}</button></div>`;
   }
   let box;
   const paint = () => { if (!box) return; box.innerHTML = hdr() + body(); bind(); };
@@ -229,6 +256,9 @@ function wizard(opts = {}){
     qa("[data-back]").forEach(b => b.onclick = () => { hap(4); W.step--; W.err = ""; paint(); });
     const cp = q("[data-cpip]"); if (cp) cp.onclick = () => { hap(6); copyTxt(ip(), "IP address copied"); };
     qa("[data-done]").forEach(b => b.onclick = done);
+    qa("[data-guide]").forEach(b => b.onclick = () => { hap(4); W.fix = true; W.step = 2; paint(); });
+    qa("[data-back4]").forEach(b => b.onclick = () => { hap(4); W.step = 4; paint(); });
+    qa("[data-fixed]").forEach(b => b.onclick = () => { hap(6); W.step = 4; paint(); const rb = box.querySelector("[data-re]"); if (rb) rb.click(); });
     const mo = q("[data-more]"); if (mo) mo.onclick = () => { hap(4); W.more = !W.more; paint(); };
     const form = q("[data-form]");
     if (form){
@@ -243,13 +273,13 @@ function wizard(opts = {}){
         if (pf) W.pass = pf.value.trim();
         if (needPass() && !W.pass){ W.err = "Enter the Passphrase you set for this key."; box.querySelector("[data-err]").textContent = W.err; return; }
         W.busy = true; W.err = ""; paint();
-        try { const r = await call("apitrade/connect", {ex: W.ex, key: W.key, secret: W.secret, pass: needPass() ? W.pass : undefined}); W.res = r || {}; W.id = r && r.id; W.secret = ""; W.key = ""; W.pass = ""; W.step = 4; hap(12); if (r && r.ok){ U.fx && U.fx("ok"); } load(true); }
+        try { const r = await call("apitrade/connect", {ex: W.ex, key: W.key, secret: W.secret, pass: needPass() ? W.pass : undefined}); W.res = r || {}; W.id = r && r.id; W.secret = ""; W.key = ""; W.pass = ""; W.step = 4; W.res.checked = Date.now(); hap(12); if (r && r.ok){ U.fx && U.fx("ok"); } await load(true); const na = accts().find(x => x.id === W.id); if (na) W.res.perms = na.perms || {}; }
         catch (er){ W.err = errMsg(er); W.step = 3; }
         W.busy = false; paint(); };
     }
     const re = q("[data-re]");
     if (re) re.onclick = async () => { if (W.busy) return; W.busy = true; W.err = ""; paint();
-      try { const r = await call("apitrade/recheck", {acct: W.id}); W.res = Object.assign({}, W.res, r); if (r && r.ok){ hap(12); U.fx && U.fx("ok"); } load(true); } catch (er){ W.err = errMsg(er); }
+      try { const r = await call("apitrade/recheck", {acct: W.id}); W.res = Object.assign({}, W.res, r, {checked: Date.now()}); if (r && r.ok){ hap(12); U.fx && U.fx("ok"); } load(true); } catch (er){ W.err = errMsg(er); }
       W.busy = false; paint(); };
   }
   U.modal(`<div class="al-wz" role="dialog" aria-label="Connect exchange"></div>`, el => { box = el.querySelector(".al-wz"); paint(); if (opts.recheck){ const b = box.querySelector("[data-re]"); if (b) b.click(); } });

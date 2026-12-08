@@ -195,7 +195,7 @@ h1,h2,h3,h4,p{margin:0}
 
 /* demo & real */
 .acc{background:var(--p-bg);padding:96px 0}
-.acc-grid{display:grid;grid-template-columns:1fr 1fr;gap:20px;max-width:960px;margin:48px auto 0}
+.acc-grid{display:grid;grid-template-columns:minmax(0,520px);justify-content:center;gap:20px;max-width:960px;margin:48px auto 0}
 .acc-card{position:relative;padding:32px;border-radius:28px;border:1px solid var(--p-line);background:var(--p-card);box-shadow:var(--p-shadow);overflow:hidden}
 .acc-card::after{content:"";position:absolute;right:-60px;top:-60px;width:200px;height:200px;border-radius:50%;opacity:.5}
 .acc-card.demo::after{background:radial-gradient(circle,rgba(22,163,99,.25),transparent 70%)}
