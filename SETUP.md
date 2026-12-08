@@ -39,6 +39,7 @@ This one command:
 - creates the media storage (Workers KV `novatrade-media`, free, 1 GB, no card) and writes its id into `wrangler.toml`
 - loads the default admin settings (`backend/defaults.json`)
 - builds the site and deploys it
+- creates the Worker secrets `SEED_KEY` and `VAPID_PRIVATE` (random, never shown; `node scripts/cf.js seedkey` and `node scripts/cf.js vapid` do each one alone)
 
 The site URL is printed at the end, for example `https://novatrade.<your-name>.workers.dev`.
 
@@ -72,10 +73,10 @@ The setup command (step 3) also creates the Worker secret **SEED_KEY** (a random
    - **Networks** and **Coins and fees**: switch deposits / withdrawals on or off, set fees, minimums and the sweep minimum. You can add any ERC20 / BEP20 / TRC20 token (contract + decimals).
    - **Auto-pay**: on/off, min and max per withdrawal (default max 100 USDT). Advanced: cooldown per address (default 60 min), daily limit, TRON fee limit, your own RPC URLs.
 3. Each user gets one EVM address (Ethereum, BNB Chain, Polygon, Arbitrum, Optimism, Base, AVAX C-Chain) and one TRON address under Real → Deposit.
-   - The server checks the chains every few minutes and credits deposits in USDT (stablecoins 1:1, other coins at the Binance price).
+   - The server checks the chains every minute and credits deposits in USDT (stablecoins 1:1, other coins at the Binance price).
 4. Withdrawals are held from the user at once. Auto-pay sends small ones; the rest wait in **Withdrawals**: **Pay now** (hot wallet), **Mark paid** (you paid yourself) or **Cancel** with a reason (refund; the user sees the reason).
-5. BTC, LTC, DOGE and SOL are not supported for Real deposits yet.
-6. In the Real account, products that do not run on the server yet show "Coming soon". The Demo account has everything.
+5. BTC, LTC and DOGE are not supported for Real deposits. SOL is deposit only (no SOL withdrawals).
+6. In the Real account, a product that has no server engine shows "Coming soon" (all current products have one; bots and auto trading are not built). The Demo account has everything.
 
 ## 5c. Background notifications (app closed too)
 
@@ -167,7 +168,7 @@ After that, every push to `main` goes live. Without GitHub, run `node scripts/cf
 3. In GitHub: Settings → Secrets and variables → Actions → New secret.
    - Name: `KEYSTORE_PASS`
    - Value: the printed password.
-4. Push to `main`. The "Android APK" action builds the APK into `apk/novatrade.apk` and `apk/version.txt`.
+4. Push to `main`. The "Android APK" action (it runs when files under `android/` change, or when started by hand from the Actions tab) builds the APK into `apk/novatrade.apk` and `apk/version.txt`.
    - Deploy again so the site serves it. Settings → "Android app" downloads it.
    - Installed apps update themselves from `<site>/apk/`.
 5. Keep the password and `~/novatrade-keys/release.jks` safe. Without them you can never update the installed apps.
@@ -196,6 +197,11 @@ bash scripts/make-zip.sh       # clean zip for the next owner
 | Real money (server) | Hot wallets, destinations, coins / networks / fees, auto-pay, withdrawals (Pay now / Mark paid / Cancel), deposits, sweeps |
 | AI Assistant | Gemini key (server only), model, instructions, rules, daily limit |
 | Settings | Maintenance banner, payouts, game and prediction settings |
+| Team | Give team members admin access with chosen permissions (owner only) |
+| Reports, Broadcast | Revenue and user reports with PDF; send or schedule notifications |
+| Support, Logs | Tickets and agents; audit log, app errors, deleted accounts (recover) |
+| API Trade | Channels, Telegram bot, My Accounts, profit share |
+| Media | Withdraw video and API Trade images per language |
 
 Every admin setting is saved on the server and applies to all users right away.
 
@@ -205,7 +211,7 @@ Every admin setting is saved on the server and applies to all users right away.
 - `backend/worker.js` serves `dist/` plus `/api/*`. The API is in `backend/api.js` and the tables are in `backend/schema.sql`.
 - `js/cloud.js` handles login, sessions and syncing each user's data to D1. Admin settings and records are shared.
   - On `localhost` and GitHub Pages the app runs device-only.
-- A cron runs every minute and scans BSC/Ethereum for USDT deposits to users' addresses; once an hour it also removes expired sessions.
+- A cron runs every minute: it scans the chains for deposits to users' addresses (`backend/hdw.js`), settles trades and games, copies and API Trade, and sends scheduled messages; once an hour it also removes expired sessions. The full list is in [docs/ARCHITECTURE_BACKEND.md](docs/ARCHITECTURE_BACKEND.md).
 - Real balances live only on the server (`backend/wallet.js`, tables `wallets` and `ledger` in micro-USDT).
 - Limits on the free plan: 100,000 requests per day, 5 GB database, 10 ms CPU per request.
 
@@ -213,7 +219,7 @@ Every admin setting is saved on the server and applies to all users right away.
 
 ## Project map (for developers and AI assistants)
 
-> An AI that opens this repo: read this section, `clauderules.md` (owner's standing rules) and `DOMAIN_SWITCH.md` first.
+> An AI that opens this repo: read this section, [docs/ARCHITECTURE_BACKEND.md](docs/ARCHITECTURE_BACKEND.md), [docs/ARCHITECTURE_FRONTEND.md](docs/ARCHITECTURE_FRONTEND.md), `clauderules.md` (owner's standing rules, not in the new owner zip) and `DOMAIN_SWITCH.md` first.
 > Never commit secrets. Ask the owner for anything marked **owner**.
 
 | Path | What it is |
@@ -223,7 +229,7 @@ Every admin setting is saved on the server and applies to all users right away.
 | `js/apitrade-live.js` | API Trade for users (connect wizard, Channels, My API trades, Exchange) |
 | `js/i18n.js`, `i18n/*.json` | 20 languages (user side). New text is English; translate with `i18n/README.md` |
 | `landing/` | Landing page (root domain) |
-| `backend/worker.js` | Cloudflare Worker entry: hosts, security headers, `/api/*`, cron |
+| `backend/worker.js` | Cloudflare Worker entry: hosts, security headers, `/api/*`, `/media/*`, cron |
 | `backend/api.js` | Auth (email + password, cookie session), sync, rate limits, route table; `backend/modules.js` lists the feature modules |
 | `backend/wallet.js` | Real money ledger (micro-USDT) |
 | `backend/hdw.js`, `hdw_crypto.js` | HD wallet: deposit addresses, sweeps, auto-pay |
@@ -232,6 +238,8 @@ Every admin setting is saved on the server and applies to all users right away.
 | `backend/eng_atbot.js` | Telegram admin bot + sign-up / login / error / trade alerts |
 | `backend/eng_acct.js` | Fund Password, backup code, sessions, login history, audit + error log |
 | `backend/eng_staff.js` | Team members (roles, masking) |
+| `backend/eng_media.js` | Admin media storage (KV or R2) |
+| `docs/` | Architecture docs for the backend and the frontend |
 | `backend/schema*.sql` | D1 tables (applied by `node scripts/cf.js setup`) |
 | `backend/defaults.json` | Admin settings shipped as defaults (`node scripts/cf.js export`) |
 | `vps-executor/` | VPS service for exchange calls (+ optional Telegram relay). Not published with the site |
@@ -245,7 +253,8 @@ Every admin setting is saved on the server and applies to all users right away.
 |---|---|
 | Worker | `novatrade` (`wrangler.toml`), static assets from `dist/`, `run_worker_first = true` |
 | D1 | `novatrade-db`, binding `DB` |
-| Cron | every minute (deposits, copy sync, commission, health checks, daily report) |
+| Cron | every minute (deposits, trades, games, copy sync, commission, health checks, broadcasts; reports and cleanups at fixed minutes) |
+| KV | `MEDIA_KV` (admin media), created by setup |
 | Domains | from `domain.json` (root = landing, `app.` = app, `api.` = API, `admin.` = admin) |
 | Build (Workers Builds) | build `npm run build`, deploy `npx wrangler deploy`, branch `main`, no preview builds |
 | Plan | Free (about 50 outgoing requests per run; heavy work is batched through the VPS) |
@@ -279,4 +288,5 @@ Every admin setting is saved on the server and applies to all users right away.
 - Legal details (Admin -> Branding -> Legal) filled.
 - APK: `KEYSTORE_PASS` secret set in GitHub; after the APK action, deploy again.
 - Built in v8.9.2 (signal-bot parity): symbol blacklist (Admin -> API Trade -> Blocked coins, and each user's Copy settings), weekly report to the admin bot (Mondays 03:15 UTC, `/weekly`), close-to-liquidation warning (mark within 3% of liq, once per 6 h), one reminder to new users who have not connected an exchange (10:21 UTC).
-- Not built yet: per-channel copy settings (each user has one set for all channels), VIP plans, IP pool (one VPS IP), automatic DB backups (use `wrangler d1 export`), SOL / BTC deposits.
+- Not built yet: VIP plans, IP pool (one VPS IP), automatic DB backups (use `wrangler d1 export`), BTC / LTC / DOGE deposits, withdraw address whitelist, bots and auto trading engines.
+- Per-channel copy settings exist since v9 (each channel has its own amount and advanced settings; a default set applies to the rest).

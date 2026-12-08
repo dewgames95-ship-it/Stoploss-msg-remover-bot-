@@ -245,7 +245,7 @@ Test-only variables that must stay unset in production: `TEST_PRICES`, `HDW_TEST
    - `transfer()`: both sides in one batch.
    - `atomicMove(db, stmt, moves)`: a record change (close a position, mark a withdrawal) together with its payouts in ONE batch. One debit at most; each credit happens only if the step before it changed a row, so a payout can never run twice. Use it for anything that closes a record and pays.
 4. Duplicate-request guard (`rq_lock`) is the outer layer; the atomic SQL is the real protection. Test both when adding a money route (`tests/race.test.mjs` sends the same call 20 times at once).
-5. Real vs Demo: Demo lives only in the browser (`novatrade_v1`). Real is the server ledger (`novatrade_real_v1` is a display cache). Server engines run for Real only. Products without a server engine are gated in Real ("Coming soon", `GATED` in `js/realwallet.js`): bots and auto trading.
+5. Real vs Demo: Demo lives only in the browser (`novatrade_v1`). Real is the server ledger (`novatrade_real_v1` is a display cache). Server engines run for Real only. A product without a server engine is gated in Real ("Coming soon", `GATED` / `RW_LIVE` in `js/realwallet.js`). All current products have one; bots and auto trading are not built.
 6. Withdrawals: the amount is taken from the user at once and held. The admin pays (`Pay now` from the hot wallet, or `Mark paid`) or rejects (refund). Auto-pay is off by default, has min / max and cooldowns. Needs the Fund Password.
 7. Admin money routes need the owner Fund Password (428 flow) and are audited. A team member needs `withdraw_approve` plus their own Fund Password.
 8. Never log or return keys, seeds or hashes. Server answers never include secrets (`tests/report.test.mjs` checks reports).
