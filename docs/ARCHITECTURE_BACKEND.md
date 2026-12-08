@@ -119,16 +119,23 @@ Route list generated from the loaded router (199 routes in v9.2.1). To regenerat
 
 ### VIP Investment Plans (`eng_vip.js`, v9.4, replaces Earn)
 
-Real account only (Demo runs the same rules on the device in `js/vip.js`). Plans are admin-edited in `gcfg nt_admin.vip = {enabled, plans: [Plan]}` (Admin -> Trading -> VIP Plans, saved with `A.saveAdmin`; team members need the Trading permission). Missing = the 5 default plans in `VIP_DEFAULTS`. Every plan is cleaned by `cleanPlan` (id `[a-z0-9_-]{1,24}`, days 1-3650, rate 0-5 % a day, fee 0-100 % of profit, min > 0, max >= min, images only `https://` or same-origin paths).
+Real account only (Demo runs the same rules on the device in `js/vip.js`). Plans are edited ONLY by the owner in `gcfg nt_admin.vip = {enabled, plans: [Plan]}` (Admin -> Trading -> VIP Plans, saved with `A.saveAdmin` + Fund Password). A team member's `sync/push` that changes `nt_admin.vip` is refused with 403 "Only the owner can change VIP plans", whatever the permissions (`ownerOnlyCfg` in `eng_staff.js`). Missing = the 5 default plans in `VIP_DEFAULTS` (Profit share 30 / 20 / 15 / 10 / 5 %, images `assets/vip/bannerN.svg` / `logoN.svg`). Every plan is cleaned by `cleanPlan` (id `[a-z0-9_-]{1,24}`, days 1-3650, rate 0-5 % a day, fee 0-100 % of profit = "Profit share", `feeLabel` <= 30 chars default "Profit share", min > 0, max >= min, images only `https://` or same-origin paths).
 
 | Route | Body -> answer |
 |---|---|
 | `vip/plans` | `{}` -> `{enabled, plans}` (only plans with `on`, sorted by `order`) |
-| `vip/state` | `{}` -> `{plans, enabled, active, history (last 50 done), totals: {invested, paidToday, paidTotal, nextPayAt}, balances: {spot, funding}}`. Pays the user's due days first (lazy). |
-| `vip/invest` | `{pid, amount, from: "spot" or "funding"}` -> `vip/state` + `id`. Frozen / suspended refused, `demo` refused, amount floored to 2 decimals and within min..max, 20 a minute, at most 20 running plans (checked inside the insert). Debit (ledger `vip_invest`) + insert in one batch. |
-| `admin/vip/list` | `{status: all/running/done, q}` -> `{enabled, totals: {active, invested, paidOut, principalBack, due24h, all}, positions (with uid, email, user)}`. Owner, or a team member with Finance (read) or Trading; emails masked for members without "See full emails". Read-only (`FP_READ`). |
+| `vip/state` | `{}` -> `{plans, enabled, active, history (last 50 done), totals: {invested, paidToday, paidTotal, reinvested, nextPayAt}, balances: {spot, funding}, credits, seenT, now}`. Pays the user's due days first (lazy). `credits` = up to 10 newest credits after the user's seen time: `{id, pos, name, amount, day, auto, t}`. |
+| `vip/invest` | `{pid, amount, from: "spot" or "funding", auto}` -> `vip/state` + `id` + `steps` (lines of what the server did, `vipSteps()`). Frozen / suspended refused, `demo` refused, amount floored to 2 decimals and within min..max, 20 a minute, at most 20 running plans (checked inside the insert). Debit (`vip_invest`) + insert + day-1 profit in ONE batch. |
+| `vip/auto` | `{id, auto}` -> `vip/state`. Turns auto-reinvest on / off on the caller's own running plan. Changes nothing else. |
+| `vip/seen` | `{t}` -> `{ok, seenT}`. Credits up to `t` (never later than now, never backwards) are seen. |
+| `admin/vip/list` | `{status: all/running/done, q}` -> `{enabled, totals: {active, invested, paidOut (cash), reinvested, principalBack, due24h, all}, positions (with uid, email, user)}`. Owner, or a team member with Finance (read) or Trading; emails masked for members without "See full emails". Read-only (`FP_READ`). |
+| `admin/vip/act` | `{pos_id}` -> `{pos_id, activity}` (up to 200 rows, newest first). Same access, read-only (`FP_READ`). |
 
-Position (`vip_pos`): the plan terms (tier, name, amount, rate, fee, days, src) are copied at invest time, so an admin edit never changes a running plan. `last` = last paid day (0..days), `paid` = net profit paid, `st` 0 running / 1 done. Every 24 h from `start`: `net = round6(amount x rate% x (1 - fee%))` -> Funding, one ledger row per day (`vip_profit`); at day `days` the principal -> Funding (`vip_principal`), `st = 1`, notification. Each batch (up to 10 days) starts with `UPDATE vip_pos ... WHERE id = ? AND last = ? AND st = 0` and every credit only runs when the step before it changed a row, so parallel crons / state calls can never pay a day twice. No early exit. The VIP fee is not a trading fee (no referral commission).
+Position object: `id, pid, tier, name, amount (now, grows with auto), amount0 (invested), rate, fee, days, src, auto, reinvested, start, endAt, last, paid (all net profit), cashPaid, daily, st, doneT, nextPayAt, nextIsPrincipal, color, logo, activity` (activity only in `vip/state`).
+
+Schedule (`vip_pos`): the plan terms (tier, name, amount, rate, fee, days, src) are copied at invest time, so an admin edit never changes a running plan. Profit day i (i = 0 .. days-1) is due at `start + i x 24h` (same clock time as the activation); day 1 (i = 0) is paid in the invest batch, so `last` = 1 right after invest. `last` = profit payments made; the next event is due at `start + last x 24h` (when `last = days` that is the principal at `start + days x 24h`). Net per day = `round6(amount x rate% x (1 - fee%))`: to Funding (one `vip_profit` ledger row per day), or with `auto` added to `amount` (no wallet move, `reinv` total; the next day uses the new amount). At the end the (grown) amount -> Funding (`vip_principal`), `st = 1`. Every credit: `ctx.alert` "Daily profit credited" (link `#/earn`) and a `vip_cr` row. Each batch (up to 10 days) has `UPDATE vip_pos ... WHERE id = ? AND last = ? AND auto = ? AND st = 0` + the `vip_cr` rows + the Funding credits, all or nothing (`atomicMove` with a statement list), so parallel crons / state calls can never pay a day twice. No early exit. The VIP profit share is not a trading fee (no referral commission).
+
+Activity hook (`vip_act`: id, pos_id, uid, pair, side, entry, exit, pnl, t): empty today; nothing inserts made-up rows. A future staking / trading backend fills it with one row per real trade of the position: `INSERT INTO vip_act (pos_id, uid, pair, side, entry, exit, pnl, t) VALUES (...)` (pnl in USDT, t in ms). `vip/state` shows the last 10 per position, `admin/vip/act` up to 200. That backend can also change the activation lines in `vipSteps()` and, if profit should follow real results, replace `plan()` (the per-day credit calculation) in `eng_vip.js`; the exactly-once batch stays the same.
 
 Old Earn refund (one time, `earnRefundAll` / `earnRefundUser` in `eng_more.js`): for each user, every `earn_pos` (principal `amount` + interest accrued since `last`, full 24 h periods) and any balance in the `earn` wallet -> Funding (ledger `earn_refund`), positions deleted, one batch per user. Runs from the VIP cron (50 users a minute) and on the user's first `vip/state` / `earn/state`; when nothing is left it writes `gcfg nt_mig_earn_v94` and never runs again.
 
@@ -184,7 +191,7 @@ Schema files live in `backend/schema*.sql`. `node scripts/cf.js setup` applies e
 | `schema_copy.sql` | `cp_pos, cl_pos, ai_stats` |
 | `schema_apitrade.sql` | `at_acct, at_trade, at_set, at_comm, at_sig` |
 | `schema_media.sql` | `media_file` (`media_part` lazy) |
-| `schema_vip.sql` | `vip_pos` (also created lazily by `eng_vip.js`) |
+| `schema_vip.sql` | `vip_pos, vip_cr, vip_seen, vip_act` (also created lazily by `eng_vip.js`) |
 | Lazy only | `staff, seen` (`eng_staff`), `kyc`, `sp_ticket, sp_msg, sp_img` (support), `pa_alert` (price alerts), `bcast`, `rep_snap`, `cm_join, cm_msg` (community) |
 
 Key tables:
@@ -210,7 +217,7 @@ Key tables:
 | `api.js` | Delete old `rq_lock` rows (every 5 min) | `cleanup` at :17: expired sessions, `attempts` older than 2 days |
 | `eng_trade` | Up/Down + option expiries (6 per run), futures / spot triggers from 1-min candles (3 symbols rotating) | CFD checks every 2 min; :23 crypto rank cache + delete history older than 180 days |
 | `eng_more` | Prediction markets, bonus expiry, copy, referral daily payout (v9.4: the old Earn payout is off) | |
-| `eng_vip` | VIP daily profit + principal (100 due positions a run), old Earn refund until done | |
+| `eng_vip` | VIP daily profit + principal (100 due positions a run), old Earn refund until done | :29 delete `vip_cr` rows older than 60 days |
 | `hdw` | Deposit scans (2 EVM networks tokens + 1 native per minute, TRON every 2 min, SOL every 2 min), sweeps (up to 4 steps), auto-pay of withdrawals. Guarded by a lock (`hd_lock`). | |
 | `eng_copy` | Leader tick + copy tick | :41 delete closed `cl_pos` older than 14 days |
 | `eng_apitrade` | Settle commissions | :00/:05... retry due every 5 min; :03/:08... executor health; every 15 min key health; every 2 min trade sync; 10:21 UTC reminder to users without an exchange |

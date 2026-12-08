@@ -11,11 +11,11 @@ const CLD = () => !!(window.Cloud && Cloud.on && Cloud.call);
 if (P) P.upload = P.upload || '<path d="M12 16V4M7 9l5-5 5 5M4 20h16"/>';
 const PERKS = ["Daily profit to Funding", "Principal back at the end", "Priority support", "Personal manager"];
 const DEF = [
-  {id: "p1", tier: "VIP 1", name: "Beginner", days: 90, rate: 0.010, min: 10, max: 100, color: "#0EA5E9", popular: false, tag: "", perks: PERKS.slice(0, 2)},
-  {id: "p2", tier: "VIP 2", name: "Starter", days: 60, rate: 0.011, min: 100, max: 1000, color: "#16A363", popular: false, tag: "", perks: PERKS.slice(0, 2)},
-  {id: "p3", tier: "VIP 3", name: "Pro", days: 45, rate: 0.012, min: 1000, max: 5000, color: "#1F5CFF", popular: true, tag: "Popular", perks: PERKS.slice(0, 3)},
-  {id: "p4", tier: "VIP 4", name: "Expert", days: 30, rate: 0.013, min: 5000, max: 15000, color: "#7C3AED", popular: false, tag: "", perks: PERKS.slice(0, 3)},
-  {id: "p5", tier: "VIP 5", name: "Elite", days: 20, rate: 0.015, min: 15000, max: 30000, color: "#D99A0B", popular: false, tag: "Best rate", perks: PERKS}
+  {id: "p1", tier: "VIP 1", fee: 30, banner: "assets/vip/banner1.svg", logo: "assets/vip/logo1.svg", name: "Beginner", days: 90, rate: 0.010, min: 10, max: 100, color: "#0EA5E9", popular: false, tag: "", perks: PERKS.slice(0, 2)},
+  {id: "p2", tier: "VIP 2", fee: 20, banner: "assets/vip/banner2.svg", logo: "assets/vip/logo2.svg", name: "Starter", days: 60, rate: 0.011, min: 100, max: 1000, color: "#16A363", popular: false, tag: "", perks: PERKS.slice(0, 2)},
+  {id: "p3", tier: "VIP 3", fee: 15, banner: "assets/vip/banner3.svg", logo: "assets/vip/logo3.svg", name: "Pro", days: 45, rate: 0.012, min: 1000, max: 5000, color: "#1F5CFF", popular: true, tag: "Popular", perks: PERKS.slice(0, 3)},
+  {id: "p4", tier: "VIP 4", fee: 10, banner: "assets/vip/banner4.svg", logo: "assets/vip/logo4.svg", name: "Expert", days: 30, rate: 0.013, min: 5000, max: 15000, color: "#7C3AED", popular: false, tag: "", perks: PERKS.slice(0, 3)},
+  {id: "p5", tier: "VIP 5", fee: 5, banner: "assets/vip/banner5.svg", logo: "assets/vip/logo5.svg", name: "Elite", days: 20, rate: 0.015, min: 15000, max: 30000, color: "#D99A0B", popular: false, tag: "Best rate", perks: PERKS}
 ].map((p, i) => ({bio: "Stake USDT and earn a small daily profit, paid to your Funding wallet.", fee: 10, banner: "", logo: "", on: true, order: i + 1, ...p}));
 
 const okUrl = u => { u = String(u || "").trim(); return /^https:\/\/[^\s"'<>]+$/i.test(u) || /^\/?(media|assets)\/[^\s"'<>]+$/.test(u) ? u.slice(0, 500) : ""; };
@@ -24,7 +24,7 @@ const norm = (p, i) => {
   p = p && typeof p === "object" ? p : {};
   const min = Math.max(0.01, num(p.min, 10));
   return {id: /^[a-z0-9_-]{1,24}$/.test(p.id) ? p.id : "p" + (i + 1), tier: String(p.tier || "").slice(0, 16), name: String(p.name || "Plan").slice(0, 40), bio: String(p.bio || "").slice(0, 300),
-    days: Math.min(3650, Math.max(1, Math.round(num(p.days, 30)))), rate: Math.min(5, Math.max(0, num(p.rate, 0.01))), fee: Math.min(100, Math.max(0, num(p.fee, 10))),
+    days: Math.min(3650, Math.max(1, Math.round(num(p.days, 30)))), rate: Math.min(5, Math.max(0, num(p.rate, 0.01))), fee: Math.min(100, Math.max(0, num(p.fee, 10))), feeLabel: String(p.feeLabel || "").trim().slice(0, 30) || "Profit share",
     min, max: Math.max(min, num(p.max, min)), banner: okUrl(p.banner), logo: okUrl(p.logo), color: /^#[0-9a-f]{6}$/i.test(p.color) ? p.color : "#1F5CFF",
     popular: !!p.popular, tag: String(p.tag || "").slice(0, 20), perks: (Array.isArray(p.perks) ? p.perks : []).map(x => String(x).trim().slice(0, 60)).filter(Boolean).slice(0, 6), on: p.on !== false, order: num(p.order, i + 1)};
 };
@@ -98,7 +98,8 @@ function editor(plan, isNew, done){
   const html = `<div class="a2-sh"><div id="a13pv"></div>
     <div class="a2-g2">${field("Tier label", "a13t", p.tier, {type: "text", max: 16})}${field("Name (header)", "a13n", p.name, {type: "text", max: 40})}</div>
     <div class="a2-lbl">Description <span class="a13-cn" id="a13bc"></span></div><textarea class="a13-ta" id="a13b" maxlength="300"></textarea>
-    <div class="a2-g3">${field("Days", "a13d", p.days, {min: 1, step: 1})}${field("Daily %", "a13r", p.rate, {min: 0, step: "any"})}${field("Fee % of profit", "a13f", p.fee, {min: 0, step: "any"})}</div>
+    <div class="a2-g3">${field("Days", "a13d", p.days, {min: 1, step: 1})}${field("Daily %", "a13r", p.rate, {min: 0, step: "any"})}${field("Profit share %", "a13f", p.fee, {min: 0, step: "any"})}</div>
+    ${field("Profit share label (shown to users)", "a13fl", p.feeLabel, {type: "text", max: 30, ph: "Profit share"})}
     <div class="a2-g2">${field("Min (USDT)", "a13mn", p.min, {min: 0, step: "any"})}${field("Max (USDT)", "a13mx", p.max, {min: 0, step: "any"})}</div>
     <div class="a2-lbl">Colour</div><input type="color" class="a13-col" id="a13c" value="${esc(p.color)}" aria-label="Plan colour">
     ${tog("a13p", p.popular, "Popular", "Highlight in the plan colour with a tag")}
@@ -112,7 +113,7 @@ function editor(plan, isNew, done){
   U.sheet(isNew ? "Add plan" : "Edit plan", html, el => {
     const q = s => el.querySelector(s);
     q("#a13b").value = p.bio; q("#a13pk").value = p.perks.join("\n");
-    const read = () => norm({...p, tier: q("#a13t").value.trim(), name: q("#a13n").value.trim() || "Plan", bio: q("#a13b").value, days: q("#a13d").value, rate: q("#a13r").value, fee: q("#a13f").value,
+    const read = () => norm({...p, tier: q("#a13t").value.trim(), name: q("#a13n").value.trim() || "Plan", bio: q("#a13b").value, days: q("#a13d").value, rate: q("#a13r").value, fee: q("#a13f").value, feeLabel: q("#a13fl").value,
       min: q("#a13mn").value, max: q("#a13mx").value, color: q("#a13c").value, popular: q("#a13p").checked, tag: q("#a13g").value.trim(), perks: q("#a13pk").value.split("\n"), banner: q("#a13bu").value, logo: q("#a13lu").value}, 0);
     const pv = () => { const v = read(); q("#a13pv").innerHTML = cardHtml(v); q("#a13bc").textContent = q("#a13b").value.length + " / 300"; q("#a13pc").textContent = q("#a13pk").value.split("\n").filter(x => x.trim()).length + " / 6"; };
     el.addEventListener("input", pv); el.addEventListener("change", pv); pv();
@@ -128,7 +129,7 @@ function editor(plan, isNew, done){
       if (!q("#a13n").value.trim()) return toast("Enter a plan name", "bad");
       if (!(Number.isInteger(days) && days >= 1 && days <= 3650)) return toast("Days must be a whole number 1 to 3650", "bad");
       if (!(rate >= 0 && rate <= 5)) return toast("Daily % must be 0 to 5", "bad");
-      if (!(fee >= 0 && fee <= 100)) return toast("Fee % must be 0 to 100", "bad");
+      if (!(fee >= 0 && fee <= 100)) return toast("Profit share % must be 0 to 100", "bad");
       if (!(mn > 0)) return toast("Min must be above 0", "bad");
       if (!(mx >= mn)) return toast("Max must be at least the min", "bad");
       const bu = q("#a13bu").value.trim(), lu = q("#a13lu").value.trim();

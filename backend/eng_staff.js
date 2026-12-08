@@ -63,7 +63,7 @@ const PERM_OF = {
   "admin/userlog": ["users_view", "logs"], "admin/userwallet": ["users_view", "finance_view"],
   "admin/logs": ["logs"], "admin/errclear": ["logs"],
   "admin/realfin": FIN, "admin/copy/list": ["finance_view"], "admin/withdraw": ["withdraw_approve"],
-  "admin/racer": ["trading"], "admin/vip/list": ["finance_view", "trading"], "admin/wdctl": ["users_view", "users_edit"]
+  "admin/racer": ["trading"], "admin/vip/list": ["finance_view", "trading"], "admin/vip/act": ["finance_view", "trading"], "admin/wdctl": ["users_view", "users_edit"]
 };
 /* prefixes are checked in this order */
 const PERM_PREFIX = [["admin/kyc/", ["kyc"]], ["admin/support/", ["support"]], ["admin/report/segments", ["users_view"]], ["admin/report/", ["finance_view"]], ["admin/bcast/", ["content"]], ["admin/aistats/", ["trading"]]];
@@ -109,11 +109,22 @@ export const recKinds = st => Object.keys(REC_PERM).filter(k => REC_PERM[k].some
 export const canRec = (st, k) => !!REC_PERM[k] && REC_PERM[k].some(p => st.includes(p));
 const CFG_PERM = {nt_brand: "content", nt_banners: "content", nt_adm_rw: "content", nt_adm_ref: "content"};   /* nt_adm_fin (payment mode) is owner only */
 const CFG_PERSONAL = new Set(["nt_adm_notes", "nt_adm_feedL", "nt_adm_seen"]);   /* the panel's own notes and read marks */
-const TRADING_KEYS = new Set(["racer", "predict", "payout", "vip"]);   /* inside nt_admin: Money Game, Prediction, payouts, v9.4 VIP Plans */
+const TRADING_KEYS = new Set(["racer", "predict", "payout"]);   /* inside nt_admin: Money Game, Prediction, payouts */
+const OWNER_KEYS = {vip: "Only the owner can change VIP plans"};   /* v9.4 inside nt_admin: never a team member, whatever the permissions */
 async function gunz(v){
   v = String(v == null ? "" : v); if (!v.startsWith("z:")) return v;
   try { const bin = atob(v.slice(2)), b = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) b[i] = bin.charCodeAt(i);
     return await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream("gzip"))).text(); } catch { return ""; }
+}
+/* v9.4 a member's nt_admin save that changes an owner-only part -> the refusal message (api.js answers 403), else null */
+export async function ownerOnlyCfg(k, oldV, newV){
+  if (k !== "nt_admin") return null;
+  const a = oldV == null || oldV === "" ? {} : P(await gunz(oldV), null), b = newV == null ? {} : P(await gunz(newV), null);
+  for (const f of Object.keys(OWNER_KEYS)){
+    const x = a && typeof a === "object" ? a[f] : undefined, y = b && typeof b === "object" ? b[f] : undefined;
+    if (JSON.stringify(x) !== JSON.stringify(y) || !a || !b) return OWNER_KEYS[f];
+  }
+  return null;
 }
 /* may the member save this admin setting? nt_admin holds the banner / announcement (content) and Money Game / Prediction / payouts (trading) */
 export async function canCfg(st, k, oldV, newV){
