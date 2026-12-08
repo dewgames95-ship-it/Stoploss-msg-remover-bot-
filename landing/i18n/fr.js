@@ -355,5 +355,20 @@ window.NTL=window.NTL||{};NTL["fr"]={
 "ft.tggr": "Groupe Telegram",
 "ft.sup": "Support",
 "ft.social": "Réseaux sociaux",
-"aria.ind": "Graphique Perp BTCUSDT dans l'application avec Support / Résistance, Liquidation et AI Forecast activés"
+"aria.ind": "Graphique Perp BTCUSDT dans l'application avec Support / Résistance, Liquidation et AI Forecast activés",
+"nav.acc": "Compte",
+"hero.trust": "Inscription gratuite · Sans carte",
+"hero.lead4": "Hausse / Baisse, Spot et Perp, Prédiction, AI Copy Trading et Money Game. Un seul compte, approvisionné en USDT.",
+"acc.t3": "Un seul compte pour",
+"acc.t4": "tous les produits",
+"acc.sub2": "Inscrivez-vous avec votre e-mail, déposez des USDT et commencez à trader.",
+"acc.rtag": "Compte de trading",
+"ft.cp": "Ouvrez l’appli, inscrivez-vous et essayez les cinq produits.",
+"ft.warn": "<b>Avertissement sur les risques :</b> trader des cryptos, du Perp (futures avec effet de levier), Hausse / Baisse, Prédiction et Money Game est très risqué. Les prix bougent vite et vous pouvez perdre tout l’argent engagé. N’utilisez que de l’argent que vous pouvez vous permettre de perdre. Les résultats passés ne garantissent pas les résultats futurs.",
+"rev.1": "Deux semaines de petits trades avant de mettre plus d’argent. Mon mari se moquait de moi parce que je « jouais » 🙄 mais l’appli est si claire que je n’ai pas paniqué une seule fois en augmentant la mise. Qui rit maintenant",
+"rev.12": "Le solde et le graphique sont tout en haut. Je commence chaque idée avec un petit montant, ma règle depuis que j’ai perdu de l’argent sur une autre appli l’an dernier 🙏 leçon retenue",
+"faq.q1": "L’inscription est-elle gratuite ?",
+"faq.a1": "Oui. L’inscription est gratuite et sans carte. Déposez des USDT sur votre propre adresse dans l’appli et tradez tous les produits depuis un seul compte.",
+"meta.desc": "Tradez Hausse / Baisse, Spot et Perp, Prédiction, AI Copy Trading et Money Game dans une seule appli. Inscription gratuite, sans carte.",
+"mode.real": "Réel"
 };

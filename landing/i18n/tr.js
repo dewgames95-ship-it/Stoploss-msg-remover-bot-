@@ -355,5 +355,20 @@ window.NTL=window.NTL||{};NTL["tr"]={
 "ft.tggr": "Telegram grubu",
 "ft.sup": "Destek",
 "ft.social": "Sosyal bağlantılar",
-"aria.ind": "Uygulamada Destek / Direnç, Likidasyon ve AI Tahmini açık olan BTCUSDT Perp grafiği"
+"aria.ind": "Uygulamada Destek / Direnç, Likidasyon ve AI Tahmini açık olan BTCUSDT Perp grafiği",
+"nav.acc": "Hesap",
+"hero.trust": "Ücretsiz kayıt · Kart gerekmez",
+"hero.lead4": "Yukarı / Aşağı, Spot ve Perp, Tahmin, AI Copy Trading ve Money Game. Tek hesap, USDT ile fonlanır.",
+"acc.t3": "Tek hesap",
+"acc.t4": "tüm ürünler için",
+"acc.sub2": "E-postanla kaydol, USDT yatır ve işlem yapmaya başla.",
+"acc.rtag": "İşlem hesabı",
+"ft.cp": "Uygulamayı aç, kaydol ve beş ürünün hepsini dene.",
+"ft.warn": "<b>Risk uyarısı:</b> Kripto, Perp (kaldıraçlı vadeli işlemler), Yukarı / Aşağı, Tahmin ve Money Game işlemleri yüksek risk taşır. Fiyatlar hızlı hareket eder ve yatırdığın paranın tamamını kaybedebilirsin. Yalnızca kaybetmeyi göze alabileceğin parayı kullan. Geçmiş sonuçlar gelecekteki sonuçları garanti etmez.",
+"rev.1": "Daha fazla para yatırmadan önce iki hafta küçük işlemler yaptım. Kocam \"oynuyorsun\" diye bana güldü 🙄 ama uygulama o kadar net ki tutarı büyüttüğümde bir kez bile panik yapmadım. Şimdi kim gülüyor",
+"rev.12": "Bakiye ve grafik hemen üstte. Her fikre önce küçük bir tutarla başlıyorum, geçen yıl başka bir uygulamada para kaybettikten sonra koyduğum kural 🙏 ders aldım",
+"faq.q1": "Kayıt ücretsiz mi?",
+"faq.a1": "Evet. Kayıt ücretsizdir ve kart gerekmez. Uygulamadaki kendi adresine USDT yatır ve tüm ürünlerde tek hesaptan işlem yap.",
+"meta.desc": "Yukarı / Aşağı, Spot ve Perp, Tahmin, AI Copy Trading ve Money Game işlemlerini tek uygulamada yap. Ücretsiz kayıt, kart gerekmez.",
+"mode.real": "Gerçek"
 };

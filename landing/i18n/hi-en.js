@@ -355,5 +355,20 @@ window.NTL=window.NTL||{};NTL["hi-en"]={
 "ft.tggr": "Telegram group",
 "ft.sup": "Support",
 "ft.social": "Social links",
-"aria.ind": "App mein BTCUSDT Perp chart, Support / Resistance, Liquidation aur AI Forecast on hain"
+"aria.ind": "App mein BTCUSDT Perp chart, Support / Resistance, Liquidation aur AI Forecast on hain",
+"nav.acc": "Account",
+"hero.trust": "Sign up free · Card nahi chahiye",
+"hero.lead4": "Up / Down, Spot aur Perp, Prediction, AI Copy Trading aur Money Game. Ek account, USDT se fund karo.",
+"acc.t3": "Ek account",
+"acc.t4": "har product ke liye",
+"acc.sub2": "Apne email se sign up karo, USDT deposit karo aur trading shuru karo.",
+"acc.rtag": "Trading account",
+"ft.cp": "App kholo, sign up karo aur paanchon products try karo.",
+"ft.warn": "<b>Risk warning:</b> Crypto, Perp (leverage wali futures), Up / Down, Prediction aur Money Game mein trading high risk hai. Prices tezi se move karte hain aur aap lagaya hua poora paisa kho sakte ho. Sirf wahi paisa lagao jo aap kho sakte ho. Pichhle results future results ki guarantee nahi hote.",
+"rev.1": "Zyada paisa lagane se pehle do hafte chhote trades kiye. Mere husband ne \"khelne\" par hasa 🙄 lekin app itna clear hai ki bada amount lagane par bhi ek baar panic nahi hui. Ab kaun hans raha hai",
+"rev.12": "Balance aur chart bilkul upar hi dikhte hain. Har idea pehle chhote amount se start karta hoon, pichhle saal doosre app par paisa gawane ke baad ka mera rule 🙏 sabak mil gaya",
+"faq.q1": "Kya sign up free hai?",
+"faq.a1": "Haan. Sign up free hai aur card ki zaroorat nahi. App mein apne address par USDT deposit karo aur ek account se har product trade karo.",
+"meta.desc": "Up / Down, Spot aur Perp, Prediction, AI Copy Trading aur Money Game ek hi app mein trade karo. Sign up free, card nahi chahiye.",
+"mode.real": "Real"
 };

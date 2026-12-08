@@ -355,5 +355,20 @@ window.NTL=window.NTL||{};NTL["de"]={
 "ft.tggr": "Telegram-Gruppe",
 "ft.sup": "Support",
 "ft.social": "Social-Links",
-"aria.ind": "BTCUSDT-Perp-Chart in der App mit eingeschalteter Unterstützung / Widerstand, Liquidation und KI-Prognose"
+"aria.ind": "BTCUSDT-Perp-Chart in der App mit eingeschalteter Unterstützung / Widerstand, Liquidation und KI-Prognose",
+"nav.acc": "Konto",
+"hero.trust": "Kostenlos registrieren · Keine Karte",
+"hero.lead4": "Hoch / Runter, Spot und Perp, Prognose, AI Copy Trading und Money Game. Ein Konto, aufgeladen mit USDT.",
+"acc.t3": "Ein Konto für",
+"acc.t4": "alle Produkte",
+"acc.sub2": "Mit deiner E-Mail registrieren, USDT einzahlen und loslegen.",
+"acc.rtag": "Trading-Konto",
+"ft.cp": "Öffne die App, registriere dich und probiere alle fünf Produkte aus.",
+"ft.warn": "<b>Risikohinweis:</b> Der Handel mit Krypto, Perp (Futures mit Hebel), Hoch / Runter, Prognose und Money Game ist mit hohem Risiko verbunden. Kurse bewegen sich schnell und du kannst das gesamte eingesetzte Geld verlieren. Nutze nur Geld, dessen Verlust du dir leisten kannst. Frühere Ergebnisse garantieren keine zukünftigen Ergebnisse.",
+"rev.1": "Zwei Wochen lang kleine Trades, bevor ich mehr Geld eingezahlt habe. Mein Mann hat mich fürs „Herumspielen“ ausgelacht 🙄 aber die App ist so klar, dass ich bei höheren Beträgen kein einziges Mal in Panik geraten bin. Wer lacht jetzt",
+"rev.12": "Kontostand und Chart stehen ganz oben. Ich starte jede Idee zuerst mit einem kleinen Betrag, meine Regel, seit ich letztes Jahr in einer anderen App Geld verloren habe 🙏 Lektion gelernt",
+"faq.q1": "Ist die Registrierung kostenlos?",
+"faq.a1": "Ja. Die Registrierung ist kostenlos und es ist keine Karte nötig. Zahle USDT auf deine eigene Adresse in der App ein und handle alle Produkte mit einem Konto.",
+"meta.desc": "Handle Hoch / Runter, Spot und Perp, Prognose, AI Copy Trading und Money Game in einer App. Kostenlos registrieren, keine Karte nötig.",
+"mode.real": "Echt"
 };

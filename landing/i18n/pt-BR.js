@@ -355,5 +355,20 @@ window.NTL=window.NTL||{};NTL["pt-BR"]={
 "ft.tggr": "Grupo no Telegram",
 "ft.sup": "Suporte",
 "ft.social": "Redes sociais",
-"aria.ind": "Gráfico Perp do BTCUSDT no app com Suporte / Resistência, Liquidação e Previsão de IA ativados"
+"aria.ind": "Gráfico Perp do BTCUSDT no app com Suporte / Resistência, Liquidação e Previsão de IA ativados",
+"nav.acc": "Conta",
+"hero.trust": "Cadastro grátis · Sem cartão",
+"hero.lead4": "Sobe / Desce, Spot e Perp, Previsão, AI Copy Trading e Money Game. Uma conta, com saldo em USDT.",
+"acc.t3": "Uma conta para",
+"acc.t4": "todos os produtos",
+"acc.sub2": "Cadastre-se com seu e-mail, deposite USDT e comece a operar.",
+"acc.rtag": "Conta de trading",
+"ft.cp": "Abra o app, cadastre-se e experimente os cinco produtos.",
+"ft.warn": "<b>Aviso de risco:</b> operar cripto, Perp (futuros com alavancagem), Sobe / Desce, Previsão e Money Game é de alto risco. Os preços se movem rápido e você pode perder todo o dinheiro investido. Use apenas dinheiro que você pode se dar ao luxo de perder. Resultados passados não garantem resultados futuros.",
+"rev.1": "Duas semanas de operações pequenas antes de colocar mais dinheiro. Meu marido riu de mim por \"brincar\" 🙄 mas o app é tão claro que não entrei em pânico nenhuma vez ao aumentar o valor. Quem está rindo agora",
+"rev.12": "O saldo e o gráfico ficam logo no topo. Começo toda ideia com um valor pequeno, minha regra depois de perder dinheiro em outro app no ano passado 🙏 lição aprendida",
+"faq.q1": "O cadastro é grátis?",
+"faq.a1": "Sim. O cadastro é grátis e não precisa de cartão. Deposite USDT no seu endereço no app e opere todos os produtos com uma única conta.",
+"meta.desc": "Opere Sobe / Desce, Spot e Perp, Previsão, AI Copy Trading e Money Game em um só app. Cadastro grátis, sem cartão.",
+"mode.real": "Real"
 };

@@ -355,5 +355,20 @@ window.NTL=window.NTL||{};NTL["fil"]={
 "ft.tggr": "Telegram group",
 "ft.sup": "Support",
 "ft.social": "Social links",
-"aria.ind": "BTCUSDT Perp chart sa app na may Support / Resistance, Liquidation at AI Forecast na naka-on"
+"aria.ind": "BTCUSDT Perp chart sa app na may Support / Resistance, Liquidation at AI Forecast na naka-on",
+"nav.acc": "Account",
+"hero.trust": "Libreng mag-sign up · Walang card",
+"hero.lead4": "Up / Down, Spot at Perp, Prediction, AI Copy Trading at Money Game. Isang account, pinopondohan ng USDT.",
+"acc.t3": "Isang account para sa",
+"acc.t4": "bawat produkto",
+"acc.sub2": "Mag-sign up gamit ang email mo, mag-deposit ng USDT at simulan ang pag-trade.",
+"acc.rtag": "Trading account",
+"ft.cp": "Buksan ang app, mag-sign up at subukan ang lahat ng limang produkto.",
+"ft.warn": "<b>Babala sa panganib:</b> mataas ang panganib sa pag-trade ng crypto, Perp (futures na may leverage), Up / Down, Prediction at Money Game. Mabilis gumalaw ang mga presyo at maaari mong mawala ang lahat ng perang inilagay mo. Gamitin lang ang perang kaya mong mawala. Hindi garantiya ng susunod na resulta ang mga nakaraang resulta.",
+"rev.1": "Dalawang linggo ng maliliit na trade bago ako naglagay ng mas malaking pera. Tinawanan ako ng asawa ko dahil \"naglalaro\" lang daw ako 🙄 pero napakalinaw ng app kaya kahit minsan hindi ako nag-panic nang lumaki ang halaga. Sino na ang tumatawa ngayon",
+"rev.12": "Nasa pinakataas agad ang balance at chart. Nagsisimula ako sa maliit na halaga sa bawat idea, patakaran ko ito matapos akong malugi sa ibang app noong nakaraang taon 🙏 natuto na ako",
+"faq.q1": "Libre ba ang mag-sign up?",
+"faq.a1": "Oo. Libre ang pag-sign up at hindi kailangan ng card. Mag-deposit ng USDT sa sarili mong address sa app at i-trade ang lahat ng produkto mula sa isang account.",
+"meta.desc": "I-trade ang Up / Down, Spot at Perp, Prediction, AI Copy Trading at Money Game sa isang app. Libreng mag-sign up, walang card.",
+"mode.real": "Real"
 };

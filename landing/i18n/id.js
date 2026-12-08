@@ -355,5 +355,20 @@ window.NTL=window.NTL||{};NTL["id"]={
 "ft.tggr": "Grup Telegram",
 "ft.sup": "Dukungan",
 "ft.social": "Tautan sosial",
-"aria.ind": "Grafik Perp BTCUSDT di aplikasi dengan Support / Resistance, Liquidation, dan AI Forecast aktif"
+"aria.ind": "Grafik Perp BTCUSDT di aplikasi dengan Support / Resistance, Liquidation, dan AI Forecast aktif",
+"nav.acc": "Akun",
+"hero.trust": "Daftar gratis · Tanpa kartu",
+"hero.lead4": "Naik / Turun, Spot dan Perp, Prediksi, AI Copy Trading, dan Money Game. Satu akun, didanai dengan USDT.",
+"acc.t3": "Satu akun untuk",
+"acc.t4": "semua produk",
+"acc.sub2": "Daftar dengan email, deposit USDT, dan mulai trading.",
+"acc.rtag": "Akun trading",
+"ft.cp": "Buka aplikasi, daftar, dan coba kelima produk.",
+"ft.warn": "<b>Peringatan risiko:</b> trading kripto, Perp (futures dengan leverage), Naik / Turun, Prediksi, dan Money Game berisiko tinggi. Harga bergerak cepat dan Anda bisa kehilangan seluruh uang yang ditanamkan. Gunakan hanya uang yang siap Anda relakan. Hasil masa lalu tidak menjamin hasil di masa depan.",
+"rev.1": "Dua minggu trading kecil sebelum menaruh uang lebih banyak. Suami saya menertawakan saya karena \"main-main\" 🙄 tapi aplikasinya sangat jelas sampai saya tidak pernah panik saat menaikkan jumlah. Sekarang siapa yang tertawa",
+"rev.12": "Saldo dan grafik ada di bagian paling atas. Saya selalu mulai dengan jumlah kecil, aturan saya setelah rugi di aplikasi lain tahun lalu 🙏 pelajaran berharga",
+"faq.q1": "Apakah daftar gratis?",
+"faq.a1": "Ya. Daftar gratis dan tanpa kartu. Deposit USDT ke alamat Anda sendiri di aplikasi dan trading semua produk dari satu akun.",
+"meta.desc": "Trading Naik / Turun, Spot dan Perp, Prediksi, AI Copy Trading, dan Money Game dalam satu aplikasi. Daftar gratis, tanpa kartu.",
+"mode.real": "Real"
 };

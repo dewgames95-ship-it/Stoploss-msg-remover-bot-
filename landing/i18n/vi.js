@@ -355,5 +355,20 @@ window.NTL=window.NTL||{};NTL["vi"]={
 "ft.tggr": "Nhóm Telegram",
 "ft.sup": "Hỗ trợ",
 "ft.social": "Liên kết mạng xã hội",
-"aria.ind": "Biểu đồ BTCUSDT Perp trong ứng dụng với Support / Resistance, Liquidation và AI Forecast đã bật"
+"aria.ind": "Biểu đồ BTCUSDT Perp trong ứng dụng với Support / Resistance, Liquidation và AI Forecast đã bật",
+"nav.acc": "Tài khoản",
+"hero.trust": "Đăng ký miễn phí · Không cần thẻ",
+"hero.lead4": "Lên / Xuống, Spot và Perp, Dự đoán, AI Copy Trading và Money Game. Một tài khoản, nạp bằng USDT.",
+"acc.t3": "Một tài khoản cho",
+"acc.t4": "mọi sản phẩm",
+"acc.sub2": "Đăng ký bằng email, nạp USDT và bắt đầu giao dịch.",
+"acc.rtag": "Tài khoản giao dịch",
+"ft.cp": "Mở ứng dụng, đăng ký và trải nghiệm cả năm sản phẩm.",
+"ft.warn": "<b>Cảnh báo rủi ro:</b> giao dịch tiền mã hóa, Perp (hợp đồng tương lai có đòn bẩy), Lên / Xuống, Dự đoán và Money Game có rủi ro cao. Giá biến động nhanh và bạn có thể mất toàn bộ số tiền đã bỏ vào. Chỉ dùng số tiền bạn có thể chấp nhận mất. Kết quả trong quá khứ không đảm bảo kết quả tương lai.",
+"rev.1": "Hai tuần giao dịch nhỏ trước khi bỏ thêm tiền. Chồng tôi cười tôi \"chơi bời\" 🙄 nhưng ứng dụng rõ ràng đến mức tôi chưa một lần hoảng khi tăng số tiền. Giờ ai đang cười đây",
+"rev.12": "Số dư và biểu đồ nằm ngay trên cùng. Ý tưởng nào tôi cũng bắt đầu bằng số tiền nhỏ, quy tắc của tôi sau khi mất tiền ở một ứng dụng khác năm ngoái 🙏 rút ra bài học rồi",
+"faq.q1": "Đăng ký có miễn phí không?",
+"faq.a1": "Có. Đăng ký miễn phí và không cần thẻ. Nạp USDT vào địa chỉ riêng của bạn trong ứng dụng và giao dịch mọi sản phẩm từ một tài khoản.",
+"meta.desc": "Giao dịch Lên / Xuống, Spot và Perp, Dự đoán, AI Copy Trading và Money Game trong một ứng dụng. Đăng ký miễn phí, không cần thẻ.",
+"mode.real": "Thực"
 };
