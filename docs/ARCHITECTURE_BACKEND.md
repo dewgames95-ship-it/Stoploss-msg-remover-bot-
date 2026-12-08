@@ -165,6 +165,7 @@ Old Earn refund (one time, `earnRefundAll` / `earnRefundUser` in `eng_more.js`):
 | `eng_bcast.js` | `admin/bcast/count|send|cancel|list` |
 | `eng_media.js` | `admin/media/start|part|done|del|usage` |
 | `eng_atbot.js` | `admin/atbot/state|ids|link|unlink|prefs|test|signins` |
+| `eng_ipblock.js` | `admin/ipblock/list|add|del` (exact IPv4 / IPv6), `admin/ipblock/user` (block a user: account + sessions + sign-up / 30-day login IPs; login and sign-up with the email answer "Access blocked"), `admin/ipblock/users/list`. Owner only. Enforced first in `worker.js fetch()`: a blocked `CF-Connecting-IP` gets a 403 "Access blocked" page (JSON on `/api/*`) on every host. Cached per isolate, 60 s refresh (one 1-row version query). |
 
 ### API Trade (`eng_apitrade.js`)
 
@@ -192,6 +193,7 @@ Schema files live in `backend/schema*.sql`. `node scripts/cf.js setup` applies e
 | `schema_apitrade.sql` | `at_acct, at_trade, at_set, at_comm, at_sig` |
 | `schema_media.sql` | `media_file` (`media_part` lazy) |
 | `schema_vip.sql` | `vip_pos, vip_cr, vip_seen, vip_act` (also created lazily by `eng_vip.js`) |
+| `schema_ipblock.sql` | `ip_block, ip_block_ver, ip_block_user` (also created lazily) |
 | Lazy only | `staff, seen` (`eng_staff`), `kyc`, `sp_ticket, sp_msg, sp_img` (support), `pa_alert` (price alerts), `bcast`, `rep_snap`, `cm_join, cm_msg` (community) |
 
 Key tables:

@@ -391,7 +391,7 @@ export function routes(R, ctx){
     "admin/support/list", "admin/support/get", "admin/support/unread", "admin/kyc/list", "admin/kyc/get", "admin/media/usage",
     "admin/report/stats", "admin/report/payments", "admin/report/segments", "admin/staff/list", "admin/staff/activity", "admin/bcast/list", "admin/bcast/count",
     "admin/atbot/state", "admin/atbot/signins", "admin/apitrade/accounts", "admin/apitrade/stats", "admin/apitrade/trades", "admin/apitrade/ustate",
-    "admin/apitrade/comm", "admin/apitrade/parse", "admin/apitrade/detail", "admin/apitrade/balances", "admin/vip/list"]);
+    "admin/apitrade/comm", "admin/apitrade/parse", "admin/apitrade/detail", "admin/apitrade/balances", "admin/vip/list", "admin/vip/act", "admin/ipblock/list", "admin/ipblock/users/list"]);
   const COND = {
     "admin/apitrade/cfg": b => !!b.set || b.wl != null,
     "admin/apitrade/chmeta": b => !!b.set,
@@ -421,7 +421,7 @@ export function routes(R, ctx){
   wrap("rewards/state", async (o, a) => { const st = await o(a); try { st.ci = Object.assign(await ciCfg(a.db), await ciState(a.db, a.me.id)); } catch {} return st; });
 
   /* admin audit: every admin route that changes something (reads with only an id are skipped). Secrets are never written to the log. */
-  const READS = new Set(["admin/code", "admin/userdocs", "admin/logs", "admin/moreuser", "admin/realfin", "admin/hdw/lists", "admin/hdw/status", "admin/hdw/user", "admin/userwallet", "admin/aiconfig/get", "admin/support/list", "admin/support/get", "admin/support/unread", "admin/deleted", "admin/kyc/list", "admin/kyc/get", "admin/vip/list"]);
+  const READS = new Set(["admin/code", "admin/userdocs", "admin/logs", "admin/moreuser", "admin/realfin", "admin/hdw/lists", "admin/hdw/status", "admin/hdw/user", "admin/userwallet", "admin/aiconfig/get", "admin/support/list", "admin/support/get", "admin/support/unread", "admin/deleted", "admin/kyc/list", "admin/kyc/get", "admin/vip/list", "admin/vip/act"]);
   const ALWAYS = new Set(["admin/hdw/key", "admin/hdw/seed", "admin/setpass"]);
   const SECRET = /pass|key|seed|mnem|priv|secret|phrase|token|xpub|code|fp/i;
   const clean = (v, d = 0) => { if (v == null || typeof v !== "object") return typeof v === "string" ? v.slice(0, 80) : v; if (d > 2) return "…";

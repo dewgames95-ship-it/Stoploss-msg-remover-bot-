@@ -16,7 +16,7 @@
 import {walletRoutes, scanDeposits, balances, move, moveStmts, atomicMove, notify, feed, WALLETS, WErr, canon} from "./wallet.js";
 import {MODULES} from "./modules.js";
 import {alert as pushAlert} from "./pushn.js";
-import {staffEnsure, loadPerms, parsePerms, isMember, gate as staffGate, seesUsers, recKinds, canRec, canCfg, canField, canEditAccounts, maskPull, maskDeep} from "./eng_staff.js";   /* v8.7 team members */
+import {staffEnsure, loadPerms, parsePerms, isMember, gate as staffGate, seesUsers, recKinds, canRec, canCfg, ownerOnlyCfg, canField, canEditAccounts, maskPull, maskDeep} from "./eng_staff.js";   /* v8.7 team members */
 import {gcfg} from "./eng_more.js";
 import {mediaPart, MediaErr} from "./eng_media.js";
 import ADMIN_CODE from "./admin.gen.js";   /* built by scripts/build.js (npm run build) */
@@ -283,7 +283,9 @@ R["sync/push"] = async ({db, body, me}) => {
   for (const x of (Array.isArray(body.cfg) ? body.cfg : []).slice(0, 20)){
     const k = String(x.k || ""); if (!(adm || stf) || !(CFG_PUBLIC.has(k) || CFG_ADMIN.has(k))) continue;
     const v = x.v == null ? null : String(x.v); if (v && v.length > DOC_MAX) throw new E("Data too large: " + k, 413);
-    if (stf){ const old = await db.prepare("SELECT v FROM gcfg WHERE k = ?").bind(k).first(); if (!(await canCfg(stf, k, old && old.v, v))) continue; }   /* v8.7 team member: only the settings their permissions cover */
+    if (stf){ const old = await db.prepare("SELECT v FROM gcfg WHERE k = ?").bind(k).first();
+      const own = await ownerOnlyCfg(k, old && old.v, v); if (own) throw new E(own, 403);   /* v9.4 VIP plans: owner only */
+      if (!(await canCfg(stf, k, old && old.v, v))) continue; }   /* v8.7 team member: only the settings their permissions cover */
     st.push(db.prepare("INSERT OR REPLACE INTO gcfg (k, v, t) VALUES (?, ?, ?)").bind(k, v, t));
   }
   const recIn = (Array.isArray(body.recs) ? body.recs : []).slice(0, 400);
@@ -502,7 +504,7 @@ for (const m of MODULES) m.routes(R, CTX);
    A failed call frees its lock at once (so fixing an input or adding the Fund Password works straight away). Reads are not locked.
    The money code itself is also atomic (conditional updates in one batch); this guard is the outer layer. */
 const DUP_MS = 1500, DUP_RUN = 60e3;
-const NO_DUP = /^(sync\/|auth\/(me|login|logout|wdstate|wdimg|sessions|activity|sec)$|ai\/chat$|log\/err$|pushn\/|predict\/fill$|racer\/(room|state|history|config)$|community\/(state|list)$|copy\/(leaders|adjust\/preview)$|vip\/plans$|apitrade\/(positions|channels|history|state)$)|\/(get|list|state|lists|status|unread|info|code|logs|userdocs|deleted|moreuser|realfin|userwallet|user|userlog|refstats|img|hot)$/;
+const NO_DUP = /^(sync\/|auth\/(me|login|logout|wdstate|wdimg|sessions|activity|sec)$|ai\/chat$|log\/err$|pushn\/|predict\/fill$|racer\/(room|state|history|config)$|community\/(state|list)$|copy\/(leaders|adjust\/preview)$|vip\/plans$|apitrade\/(positions|channels|history|state)$|trade\/tiers$)|\/(get|list|state|lists|status|unread|info|code|logs|userdocs|deleted|moreuser|realfin|userwallet|user|userlog|refstats|img|hot)$/;
 let RQ_OK = false;
 async function dupLock(db, who, path, raw){
   if (NO_DUP.test(path)) return null;

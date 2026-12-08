@@ -2,6 +2,7 @@
    v7.9 security headers on every response (OWASP: CSP, HSTS, no framing, no MIME sniffing, no referrer leaks, locked browser features). */
 import {handleApi, cleanup, scanDeposits, runCrons, siteInfo} from "./api.js";
 import {mediaGet} from "./eng_media.js";   /* v9.2 */
+import {isBlocked} from "./eng_ipblock.js";   /* v9.5 IP block */
 
 /* scripts: own files only (QR reader and ethers for admin are in js/vendor/), blob: (admin code,
    js/admload.js) and WebAssembly (3D race decoder). No inline scripts and no eval in the app. */
@@ -123,9 +124,21 @@ async function serve(request, env, u, ctx){
   return secure(await env.ASSETS.fetch(request));
 }
 
+/* v9.5 IP block (Admin -> Logs -> Blocked IPs): a blocked IP gets nothing but this, on every host and path. Same security headers, never cached. */
+const BLOCKED_HTML = '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Access blocked</title></head><body><h1>Access blocked</h1></body></html>';
+function blockedRes(request, u){
+  const api = u.pathname === "/api" || u.pathname.startsWith("/api/");
+  const head = request.method === "HEAD";
+  return secure(new Response(head ? null : api ? JSON.stringify({error: "Access blocked"}) : BLOCKED_HTML, {status: 403,
+    headers: {"content-type": api ? "application/json; charset=utf-8" : "text/html; charset=utf-8", "cache-control": "no-store", "x-robots-tag": "noindex"}}));
+}
+
 export default {
   async fetch(request, env, ctx){
     const u = new URL(request.url);
+    /* v9.5 before anything else (redirects, landing, app, admin, api, media, static files): an exact blocked IP is refused.
+       The block list is cached in memory per isolate (refreshed every 60 s). No CF-Connecting-IP header (local dev, tests) = never blocked. */
+    try { if (await isBlocked(env, request.headers.get("cf-connecting-ip"))) return blockedRes(request, u); } catch {}
     let res = env.DOMAIN ? await hostRoute(request, env, u, ctx) : null;
     if (!res) res = await serve(request, env, u, ctx);
     /* v8.9 the Android app file is never cached (browser, edge or service worker): "Download APK" always gives the newest build */

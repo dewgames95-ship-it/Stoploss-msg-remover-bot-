@@ -391,6 +391,7 @@ const IDX = /*IDX*/[{"r":"","p":"Overview","i":[["Deposits vs withdrawals","s"],
 IDX.push({r: "media", p: "Media", i: [["Withdraw video", "s"], ["API Trade: connect image", "s"], ["API Trade: images (max 2)", "s"], ["Copy to all languages", "b"], ["Upload", "b"], ["Replace", "b"], ["Remove", "b"], ["Storage used", "s"], ["Image caption", "f"]]});
 IDX.push({r: "tgbot", p: "Telegram bot", i: [["Admin Telegram IDs", "s"], ["Telegram user IDs (comma separated)", "f"]]});
 IDX.push({r: "logs", p: "Logs", i: [["Recover (deleted account, 30 days)", "b", "Deleted accounts"]]});
+IDX.push({r: "logs", p: "Logs", i: [["Blocked IPs", "s"], ["Block IP (exact IPv4 / IPv6, spam bots)", "b"], ["Unblock IP", "b"], ["Search blocked IPs", "f"]]});   /* v9.5 js/admin14.js */
 /* app-side pages the admin also uses (opened in app view) */
 IDX.push({r: "#/security", p: "Your account security (app)", i: [["Fund Password (6 digits): set or change", "f"], ["Change login password", "f"], ["Backup keys / recovery code", "f"], ["Signed-in devices", "f"], ["Login history", "f"]]});
 const SYN = {

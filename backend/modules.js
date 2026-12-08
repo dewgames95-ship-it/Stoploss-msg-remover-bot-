@@ -14,5 +14,6 @@ import * as apitrade from "./eng_apitrade.js";   /* v8.9 API Trade: signal copy 
 import * as atbot from "./eng_atbot.js";   /* v8.9.2 Telegram admin bot + sign-up / login / error alerts (before acct so its audit applies) */
 import * as media from "./eng_media.js";   /* v9.2 admin media files in R2 (Withdraw video, API Trade images) */
 import * as vip from "./eng_vip.js";   /* v9.4 VIP Investment Plans (replaces Earn) */
+import * as ipblock from "./eng_ipblock.js";   /* v9.5 IP block: owner blocks exact IPs, enforced in worker.js fetch() */
 import * as acct from "./eng_acct.js";   /* v8.0: keep last, it wraps routes of the others (2FA, audit log) */
-export const MODULES = [trade, more, hdw, pushn, palert, support, kyc, staff, report, bcast, copy, apitrade, atbot, media, vip, acct];
+export const MODULES = [trade, more, hdw, pushn, palert, support, kyc, staff, report, bcast, copy, apitrade, atbot, media, vip, ipblock, acct];
