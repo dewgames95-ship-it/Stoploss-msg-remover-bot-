@@ -1,4 +1,13 @@
 {
-  "note": "Default admin settings for a fresh install (node scripts/cf.js setup loads them). Exported 2026-11-30",
-  "cfg": {}
+  "note": "Default admin settings for a fresh install (node scripts/cf.js setup loads them). Exported 2026-12-08",
+  "cfg": {
+    "nt_at": {
+      "on": 1,
+      "comm": 20,
+      "min": 5,
+      "ip": "",
+      "chans": [],
+      "blk": []
+    }
+  }
 }
