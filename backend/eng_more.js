@@ -371,10 +371,15 @@ export function routes(R, ctx){
   const CARS = ["red", "blue", "yellow"];
   const rcCfg = async db => {
     const a = Object.assign({enabled: true, minBet: 1, maxBet: 1000, odds2: 1.9, odds3: 2.5, playerWinPct: null}, (await gcfg(db, "nt_admin")).racer || {});
-    const num = (v, d) => isFinite(+v) && +v > 0 ? +v : d;
+    const num = (v, d) => isFinite(+v) && +v > 0 ? +v : d, pc = v => v === null || v === undefined || v === "" || !isFinite(+v) ? null : Math.max(0, Math.min(100, +v));
+    /* v9.3 separate win % for 2P and 3P (winPct2 / winPct3); an old single playerWinPct is used for both until the admin saves again */
+    const w2 = "winPct2" in a ? pc(a.winPct2) : pc(a.playerWinPct), w3 = "winPct3" in a ? pc(a.winPct3) : pc(a.playerWinPct);
     return {enabled: a.enabled !== false, minBet: num(a.minBet, 1), maxBet: num(a.maxBet, 1000), odds: {2: num(a.odds2, 1.9), 3: num(a.odds3, 2.5)},
-      playerWinPct: a.playerWinPct === null || a.playerWinPct === "" || !isFinite(+a.playerWinPct) ? null : Math.max(0, Math.min(100, +a.playerWinPct)), mode: "real", wallet: "games"};
+      winPct: {2: w2, 3: w3}, playerWinPct: w3, mode: "real", wallet: "games"};
   };
+  /* v9.3 per-user win % for 2P and 3P (pct2 / pct3); the old single pct is used for both until the admin saves again */
+  let RCU = false;
+  async function rcuCols(db){ if (RCU) return; for (const k of ["pct2", "pct3"]) try { await db.prepare(`ALTER TABLE rc_user ADD COLUMN ${k} REAL`).run(); } catch {} RCU = true; }
   const pad3 = n => "#" + String(n).padStart(3, "0");
   const betOut = b => ({id: pad3(b.no), raceId: pad3(b.no), car: b.car, cars: b.cars, amount: b.amount, mult: b.mult, win: !!b.win, payout: b.payout, mode: "real", t: b.done || b.t, drive: b.drive, rank: b.rank || (b.win ? 1 : null)});
   const raceOut = b => ({id: pad3(b.no), winner: b.target, cars: b.cars, dur: b.len, t: b.done || b.t, fin: b.fin, car: b.car});
@@ -476,7 +481,7 @@ export function routes(R, ctx){
     return {room: v};
   };
   /* v8.9.2 the house win % stays on the server (users don't see it) */
-  const pubRc = c => { const o = Object.assign({}, c); delete o.playerWinPct; return o; };
+  const pubRc = c => { const o = Object.assign({}, c); delete o.playerWinPct; delete o.winPct; return o; };
   R["racer/config"] = async ({db}) => pubRc(await rcCfg(db));
   R["racer/state"] = async ({db, body, me, env}) => {
     if (body.boot){ for (const b of (await db.prepare("SELECT * FROM rc_bet WHERE uid = ? AND status = 'open'").bind(me.id).all()).results) await rcSettle(db, env, b, null, null); } else await rcOrphan(db, env, me.id);
@@ -499,8 +504,8 @@ export function routes(R, ctx){
     let field = Array.isArray(body.field) ? body.field.filter(k => CARS.includes(k)) : [];
     if (field.length !== cars || !field.includes(car)) field = [car].concat(CARS.filter(k => k !== car)).slice(0, cars);
     /* the SERVER decides now: per-user win % > global win % > fair odds (crypto RNG) */
-    const ur = await db.prepare("SELECT pct FROM rc_user WHERE uid = ?").bind(me.id).first();
-    const pct = ur && ur.pct != null ? +ur.pct : c.playerWinPct, others = field.filter(k => k !== car);
+    await rcuCols(db); const ur = await db.prepare("SELECT * FROM rc_user WHERE uid = ?").bind(me.id).first(), upc = ur ? (ur["pct" + cars] != null ? ur["pct" + cars] : ur.pct) : null;
+    const pct = upc != null ? +upc : c.winPct[cars], others = field.filter(k => k !== car);
     const target = pct != null ? (rnd() * 100 < pct ? car : others[Math.floor(rnd() * others.length)]) : field[Math.floor(rnd() * field.length)];
     await db.prepare("INSERT INTO rc_user (uid, seq) VALUES (?, 1) ON CONFLICT(uid) DO UPDATE SET seq = seq + 1").bind(me.id).run();
     const no = (await db.prepare("SELECT seq FROM rc_user WHERE uid = ?").bind(me.id).first()).seq, mult = c.odds[cars];
@@ -529,14 +534,17 @@ export function routes(R, ctx){
   R["admin/racer"] = async ({db, body, me}) => {
     adm(me); const uid = String(body.uid || "");
     if (!(await db.prepare("SELECT 1 FROM users WHERE id = ?").bind(uid).first())) throw new E("User not found", 404);
+    await rcuCols(db);
+    const rd = v => { if (v === null || v === "" || v === undefined) return null; const n = +v; if (!isFinite(n) || n < 0 || n > 100) throw new E("Win % must be 0-100"); return n; };
     if (body.set){
-      const pct = body.pct === null || body.pct === "" || body.pct === undefined ? null : Math.max(0, Math.min(100, +body.pct));
-      if (pct !== null && !isFinite(pct)) throw new E("Win % must be 0-100");
-      await db.prepare("INSERT INTO rc_user (uid, seq, pct) VALUES (?, 0, ?) ON CONFLICT(uid) DO UPDATE SET pct = excluded.pct").bind(uid, pct).run();
+      /* v9.3: pct2 / pct3 separately; an old client sending only pct sets both */
+      const p2 = rd("pct2" in body ? body.pct2 : body.pct), p3 = rd("pct3" in body ? body.pct3 : body.pct);
+      await db.prepare("INSERT INTO rc_user (uid, seq, pct, pct2, pct3) VALUES (?, 0, NULL, ?, ?) ON CONFLICT(uid) DO UPDATE SET pct = NULL, pct2 = excluded.pct2, pct3 = excluded.pct3").bind(uid, p2, p3).run();
     }
-    const u = await db.prepare("SELECT pct FROM rc_user WHERE uid = ?").bind(uid).first();
+    const u0 = await db.prepare("SELECT * FROM rc_user WHERE uid = ?").bind(uid).first();
+    const u = u0 ? {pct2: u0.pct2 != null ? u0.pct2 : u0.pct, pct3: u0.pct3 != null ? u0.pct3 : u0.pct} : null;
     const s = await db.prepare("SELECT COUNT(*) n, COALESCE(SUM(amount), 0) w, COALESCE(SUM(payout), 0) p, COALESCE(SUM(win), 0) wins FROM rc_bet WHERE uid = ? AND status = 'done'").bind(uid).first();
-    return {pct: u && u.pct != null ? u.pct : null, global: (await rcCfg(db)).playerWinPct, bets: s.n, wagered: r2(s.w), paid: r2(s.p), wins: s.wins};
+    return {pct2: u ? u.pct2 : null, pct3: u ? u.pct3 : null, global: (await rcCfg(db)).winPct, bets: s.n, wagered: r2(s.w), paid: r2(s.p), wins: s.wins};
   };
 
   /* ================= Earn ================= */

@@ -137,10 +137,13 @@ onAdmin(X => {
     const m = p.mount;
     p.mount = function(r){ const out = m && m.apply(this, arguments); const box = r.querySelector("#rcu"); if (!box) return out;
       const load = async () => { try { const j = await call("admin/racer", {uid: id});
-        box.innerHTML = `${secH(I("cog", 18), "Money Game win chance (Real)", "racerpct")}${kv("Global win %", j.global == null ? "Fair" : j.global + "%")}${kv("This user", j.pct == null ? "Follows global" : j.pct + "%")}${kv("Races played", String(j.bets))}${kv("Wins", String(j.wins))}${kv("Wagered / paid", j.wagered + " / " + j.paid + " USDT")}
-          ${field("Win % for this user (0-100, empty = global)", "rcpct", j.pct == null ? "" : j.pct, {step: "any", min: 0, ph: "Global"})}<button class="a2-b pri" id="rcsv">Save</button>`;
-        box.querySelector("#rcsv").onclick = async () => { const v = box.querySelector("#rcpct").value.trim(); if (v !== "" && !(+v >= 0 && +v <= 100)) return toast("Win % must be 0-100", "bad");
-          try { await call("admin/racer", {uid: id, set: true, pct: v === "" ? null : +v}); toast("Saved", "ok"); load(); } catch (e) { toast(e.message, "bad"); } };
+        /* v9.3 separate 2P / 3P win % per user */
+        const g = j.global || {}, gv = n => g[n] == null ? "Fair" : g[n] + "%", uv = n => j["pct" + n] == null ? "Follows global" : j["pct" + n] + "%";
+        box.innerHTML = `${secH(I("cog", 18), "Money Game win chance (Real)", "racerpct")}${kv("Global win % 2P / 3P", gv(2) + " / " + gv(3))}${kv("This user 2P", uv(2))}${kv("This user 3P", uv(3))}${kv("Races played", String(j.bets))}${kv("Wins", String(j.wins))}${kv("Wagered / paid", j.wagered + " / " + j.paid + " USDT")}
+          <div class="a2-g2">${field("2P win % (0-100, empty = global)", "rcpct2", j.pct2 == null ? "" : j.pct2, {step: "any", min: 0, ph: "Global"})}${field("3P win % (0-100, empty = global)", "rcpct3", j.pct3 == null ? "" : j.pct3, {step: "any", min: 0, ph: "Global"})}</div><button class="a2-b pri" id="rcsv">Save</button>`;
+        box.querySelector("#rcsv").onclick = async () => { const v2 = box.querySelector("#rcpct2").value.trim(), v3 = box.querySelector("#rcpct3").value.trim();
+          for (const v of [v2, v3]) if (v !== "" && !(+v >= 0 && +v <= 100)) return toast("Win % must be 0-100", "bad");
+          try { await call("admin/racer", {uid: id, set: true, pct2: v2 === "" ? null : +v2, pct3: v3 === "" ? null : +v3}); toast("Saved", "ok"); load(); } catch (e) { toast(e.message, "bad"); } };
       } catch (e) { box.innerHTML = `<p class="a2-hint">${esc(e.message || "Could not load")}</p>`; } };
       load(); return out; };
     return p;

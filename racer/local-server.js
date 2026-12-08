@@ -44,12 +44,12 @@
     }
     function config() {
       const a = Object.assign({}, DEF, host.admin() || {});
-      const num = (v, d) => (isFinite(+v) && +v > 0 ? +v : d);
+      const num = (v, d) => (isFinite(+v) && +v > 0 ? +v : d), pc = (v) => (v === null || v === undefined || v === '' || !isFinite(+v)) ? null : Math.max(0, Math.min(100, +v));
       return {
         enabled: a.enabled !== false,
         minBet: num(a.minBet, DEF.minBet), maxBet: num(a.maxBet, DEF.maxBet),
         odds: { 2: num(a.odds2, DEF.odds2), 3: num(a.odds3, DEF.odds3) },
-        playerWinPct: (a.playerWinPct === null || a.playerWinPct === '' || !isFinite(+a.playerWinPct)) ? null : Math.max(0, Math.min(100, +a.playerWinPct)),
+        winPct: { 2: pc('winPct2' in a ? a.winPct2 : a.playerWinPct), 3: pc('winPct3' in a ? a.winPct3 : a.playerWinPct) },   // v9.3 separate 2P / 3P
         mode: host.mode(), wallet: 'games'
       };
     }
@@ -105,7 +105,8 @@
         let target = null;
         if (drive === 'auto') {
           const others = field.filter((k) => k !== car);
-          if (c.playerWinPct != null) target = rnd() * 100 < c.playerWinPct ? car : others[Math.floor(rnd() * others.length)];
+          const wp = c.winPct[cars];
+          if (wp != null) target = rnd() * 100 < wp ? car : others[Math.floor(rnd() * others.length)];
           else target = field[Math.floor(rnd() * field.length)];
         }
         const p = { betId: pad3(no), raceId: pad3(raceNo), no, raceNo, car, cars, field, amount, mult: c.odds[cars], drive, target, mode: host.mode(), len: +q.len || 60, t };

@@ -242,7 +242,7 @@ R["sync/pull"] = async ({db, body, me, env}) => {
   if (!adm && !stf) for (const k of ["nt_adm_ref", "nt_admin"]) if (cfg[k]) try {
     const o = JSON.parse(await unzipCfg(cfg[k].v)); if (!o || typeof o !== "object") continue;
     if (k === "nt_adm_ref" && o.over && typeof o.over === "object") o.over = o.over[me.id] != null ? {[me.id]: o.over[me.id]} : {};
-    if (k === "nt_admin" && o.racer && typeof o.racer === "object") { o.racer = Object.assign({}, o.racer); delete o.racer.playerWinPct; }
+    if (k === "nt_admin" && o.racer && typeof o.racer === "object") { o.racer = Object.assign({}, o.racer); delete o.racer.playerWinPct; delete o.racer.winPct2; delete o.racer.winPct3; }
     cfg[k] = {v: JSON.stringify(o), t: cfg[k].t};
   } catch {}
   const q = adm ? db.prepare("SELECT k, id, uid, v, t FROM recs WHERE t > ?").bind(since)

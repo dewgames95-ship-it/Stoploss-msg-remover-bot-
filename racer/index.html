@@ -12994,7 +12994,7 @@ window.dispatchEvent(new Event('tr-three'));
     showMaintenance(!c.enabled);
     $$('.mode-option-card').forEach(card => {
       const n = card.id === 'cardMode2' ? 2 : 3;
-      $$('.mode-stat-box', card).forEach(bx => { const l = $('.mode-stat-lbl', bx), v = $('.mode-stat-val', bx); if (l && v && /WIN CHANCE/i.test(l.textContent)) v.textContent = (c.playerWinPct != null ? Math.round(c.playerWinPct) : Math.round(100 / n)) + '%'; });
+      $$('.mode-stat-box', card).forEach(bx => { const l = $('.mode-stat-lbl', bx), v = $('.mode-stat-val', bx); if (l && v && /WIN CHANCE/i.test(l.textContent)) v.textContent = (c.winPct && c.winPct[n] != null ? Math.round(c.winPct[n]) : Math.round(100 / n)) + '%'; });
     });
     try { vcRefreshModeOdds(); } catch (e) {}
     try { updateUIValues(); } catch (e) {}

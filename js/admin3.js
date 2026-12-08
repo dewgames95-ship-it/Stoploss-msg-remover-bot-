@@ -350,9 +350,15 @@ async function savedData(box, u){
 }
 
 /* ================= trading section ================= */
-const gameForm = () => { const a = A.adminSettings().racer, W = [10, 20, 30, 40, 50, 60, 70, 80], cur = a.playerWinPct == null ? "" : String(a.playerWinPct);
+/* v9.3 separate player win chance for 2P and 3P (racer.winPct2 / winPct3); an old single playerWinPct fills both until saved */
+const RC_W = [10, 20, 30, 40, 50, 60, 70, 80];
+const rcWin = (a, n) => { const k = "winPct" + n, v = k in a ? a[k] : a.playerWinPct; return v == null || v === "" ? "" : String(v); };
+const rcWinRow = (a, n) => { const cur = rcWin(a, n), pre = RC_W.map(String).includes(cur) || cur === "", odds = +(n === 2 ? a.odds2 : a.odds3) || (n === 2 ? 1.9 : 2.5);
+  return `<div class="a2-lbl">Player win chance, ${n} cars (${n}P)</div>${chips("a3pw" + n, [{v:"", l:"Fair"}, ...RC_W.map(v => ({v:String(v), l:v + "%"})), {v:"custom", l:"Custom"}], pre ? cur : "custom")}<div id="a3pcw${n}" class="${pre ? "hide" : ""}">${field(`Custom win % for ${n}P (0-100)`, "a3pc" + n, pre ? "" : cur, {min:0, step:1})}</div>
+    <p class="a2-hint">Fair = ${(100 / n).toFixed(1)}%. Above ${(100 / odds).toFixed(1)}% the house loses money at ${odds}x odds.</p>`; };
+const gameForm = () => { const a = A.adminSettings().racer;
   return tog("a3re", a.enabled, "Game enabled", "Players can open Money Game") + `<div class="a2-g2">${field("Min bet", "a3mn", a.minBet, {min:0, step:"any"})}${field("Max bet", "a3mx", a.maxBet, {min:1, step:"any"})}${field("Odds, 2 cars (x)", "a3o2", a.odds2, {min:1, step:"any"})}${field("Odds, 3 cars (x)", "a3o3", a.odds3, {min:1, step:"any"})}</div>
-    <div class="a2-lbl">Player win chance</div>${chips("a3pw", [{v:"", l:"Fair"}, ...W.map(v => ({v:String(v), l:v + "%"})), {v:"custom", l:"Custom"}], W.map(String).includes(cur) || cur === "" ? cur : "custom")}<div id="a3pcw" class="${cur !== "" && !W.map(String).includes(cur) ? "" : "hide"}">${field("Custom win % (0-100)", "a3pc", a.playerWinPct ?? "", {min:0, step:1})}</div><button class="a2-b pri" id="a3sg">Save Money Game settings</button>`; };
+    ${rcWinRow(a, 2)}${rcWinRow(a, 3)}<button class="a2-b pri" id="a3sg">Save Money Game settings</button>`; };
 /* v8.7.1 AI Copy Trading: profit share % (server reads nt_admin.copy.share) + live stats from admin/copy/list */
 const copyForm = () => { const c = A.adminSettings().copy || {}, sh = c.share == null || c.share === "" ? 10 : c.share;
   return `<div class="a2-kpis c3" id="a3cs">${kpi("Active copies", "…", "users")}${kpi("Invested (USDT)", "…", "wallet")}${kpi("Profit share earned", "…", "chart")}</div>
@@ -411,11 +417,11 @@ V.trading = tab => {
 function bindSettings(box){
   const q = x => box.querySelector(x), cur = () => A.adminSettings();
   const sb = q("#a3sb"); if (sb) sb.onclick = () => { const mx = parseFloat(q("#a3max").value); if (!(mx >= 1)) return toast("Max bet must be at least 1", "bad"); const pay = {}; ["crypto", "forex", "stocks"].forEach(g => { const v = parseFloat(q("#a3p_" + g).value); pay[g] = v > 0 ? Math.min(200, v) : null; }); A.saveAdmin({...cur(), maxBet:mx, payout:pay}); toast("Up / Down settings saved", "ok"); };
-  const sg = q("#a3sg"); if (sg){ let pw = q("#a3pw .on") ? q("#a3pw .on").dataset.v : ""; bindChips(box, "a3pw", v => { pw = v; q("#a3pcw").classList.toggle("hide", v !== "custom"); });
+  const sg = q("#a3sg"); if (sg){ const pw = {}; [2, 3].forEach(n => { pw[n] = q(`#a3pw${n} .on`) ? q(`#a3pw${n} .on`).dataset.v : ""; bindChips(box, "a3pw" + n, v => { pw[n] = v; q("#a3pcw" + n).classList.toggle("hide", v !== "custom"); }); });
     sg.onclick = () => { const mn = parseFloat(q("#a3mn").value), mx = parseFloat(q("#a3mx").value), o2 = parseFloat(q("#a3o2").value), o3 = parseFloat(q("#a3o3").value);
       if (!(mn >= 0) || !(mx >= 1) || mn > mx) return toast("Check min and max bet", "bad"); if (!(o2 >= 1) || !(o3 >= 1)) return toast("Odds must be at least 1", "bad");
-      let w = null; if (pw === "custom"){ w = parseFloat(q("#a3pc").value); if (!(w >= 0 && w <= 100)) return toast("Win % must be 0-100", "bad"); } else if (pw !== "") w = +pw;
-      A.saveAdmin({...cur(), racer:{enabled:q("#a3re").checked, minBet:mn, maxBet:mx, odds2:o2, odds3:o3, playerWinPct:w}}); toast("Money Game settings saved", "ok"); }; }
+      const w = {}; for (const n of [2, 3]){ w[n] = null; if (pw[n] === "custom"){ w[n] = parseFloat(q("#a3pc" + n).value); if (!(w[n] >= 0 && w[n] <= 100)) return toast(`${n}P win % must be 0-100`, "bad"); } else if (pw[n] !== "") w[n] = +pw[n]; }
+      A.saveAdmin({...cur(), racer:{enabled:q("#a3re").checked, minBet:mn, maxBet:mx, odds2:o2, odds3:o3, winPct2:w[2], winPct3:w[3], playerWinPct:null}}); toast("Money Game settings saved", "ok"); }; }
   const cs = q("#a3cs"); if (cs && window.Cloud && Cloud.call) Cloud.call("admin/copy/list", {}).then(j => { if (!cs.isConnected || !j) return; const f = v => (+v || 0).toLocaleString("en-US", {maximumFractionDigits: 2});
     cs.innerHTML = kpi("Active copies", f(j.active), "users") + kpi("Invested (USDT)", f(j.invested), "wallet") + kpi("Profit share earned", f(j.fees), "chart"); }).catch(() => { if (cs.isConnected) cs.innerHTML = `<p class="a2-hint">Stats need the server (Real).</p>`; });
   const sea = q("#a3sea"); if (sea){ const U_ = window.EarnUI;
