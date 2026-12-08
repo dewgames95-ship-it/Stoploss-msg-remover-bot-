@@ -428,7 +428,7 @@ page("channels", "Signal channels", "c2", () => ({
 
 /* ================= Telegram bot ================= */
 const PREF_LB = {signup: ["New sign-up", "A user registers"], login: ["Login", "A user signs in"], lock: ["Account locked", "Too many wrong passwords"], connect: ["Exchange connected", "A user connects an API account"], errors: ["App errors", "New error in the app"], daily: ["Daily summary", "One message every morning"], trade: ["Copy failures", "A copy trade could not be placed"], key: ["API key problems", "A user or owner key stops working"], comm: ["Profit share", "Profit share due or a user paused"], exec: ["Executor status", "VPS executor down or back"]};
-const CMDS = ["/menu", "/stats", "/signups", "/logins", "/errors", "/trades", "/accounts", "/channels", "/weekly", "/due", "/on", "/off", "/panel"];
+const CMDS = [["/menu", "Admin menu (one message with buttons)"], ["/stats", "Today at a glance"], ["/users", "Users, top balances. /users name@mail.com opens a user card"], ["/signups", "New sign-ups with IP and place"], ["/logins", "Latest logins"], ["/deposits", "Latest deposits and today's total"], ["/withdrawals", "Pending withdrawals (paying is done here in Finance, with the Fund Password)"], ["/wallets", "Money held in user wallets"], ["/trades", "API Trade copies, open and closed, PnL"], ["/accounts", "Your exchange accounts and the users' API status"], ["/channels", "Signal channels, pause or resume"], ["/due", "Profit share due, Waive or Carry"], ["/errors", "App errors"], ["/tickets", "Open support tickets"], ["/report", "Last 7 days"], ["/onoff", "API Trade on / off"], ["/help", "Explains every command"]];
 page("tgbot", "Telegram bot", "c2", () => {
   let stop = null;
   return {
@@ -436,7 +436,7 @@ page("tgbot", "Telegram bot", "c2", () => {
       + card(secH(I("shield", 18), "Admin Telegram IDs"), `<div id="a9id"></div>`)
       + card(secH(I("users", 18), "Link my Telegram"), `<div id="a9l"></div><div id="a9cs"></div>`)
       + card(secH(I("cog", 18), "Alerts"), `<div id="a9p"></div>`)
-      + card(secH(I("help", 18), "How to use"), `<ol class="a9-fine"><li>Create a bot with @BotFather and set the Worker secrets AT_BOT_TOKEN and AT_TG_SECRET, then redeploy.</li><li>Press <b>Connect webhook</b> above.</li><li>Press <b>Open bot</b> under Link my Telegram and send the code.</li><li>Add the bot as <b>ADMIN</b> in each signal channel (Channel info, Administrators, Add admin).</li></ol><p class="a9-h">Bot commands</p><div class="a9-cmd">${CMDS.map(c => `<code>${c}</code>`).join("")}</div>`),
+      + card(secH(I("help", 18), "How to use"), `<ol class="a9-fine"><li>Create a bot with @BotFather and set the Worker secrets AT_BOT_TOKEN and AT_TG_SECRET, then redeploy.</li><li>Press <b>Connect webhook</b> above.</li><li>Press <b>Open bot</b> under Link my Telegram and send the code.</li><li>Add the bot as <b>ADMIN</b> in each signal channel (Channel info, Administrators, Add admin).</li></ol><p class="a9-h">Bot commands</p><ul class="a9-fine">${CMDS.map(c => `<li><code>${c[0]}</code> ${esc(c[1])}</li>`).join("")}</ul><p class="a2-hint">Buttons edit the same message, long lists have ◀️ ▶️ pages, times are India time (IST). The keyboard under the chat box has Stats, Menu and Help. Press <b>Connect webhook</b> again to refresh the command list in Telegram.</p>`),
     mount(r){
       const q = s => r.querySelector(s);
       let S = null, poll = null, pollEnd = 0;

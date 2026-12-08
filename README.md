@@ -171,7 +171,7 @@ Users copy trading signals onto their **own** exchange account (Binance or BingX
   - a follow-up "cancel" or "close" post closes the trade
   - a sync job every 2 minutes checks positions and records the realised PnL when a trade closes
 - **Admin -> API Trade:** ON/OFF, commission %, minimum due, VPS IP, Telegram channels (id + name), a **Connect Telegram** button (sets the webhook), **My Accounts** (the owner's own and testing accounts on one dashboard; only these can withdraw, and only to addresses on the owner allowlist), a users table and a commission table.
-- **Commission:** every 24 hour cycle, the commission % (default 20%) of the cycle's net closed profit goes to pending. A losing cycle gives 0. When pending reaches the minimum (default $5), it is deducted from the user's in-app Funding wallet (never from the exchange). If the wallet is low, the user is notified and gets a 12 hour grace; after that new copies pause until paid (it retries automatically). Every deduction is in the user's history.
+- **Commission:** every 24 hour cycle, the commission % (default 10%) of the cycle's net closed profit goes to pending. A losing cycle gives 0. When pending reaches the minimum (default $5), it is deducted from the user's in-app Funding wallet (never from the exchange). If the wallet is low, the user is notified and gets a 12 hour grace; after that new copies pause until paid (it retries automatically). Every deduction is in the user's history.
 - **Other signal feed:** `POST /api/apitrade/ingest`, signed with `PROXY_SECRET`, for a custom listener.
 
 Setup steps are in [SETUP.md](SETUP.md) ("API Trade (copy trading) setup") and [vps-executor/README.md](vps-executor/README.md).

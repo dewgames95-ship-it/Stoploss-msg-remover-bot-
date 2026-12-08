@@ -13,7 +13,7 @@ NT.def("predict", {
   title: "Prediction markets", dur: 13000,
   html: () => `${strip([[NTT.h("app.updown")], [NTT.h("app.cfd")], [NTT.h("app.prediction"), true], [NTT.h("app.moneygame"), true]], 2)}
 <div class="pr-sub"><span class="on">${NTT.h("pd.markets")}</span><span>${NTT.h("pd.leader")}</span><span>${NTT.h("pd.copy")}</span><span>${NTT.h("pd.portfolio")}</span><span>${NTT.h("pd.profile")}</span></div>
-<div class="pr-bal"><div class="l"><small>${NTT.h("pd.bal")}</small><div class="row"><span class="live">${NTT.h("pd.live")}</span><span class="fee">${NTT.h("m.fee0")}</span></div><b data-bal>$1,000.00</b></div><span class="pr-ib">${ic("bell", 18, 1.8)}</span><span class="pr-demo">${NTT.h("mode.demo")} ${ic("chev", 14, 2.4)}</span><span class="pr-plus">${ic("plus", 18, 2.6)}</span></div>
+<div class="pr-bal"><div class="l"><small>${NTT.h("pd.bal")}</small><div class="row"><span class="live">${NTT.h("pd.live")}</span><span class="fee">${NTT.h("m.fee0")}</span></div><b data-bal>$1,000.00</b></div><span class="pr-ib">${ic("bell", 18, 1.8)}</span><span class="pr-demo">${NTT.h("mode.real")} ${ic("chev", 14, 2.4)}</span><span class="pr-plus">${ic("plus", 18, 2.6)}</span></div>
 <div class="pr-chips"><span class="on">${ic("fire", 14, 1.8)}${NTT.h("pd.hot")}</span><span>${NTT.h("pd.live")}</span><span>${ic("clock", 13, 2)}${NTT.h("pd.ending")}</span><span>${NTT.h("pd.crypto")}</span></div>
 <div class="pr-list">${MK.map(card).join("")}</div>
 ${nav("")}

@@ -1,7 +1,7 @@
 /* v8.9 API Trade — copy signal trades onto the user's OWN exchange account (real), with the commission taken from the user's APP wallet.
    Safety model (never weaken):
      - Regular users connect READ + FUTURES only. The server never asks for, stores a working path to, or uses a withdraw permission on a user's key.
-     - Commission (default 20% of a 24h cycle's net profit, due at $5) is deducted from the user's APP wallet (funding), never their exchange.
+     - Commission (default 10% of a 24h cycle's net profit, due at $5) is deducted from the user's APP wallet (funding), never their exchange.
      - "My Accounts" (owner = 1) are the platform owner's own / testing accounts, connected from Admin. They alone allow withdraw, and only to an
        address on the owner's own allowlist (gcfg nt_at_wl). Owner accounts are never charged commission.
      - Every exchange HTTP call egresses through the VPS executor (env.PROXY_URL + HMAC env.PROXY_SECRET) so the exchange IP whitelist is one fixed IP.
@@ -55,7 +55,7 @@ async function ensure(db){
 async function cfg(db){
   let c = {}; try { const r = await db.prepare("SELECT v FROM gcfg WHERE k = 'nt_at'").first(); if (r && r.v) c = JP(r.v) || {}; } catch {}
   const chans = Array.isArray(c.chans) ? c.chans.map(x => ({id: String(x.id || "").trim(), name: String(x.name || "").slice(0, 40), on: x.on === 0 || x.on === false ? 0 : 1})).filter(x => /^-?\d{5,20}$/.test(x.id)).slice(0, 30) : [];
-  return {on: c.on ? 1 : 0, comm: c.comm != null && +c.comm >= 0 ? +c.comm : 20, min: c.min != null && +c.min >= 0 ? +c.min : 5, ip: String(c.ip || ""), chans, blk: blkList(c.blk, 100)};
+  return {on: c.on ? 1 : 0, comm: c.comm != null && +c.comm >= 0 ? +c.comm : 10, min: c.min != null && +c.min >= 0 ? +c.min : 5, ip: String(c.ip || ""), chans, blk: blkList(c.blk, 100)};
 }
 /* v8.9.2 symbol blacklist: base coins (BTC, PEPE ...) that are never copied. Admin list = everyone, user list = that user only */
 function blkList(v, max){
@@ -393,7 +393,7 @@ export function routes(R, ctx){
     if (!body.check){
       await tg("setWebhook", {url, secret_token: env.AT_TG_SECRET, allowed_updates: ["channel_post", "edited_channel_post", "message", "callback_query", "my_chat_member"], drop_pending_updates: true});
       /* v8.9.2 the bot's command menu (admin chats only answer after linking) + the admin panel address for the "Open panel" button */
-      try { await tg("setMyCommands", {commands: [["menu", "Admin menu"], ["stats", "Today at a glance"], ["signups", "New sign-ups"], ["logins", "Latest logins"], ["errors", "App errors"], ["trades", "Copy trades"], ["accounts", "My exchange accounts"], ["channels", "Signal channels"], ["weekly", "Last 7 days"], ["due", "Profit share due"], ["on", "Turn API Trade on"], ["off", "Turn API Trade off"], ["panel", "Open the admin panel"]].map(([command, description]) => ({command, description}))}); } catch {}
+      try { await tg("setMyCommands", {commands: [["menu", "Admin menu"], ["stats", "Today at a glance"], ["users", "Users, top balances, search"], ["signups", "New sign-ups"], ["logins", "Latest logins"], ["deposits", "Latest deposits"], ["withdrawals", "Pending withdrawals"], ["wallets", "Wallet totals"], ["trades", "API Trade copies"], ["accounts", "Exchange accounts"], ["channels", "Signal channels"], ["due", "Profit share due"], ["errors", "App errors"], ["tickets", "Support tickets"], ["report", "Last 7 days"], ["onoff", "API Trade on / off"], ["help", "All commands"]].map(([command, description]) => ({command, description}))}); } catch {}
       try { const base = host.replace(/^api\./, ""); const r = await db.prepare("SELECT v FROM gcfg WHERE k = 'nt_at_tgadm'").first(); const st = (r && JP(r.v)) || {}; st.panel = `https://admin.${base}/`; st.bot = bot.username; await db.prepare("INSERT OR REPLACE INTO gcfg (k, v, t) VALUES ('nt_at_tgadm', ?, ?)").bind(JSON.stringify(st), now()).run(); } catch {}
     }
     const info = await tg("getWebhookInfo");

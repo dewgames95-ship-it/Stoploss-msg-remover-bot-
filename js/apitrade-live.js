@@ -533,21 +533,25 @@ function histBody(){
 
 /* ---------- Exchange tab ---------- */
 const chip = a => a.paused ? `<span class="al-chip warn">Paused</span>` : a.st === "ok" ? `<span class="al-chip ok"><i class="at-dot" style="margin:0"></i>Connected</span>` : a.st === "bad" ? `<span class="al-chip bad">Needs attention</span>` : `<span class="al-chip">Pending</span>`;
+const permChips = a => { const R = checkRows(a, [], a.bal, ""); const f = k => R.find(r => r.k === k);
+  const c = (r, n) => `<span class="al-pc ${r.st}">${r.st === "ok" ? "✓" : r.st === "bad" ? "✕" : "?"} ${n}</span>`;
+  return `<div class="al-pcs" aria-label="Key checks">${c(f("read"), "Read")}${c(f("futures"), "Futures")}${c(f("ip"), "IP")}${c(f("withdraw"), "Withdraw off")}</div>`; };
 function acctCard(a){
-  const bal = futBal(a);
+  const bal = futBal(a), rows = checkRows(a, [], a.bal, (ST && ST.ip) || ""), bad = failedRow(rows);
   return `<div class="at-card al-acct" data-acct="${esc(a.id)}">
     <div class="al-ah">${exLogo(a.ex, 42)}<div><b>${esc(a.exName || exOf(a.ex).name)}</b><small>${esc(a.label || "")}</small></div>${chip(a)}</div>
+    ${permChips(a)}<div class="al-lc">Last checked ${esc(agoTxt(a.t) || "never")}</div>
     <div class="al-balw"><span>Futures balance</span><div class="al-bal num">${bal != null ? usd(bal) : "--"} <small>USDT</small></div></div>
     <div class="al-kv"><div><span>Open copies</span><b class="num">${(D.pos || []).filter(p => p.acct === a.id && p.copy).length || ((ST && ST.open) || []).filter(t => t && t.acct === a.id).length}</b></div><div><span>Profit share due</span><b class="num">$${usd(a.pending)}</b></div></div>
     ${a.hold ? `<div class="al-pause"><span>New copies are paused: the profit share is unpaid. Add USDT to your Funding wallet. It is settled automatically and copying resumes.</span><button type="button" class="at-btn primary sm" data-dep>Deposit</button></div>`
-      : a.paused || a.st === "bad" ? `<div class="al-pause"><span>${esc(a.reason || (a.paused ? "Copying is paused for this account. Check your key permissions and IP whitelist." : "This key needs attention."))}</span><button type="button" class="at-btn primary sm" data-rc="${esc(a.id)}">Re-check</button></div>` : ""}
+      : a.paused || a.st === "bad" ? `<div class="al-pause"><span>${bad ? "<b>" + esc(bad.l) + " failed.</b> " + esc(bad.fix) : esc(a.reason || (a.paused ? "Copying is paused for this account. Check your key permissions and IP whitelist." : "This key needs attention."))}</span><button type="button" class="at-btn primary sm" data-fix="${esc(a.id)}">Fix</button></div>` : ""}
     <div class="at-fld row"><label>${a.hold ? "Copying paused (profit share unpaid)" : a.paused ? "Copying is paused" : "Copying is on"}</label><button type="button" class="at-sw ${a.paused ? "" : "on"}" role="switch" aria-checked="${!a.paused}" data-pz="${esc(a.id)}" ${a.hold ? "disabled" : ""} aria-label="Pause or resume copying"><i></i></button></div>
     <div class="al-row"><button type="button" class="at-btn ghost sm" data-rc="${esc(a.id)}">Re-check</button><button type="button" class="at-btn ghost sm" data-rm="${esc(a.id)}" style="color:var(--down)">Remove</button></div></div>`;
 }
 function connBody(){
   const s = ST || {}, list = accts();
   const gh = s.graceUntil ? Math.max(0, Math.ceil((s.graceUntil - Date.now()) / 3600e3)) : 0;
-  const comm = `<div class="at-card al-comm"><span>${ic("info", 16)}</span><span>Profit share ${num(s.comm)}%</span><b class="num">$${usd(s.pendingUsd != null ? s.pendingUsd : s.pending != null && typeof s.pending !== "object" ? s.pending : 0)} pending</b></div>`
+  const comm = `<div class="at-card al-comm"><span>${ic("info", 16)}</span><span>Profit share ${num(s.comm)}% of net profit, taken from your Funding wallet</span><b class="num">$${usd(s.pendingUsd != null ? s.pendingUsd : s.pending != null && typeof s.pending !== "object" ? s.pending : 0)} pending</b></div>`
     + (gh && !s.onHold ? `<div class="al-pause" style="margin-top:8px"><span>Your Funding wallet is too low for the profit share. Add USDT within ${gh}h or new copies pause.</span><button type="button" class="at-btn primary sm" data-dep>Deposit</button></div>` : "");
   const NM = window.NTMedia, top = NM && NM.imgsHtml ? (NM.imgsHtml(NM.pick("atImgs")) || "") : "", bot = NM && NM.imgHtml ? (NM.imgHtml(NM.pick("atConn")) || "") : "";
   return `${top ? `<div class="al-media">${top}</div>` : ""}<div class="al-live"><i></i><span>Live: trades run on your own connected exchange account.</span></div>${list.length ? `<div class="al-stack ${list.length > 1 ? "two" : ""}">${list.map(acctCard).join("")}</div>${comm}<div class="al-row" style="margin-top:12px"><button type="button" class="at-btn primary" data-add>Add exchange</button></div>` : connectCard()}
@@ -642,6 +646,7 @@ function screen(tab, arg){
       try { const r = await call("apitrade/pause", {acct: id, on: !a.paused}); a.paused = r && r.paused != null ? !!r.paused : !a.paused; toast(a.paused ? "Copying paused" : "Copying resumed", "ok"); } catch (x){ toast(errMsg(x), "bad"); }
       return refreshView(); }
     const rc = b("[data-rc]"); if (rc){ if (locked()) return; hap(8); const a = accts().find(x => x.id === rc.dataset.rc); return wizard({ex: a && a.ex, acct: rc.dataset.rc, recheck: 1}); }
+    const fx = b("[data-fix]"); if (fx){ if (locked()) return; hap(8); const a = accts().find(x => x.id === fx.dataset.fix); return wizard({ex: a && a.ex, acct: fx.dataset.fix, fix: 1}); }
     const rm = b("[data-rm]"); if (rm){ if (locked()) return; hap(8); const id = rm.dataset.rm;
       if (!(await warnBox("Remove exchange?", "Copying stops for this account. Your funds stay on your exchange.", "Remove"))) return;
       try { await call("apitrade/remove", {acct: id}); hap(10); toast("Exchange removed", "ok"); refreshView(); } catch (x){ toast(errMsg(x), "bad"); } }

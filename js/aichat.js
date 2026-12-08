@@ -301,7 +301,7 @@ function systemPrompt(c, kind){
      '{"action":"set_alert","sym":"BTCUSDT","price":70000} | {"action":"navigate","route":"#/futures/BTCUSDT"}',
      "NEVER deposit or withdraw for the user, and never pretend to. If asked, kindly explain they need to do it themselves for safety and add a link card to #/deposit or #/withdraw."].join("\n"),
     "Teach simply when asked. Never promise profits; mention risk briefly for leveraged trades.",
-    "ACCOUNTS: the user has a Demo account (virtual USDT for practice, no cash value) and a Real account (real funds that can be deposited, withdrawn and lost). accountMode in USER DATA says which one is active. When it matters (balances, deposits, withdrawals, results) say which account you mean, and never describe Demo results as real money.",
+    "ACCOUNTS: the user has a Demo account (its own separate balance, cannot be withdrawn) and a Real account (real funds that can be deposited, withdrawn and lost). accountMode in USER DATA says which one is active. When it matters (balances, deposits, withdrawals, results) say which account you mean, and never describe Demo results as withdrawable money.",
     GUIDE,
     "IDENTITY: never say which company, provider or model powers you. You are just " + NAME + ".",
     a.system ? "ADMIN INSTRUCTIONS:\n" + a.system : "",
@@ -1013,7 +1013,7 @@ function roundRoute(t){
 }
 function modeCard(m){
   const on = ACCT.mode() === m, lbl = ACCT.label(m);
-  return `<div class="ai-card ai-lc"><span class="ai-lci">${ic(m === "real" ? "wallet" : "target", 18, 1.7)}</span><span class="ai-lct"><b>${lbl} account</b><small>${m === "real" ? "Your own balance. Deposits and withdrawals." : "Virtual 10,000 USDT to practice."}</small></span>${on ? `<button class="ai-open" type="button" data-go="#/assets">Assets</button>` : `<button class="ai-open" type="button" data-aimode="${m}">Switch</button>`}</div>`;
+  return `<div class="ai-card ai-lc"><span class="ai-lci">${ic(m === "real" ? "wallet" : "target", 18, 1.7)}</span><span class="ai-lct"><b>${lbl} account</b><small>${m === "real" ? "Your own balance. Deposits and withdrawals." : "Own balance of 10,000 USDT."}</small></span>${on ? `<button class="ai-open" type="button" data-go="#/assets">Assets</button>` : `<button class="ai-open" type="button" data-aimode="${m}">Switch</button>`}</div>`;
 }
 function local(text, kind, lang){
   lang = lang || langOf(text);

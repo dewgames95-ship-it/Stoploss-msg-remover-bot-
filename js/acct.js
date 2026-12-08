@@ -1,5 +1,5 @@
 /* v6.8 Account mode (Demo / Real) + backend adapter.
-   ── Demo: virtual balance (10,000 USDT), store key novatrade_v1.
+   ── Demo: separate balance (10,000 USDT), store key novatrade_v1.
    ── Real: separate store (novatrade_real_v1, starts at 0). Today it is still kept on this device;
       when the server is ready set CONFIG.API_URL and every API.call() in real mode goes to the backend.
    Feature modules (Money Racer, Prediction, ...) must:
@@ -22,7 +22,7 @@ const ACCT = {
     if (m === MODE) return;
     if (ask && !(await U.confirmBox(m === "real" ? "Switch to Real account?" : "Switch to Demo account?",
       m === "real" ? "Real account has its own balance, positions and history (starts at 0 USDT, fund it with Deposit). Your demo account stays as it is."
-                   : "Demo account uses virtual funds (10,000 USDT) to practice. Your real account stays as it is.", "Switch"))) return;
+                   : "Demo account has its own balance (10,000 USDT). Your real account stays as it is.", "Switch"))) return;
     try {
       store.saveNow();
       const target = m === "real" ? "novatrade_real_v1" : "novatrade_v1";
@@ -59,10 +59,10 @@ const ACCT = {
       U.buzz && U.buzz(12); toast(`Added ${amt.toLocaleString("en-IN")} USDT to Demo Spot`, "ok"); inp.value = ""; sync(); U.closeLayer && U.closeLayer();
     };
   },
-  refillSheet(){ U.sheet("Refill demo balance", `<p class="ac-rp">Demo money only. Choose how much to add to your Demo Spot wallet.</p>${ACCT.refillHtml().replace('<div class="ac-rh">Refill demo balance</div>', "")}`, el => ACCT.refillBind(el)); },
+  refillSheet(){ U.sheet("Refill demo balance", `<p class="ac-rp">Choose how much to add to your Demo Spot wallet.</p>${ACCT.refillHtml().replace('<div class="ac-rh">Refill demo balance</div>', "")}`, el => ACCT.refillBind(el)); },
   sheet(){
     const row = (m, t, d) => `<button class="ac-opt ${m === MODE ? "on" : ""}" data-m="${m}"><span class="ac-ico ${m}">${ic(m === "real" ? "wallet" : "target", 20)}</span><span class="ac-tx"><b>${t}</b><small>${d}</small></span><span class="ac-rd"></span></button>`;
-    U.sheet("Account", `<div class="ac-list">${row("demo", "Demo account", "Virtual 10,000 USDT. Practice with live prices, no risk.")}${row("real", "Real account", "Your own balance. Deposits and withdrawals, synced with the server when it is connected.")}</div>${MODE === "real" ? "" : ACCT.refillHtml()}`, el => {
+    U.sheet("Account", `<div class="ac-list">${row("demo", "Demo account", "Own balance of 10,000 USDT with live prices.")}${row("real", "Real account", "Your own balance. Deposits and withdrawals, synced with the server when it is connected.")}</div>${MODE === "real" ? "" : ACCT.refillHtml()}`, el => {
       ACCT.refillBind(el);
       el.querySelectorAll("[data-m]").forEach(b => b.onclick = () => { U.closeLayer(); ACCT.setMode(b.dataset.m); });
     });
@@ -160,7 +160,7 @@ function wireRefillRoute(){
   const g = function(...a){
     if (ACCT.isReal()) return dep.apply(this, a);
     if (isGuestNow()) return {html: "", title: "Sign up", mount(){ try { sessionStorage.setItem("nt_ret", "#/home"); } catch {} location.hash = "#/register"; }};
-    const html = `<div class="px-page"><header class="px-hd"><button class="icon-btn" data-back aria-label="Back">${ic("back", 20)}</button><h1>Refill demo balance</h1><span style="width:40px"></span></header><p class="ac-rp" style="padding:8px 0">Demo money only. Choose how much to add to your Demo Spot wallet.</p>${ACCT.refillHtml().replace('<div class="ac-rh">Refill demo balance</div>', "")}</div>`;
+    const html = `<div class="px-page"><header class="px-hd"><button class="icon-btn" data-back aria-label="Back">${ic("back", 20)}</button><h1>Refill demo balance</h1><span style="width:40px"></span></header><p class="ac-rp" style="padding:8px 0">Choose how much to add to your Demo Spot wallet.</p>${ACCT.refillHtml().replace('<div class="ac-rh">Refill demo balance</div>', "")}</div>`;
     return {html, title: "Refill demo balance", mount(r){ ACCT.refillBind(r); }};
   };
   Object.keys(dep).forEach(k => g[k] = dep[k]); g.__refill = true; Pages.deposit = g;

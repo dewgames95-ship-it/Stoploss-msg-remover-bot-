@@ -8,14 +8,14 @@ const {esc, ic} = U;
 const SAMPLE_NOTE = true;
 const STATS = {traders: 1284500, volume: 2470000000, rating: 4.8, reviews: 2318};
 const REVIEWS = [
-  ["Arjun M.", "India", 5, "The Demo account helped me learn futures without risking real money. Charts are smooth and fast."],
+  ["Arjun M.", "India", 5, "Started small and learned futures step by step. Charts are smooth and fast."],
   ["Sofia R.", "Brazil", 5, "Money Game is fun. Manual Drive against other players is my favourite part."],
   ["Daniel K.", "United Kingdom", 4, "Gold CFD spreads are tight and the lot buttons make orders quick. I would like more indices."],
   ["Mei L.", "Singapore", 5, "AI Copy is simple: pick an AI trader, set the amount, done. I like the live profit and loss."],
   ["Ahmed S.", "UAE", 5, "The AI assistant answered my questions in Arabic. Very helpful for a beginner."],
   ["Rahul P.", "India", 5, "Prediction markets are a fresh idea. Yes and No prices make it easy to understand."],
   ["Lucas B.", "Germany", 4, "Clean app, fast charts and a Fund Password on every withdrawal. It feels professional."],
-  ["Ana G.", "Mexico", 5, "Up / Down with 30 second trades is perfect for quick practice sessions."]
+  ["Ana G.", "Mexico", 5, "Up / Down with 30 second trades is perfect for quick sessions."]
 ];
 /* language list comes from js/i18n.js (20 languages). Picking one sets the APP language; this page itself stays English for now. */
 const LANGS = (window.I18N && I18N.LANGS) || window.LP_LANGS || [["en", "us", "English", "English"]];
@@ -63,8 +63,8 @@ const SHOW = [
   ["racer", "Money Game", "car", "Race, bet and win in seconds", "Bet on a car or take the wheel in Manual Drive and race other real players live.", [["2.5x", "Top payout"], ["Live", "Real players"], ["Server", "Decides every result"]], "Start a race"],
   ["cfd", "CFD", "candle", "Forex, gold and indices", "Trade the world's biggest markets with tight spreads, leverage up to 1:1000 and stop-loss right on the chart.", [["1:1000", "Max leverage"], ["0.01", "Smallest lot"], ["TP / SL", "On the chart"]], "Open the CFD desk"],
   ["earn", "Earn", "earn", "Put idle coins to work", "Flexible and locked savings that pay rewards every day, right inside your account.", [["Daily", "Rewards paid"], ["Flexible", "Or locked terms"], ["Any time", "Redeem flexible"]], "See savings plans"]];
-const FAQ = [["Is it free to start?", "Yes. Every account comes with a Demo account holding 10,000 USDT for practice. No card is needed."],
-  ["What is the difference between Demo and Real?", "Demo uses virtual money. Real uses the USDT you deposit. You can switch between them at any time."],
+const FAQ = [["Is it free to start?", "Yes. Signing up is free and no card is needed."],
+  ["How do I fund my account?", "Deposit USDT to your own address in the app. Trades and balances are settled on our server."],
   ["How do I deposit?", "Open Assets, tap Deposit and send USDT to your own deposit address. The supported networks are listed there."],
   ["How do withdrawals work?", "Request a withdrawal in Assets and our team processes it. A 24 hour pause applies after any security change."],
   ["How does Money Game work?", "Pick a car and place a bet. If your car wins, you receive the payout. In Manual Drive you race other players."],
@@ -108,14 +108,14 @@ function html(){
     <div class="lp-dh"><span class="lp-brand">${logo(26)}<b>${esc(app())}</b></span><button type="button" class="lp-ib" data-dclose aria-label="Close menu">${ic("close", 18)}</button></div>
     <div class="lp-dn">${NAV.map(([id, n, i, d]) => `<button type="button" class="lp-dl" data-to="${id}"><span class="lp-di">${ic(i, 19)}</span><span class="lp-dt"><b>${esc(n)}</b><small>${esc(d)}</small></span>${ic("chev", 16)}</button>`).join("")}</div>
     <div class="lp-dc">${btn("pri lg", 'href="#/register"', "Create free account")}${btn("glass lg", 'href="#/login"', "Log in")}
-      <button type="button" class="lp-demo" data-go="home"><span class="lp-di">${ic("play", 18)}</span><span class="lp-dt"><b>Try Demo first</b><small>10,000 USDT practice funds, no sign-up</small></span>${ic("chev", 16)}</button></div>
+      <button type="button" class="lp-demo" data-go="home"><span class="lp-di">${ic("play", 18)}</span><span class="lp-dt"><b>Explore the app</b><small>Look around, no sign-up</small></span>${ic("chev", 16)}</button></div>
     <p class="lp-dfoot">${ic("shield", 14)}Server-verified trades and 2FA security</p></aside></div>
 
   <section class="lp-hero"><div class="lp-hc">
       <h1 class="lp-up" style="--d:0">Trade crypto, forex and gold in one app</h1>
-      <p class="lp-sub lp-up" style="--d:1">Live prices, pro charts and orders in one tap. Practise risk-free with 10,000 USDT in Demo, then switch to Real when you feel ready.</p>
+      <p class="lp-sub lp-up" style="--d:1">Live prices, pro charts and orders in one tap. Deposit USDT and trade from one account.</p>
       <div class="lp-cta lp-up" style="--d:2">${btn("pri lg", 'href="#/register"', "Sign up")}${btn("glass lg", 'href="#/login"', "Log in")}</div>
-      <button type="button" class="lp-link lp-up" style="--d:3" data-go="home">Try Demo without an account${ic("chev", 15)}</button>
+      <button type="button" class="lp-link lp-up" style="--d:3" data-go="home">Explore without an account${ic("chev", 15)}</button>
       <ul class="lp-trust lp-up" style="--d:4"><li>${ic("shield", 16)}Server-verified trades</li><li>${ic("lock", 16)}2FA on login and withdrawals</li><li>${ic("chat", 16)}24/7 AI support</li></ul>
     </div>
     <div class="lp-hv lp-up" style="--d:2"><div class="lp-cl">${shot("trade", "Up / Down screen", "s l")}${shot("racer", "Money Game screen", "s r")}${shot("home", app() + " home screen", "c")}</div>
@@ -128,12 +128,12 @@ function html(){
   <section class="lp-sec lp-stats" aria-label="Key figures"><div class="lp-sg">
     ${[["traders", STATS.traders, "Registered traders"], ["vol", STATS.volume, "24h trading volume"], ["mk", 0, "Markets"], ["lev", 125, "Max leverage on Perp"]].map(([k, v, l], i) => `<div class="lp-stat lp-in" style="--d:${i}"><b class="num" data-cnt="${k}" data-v="${v}">0</b><span>${esc(l)}</span></div>`).join("")}</div>${note("Sample figures. Replace them with your real numbers before launch.")}</section>
 
-  <section class="lp-sec" id="lp-markets">${head("Live markets", "Real prices from global markets, updated every second. Tap any market to trade it in Demo.")}
+  <section class="lp-sec" id="lp-markets">${head("Live markets", "Real prices from global markets, updated every second. Tap any market to trade it.")}
     <div class="lp-board lp-in"><div class="lp-tabs" role="tablist" aria-label="Market type">${[["crypto", "Crypto"], ["forex", "Forex"], ["more", "Metals and indices"]].map(([k, n], i) => `<button type="button" role="tab" aria-selected="${i ? "false" : "true"}" data-tab="${k}">${esc(n)}</button>`).join("")}</div>
       <div class="lp-tbl" role="table" aria-label="Live prices"><div class="lp-row lp-rh" role="row"><span role="columnheader">Market</span><span role="columnheader">Last price</span><span role="columnheader">24h change</span><span role="columnheader"><span class="lp-vh">Action</span></span></div><div data-rows>${boardRows("crypto")}</div></div>
       <button type="button" class="lp-link" data-go="markets">See all markets${ic("chev", 15)}</button></div></section>
 
-  <section class="lp-sec" id="lp-products">${head("Twelve ways to trade, one account", "Every product works in Demo, so you can learn each one before you put real money in.")}
+  <section class="lp-sec" id="lp-products">${head("Twelve ways to trade, one account", "Every product runs from the same account and the same balance.")}
     <div class="lp-go">${GO.map(([r, n, i], k) => `<button type="button" class="lp-gb lp-in" style="--d:${k % 6}" data-go="${r}"><span class="lp-gi">${ic(i, 21)}</span><b>${esc(n)}</b><small>${esc(GOD[r] || "")}</small><span class="lp-ga">${ic("chev", 15)}</span></button>`).join("")}</div></section>
 
   <section class="lp-sec lp-show" id="lp-tour"><div class="lp-head"><span class="lp-eye">Inside the app</span><h2>See it before you sign up</h2><p>Real screens from the app. Pick a product, or let the tour play.</p></div>
@@ -162,8 +162,8 @@ function html(){
         <div class="lp-days" aria-hidden="true">${[1, 2, 3, 4, 5, 6, 7].map(d => `<span class="${d < 5 ? "ok" : d === 5 ? "now" : ""}">${d < 5 ? ic("check", 12) : ""}<small>D${d}</small></span>`).join("")}</div></article>
       <article class="lp-bc lp-in" style="--d:1"><div class="lp-bt"><span class="lp-bi">${ic("users", 17)}</span><h3>Invite and earn</h3><p>Commission when friends trade.</p></div>
         <div class="lp-avs" aria-hidden="true">${["A", "R", "M", "S"].map((c, k) => `<span style="--k:${k}">${c}</span>`).join("")}<em>+ commission</em></div></article>
-      <article class="lp-bc w2 lp-in" style="--d:2"><div class="lp-bt"><span class="lp-bi">${ic("swap", 17)}</span><h3>Demo and Real, one tap apart</h3><p>Learn with 10,000 USDT of practice money, then switch to Real when you are ready.</p></div>
-        <div class="lp-dr" aria-hidden="true"><div class="on"><small>Demo</small><b class="num">10,000.00</b><span>USDT</span></div><div><small>Real</small><b class="num">Your funds</b><span>USDT</span></div></div></article>
+      <article class="lp-bc w2 lp-in" style="--d:2"><div class="lp-bt"><span class="lp-bi">${ic("swap", 17)}</span><h3>One account, every product</h3><p>Deposit USDT once and use it across every product.</p></div>
+        <div class="lp-dr" aria-hidden="true"><div class="on"><small>Balance</small><b class="num">Your funds</b><span>USDT</span></div></div></article>
     </div></section>
 
   <section class="lp-sec" id="lp-reviews">${head("What traders say")}
@@ -175,14 +175,14 @@ function html(){
   <section class="lp-sec lp-faqw" id="lp-faq"><div>${head("Questions and answers")}<p class="lp-help">Still need help?${has(L.email) ? ` Write to <a href="mailto:${esc(L.email)}">${esc(L.email)}</a>` : ""}</p></div>
     <div class="lp-faq">${FAQ.map(([q, a]) => `<details class="lp-q"><summary><b>${esc(q)}</b><span class="lp-pm" aria-hidden="true"></span></summary><p>${esc(a)}</p></details>`).join("")}</div></section>
 
-  <section class="lp-sec lp-about" id="lp-about">${head("About " + app(), app() + " is a multi-market trading platform for crypto, forex, gold and indices. Practise in Demo, trade in Real, and get help from the AI assistant in your language.")}
+  <section class="lp-sec lp-about" id="lp-about">${head("About " + app(), app() + " is a multi-market trading platform for crypto, forex, gold and indices. Trade from one account and get help from the AI assistant in your language.")}
     ${co.length ? `<dl class="lp-co">${co.map(([k, v, raw]) => `<div><dt>${esc(k)}</dt><dd>${raw ? v : esc(v)}</dd></div>`).join("")}</dl>` : ""}</section>
 
-  <section class="lp-sec"><div class="lp-end lp-in"><div><h2>Start trading in under a minute</h2><p>Free account, no card needed. Or try Demo first and decide later.</p></div>
-    <div class="lp-cta">${btn("pri lg", 'href="#/register"', "Sign up")}${btn("glass lg", 'data-go="home"', "Try Demo")}${window.IS_APP ? "" : btn("ghost lg", 'href="apk/novatrade.apk" download', "Android app", "deposit")}</div></div></section>
+  <section class="lp-sec"><div class="lp-end lp-in"><div><h2>Start trading in under a minute</h2><p>Free account, no card needed. Or look around first and decide later.</p></div>
+    <div class="lp-cta">${btn("pri lg", 'href="#/register"', "Sign up")}${btn("glass lg", 'data-go="home"', "Explore the app")}${window.IS_APP ? "" : btn("ghost lg", 'href="apk/novatrade.apk" download', "Android app", "deposit")}</div></div></section>
 
   <footer class="lp-foot"><div class="lp-fg">
-    <div class="lp-fb"><button type="button" class="lp-brand" data-top aria-label="Back to top">${logo(26)}<b>${esc(app())}</b></button><p>Crypto, forex, gold and indices in one app. Practise in Demo, trade in Real.</p>${window.IS_APP ? "" : `<a class="lp-get" href="apk/novatrade.apk" download>${ic("phone", 20)}<span><small>Get it for</small><b>Android</b></span></a>`}</div>
+    <div class="lp-fb"><button type="button" class="lp-brand" data-top aria-label="Back to top">${logo(26)}<b>${esc(app())}</b></button><p>Crypto, forex, gold and indices in one app. Trade from one account.</p>${window.IS_APP ? "" : `<a class="lp-get" href="apk/novatrade.apk" download>${ic("phone", 20)}<span><small>Get it for</small><b>Android</b></span></a>`}</div>
     <nav aria-label="Products"><b>Products</b>${GO.slice(0, 6).map(([r, n]) => `<button type="button" data-go="${r}">${esc(n)}</button>`).join("")}</nav>
     <nav aria-label="Company"><b>Company</b>${NAV.slice(1).map(([id, n]) => `<button type="button" data-to="${id}">${esc(n)}</button>`).join("")}</nav>
     <nav aria-label="Legal"><b>Legal</b><a href="#/terms">Terms of Use</a><a href="#/privacy">Privacy Notice</a><a href="#/risk">Risk Disclosure</a></nav>
@@ -193,7 +193,7 @@ function html(){
 
 Pages.welcome = () => ({title: "Trade crypto, forex and gold", html: html(), mount(r){
   document.body.classList.add("lp-mode", "no-nav"); document.documentElement.dir = "ltr";
-  const md = document.querySelector('meta[name="description"]'); if (md) md.content = "Trade crypto, forex, gold and indices in one app. Live prices, pro charts, AI Copy Trading and a free 10,000 USDT Demo account.";
+  const md = document.querySelector('meta[name="description"]'); if (md) md.content = "Trade crypto, forex, gold and indices in one app. Live prices, pro charts, AI Copy Trading and one account for every product.";
   const q = s => r.querySelector(s), all = s => r.querySelectorAll(s), off = [];
   const lp = q(".lp"); requestAnimationFrame(() => lp && lp.classList.add("go"));
   const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;

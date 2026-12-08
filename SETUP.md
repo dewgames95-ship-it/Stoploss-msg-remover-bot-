@@ -118,7 +118,7 @@ Every exchange call goes through a small VPS (one fixed IP that users whitelist)
    - Linked chats get alerts: new sign-up (IP, country flag, city, device, "same IP as N other accounts"), login, login locked,
      API connected, app errors, daily report. Each alert can be switched off; add "watch-list countries" to get a red flag.
    - Bot commands: `/menu /stats /signups /logins /errors /trades /accounts /channels /due /on /off /panel`.
-4. **Admin -> API Trade.** Set the VPS IP, commission % (default 20 % of 24 h net profit) and the minimum due ($5). Turn API Trade **ON**.
+4. **Admin -> API Trade.** Set the VPS IP, commission % (default 10 % of 24 h net profit) and the minimum due ($5). Turn API Trade **ON**.
    - OFF = users stop copying; your own accounts (My Accounts) keep copying.
 5. **My Accounts** (your own exchange accounts, never charged): connect, ON/OFF per account, Details (equity, assets, positions,
    exchange trades, copies), Recheck, Transfer (spot / futures / funding), Withdraw (only to your allowlist; Binance + HTX

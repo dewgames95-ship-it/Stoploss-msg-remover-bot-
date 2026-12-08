@@ -3,7 +3,7 @@
   "cfg": {
     "nt_at": {
       "on": 1,
-      "comm": 20,
+      "comm": 10,
       "min": 5,
       "ip": "",
       "chans": [],
