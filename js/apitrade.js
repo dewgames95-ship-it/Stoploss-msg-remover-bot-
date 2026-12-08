@@ -66,16 +66,16 @@ function signalsOf(c, n = 14, t = now()){
 
 /* ---------- exchange connection (this device only) ---------- */
 const EXS = [
-  {id:"binance", name:"Binance", site:"binance.com", pass:false},
-  {id:"bybit",   name:"Bybit",   site:"bybit.com",   pass:false, file:"bybit.svg"},
-  {id:"okx",     name:"OKX",     site:"okx.com",     pass:true},
-  {id:"bitget",  name:"Bitget",  site:"bitget.com",  pass:true},
-  {id:"kucoin",  name:"KuCoin",  site:"kucoin.com",  pass:true},
-  {id:"bingx",   name:"BingX",   site:"bingx.com",   pass:false, file:"bingx.svg"},
-  {id:"gate",    name:"Gate",    site:"gate.io",     pass:false, file:"gate.svg"},
-  {id:"mexc",    name:"MEXC",    site:"mexc.com",    pass:false, file:"mexc.svg"},
-  {id:"htx",     name:"HTX",     site:"htx.com",     pass:false, file:"htx.svg"},
-  {id:"hyperliquid", name:"Hyperliquid", site:"hyperliquid.xyz", pass:false, file:"hyperliquid.svg"},
+  {id:"binance", name:"Binance", pass:false},
+  {id:"bingx",   name:"BingX",   pass:false},
+  {id:"bybit",   name:"Bybit",   pass:false},
+  {id:"okx",     name:"OKX",     pass:true},
+  {id:"bitget",  name:"Bitget",  pass:true},
+  {id:"gate",    name:"Gate",    pass:false},
+  {id:"kucoin",  name:"KuCoin",  pass:true},
+  {id:"kraken",  name:"Kraken",  pass:false},
+  {id:"htx",     name:"HTX",     pass:false},
+  {id:"phemex",  name:"Phemex",  pass:false},
 ];
 const EXB = Object.fromEntries(EXS.map(x => [x.id, x]));
 const conn = () => { try { const c = JSON.parse(localStorage.getItem(CK) || "null"); return c && c.ex && c.key && c.secret ? c : null; } catch { return null; } };
@@ -83,7 +83,7 @@ const connSave = c => { try { localStorage.setItem(CK, JSON.stringify(c)); retur
 const connDrop = () => { try { localStorage.removeItem(CK); } catch {} };
 const maskKey = k => k.length <= 8 ? "••••••••" : k.slice(0, 4) + "••••••••" + k.slice(-4);
 const STATUS = "Connected · Live connection coming soon — trades run on your NovaTrade Futures wallet for now";
-const exLogo = (ex, size = 36) => `<span class="at-lg" style="width:${size}px;height:${size}px;font-size:${Math.round(size * .44)}px;border-radius:${ex.file || ex.id === "bitget" || ex.id === "okx" || ex.id === "kucoin" ? "24%" : "50%"}"><b>${esc(ex.name[0])}</b><img src="assets/logos/${ex.file || ex.site + ".png"}" alt="" loading="lazy" decoding="async" data-oe="rm"></span>`;
+const exLogo = (ex, size = 36) => `<span class="at-lg" style="width:${size}px;height:${size}px;font-size:${Math.round(size * .44)}px;border-radius:24%"><b>${esc(ex.name[0])}</b><img src="assets/logos/ex/${ex.id}.png" alt="" loading="lazy" decoding="async" data-oe="rm"></span>`;
 
 /* ---------- formatting ---------- */
 const usd = (v, d = 2) => (v < 0 ? "-" : "") + fmt(Math.abs(v || 0), d);

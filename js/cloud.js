@@ -46,6 +46,7 @@ if (ON){
   }
 }
 function wipeLocal(){
+  try { LS.removeItem("nt_apitrade"); } catch {}   /* v8.9.2 device-only API Trade data goes on logout too */
   const ks = []; for (let i = 0; i < LS.length; i++){ const k = LS.key(i); if (k && synced(k)) ks.push(k); }
   ks.forEach(k => set(k, null)); set(META, null);
 }

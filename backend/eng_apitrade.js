@@ -46,13 +46,14 @@ async function ensure(db){
     db.prepare("CREATE TABLE IF NOT EXISTS at_comm (id INTEGER PRIMARY KEY AUTOINCREMENT, uid TEXT NOT NULL, acct TEXT NOT NULL, cycle INTEGER NOT NULL, net INTEGER NOT NULL DEFAULT 0, share INTEGER NOT NULL DEFAULT 0, taken INTEGER NOT NULL DEFAULT 0, status TEXT NOT NULL DEFAULT 'pending', txid TEXT DEFAULT '', t INTEGER NOT NULL, UNIQUE (acct, cycle))"),
     db.prepare("CREATE INDEX IF NOT EXISTS at_comm_uid ON at_comm(uid, t)"),
     db.prepare("CREATE TABLE IF NOT EXISTS at_sig (id INTEGER PRIMARY KEY AUTOINCREMENT, ch TEXT NOT NULL, msgid INTEGER NOT NULL, kind TEXT NOT NULL, sym TEXT DEFAULT '', side TEXT DEFAULT '', v TEXT NOT NULL DEFAULT '{}', t INTEGER NOT NULL, UNIQUE (ch, msgid))")]);
+  try { await db.prepare("ALTER TABLE at_acct ADD COLUMN chk INTEGER NOT NULL DEFAULT 0").run(); } catch {}   /* v8.9.2 last key health check */
   READY = true;
 }
 
 /* ---------- config (gcfg nt_at) ---------- */
 async function cfg(db){
   let c = {}; try { const r = await db.prepare("SELECT v FROM gcfg WHERE k = 'nt_at'").first(); if (r && r.v) c = JP(r.v) || {}; } catch {}
-  const chans = Array.isArray(c.chans) ? c.chans.map(x => ({id: String(x.id || "").trim(), name: String(x.name || "").slice(0, 40)})).filter(x => /^-?\d{5,20}$/.test(x.id)).slice(0, 30) : [];
+  const chans = Array.isArray(c.chans) ? c.chans.map(x => ({id: String(x.id || "").trim(), name: String(x.name || "").slice(0, 40), on: x.on === 0 || x.on === false ? 0 : 1})).filter(x => /^-?\d{5,20}$/.test(x.id)).slice(0, 30) : [];
   return {on: c.on ? 1 : 0, comm: c.comm != null && +c.comm >= 0 ? +c.comm : 20, min: c.min != null && +c.min >= 0 ? +c.min : 5, ip: String(c.ip || ""), chans};
 }
 /* channel pictures (data URIs, small) are kept apart from the config so the config stays light */
@@ -75,6 +76,8 @@ export async function fetchChan(env, id){
   return out;
 }
 export {cfg as atCfg, saveCfg as atSaveCfg, ensure as atEnsure, chPics as atChPics, setChPic as atSetChPic};
+async function ucomm(db){ try { const r = await db.prepare("SELECT v FROM gcfg WHERE k = 'nt_at_ucomm'").first(); return (r && JP(r.v)) || {}; } catch { return {}; } }
+const throttle = async (db, key, ms) => { try { const t = now(), r = await db.prepare("INSERT INTO attempts (key, n, t) VALUES (?, 1, ?) ON CONFLICT(key) DO UPDATE SET n = CASE WHEN ? - t >= ? THEN 1 ELSE n + 1 END, t = CASE WHEN ? - t >= ? THEN ? ELSE t END RETURNING n").bind(key, t, t, ms, t, ms, t).first(); return !r || r.n <= 1; } catch { return true; } };   /* true = first time in this window */
 async function saveCfg(db, c){ await db.prepare("INSERT OR REPLACE INTO gcfg (k, v, t) VALUES ('nt_at', ?, ?)").bind(JSON.stringify(c), now()).run(); }
 async function wlFull(db){ try { const r = await db.prepare("SELECT v FROM gcfg WHERE k = 'nt_at_wl'").first(); const a = r ? JP(r.v) : null; return Array.isArray(a) ? a.map(x => typeof x === "string" ? {addr: x, note: ""} : {addr: String(x.addr || ""), note: String(x.note || ""), coin: x.coin || "", network: x.network || ""}).filter(x => x.addr) : []; } catch { return []; } }
 async function wlAddrs(db){ try { const r = await db.prepare("SELECT v FROM gcfg WHERE k = 'nt_at_wl'").first(); const a = r ? JP(r.v) : null; return Array.isArray(a) ? a.map(x => String(x.addr || x).trim()).filter(Boolean) : []; } catch { return []; } }
@@ -235,6 +238,14 @@ export function routes(R, ctx){
     await db.prepare("INSERT OR REPLACE INTO at_set (uid, ch, v, t) VALUES (?, '0', ?, ?)").bind(me.id, JSON.stringify(v), now()).run();
     return {settings: v};
   };
+  /* v8.9.2 pause / resume copying on one account without removing the key (a hold for an unpaid share can't be lifted here) */
+  R["apitrade/pause"] = async ({db, body, me}) => {
+    await ensure(db); const a = await getAcct(db, me, body.acct);
+    if (a.paused === 2 && body.on) throw new E("Copying is on hold until the profit share is paid. Add USDT to your Funding wallet.", 403);
+    if (a.paused === 3 && body.on) throw new E("The admin paused this account. Contact support.", 403);
+    await db.prepare("UPDATE at_acct SET paused = ?, t = ? WHERE id = ? AND paused IN (0, 1)").bind(body.on ? 0 : 1, now(), a.id).run();
+    return {ok: 1, paused: !body.on};
+  };
   /* revoke: the key is wiped at once; open copies stay on the exchange but are no longer managed (detached, st 3) */
   const removeAcct = (db, a) => db.batch([
     db.prepare("UPDATE at_acct SET deleted = 1, paused = 1, key_enc = '', t = ? WHERE id = ?").bind(now(), a.id),
@@ -245,7 +256,7 @@ export function routes(R, ctx){
     return {ok: 1};
   };
   R["apitrade/positions"] = async ({db, body, me, env}) => {
-    const a = await getAcct(db, me, body.acct); const dec = await vaultDec(env, a.key_enc);
+    await limit(db, "atpos:" + me.id, 30, 60e3); const a = await getAcct(db, me, body.acct); const dec = await vaultDec(env, a.key_enc);
     try { const v = await exec(env, "positions", {ex: a.ex, key: dec.key, secret: dec.secret, pass: dec.pass, ip: a.ip}); return {positions: v.positions || []}; }
     catch (e) { throw new E("Could not read positions: " + e.message); }
   };
@@ -351,9 +362,10 @@ export function routes(R, ctx){
   };
   R["admin/apitrade/recheck"] = async ({db, body, me, env}) => { adm(me); const a = await getAcct(db, me, body.acct, true); try { return await recheck(db, env, a); } catch (e) { throw new E("Check failed: " + e.message); } };
   /* turn one account's copying on / off (owner accounts; also lets the admin pause a user account) */
-  R["admin/apitrade/toggle"] = async ({db, body, me}) => {
+  R["admin/apitrade/toggle"] = async ({db, body, me, env}) => {
     adm(me); const a = await getAcct(db, me, body.acct, true);
-    await db.prepare("UPDATE at_acct SET paused = ?, t = ? WHERE id = ?").bind(body.on ? 0 : 1, now(), a.id).run();
+    await db.prepare("UPDATE at_acct SET paused = ?, t = ? WHERE id = ?").bind(body.on ? 0 : (a.owner ? 1 : 3), now(), a.id).run();   /* 3 = paused by the admin */
+    if (!a.owner) try { await alert(env, a.uid, body.on ? "Copying resumed" : "Copying paused", body.on ? `The admin resumed copy trading on your ${exName(a.ex)} account.` : `The admin paused copy trading on your ${exName(a.ex)} account. Open trades stay as they are.`, body.on ? "info" : "warn", "#/apitrade/connect"); } catch {}
     return {ok: 1, paused: !body.on};
   };
   R["admin/apitrade/trades"] = async ({db, body, me}) => {
@@ -362,6 +374,41 @@ export function routes(R, ctx){
     const q = `SELECT t.v, t.st, t.pnl, t.uid, u.email FROM at_trade t JOIN at_acct a ON a.id = t.acct LEFT JOIN users u ON u.id = t.uid WHERE a.owner = ? ${body.open ? "AND t.st = 0" : ""} ORDER BY t.t DESC LIMIT 150`;
     const rows = (await db.prepare(q).bind(own ? 1 : 0).all()).results.map(r => Object.assign(JP(r.v) || {}, {st: r.st, email: own ? undefined : r.email}));
     return {list: rows};
+  };
+  /* ---- v8.9.2 per-user control (signal bot parity): commission %, copy settings, overview ---- */
+  R["admin/apitrade/ucomm"] = async ({db, body, me}) => {
+    adm(me); await ensure(db); const m = await ucomm(db), uid = String(body.uid || "");
+    if (uid){ if (body.pct == null || body.pct === "") delete m[uid]; else m[uid] = Math.max(0, Math.min(90, +body.pct || 0));
+      await db.prepare("INSERT OR REPLACE INTO gcfg (k, v, t) VALUES ('nt_at_ucomm', ?, ?)").bind(JSON.stringify(m), now()).run(); }
+    return {map: m};
+  };
+  R["admin/apitrade/ustate"] = async ({db, body, me}) => {
+    adm(me); await ensure(db); const uid = String(body.uid || "");
+    const accts = (await db.prepare("SELECT * FROM at_acct WHERE uid = ? AND owner = 0 ORDER BY created").bind(uid).all()).results;
+    const set = await db.prepare("SELECT v FROM at_set WHERE uid = ? AND ch = '0'").bind(uid).first();
+    const tr = (await db.prepare("SELECT v, st, pnl FROM at_trade WHERE uid = ? ORDER BY t DESC LIMIT 60").bind(uid).all()).results.map(r => Object.assign(JP(r.v) || {}, {st: r.st}));
+    const comm = (await db.prepare("SELECT cycle, net, share, taken, status, t FROM at_comm WHERE uid = ? ORDER BY t DESC LIMIT 30").bind(uid).all()).results.map(r => ({cycle: r.cycle, net: r2(fromM(r.net)), share: r2(fromM(r.share)), taken: r2(fromM(r.taken)), status: r.status, t: r.t}));
+    const m = await ucomm(db), c = await cfg(db);
+    return {accounts: accts.map(a => Object.assign(acctOut(a), {deleted: !!a.deleted})), settings: sanitizeSettings((set && JP(set.v)) || {}), trades: tr, commissions: comm, comm: m[uid] != null ? m[uid] : null, commDefault: c.comm};
+  };
+  R["admin/apitrade/uset"] = async ({db, body, me}) => {
+    adm(me); await ensure(db); const uid = String(body.uid || ""); if (!uid) throw new E("Pick a user.");
+    const patch = body.patch && typeof body.patch === "object" && !Array.isArray(body.patch) ? body.patch : {};
+    const cur = JP((await db.prepare("SELECT v FROM at_set WHERE uid = ? AND ch = '0'").bind(uid).first() || {}).v) || {};
+    const v = sanitizeSettings(Object.assign(cur, patch));
+    await db.prepare("INSERT OR REPLACE INTO at_set (uid, ch, v, t) VALUES (?, '0', ?, ?)").bind(uid, JSON.stringify(v), now()).run();
+    return {settings: v};
+  };
+  R["admin/apitrade/stats"] = async ({db, me}) => {
+    adm(me); await ensure(db); const t = now(), d30 = t - 30 * DAY;
+    const top = (await db.prepare("SELECT t.uid, u.email, SUM(t.pnl) p, COUNT(*) n, SUM(CASE WHEN t.pnl > 0 THEN 1 ELSE 0 END) w FROM at_trade t JOIN at_acct a ON a.id = t.acct LEFT JOIN users u ON u.id = t.uid WHERE t.st = 1 AND a.owner = 0 AND t.t > ? GROUP BY t.uid ORDER BY p DESC LIMIT 10").bind(d30).all()).results.map(r => ({uid: r.uid, email: r.email, pnl: r2(fromM(r.p)), trades: r.n, wins: r.w}));
+    const ch = (await db.prepare("SELECT ch, COUNT(*) n, SUM(pnl) p, SUM(CASE WHEN pnl > 0 THEN 1 ELSE 0 END) w FROM at_trade WHERE st = 1 AND t > ? GROUP BY ch").bind(d30).all()).results;
+    const c = await cfg(db);
+    const tot = await db.prepare("SELECT SUM(CASE WHEN st = 0 THEN 1 ELSE 0 END) open, SUM(CASE WHEN st = 1 THEN 1 ELSE 0 END) closed, COALESCE(SUM(CASE WHEN st = 1 THEN pnl END),0) p FROM at_trade WHERE t > ?").bind(d30).first();
+    const cm = await db.prepare("SELECT COALESCE(SUM(CASE WHEN status = 'paid' THEN taken END),0) paid, COALESCE(SUM(CASE WHEN status IN ('pending','due') THEN share - taken END),0) due FROM at_comm WHERE t > ?").bind(d30).first();
+    const inv = (await db.prepare("SELECT ch, kind, v, t FROM at_sig WHERE kind = 'invalid' ORDER BY id DESC LIMIT 10").all()).results.map(r => ({ch: r.ch, t: r.t, bad: (JP(r.v) || {}).bad || []}));
+    return {top, channels: ch.map(r => ({id: r.ch, name: (c.chans.find(x => x.id === r.ch) || {}).name || r.ch, trades: r.n, wins: r.w, pnl: r2(fromM(r.p))})),
+      totals: {open: tot.open || 0, closed: tot.closed || 0, pnl: r2(fromM(tot.p)), commPaid: r2(fromM(cm.paid)), commDue: r2(fromM(cm.due))}, parseFails: inv};
   };
   R["admin/apitrade/chfetch"] = async ({db, body, me, env}) => {
     adm(me); const id = String(body.id || "").trim(); if (!/^-?\d{5,20}$/.test(id)) throw new E("Enter the channel id (like -1001234567890).");
@@ -425,6 +472,10 @@ export function routes(R, ctx){
 }
 
 /* ======================= copy engine ======================= */
+/* how to fix an exchange error (shown with the alert) */
+const FIX = {ip: "Add the server IP to the key's IP whitelist (API Trade -> Exchange shows it).", badkey: "The key was deleted or is wrong: connect a new key.",
+  perm: "Turn ON Read + Futures trading on the key.", sig: "The Secret Key is wrong: connect the key again.", pass: "The Passphrase is wrong: connect the key again.",
+  funds: "Add USDT to your futures wallet.", sym: "This coin is not on your exchange.", geo: "Your exchange blocks this server's region."};
 /* push budget per run: Web Push is a fetch per device and the free plan allows ~50 per invocation; after 25 pushes the
    rest still get the in-app notification (same text), only without the phone push */
 const pushBudget = () => ({n: 25});
@@ -437,6 +488,7 @@ async function takePost(db, env, ctx, ch, msgid, text){
   /* v8.9.2 OFF = users stop copying; the owner's own accounts (My Accounts) keep copying */
   if (!c.on && !(await db.prepare("SELECT 1 FROM at_acct WHERE owner = 1 AND deleted = 0 AND st = 'ok' AND paused = 0 LIMIT 1").first())) return {ok: 1, skipped: "off"};
   const chan = c.chans.find(x => x.id === ch); if (!chan) return {ok: 1, skipped: "channel not in the list"};
+  if (chan.on === 0) return {ok: 1, skipped: "channel turned off"};
   const ins = await db.prepare("INSERT OR IGNORE INTO at_sig (ch, msgid, kind, sym, side, v, t) VALUES (?,?,?,?,?,?,?)").bind(ch, msgid, "post", "", "", JSON.stringify({text: text.slice(0, 1500)}), now()).run();
   if (!ins.meta || !ins.meta.changes) return {ok: 1, skipped: "duplicate"};
   const mark = (kind, sym, side, v) => db.prepare("UPDATE at_sig SET kind = ?, sym = ?, side = ?, v = ? WHERE ch = ? AND msgid = ?").bind(kind, sym || "", side || "", JSON.stringify(v), ch, msgid).run();
@@ -464,39 +516,47 @@ async function openSignal(db, env, ctx, c, chan, msgid, sig){
   if (!accts.length) return {opened: 0, failed: 0};
   const openRows = (await db.prepare("SELECT acct, sym FROM at_trade WHERE st = 0").all()).results;
   const debt = new Set((await db.prepare("SELECT DISTINCT uid FROM at_acct WHERE owner = 0 AND pend > 0 AND pend >= ? AND grace > 0 AND grace <= ?").bind(minM, t).all()).results.map(r => r.uid));
-  const jobs = [], meta = [];
+  const jobs = [], meta = [], skips = [];
   for (const a of accts){
     const s = sanitizeSettings(JP(a.sv) || {});
     if (s.chans.length && !s.chans.includes(chan.id)) continue;
-    if (!a.owner && debt.has(a.uid)) continue;
+    if (!a.owner && debt.has(a.uid)){ skips.push([a, s, "your profit share is unpaid (add USDT to your Funding wallet)"]); continue; }
     const mine = openRows.filter(r => r.acct === a.id);
-    if (mine.some(r => r.sym === sig.symbol)) continue;
-    if (s.maxTrades > 0 && mine.length >= s.maxTrades) continue;
+    if (mine.some(r => r.sym === sig.symbol)){ skips.push([a, s, `${sig.base} is already open on this account`]); continue; }
+    if (s.maxTrades > 0 && mine.length >= s.maxTrades){ skips.push([a, s, `max open trades (${s.maxTrades}) reached`]); continue; }
     let dec; try { dec = await vaultDec(env, a.key_enc); } catch { continue; }
     const sl = resolveSl(s, sig.side, sig.entry, sig.stop_loss);
-    jobs.push({ex: a.ex, key: dec.key, secret: dec.secret, pass: dec.pass, symbol: sig.symbol, base: sig.base, side: sig.side, lev: s.lev, margin: s.margin,
+    const lev = s.levMode === "signal" && +sig.leverage > 0 ? Math.max(1, Math.min(125, Math.round(+sig.leverage))) : s.lev;   /* v8.9.2 leverage from the signal */
+    jobs.push({ex: a.ex, key: dec.key, secret: dec.secret, pass: dec.pass, symbol: sig.symbol, base: sig.base, side: sig.side, lev, margin: s.margin, reserve: 0.2,
       size: {mode: s.sizeMode, val: s.size, cap: s.capMax}, entryMode: s.entry, entries: entrySplit(s.entry, sig.entry, sig.second_entry), grace: s.grace / 100,
       sl, slPct: s.sl === "off" || sl ? 0 : s.slPct, tps: sig.targets, alloc: tpAlloc(s.tp, sig.targets.length, sig.book_pct_tp1)});
-    meta.push({a, s, sl});
+    meta.push({a, s, sl, lev});
   }
+  /* skipped signals: tell the user, at most once an hour */
+  for (const [a, s, why] of skips.slice(0, 20)) if (s.alerts.warn && await throttle(db, "atsk:" + a.id, 3600e3))
+    try { await ctx.notify(db, a.uid, `Signal skipped: ${sig.base}`, `${sig.base}/USDT ${sig.side.toUpperCase()} from ${chan.name || "the channel"} was not copied: ${why}.`, "warn", "#/apitrade/trades"); } catch {}
   if (!jobs.length) return {opened: 0, failed: 0};
   let res; try { res = (await exec(env, "open_batch", {jobs})).results || []; } catch (e) { return {opened: 0, failed: jobs.length, error: e.message}; }
   let opened = 0, failed = 0; const st = [], bud = pushBudget();
   for (let i = 0; i < meta.length; i++){
-    const {a, s} = meta[i], r = res[i] || {ok: false, error: "no answer"}, j = jobs[i];
+    const {a, s, lev} = meta[i], r = res[i] || {ok: false, error: "no answer"}, j = jobs[i];
     if (!r.ok){
       failed++;
-      if (["ip", "badkey", "perm", "sig"].includes(r.code)) st.push(db.prepare("UPDATE at_acct SET st = 'bad', reason = ?, t = ? WHERE id = ?").bind("Exchange said: " + String(r.error || r.code).slice(0, 160), t, a.id));
-      if (s.alerts.warn) await say(env, ctx, bud, a.uid, "Copy failed: " + sig.base, `${sig.base}/USDT ${sig.side.toUpperCase()} was not copied: ${String(r.error || "exchange error").slice(0, 140)}`, "warn", "#/apitrade/live");
+      const keyBad = ["ip", "badkey", "perm", "sig", "pass"].includes(r.code);
+      if (keyBad) st.push(db.prepare("UPDATE at_acct SET st = 'bad', reason = ?, t = ? WHERE id = ?").bind("Exchange said: " + String(r.error || r.code).slice(0, 160), t, a.id));
+      /* the same failure reason is told once per 6 h (the bot's error cooldown) */
+      if (s.alerts.warn && await throttle(db, "atw:" + a.id + ":" + (r.code || "ex"), 6 * 3600e3))
+        await say(env, ctx, bud, a.uid, "Copy failed: " + sig.base, `${sig.base}/USDT ${sig.side.toUpperCase()} was not copied: ${String(r.error || "exchange error").slice(0, 140)}${FIX[r.code] ? " " + FIX[r.code] : ""}`, "warn", "#/apitrade/connect");
+      if (ctx.botAlert && await throttle(db, "atwa:" + a.id + ":" + (r.code || "ex"), 6 * 3600e3)) try { await ctx.botAlert(env, keyBad ? "key" : "trade", `⚠️ <b>Copy failed</b> ${sig.base} ${sig.side.toUpperCase()}\n${a.owner ? "My account" : "User"} · ${exName(a.ex)} · code ${r.code || "ex"}\n${String(r.error || "").slice(0, 160).replace(/[<>&]/g, "")}`); } catch {}
       continue;
     }
     opened++;
     const id = gid(), sym = r.sym || sig.symbol, v = {id, acct: a.id, sym, symbol: sig.base + "/" + sig.quote, side: sig.side, ch: chan.id, chName: chan.name, msgid,
-      lev: s.lev, qty: r.qty, entry: r.entry, filled: !!r.filled, orders: r.orders || {}, sl: r.sl || j.sl, slPct: j.slPct, tps: j.tps, alloc: j.alloc, grace: j.grace, beTp: s.beTp,
+      lev, qty: r.qty, entry: r.entry, filled: !!r.filled, orders: r.orders || {}, sl: r.sl || j.sl, slPct: j.slPct, tps: j.tps, alloc: j.alloc, grace: j.grace, beTp: s.beTp,
       protQty: r.filled ? r.qty : 0, slId: r.prot ? r.prot.slId : null, tpIds: r.prot ? r.prot.tpIds : [], be: false, t0: t, owner: !!a.owner};
     st.push(db.prepare("INSERT INTO at_trade (id, uid, acct, ch, sym, side, st, cycle, pnl, v, t0, t) VALUES (?,?,?,?,?,?,0,0,0,?,?,?)").bind(id, a.uid, a.id, chan.id, sig.symbol, sig.side, JSON.stringify(v), t, t));   /* column = the signal symbol; v.sym = the exchange market (PEPE may be 1000PEPE) */
     if (!a.act_at) st.push(db.prepare("UPDATE at_acct SET act_at = ?, cyc_at = ? WHERE id = ? AND act_at = 0").bind(t, t, a.id));   /* the 24h cycles start at the first copy */
-    if (s.alerts.tp) await say(env, ctx, bud, a.uid, `Copied ${sig.base} ${sig.side.toUpperCase()}`, `${chan.name || "Signal"}: ${r.filled ? "opened at " + r.entry : "entry order placed at " + r.entry}, ${s.lev}x.`, "info", "#/apitrade/live");
+    if (s.alerts.tp) await say(env, ctx, bud, a.uid, `Copied ${sig.base} ${sig.side.toUpperCase()}`, `${chan.name || "Signal"}: ${r.filled ? "opened at " + r.entry : "entry order placed at " + r.entry}, ${lev}x.`, "info", "#/apitrade/live");
   }
   if (st.length) await db.batch(st);
   return {opened, failed};
@@ -529,17 +589,25 @@ async function syncTrades(env, ctx){
     const g = accts[i], out = (res[i] && res[i].trades) || [], s = sanitizeSettings(JP(g.r.sv) || {});
     for (const x of out){
       const v = g.trades.find(y => y.id === x.id); if (!v) continue;
+      const newEv = Array.isArray(x.ev) ? x.ev.filter(e => e && e.k === "partial") : [], nTp = (v.events || []).filter(e => e.k === "partial").length;
+      for (let k = 0; k < newEv.length && k < 3; k++) if (s.alerts.tp)
+        await say(env, ctx, bud, g.r.uid, `${v.symbol || v.sym} TP${nTp + k + 1} hit`, `${(v.side || "").toUpperCase()} ${v.lev || ""}x: ${+newEv[k].qty || ""} closed at ${+newEv[k].px || ""}.${v.beTp && !v.be && nTp + k === 0 ? " Stop moves to entry." : ""}`, "info", "#/apitrade/trades");
       if (Array.isArray(x.ev) && x.ev.length) v.events = (v.events || []).concat(x.ev.slice(0, 5).map(e => ({k: String(e.k || "partial").slice(0, 10), qty: +e.qty || 0, px: +e.px || 0, t: +e.t || t}))).slice(-20);   /* v8.9.2 partial closes */
       if (x.state === "closed"){
         const pnl = +x.pnl || 0, cycle = g.r.act_at ? Math.max(0, Math.floor((t - g.r.act_at) / DAY)) : 0;
         Object.assign(v, {pnl: r2(pnl), exit: x.exit || 0, closed: t, st: "closed"});
         st.push(db.prepare("UPDATE at_trade SET st = 1, pnl = ?, cycle = ?, v = ?, t = ? WHERE id = ? AND st = 0").bind(toM(pnl), cycle, JSON.stringify(v), t, x.id));
         closed++;
-        if (s.alerts.tp) await say(env, ctx, bud, g.r.uid, `${v.symbol || v.sym} closed ${pnl >= 0 ? "+" : ""}${r2(pnl)} USDT`, `${(v.side || "").toUpperCase()} ${v.lev || ""}x copy from ${v.chName || "the channel"} is closed.`, pnl >= 0 ? "info" : "warn", "#/apitrade/live");
+        const L = v.side === "long", ex = +x.exit || 0, lastTp = (v.tps || []).slice(-1)[0];
+        const why = v.closing ? "Closed by the channel" : v.be && Math.abs(pnl) < Math.max(0.5, Math.abs(+v.qty * +v.entry) * 0.002) ? "Breakeven hit" : lastTp && ex && (L ? ex >= lastTp * 0.999 : ex <= lastTp * 1.001) ? "All targets hit" : pnl < 0 ? "Stop loss hit" : "Closed";
+        v.why = why;
+        if (s.alerts.tp) await say(env, ctx, bud, g.r.uid, `${v.symbol || v.sym}: ${why} ${pnl >= 0 ? "+" : ""}${r2(pnl)} USDT`, `${(v.side || "").toUpperCase()} ${v.lev || ""}x copy from ${v.chName || "the channel"} is closed.`, pnl >= 0 ? "info" : "warn", "#/apitrade/trades");
       } else if (x.state === "cancelled"){
         Object.assign(v, {st: "cancelled", reason: x.reason || "", closed: t});
+        if (s.alerts.warn) await say(env, ctx, bud, g.r.uid, `${v.symbol || v.sym}: entry cancelled`, `${(v.side || "").toUpperCase()} copy was not filled: ${x.reason || "entry order cancelled"}.`, "info", "#/apitrade/trades");
         st.push(db.prepare("UPDATE at_trade SET st = 2, v = ?, t = ? WHERE id = ? AND st = 0").bind(JSON.stringify(v), t, x.id));
       } else if (x.patch || (x.ev && x.ev.length)){
+        if (x.patch && x.patch.filled && !v.filled && s.alerts.tp) await say(env, ctx, bud, g.r.uid, `${v.symbol || v.sym} entry filled`, `${(v.side || "").toUpperCase()} ${v.lev || ""}x at ${+x.patch.entry || v.entry}. Stop loss and targets are set.`, "info", "#/apitrade/trades");
         Object.assign(v, x.patch || {});
         st.push(db.prepare("UPDATE at_trade SET v = ?, t = ? WHERE id = ? AND st = 0").bind(JSON.stringify(v), t, x.id));
       }
@@ -554,6 +622,7 @@ function sanitizeSettings(s){
   const num = (v, lo, hi, d) => { const n = +v; return Number.isFinite(n) ? Math.max(lo, Math.min(hi, n)) : d; };
   const out = {};
   out.lev = num(s.lev, 1, 125, 20);
+  out.levMode = s.levMode === "signal" ? "signal" : "fixed";   /* v8.9.2 "signal" = use the channel's leverage */
   out.margin = s.margin === "isolated" ? "isolated" : "cross";
   out.sizeMode = ["fixed", "pct", "risk"].includes(s.sizeMode) ? s.sizeMode : "pct";
   out.size = out.sizeMode === "fixed" ? num(s.size, 1, 100000, 10) : out.sizeMode === "risk" ? num(s.size, 0.1, 20, 2) : num(s.size, 0.1, 100, 2);
@@ -588,10 +657,13 @@ async function collect(db, env, ctx, a, pend, t){
 export async function settle(env, ctx){
   const db = env.DB, c = await cfg(db), t = now(), minM = Math.max(1, toM(c.min));
   const due = (await db.prepare("SELECT * FROM at_acct WHERE owner = 0 AND act_at > 0 AND cyc_at > 0 AND cyc_at <= ? LIMIT 40").bind(t - DAY).all()).results;
+  const uc = due.length ? await ucomm(db) : {};
   for (const a of due){
-    const cycle = Math.round((a.cyc_at - a.act_at) / DAY);
+    const cycle = Math.round((a.cyc_at - a.act_at) / DAY), pct = uc[a.uid] != null ? +uc[a.uid] : c.comm;   /* v8.9.2 per-user commission % */
     const net = ((await db.prepare("SELECT COALESCE(SUM(pnl),0) s FROM at_trade WHERE acct = ? AND st = 1 AND cycle = ?").bind(a.id, cycle).first()).s) | 0;
-    const share = net > 0 ? Math.round(net * c.comm / 100) : 0, pend = a.pend + share;
+    /* v8.9.2 loss offset (signal bot): a losing cycle lowers a share that is still pending */
+    const share = net > 0 ? Math.round(net * pct / 100) : 0, off = net < 0 && a.pend > 0 ? Math.min(a.pend, Math.round(-net * pct / 100)) : 0, pend = a.pend + share - off;
+    if (off > 0) try { await ctx.notify(db, a.uid, "Loss offset", `This cycle closed at ${r2(fromM(net))} USDT, so your pending profit share went down by $${r2(fromM(off))}.`, "info", "#/apitrade/live"); } catch {}
     const next = a.cyc_at + DAY, stop = a.deleted && a.t < next;   /* removed during this cycle: this was its last one */
     await db.batch([
       db.prepare("INSERT OR IGNORE INTO at_comm (uid, acct, cycle, net, share, status, t) VALUES (?,?,?,?,?,?,?)").bind(a.uid, a.id, cycle, net, share, share > 0 ? "pending" : "none", t),
@@ -607,6 +679,7 @@ export async function settle(env, ctx){
       await db.batch([
         db.prepare("UPDATE at_comm SET status = 'due', t = ? WHERE acct = ? AND status = 'pending'").bind(t, a.id),
         db.prepare("UPDATE at_acct SET grace = CASE WHEN grace = 0 THEN ? ELSE grace END WHERE id = ?").bind(t + GRACE_MS, a.id)]);
+      if (ctx.botAlert) try { await ctx.botAlert(env, "comm", `💰 <b>Profit share due</b> $${r2(fromM(pend))} · wallet low · 12 h grace started (user ${a.uid})`); } catch {}
       await ctx.alert(env, a.uid, "Funding wallet balance low", `Add at least $${r2(fromM(pend))} USDT to your Funding wallet for the API Trade profit share within 12 hours. It is settled automatically once the balance is there; after 12 hours new copies pause until it is paid.`, "warn", "#/apitrade/live");
     }
   }
@@ -620,15 +693,53 @@ export async function retryDue(env, ctx){
     if (!a.grace) await db.prepare("UPDATE at_acct SET grace = ? WHERE id = ?").bind(t + GRACE_MS, a.id).run();
     else if (a.grace <= t && a.paused === 0 && !a.deleted){
       await db.prepare("UPDATE at_acct SET paused = 2, t = ? WHERE id = ?").bind(t, a.id).run();
+      if (ctx.botAlert) try { await ctx.botAlert(env, "comm", `⏸ <b>User paused</b> (profit share unpaid after 12 h) · $${r2(fromM(a.pend))} · user ${a.uid}`); } catch {}
       await ctx.alert(env, a.uid, "New copies paused", "The API Trade profit share is still unpaid 12 hours later. Add USDT to your Funding wallet: it is settled automatically and copying resumes.", "warn", "#/apitrade/live");
     }
   }
+}
+/* v8.9.2 key health check (signal bot "daily API check"): a few accounts each run, oldest check first. ok -> bad and bad -> ok are told
+   to the user (with the fix) and to the admin bot; a low futures balance (< $50) is told once a day. Network trouble never marks a key bad. */
+const KEYBAD = new Set(["ip", "badkey", "perm", "sig", "pass"]);
+async function healthKeys(env, ctx){
+  const db = env.DB, t = now();
+  const rows = (await db.prepare("SELECT * FROM at_acct WHERE deleted = 0 AND chk < ? ORDER BY chk LIMIT 8").bind(t - 6 * 3600e3).all()).results;
+  for (const a of rows){
+    await db.prepare("UPDATE at_acct SET chk = ? WHERE id = ?").bind(t, a.id).run();
+    let dec; try { dec = await vaultDec(env, a.key_enc); } catch { continue; }
+    let v, err = null; try { v = await exec(env, "validate", {ex: a.ex, key: dec.key, secret: dec.secret, pass: dec.pass, ip: a.ip, wantWithdraw: !!a.owner}); } catch (e) { err = e; }
+    if (err && !KEYBAD.has(err.code)) continue;
+    const chk = err ? {ok: false, miss: []} : checkPerms(v.perms || {}, !!a.owner);
+    const reason = err ? "Exchange said: " + String(err.message).slice(0, 160) : chk.ok ? "" : "Missing: " + chk.miss.map(k => PERM_LABEL[k]).join(", ");
+    await db.prepare("UPDATE at_acct SET st = ?, reason = ?, perms = CASE WHEN ? THEN ? ELSE perms END, last_bal = CASE WHEN ? THEN ? ELSE last_bal END WHERE id = ?")
+      .bind(chk.ok ? "ok" : "bad", reason, v ? 1 : 0, JSON.stringify((v && v.perms) || {}), v ? 1 : 0, JSON.stringify((v && v.bal) || {}), a.id).run();
+    const was = a.st === "ok";
+    if (was && !chk.ok){
+      try { await ctx.alert(env, a.uid, "API key problem", `${exName(a.ex)}: ${reason}. ${err && FIX[err.code] ? FIX[err.code] : "Open API Trade -> Exchange and tap Recheck after fixing it."} New copies are paused until it is fixed.`, "warn", "#/apitrade/connect"); } catch {}
+      if (ctx.botAlert) try { await ctx.botAlert(env, "key", `🔑 <b>API key problem</b> · ${a.owner ? "My account" : "user " + a.uid} · ${exName(a.ex)}\n${reason.replace(/[<>&]/g, "")}`); } catch {}
+    } else if (!was && chk.ok && a.st === "bad"){
+      try { await ctx.alert(env, a.uid, "API key OK again", `${exName(a.ex)}: the key works again. Copying resumed.`, "info", "#/apitrade/connect"); } catch {}
+    }
+    const fut = v && v.bal ? +v.bal.futures || 0 : null;
+    if (fut != null && fut < 50 && !a.owner && await throttle(db, "atlow:" + a.id, DAY))
+      try { await ctx.notify(db, a.uid, "Futures balance low", `${exName(a.ex)} futures balance is $${r2(fut)}. Copies may be skipped below the exchange's minimum order size.`, "warn", "#/apitrade/connect"); } catch {}
+  }
+}
+async function healthExec(env, ctx){
+  if (!env.PROXY_URL || env.AT_MOCK) return;
+  let up = false; try { const r = await fetch(env.PROXY_URL.replace(/\/$/, "") + "/health"); up = r.ok; } catch {}
+  const r = await env.DB.prepare("SELECT v FROM gcfg WHERE k = 'nt_at_exec'").first().catch(() => null), st = (r && JP(r.v)) || {down: 0};
+  if (!up === !!st.down) return;
+  await env.DB.prepare("INSERT OR REPLACE INTO gcfg (k, v, t) VALUES ('nt_at_exec', ?, ?)").bind(JSON.stringify({down: up ? 0 : 1, t: now()}), now()).run();
+  if (ctx.botAlert) try { await ctx.botAlert(env, "exec", up ? "✅ <b>VPS executor is back</b>. Exchange calls work again." : "🔴 <b>VPS executor is down</b> (no answer from /health). Copies can't open or sync until it is back."); } catch {}
 }
 export async function cron(env, ctx, minute){
   const db = env.DB; if (!READY){ try { await ensure(db); } catch { return; } }
   /* v8.9.2 runs even when API Trade is OFF: open copies are still followed and owed shares still settle */
   await settle(env, ctx);
   if (minute % 5 === 0) await retryDue(env, ctx);
+  if (minute % 5 === 3) try { await healthExec(env, ctx); } catch {}
+  if (minute % 15 === 7) try { await healthKeys(env, ctx); } catch {}
   if (minute % 2 === 0) await syncTrades(env, ctx);
 }
 export {takePost as _takePost, syncTrades as _syncTrades};

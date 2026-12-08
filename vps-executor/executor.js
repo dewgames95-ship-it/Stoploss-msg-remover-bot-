@@ -320,12 +320,15 @@ async function openOne(p) {
   if (!ex.markets[sym]) return { ok: false, code: 'sym', error: p.symbol + ' is not available on this exchange' };
   try { await ex.setMarginMode(p.margin === 'cross' ? 'cross' : 'isolated', sym); } catch {}
   try { await ex.setLeverage(+p.lev, sym); } catch {}
-  const { free } = await freeUsdt(ex, p);
+  const { free, total } = await freeUsdt(ex, p);
+  /* 80% rule (signal bot): all margin in use stays <= 80% of the futures balance (p.reserve = 0.2 keeps 20% free) */
+  const reserve = p.reserve != null ? Math.max(0, Math.min(0.9, +p.reserve)) : 0.2, room = Math.max(0, free - total * reserve);
+  if (room <= 0) return { ok: false, code: 'funds', error: 'Balance rule: ' + Math.round((1 - reserve) * 100) + '% of the futures balance is already in use' };
   const last = +(await ex.fetchTicker(sym)).last;
   const ent = (p.entries || []).filter(e => e.px > 0), market = p.entryMode === 'market' || !ent.length;
   const ref = market ? last : ent[0].px;
   const sl = p.sl || (p.slPct > 0 ? (p.side === 'long' ? ref * (1 - p.slPct / 100) : ref * (1 + p.slPct / 100)) : null);
-  const margin = marginFor(p, free, ref, sl);
+  const margin = Math.min(marginFor(p, free, ref, sl), room);
   let qty = margin * p.lev / ref;
   const m = ex.market(sym), minQ = minQty(ex, sym), minCost = +(m.limits && m.limits.cost && m.limits.cost.min) || 0;
   const need = Math.max(minQ, minCost ? minCost * 1.02 / ref : 0);

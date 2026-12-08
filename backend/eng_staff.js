@@ -92,7 +92,9 @@ export function gate(path, body, me){
   if (path.startsWith("trade/")){
     if (path === "trade/bin/admin" || path === "trade/opt/admin") return {as: has("trading") ? "admin" : "user"};
     if (body && body.uid && body.uid !== me.id){   /* acting on or looking at another user's trading account */
-      if (path === "trade/state" ? !has("users_view") : !has("users_edit")) return {deny: "You don't have permission for this"};
+      /* v8.9.2 a team member may LOOK at another user's trading account, never trade on it (that moves real money: owner only) */
+      if (path !== "trade/state") return {deny: "Only the owner can trade on a user's account."};
+      if (!has("users_view")) return {deny: "You don't have permission for this"};
       return {as: "admin"};
     }
   }
@@ -137,12 +139,16 @@ export const canEditAccounts = st => st.includes("users_edit") || st.includes("k
 
 /* ---------- masking (members without "See full emails") ---------- */
 export const maskEmail = e => { e = String(e || ""); const i = e.indexOf("@"); return i < 1 ? (e ? "***" : e) : e.slice(0, Math.min(2, i)) + "***" + e.slice(i); };
+export const maskIp = ip => { ip = String(ip || ""); if (ip.includes(":")) return ip.split(":").slice(0, 2).join(":") + ":****"; const p = ip.split("."); return p.length === 4 ? p[0] + "." + p[1] + ".*.*" : ip ? "***" : ip; };
 const EMAIL_RE = /[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}/g;
 export function maskDeep(o, d = 0){
   if (!o || typeof o !== "object" || d > 8) return o;
   if (Array.isArray(o)){ for (const x of o) maskDeep(x, d + 1); return o; }
   for (const k of Object.keys(o)){
-    if (typeof o[k] === "string"){ if (k.toLowerCase() === "email") o[k] = maskEmail(o[k]); }
+    if (typeof o[k] === "string"){ const kl = k.toLowerCase();
+      if (kl === "email") o[k] = maskEmail(o[k]);
+      else if (kl === "ip") o[k] = maskIp(o[k]);   /* v8.9.2 IPs and emails inside free text are masked too */
+      else if (o[k].includes("@")) o[k] = o[k].replace(EMAIL_RE, maskEmail); }
     else maskDeep(o[k], d + 1);
   }
   return o;

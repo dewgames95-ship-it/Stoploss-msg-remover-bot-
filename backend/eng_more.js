@@ -466,11 +466,13 @@ export function routes(R, ctx){
     }
     return {room: v};
   };
-  R["racer/config"] = async ({db}) => rcCfg(db);
+  /* v8.9.2 the house win % stays on the server (users don't see it) */
+  const pubRc = c => { const o = Object.assign({}, c); delete o.playerWinPct; return o; };
+  R["racer/config"] = async ({db}) => pubRc(await rcCfg(db));
   R["racer/state"] = async ({db, body, me, env}) => {
     if (body.boot){ for (const b of (await db.prepare("SELECT * FROM rc_bet WHERE uid = ? AND status = 'open'").bind(me.id).all()).results) await rcSettle(db, env, b, null, null); } else await rcOrphan(db, env, me.id);
     const u = await db.prepare("SELECT seq FROM rc_user WHERE uid = ?").bind(me.id).first(), seq = u ? u.seq : 0;
-    return {balance: (await balances(db, me.id)).games, mode: "real", config: await rcCfg(db), seeded: true, pending: await rcPending(db, me.id), seq, raceSeq: seq};
+    return {balance: (await balances(db, me.id)).games, mode: "real", config: pubRc(await rcCfg(db)), seeded: true, pending: await rcPending(db, me.id), seq, raceSeq: seq};
   };
   R["racer/bet"] = async ({db, body, me, env}) => {
     real(me); const c = await rcCfg(db); if (!c.enabled) throw new E("Money Game is under maintenance");
@@ -669,7 +671,7 @@ export function routes(R, ctx){
     const pays = (await db.prepare("SELECT d, amt, t FROM ref_pay WHERE code = ? ORDER BY d DESC LIMIT 60").bind(code).all()).results;
     const valid = fr.filter(f => isValid(f, rc)).length;
     return {code, totals: {earned, paid, pending: Math.max(0, r6(earned - paid))}, pays, valid, need: rc.need, base: rc.base, boost: rc.boost, nextPayUtc: "00:00",
-      friends: fr.map(f => ({name: String(f.name || "Friend"), joined: f.createdAt, dep: f.dep, vol: f.vol, p: f.p, comm: f.comm, valid: isValid(f, rc)})).sort((a, b) => b.joined - a.joined)};
+      friends: fr.map(f => ({name: (n => n.length > 3 ? n.slice(0, 2) + "***" : n)(String(f.name || "Friend")),   /* v8.9.2 friends' names shortened */ joined: f.createdAt, dep: f.dep, vol: f.vol, p: f.p, comm: f.comm, valid: isValid(f, rc)})).sort((a, b) => b.joined - a.joined)};
   };
   R["rewards/claim"] = async ({db, body, me}) => {
     real(me); const tk = TASKS.find(x => x.id === String(body.id || "")); if (!tk) throw new E("Reward not found");

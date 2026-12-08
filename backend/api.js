@@ -112,6 +112,11 @@ async function ensureCode(db, u){
   return Object.assign({}, u, {extra, updated: t});
 }
 
+async function unzipCfg(v){
+  v = String(v == null ? "" : v); if (!v.startsWith("z:")) return v;
+  const bin = atob(v.slice(2)), b = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) b[i] = bin.charCodeAt(i);
+  return await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream("gzip"))).text();
+}
 async function limit(db, key, max, winMs){
   /* v8.5.4 one statement (count + window reset together), so parallel requests can't all slip past the limit */
   const t = now();
@@ -230,6 +235,13 @@ R["sync/pull"] = async ({db, body, me, env}) => {
   for (const r of d.results) docs[r.k] = {v: r.v, t: r.t};
   const c = await db.prepare("SELECT k, v, t FROM gcfg WHERE t > ?").bind(since).all();
   for (const r of c.results) if (CFG_PUBLIC.has(r.k) || ((adm || stf) && CFG_ADMIN.has(r.k))) cfg[r.k] = {v: r.v, t: r.t};
+  /* v8.9.2 users get the public settings without other users' special referral rates or the Money Game house win % */
+  if (!adm && !stf) for (const k of ["nt_adm_ref", "nt_admin"]) if (cfg[k]) try {
+    const o = JSON.parse(await unzipCfg(cfg[k].v)); if (!o || typeof o !== "object") continue;
+    if (k === "nt_adm_ref" && o.over && typeof o.over === "object") o.over = o.over[me.id] != null ? {[me.id]: o.over[me.id]} : {};
+    if (k === "nt_admin" && o.racer && typeof o.racer === "object") { o.racer = Object.assign({}, o.racer); delete o.racer.playerWinPct; }
+    cfg[k] = {v: JSON.stringify(o), t: cfg[k].t};
+  } catch {}
   const q = adm ? db.prepare("SELECT k, id, uid, v, t FROM recs WHERE t > ?").bind(since)
                 : db.prepare("SELECT k, id, uid, v, t FROM recs WHERE (uid = ? OR (uid = '*' AND k = 'nt_adm_msgq' AND t > ?)) AND t > ?").bind(me.id, now() - 30 * 864e5, since);   /* v8.6 uid '*' = admin announcement to every user (last 30 days) */
   for (const r of (await q.all()).results) (recs[r.k] ||= []).push({id: r.id, uid: r.uid, v: r.v, t: r.t});
@@ -267,7 +279,7 @@ R["sync/push"] = async ({db, body, me}) => {
   if (recIn.length){
     const own = new Map();
     if (!adm){   /* a team member's records of an allowed kind skip these checks (see canRec) */
-      for (const x of recIn){ const key = x.k + "\u0000" + x.id; if (!own.has(key)) own.set(key, null); }
+      for (const x of recIn){ const key = x.k + "\u0000" + String(x.id || "").slice(0, 80); if (!own.has(key)) own.set(key, null); }   /* v8.9.2 same id as the write below */
       for (const key of own.keys()){
         const [k, id] = key.split("\u0000");
         const r = await db.prepare("SELECT uid FROM recs WHERE k = ? AND id = ?").bind(k, String(id)).first();
@@ -280,7 +292,7 @@ R["sync/push"] = async ({db, body, me}) => {
       const uid = String(x.uid || "").slice(0, 40);
       if (!adm && !(stf && canRec(stf, k))){
         if (uid !== me.id) continue;                                   // users write only their own records
-        const prev = own.get(k + "\u0000" + x.id); if (prev && prev !== me.id) continue;
+        const prev = own.get(k + "\u0000" + id); if (prev && prev !== me.id) continue;
         if (k === "nt_adm_feed" && prev) continue;                     // v8.5.4 admin feed rows can be added, never changed or deleted by users
       }
       let v = x.v == null ? null : String(x.v); if (v && v.length > REC_MAX) throw new E("Data too large: " + k, 413);

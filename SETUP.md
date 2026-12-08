@@ -89,39 +89,41 @@ Users and admins get a system notification for deposits, withdrawals and other a
 
 ## API Trade (copy trading) setup
 
-Lets users copy Telegram signal trades onto their own Binance or BingX futures account. Needs a small VPS with a fixed IP. Skip this if you do not use API Trade.
+Users copy Telegram signal trades onto their **own** exchange futures account (API key). Supported: **Binance, BingX** (Recommended),
+**Bybit, OKX, Bitget** (Supported), **Gate, KuCoin, Kraken, HTX, Phemex** (Others). OKX, Bitget and KuCoin keys also have a Passphrase.
+Every exchange call goes through a small VPS (one fixed IP that users whitelist). Skip this section if you do not use API Trade.
 
-1. **VPS executor.**
-   - Use an Ubuntu VPS. Install Node 20 (for example from NodeSource).
-   - Copy the `vps-executor/` folder to the VPS and run `npm install` inside it.
-   - Make a secret: `openssl rand -hex 32`. Set it as `EXEC_SECRET`.
-   - Run it as a systemd service: `EXEC_SECRET=... PORT=8787 BIND=127.0.0.1 node executor.js` (`Restart=always`).
-   - Put HTTPS in front with Caddy. Caddyfile:
-     ```
-     exec.YOUR-DOMAIN {
-       reverse_proxy 127.0.0.1:8787
-     }
-     ```
-   - Point the DNS record `exec.YOUR-DOMAIN` to the VPS. Check `https://exec.YOUR-DOMAIN/health`.
-   - Write down the VPS public IP. Users will whitelist it on their exchange key.
-2. **Worker secrets.** Make a random value for each with `openssl rand -hex 32`, then:
+1. **VPS executor** (folder `vps-executor/`, see its README).
+   - Ubuntu VPS, Node 20. Copy `vps-executor/` there, `npm install`, copy `.env.example` to `.env` and fill it:
+     `EXEC_SECRET` (`openssl rand -hex 32`), `PORT=8787`, `BIND=127.0.0.1`.
+   - Run with pm2 or systemd: `pm2 start executor.js --name executor` (restart always).
+   - HTTPS with Caddy (`exec.YOUR-DOMAIN { reverse_proxy 127.0.0.1:8787 }`), DNS `exec.YOUR-DOMAIN` -> VPS IP (DNS only, grey cloud).
+   - Check `https://exec.YOUR-DOMAIN/health`. Write down the VPS public IP (users whitelist it).
+   - Optional **Telegram relay** (`tg-relay.js`): runs the bot from the VPS instead of the Worker webhook. Fill `BOT_TOKEN`, `TG_SECRET`,
+     `WORKER_URL` in `.env`, `pm2 start tg-relay.js --name tg-relay`. Use the relay **or** the webhook, not both (the relay removes the webhook).
+2. **Worker secrets** (random values: `openssl rand -hex 32`):
    ```
    npx wrangler secret put API_VAULT_KEY    # encrypts stored exchange keys. Never change it later.
    npx wrangler secret put PROXY_URL        # https://exec.YOUR-DOMAIN
-   npx wrangler secret put PROXY_SECRET     # the SAME value as EXEC_SECRET
-   npx wrangler secret put AT_BOT_TOKEN     # token from step 3
-   npx wrangler secret put AT_TG_SECRET     # random value, Telegram sends it back with every post
+   npx wrangler secret put PROXY_SECRET     # the SAME value as EXEC_SECRET on the VPS
+   npx wrangler secret put AT_BOT_TOKEN     # Telegram bot token from @BotFather
+   npx wrangler secret put AT_TG_SECRET     # random; Telegram sends it back with every update
    ```
-3. **Telegram.**
-   - Create a bot with @BotFather and copy its token (this is `AT_BOT_TOKEN`).
-   - Add the bot as an **admin** to each signal channel.
-   - Get each channel id (it looks like `-100...`): forward a post from the channel to @userinfobot, or use the `-100...` id from the channel link.
-4. **Admin -> API Trade.**
-   - Add each channel (id + name).
-   - Set the VPS IP, the commission % and the minimum due.
-   - Tap **Connect Telegram** (sets the webhook), then turn API Trade **ON**.
-5. **Test first.** In **My Accounts**, connect one of your own accounts and watch a few real signals before opening it to users.
-6. **Users.** They connect in the app: **API Trade -> Exchange** tab. The key must have Read + Futures only, Withdraw OFF, and the VPS IP whitelisted. Their futures account must be in **One-way** position mode.
+3. **Telegram bot** (one bot does both jobs: reads signal channels + is your admin bot).
+   - Create it with @BotFather. Add it as an **admin** of each signal channel. The bot tells you in your admin chat
+     "The bot is now an admin of X" with a button **Add as signal channel** (name + picture are fetched).
+   - Admin -> API Trade -> **Telegram bot** -> **Connect webhook**, then **Link my Telegram** (one-time code, send `/start CODE` to the bot).
+   - Linked chats get alerts: new sign-up (IP, country flag, city, device, "same IP as N other accounts"), login, login locked,
+     API connected, app errors, daily report. Each alert can be switched off; add "watch-list countries" to get a red flag.
+   - Bot commands: `/menu /stats /signups /logins /errors /trades /accounts /channels /due /on /off /panel`.
+4. **Admin -> API Trade.** Set the VPS IP, commission % (default 20 % of 24 h net profit) and the minimum due ($5). Turn API Trade **ON**.
+   - OFF = users stop copying; your own accounts (My Accounts) keep copying.
+5. **My Accounts** (your own exchange accounts, never charged): connect, ON/OFF per account, Details (equity, assets, positions,
+   exchange trades, copies), Recheck, Transfer (spot / futures / funding), Withdraw (only to your allowlist; Binance + HTX
+   whitelists can be imported), Remove. Withdraw and Transfer ask your Fund Password.
+6. **Users** connect in the app: API Trade -> Exchange. Rules: Read + Futures ON, **Withdraw OFF** (a key with Withdraw ON is refused),
+   the VPS IP in the key's IP whitelist, futures account in **One-way** mode. Profit share is taken from their app Funding wallet
+   every 24 h (12 h grace when the wallet is low, then new copies pause until it is paid).
 
 ## 6. Your own domain (optional)
 
@@ -190,3 +192,74 @@ Every admin setting is saved on the server and applies to all users right away.
 - A cron runs every minute and scans BSC/Ethereum for USDT deposits to users' addresses; once an hour it also removes expired sessions.
 - Real balances live only on the server (`backend/wallet.js`, tables `wallets` and `ledger` in micro-USDT).
 - Limits on the free plan: 100,000 requests per day, 5 GB database, 10 ms CPU per request.
+
+---
+
+## Project map (for developers and AI assistants)
+
+> An AI that opens this repo: read this section, `clauderules.md` (owner's standing rules) and `DOMAIN_SWITCH.md` first.
+> Never commit secrets. Ask the owner for anything marked **owner**.
+
+| Path | What it is |
+|---|---|
+| `index.html`, `js/*.js`, `css/*.css` | The app (plain-JS SPA). `npm run build` bundles it into `dist/app.min.js` / `app.min.css` |
+| `js/admin2.js` … `js/admin9.js` | Admin panel. NOT in the public bundle: the build writes `backend/admin.gen.js` and `POST /api/admin/code` serves it to admins only |
+| `js/apitrade-live.js` | API Trade for users (connect wizard, Channels, My API trades, Exchange) |
+| `js/i18n.js`, `i18n/*.json` | 20 languages (user side). New text is English; translate with `i18n/README.md` |
+| `landing/` | Landing page (root domain) |
+| `backend/worker.js` | Cloudflare Worker entry: hosts, security headers, `/api/*`, cron |
+| `backend/api.js` | Auth (email + password, cookie session), sync, rate limits, route table; `backend/modules.js` lists the feature modules |
+| `backend/wallet.js` | Real money ledger (micro-USDT) |
+| `backend/hdw.js`, `hdw_crypto.js` | HD wallet: deposit addresses, sweeps, auto-pay |
+| `backend/eng_trade.js`, `eng_more.js`, `eng_copy.js` | Trading engines, games, earn, rewards, copy trading |
+| `backend/eng_apitrade.js`, `at_parser.js` | API Trade: exchanges, copy engine, commission, owner tools, key health |
+| `backend/eng_atbot.js` | Telegram admin bot + sign-up / login / error / trade alerts |
+| `backend/eng_acct.js` | Fund Password, backup code, sessions, login history, audit + error log |
+| `backend/eng_staff.js` | Team members (roles, masking) |
+| `backend/schema*.sql` | D1 tables (applied by `node scripts/cf.js setup`) |
+| `backend/defaults.json` | Admin settings shipped as defaults (`node scripts/cf.js export`) |
+| `vps-executor/` | VPS service for exchange calls (+ optional Telegram relay). Not published with the site |
+| `android/` | APK shell (WebView). Built by the GitHub Action "Android APK" |
+| `scripts/` | `build.js`, `cf.js` (setup / deploy / export / admin), `make-zip.sh`, `i18n.js` |
+| `tests/` | `npm test` (UI, Playwright), `npm run test:dist`, `node tests/<name>.test.mjs` (server engines on local D1) |
+
+### Cloudflare settings used
+
+| Item | Value |
+|---|---|
+| Worker | `novatrade` (`wrangler.toml`), static assets from `dist/`, `run_worker_first = true` |
+| D1 | `novatrade-db`, binding `DB` |
+| Cron | every minute (deposits, copy sync, commission, health checks, daily report) |
+| Domains | from `domain.json` (root = landing, `app.` = app, `api.` = API, `admin.` = admin) |
+| Build (Workers Builds) | build `npm run build`, deploy `npx wrangler deploy`, branch `main`, no preview builds |
+| Plan | Free (about 50 outgoing requests per run; heavy work is batched through the VPS) |
+
+### Worker secrets
+
+| Secret | Needed for | How |
+|---|---|---|
+| `SEED_KEY` | HD wallet seed encryption | auto by `cf.js setup` |
+| `VAPID_PRIVATE` | Web Push | auto by `cf.js setup` |
+| `PASS_PEPPER` | optional stronger password hashing | random hex, set once before users sign up |
+| `GEMINI_KEY` | AI assistant (optional) | **owner**, or Admin -> AI settings |
+| `TRONGRID_KEY` | optional TRON deposits | **owner** |
+| `API_VAULT_KEY` | API Trade key encryption | random hex, never change |
+| `PROXY_URL`, `PROXY_SECRET` | VPS executor address + shared secret | **owner** (VPS domain); secret = VPS `EXEC_SECRET` |
+| `AT_BOT_TOKEN`, `AT_TG_SECRET` | Telegram bot | **owner** (BotFather token); random secret |
+
+### Deploy an update
+
+1. Bump `?v=` in `index.html`, the cache names in `sw.js`, `VER` in `js/i18n.js`.
+2. `npm run build && npm test && npm run test:dist` and `node tests/apitrade.test.mjs` (all must pass).
+3. Push to `main` (Workers Builds deploys it; or `node scripts/cf.js deploy`).
+4. Open the app and check the version.
+
+### Follow-ups an AI should check with the owner
+
+- VPS: is `vps-executor` running, and is `PROXY_URL` set? (Admin -> API Trade shows "Executor" status.)
+- The VPS IP is entered in Admin -> API Trade (users whitelist it).
+- Telegram: webhook connected, owner chat linked, bot is admin in every signal channel.
+- HD wallet: seed entered, hot wallets funded, destinations set, auto-pay decided.
+- Legal details (Admin -> Branding -> Legal) filled.
+- APK: `KEYSTORE_PASS` secret set in GitHub; after the APK action, deploy again.
+- Not built yet: per-channel copy settings, symbol blacklist, weekly report, SOL / BTC deposits.

@@ -21,7 +21,7 @@ function load(force){
   return loading;
 }
 const isOn = () => !!(ST && +ST.on);
-function rerouteIfOpen(){ try { if (/^#\/apitrade\/(connect|live)/.test(location.hash)) dispatchEvent(new HashChangeEvent("hashchange")); } catch {} }
+function rerouteIfOpen(){ try { if (/^#\/apitrade(\/(connect|live|trades))?\/?$/.test(location.hash)) dispatchEvent(new HashChangeEvent("hashchange")); } catch {} }
 const boot = () => { try { if (window.Cloud && Cloud.on !== false) load(); } catch {} };
 if (document.readyState === "loading") addEventListener("DOMContentLoaded", () => setTimeout(boot, 800)); else setTimeout(boot, 800);
 
@@ -32,9 +32,16 @@ const sgn = v => (num(v) > 0.004 ? "+" : num(v) < -0.004 ? "-" : "") + fmt(Math.
 const cls = v => num(v) > 0.004 ? "up" : num(v) < -0.004 ? "down" : "";
 const when = t => { const n = num(t); return n ? new Date(n < 1e12 ? n * 1000 : n).toLocaleString("en-US", {month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false}) : ""; };
 const errMsg = e => (e && e.message) || "Something went wrong. Try again.";
-const EX = {binance: {name: "Binance", site: "binance.com", file: "binance.com.png"}, bingx: {name: "BingX", site: "bingx.com", file: "bingx.svg"}};
-const exOf = id => EX[id] || {name: String(id || "Exchange"), file: ""};
-const exLogo = (id, size = 40) => { const x = exOf(id); return `<span class="at-lg" style="width:${size}px;height:${size}px;font-size:${Math.round(size * .44)}px;border-radius:24%"><b>${esc(x.name[0])}</b>${x.file ? `<img src="assets/logos/${x.file}" alt="" loading="lazy" decoding="async" data-oe="rm">` : ""}</span>`; };
+const FB_EXS = [["binance", "Binance", "rec"], ["bingx", "BingX", "rec"], ["bybit", "Bybit", "sup"], ["okx", "OKX", "sup", 1], ["bitget", "Bitget", "sup", 1],
+  ["gate", "Gate", "other"], ["kucoin", "KuCoin", "other", 1], ["kraken", "Kraken", "other"], ["htx", "HTX", "other"], ["phemex", "Phemex", "other"]].map(x => ({id: x[0], name: x[1], tier: x[2], pass: !!x[3]}));
+const exList = () => (ST && Array.isArray(ST.exs) && ST.exs.length ? ST.exs : FB_EXS);
+const exOf = id => exList().find(x => x.id === id) || FB_EXS.find(x => x.id === id) || {id, name: String(id || "Exchange"), tier: "other", pass: false};
+const exLogo = (id, size = 40) => { const x = exOf(id); return `<span class="at-lg" style="width:${size}px;height:${size}px;font-size:${Math.round(size * .44)}px;border-radius:24%"><b>${esc(String(x.name || "?")[0])}</b><img src="assets/logos/ex/${esc(x.id)}.png" alt="" loading="lazy" decoding="async" data-oe="rm"></span>`; };
+const ago = t => { let n = num(t); if (!n) return ""; if (n < 1e12) n *= 1000; const d = Math.max(0, Date.now() - n); return d < 60e3 ? "Just now" : d < 3600e3 ? Math.floor(d / 60e3) + "m ago" : d < 86400e3 ? Math.floor(d / 3600e3) + "h ago" : Math.floor(d / 86400e3) + "d ago"; };
+const isLong = sd => { sd = String(sd || "").toLowerCase(); return sd.startsWith("l") || sd === "buy"; };
+const px = v => { v = num(v); return v ? String(+v.toPrecision(7)) : "--"; };
+const tpv = t => px(t && typeof t === "object" ? (t.price != null ? t.price : t.px) : t);
+const chPic = (c, size = 40) => `<span class="at-lg" style="width:${size}px;height:${size}px;font-size:${Math.round(size * .44)}px;border-radius:50%"><b>${esc(String((c && c.name) || "?")[0] || "?")}</b>${c && c.pic ? `<img src="${esc(c.pic)}" alt="" loading="lazy" decoding="async" data-oe="rm">` : ""}</span>`;
 const copyTxt = (t, m) => U.copyText ? U.copyText(t, m) : toast("Copied", "ok");
 
 /* ---------- extra styles (prefix al-) ---------- */
@@ -90,6 +97,39 @@ const copyTxt = (t, m) => U.copyText ? U.copyText(t, m) : toast("Copied", "ok");
 .al-set .lbl em{font-style:normal;color:var(--muted);font-weight:500}
 .al-hr{display:flex;flex-direction:column;gap:2px;padding:10px 12px;border-radius:var(--r-ctl,8px);background:var(--input);font-size:12.5px}
 .al-hr .t{display:flex;justify-content:space-between;gap:8px;font-size:14px}.al-hr .m{color:var(--muted);word-break:break-all}
+.al-sec{font-size:12px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;margin:4px 0 -2px;display:flex;align-items:center;gap:6px}
+.al-ex{position:relative;min-width:0}.al-ex span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.al-rb{font-style:normal;position:absolute;top:6px;right:6px;font-size:9.5px;font-weight:700;padding:2px 6px;border-radius:8px;background:var(--brand-soft);color:var(--brand);letter-spacing:0}
+[dir=rtl] .al-rb{right:auto;left:6px}
+.al-more{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:12px 14px;border-radius:12px;border:1.5px dashed var(--line);background:var(--card);color:var(--text);font-weight:700;font-size:14px;width:100%}
+.al-more.open .cv{transform:rotate(180deg)}
+.al-others{display:flex;flex-direction:column;gap:8px}
+.al-exr{display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:12px;border:1.5px solid var(--line);background:var(--card);font-weight:700;color:var(--text);text-align:start;width:100%}
+.al-exr.on{border-color:var(--brand);background:var(--brand-soft)}
+.al-ipbig{font-size:19px;padding:12px 10px 12px 14px;letter-spacing:.02em}
+.al-note{font-size:12.5px;line-height:1.5;padding:10px 12px;border-radius:var(--r-ctl,8px);background:color-mix(in srgb,var(--warn) 14%,transparent);color:var(--text)}
+.al-path{display:inline-block;font-weight:700;color:var(--text)}
+.al-ch{display:flex;flex-direction:column;gap:10px}
+.al-chh{display:flex;align-items:center;gap:10px;min-width:0}.al-chh b{flex:1;min-width:0;font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.al-chh small{color:var(--muted);font-size:12px;flex:none}
+.al-sig{padding:10px 12px;border-radius:var(--r-ctl,8px);background:var(--input);display:flex;flex-direction:column;gap:6px;font-size:12.5px;min-width:0}
+.al-sig .t{display:flex;align-items:center;gap:8px;min-width:0}.al-sig .t b{font-size:14.5px;min-width:0;overflow:hidden;text-overflow:ellipsis}.al-sig .t small{margin-left:auto;color:var(--muted);font-size:11.5px;white-space:nowrap}
+[dir=rtl] .al-sig .t small{margin-left:0;margin-right:auto}
+.al-pill{display:inline-flex;align-items:center;height:20px;padding:0 8px;border-radius:10px;font-size:11px;font-weight:800;flex:none}
+.al-pill.l{background:var(--up-bg);color:var(--up)}.al-pill.s{background:var(--down-bg);color:var(--down)}
+.al-lv{font-size:11.5px;color:var(--muted);flex:none}
+.al-kvs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 10px}.al-kvs span{color:var(--muted)}.al-kvs b{color:var(--text);font-variant-numeric:tabular-nums}
+.al-kvs div{min-width:0;display:flex;justify-content:space-between;gap:6px}.al-kvs .w{grid-column:1/-1}.al-kvs .w b{text-align:end;word-break:break-word}
+.al-upd{display:flex;align-items:center;gap:8px;padding:4px 2px;font-size:12.5px;color:var(--text-2)}.al-upd small{margin-left:auto;color:var(--muted)}
+[dir=rtl] .al-upd small{margin-left:0;margin-right:auto}
+.al-upd .k{font-weight:700}.al-upd .k.up{color:var(--up)}.al-upd .k.down{color:var(--down)}
+.al-sum{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.al-sum div{padding:10px 8px;border-radius:var(--r-ctl,8px);background:var(--input);min-width:0;text-align:center}.al-sum span{display:block;font-size:11px;color:var(--muted)}.al-sum b{display:block;font-size:13.5px;margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.al-badge{display:inline-flex;align-items:center;height:20px;padding:0 8px;border-radius:10px;font-size:11px;font-weight:700;background:var(--brand-soft);color:var(--brand)}
+.al-badge.w{background:color-mix(in srgb,var(--warn) 18%,transparent);color:var(--warn)}
+.al-tbar{display:flex;align-items:center;gap:8px}.al-tbar .at-h3{margin:0;flex:1}
+.al-rf{height:34px;padding:0 14px;border-radius:17px;background:var(--input);color:var(--text);font-weight:700;font-size:13px;display:inline-flex;align-items:center;gap:6px}
+.al-rf:disabled{opacity:.6}
 @media (min-width:700px){.al-stack.two{display:grid;grid-template-columns:1fr 1fr;align-items:start}}`;
   document.head.appendChild(s);
 })();
@@ -113,35 +153,67 @@ const SV_FUNDS = sv("0 0 300 70", "Your funds stay on your own exchange",
    <path class="ln" d="M126 35h46"/><path class="fb" d="M176 35l-8-5v10z"/><text x="150" y="26" text-anchor="middle" class="ts">Read + Futures</text>
    <rect class="bx on" x="180" y="12" width="110" height="46" rx="10"/><text x="235" y="32" text-anchor="middle" class="tb">This app</text><text x="235" y="46" text-anchor="middle" class="ts">no withdraw access</text>`);
 
+/* per-exchange guide: where the API key is created and what to tick */
+const GUIDE = {
+  binance: ["Profile → API Management → Create API", "Choose System generated. Tick Enable Reading and Enable Futures. Leave Enable Withdrawals unticked.", "Under IP access restrictions choose Restrict access to trusted IPs only, paste the IP, then confirm."],
+  bingx: ["Profile → API Management → Create API", "Tick Read and Perpetual Futures trading. Leave Withdraw off.", "In the IP whitelist box choose Only trusted IPs, paste the IP, then save."],
+  bybit: ["Profile → API → Create New Key → System-generated API Keys", "Choose API Transaction. Under Permissions tick Read-Write only for Contract Orders and Positions. Leave Withdraw off.", "Choose Only Link to IPs with IP restriction, paste the IP, then submit."],
+  okx: ["Profile → API → Create V5 API key", "Choose the Read only and Trade permissions. Leave Withdraw off. OKX asks you to set a Passphrase.", "Paste the IP into the IP whitelist field, then confirm."],
+  bitget: ["Profile → API Keys → Create API Key", "Choose System-generated API Key. Set the Read-only and Futures trade permissions. Leave Withdraw off. Bitget asks you to set a Passphrase.", "Add the IP to the IP whitelist field, then confirm."],
+  gate: ["Profile → API Management → Create API Key", "Choose API v4. Give Read and Write only to Perpetual Futures. Leave Withdrawal off.", "Add the IP to the IP whitelist, then confirm."],
+  kucoin: ["Profile → API Management → Create API", "Tick General and Futures. Leave Withdraw off. KuCoin asks you to set a Passphrase.", "Choose IP Restriction: Yes, paste the IP, then confirm."],
+  kraken: ["Security → API → Create API key", "Tick Query funds and Create and modify orders. Leave Withdraw funds unticked.", "Add the IP to the IP whitelist field, then save."],
+  htx: ["Profile → API Management → Create", "Tick Read-only and Trade. Leave Withdraw off.", "Paste the IP into the IP address field, then confirm."],
+  phemex: ["Profile → API Management → Create API", "Tick Read and Contract trade. Leave Withdraw off.", "Add the IP to the whitelist field, then confirm."],
+};
+const SV_PASS = sv("0 0 300 56", "Create a passphrase and keep it",
+  `<rect class="bx" x="12" y="8" width="190" height="40" rx="9"/><text x="24" y="32" class="tb">Passphrase</text><text x="108" y="32" class="ts">••••••••</text><rect class="bx on" x="214" y="8" width="74" height="40" rx="9"/><text x="251" y="32" text-anchor="middle" class="tb">Save it</text>`);
+
 /* ---------- connect wizard (popup) ---------- */
 function wizard(opts = {}){
-  const W = {step: opts.recheck ? 4 : opts.ex ? 2 : 1, ex: opts.ex || "binance", key: "", secret: "", busy: false, err: "", res: opts.recheck ? {ok: false, miss: []} : null, id: opts.acct || null};
+  const W = {step: opts.recheck ? 4 : opts.ex ? 2 : 1, ex: opts.ex || "binance", key: "", secret: "", pass: "", busy: false, err: "", res: opts.recheck ? {ok: false, miss: []} : null, id: opts.acct || null};
   const ip = () => (ST && ST.ip) || "";
   const bar = () => `<div class="al-bar" aria-hidden="true">${[1, 2, 3, 4].map(i => `<i class="${i <= W.step ? "on" : ""}"></i>`).join("")}</div>`;
   const TTL = ["", "Choose exchange", "Create your API key", "Enter your keys", W.res && W.res.ok ? "Connected" : "Check permissions"];
+  const needPass = () => !!exOf(W.ex).pass;
   const hdr = () => `<div class="al-wh"><h3>${esc(TTL[W.step])}</h3><button type="button" class="al-x" data-x aria-label="Close">${ic("close", 16)}</button></div>${bar()}<div class="al-step">Step ${W.step} of 4</div>`;
   const keyOk = k => /^[A-Za-z0-9]{16,128}$/.test(k);
   const secOk = (s, k) => s.length >= 16 && s.length <= 256 && !/\s/.test(s) && s !== k;
   function body(){
-    if (W.step === 1) return `<div class="al-exs" role="radiogroup" aria-label="Exchange">${Object.keys(EX).map(id => `<button type="button" role="radio" aria-checked="${id === W.ex}" class="al-ex ${id === W.ex ? "on" : ""}" data-ex="${id}">${exLogo(id, 46)}<span>${esc(EX[id].name)}</span></button>`).join("")}</div>
+    if (W.step === 1){
+      const L = exList(), tile = x => `<button type="button" role="radio" aria-checked="${x.id === W.ex}" class="al-ex ${x.id === W.ex ? "on" : ""}" data-ex="${esc(x.id)}">${x.tier === "rec" ? `<em class="al-rb">Recommended</em>` : ""}${exLogo(x.id, 46)}<span>${esc(x.name)}</span></button>`;
+      const rec = L.filter(x => x.tier === "rec"), sup = L.filter(x => x.tier === "sup"), oth = L.filter(x => x.tier !== "rec" && x.tier !== "sup");
+      const othOn = oth.some(x => x.id === W.ex), openO = W.more || othOn;
+      return `<div class="al-sec">Recommended</div><div class="al-exs" role="radiogroup" aria-label="Recommended exchanges">${rec.map(tile).join("")}</div>
+      <div class="al-sec">Supported</div><div class="al-exs" role="radiogroup" aria-label="Supported exchanges">${sup.map(tile).join("")}</div>
+      ${oth.length ? `<button type="button" class="al-more ${openO ? "open" : ""}" data-more aria-expanded="${openO}"><span>Others (${oth.length})</span><span class="cv">${ic("chevd", 16, 2.4)}</span></button>
+      ${openO ? `<div class="al-others" role="radiogroup" aria-label="Other exchanges">${oth.map(x => `<button type="button" role="radio" aria-checked="${x.id === W.ex}" class="al-exr ${x.id === W.ex ? "on" : ""}" data-ex="${esc(x.id)}">${exLogo(x.id, 36)}<span>${esc(x.name)}</span></button>`).join("")}</div>` : ""}` : ""}
       ${SV_FUNDS}<div class="al-cons">Your funds stay on your own exchange. This connects Read + Futures only, never withdraw. Commission (if any) is taken only from your in-app wallet.</div>
-      <button type="button" class="at-btn primary" data-next>Continue</button>`;
-    if (W.step === 2) return `<div class="al-g"><h4><em>1</em>Open your exchange app</h4><p>Go to your account, then <b>API Management</b>, then <b>Create API</b>. Choose a system generated key and give it any label.</p>${SV_OPEN}</div>
-      <div class="al-g"><h4><em>2</em>Enable ONLY Read and Futures</h4><p>Switch on <b>Read</b> and <b>Futures</b>. Do <b>NOT</b> enable Withdraw. Leave every other permission off.</p>${SV_PERM}</div>
-      <div class="al-g"><h4><em>3</em>Turn on the IP whitelist</h4><p>Choose restricted access and add this IP address, then save.</p>${SV_IP(ip())}
-        <div class="al-ip"><span class="num" data-ipv>${esc(ip() || "IP not available yet")}</span><button type="button" data-cpip ${ip() ? "" : "disabled"}>Copy</button></div></div>
+      <button type="button" class="at-btn primary" data-next>Continue with ${esc(exOf(W.ex).name)}</button>`;
+    }
+    if (W.step === 2){
+      const x = exOf(W.ex), g = GUIDE[W.ex] || ["Profile → API Management → Create API", "Turn on Read and Futures trading only. Leave Withdraw off.", "Add the IP to the IP whitelist, then save."];
+      return `<div class="al-g"><h4><em>1</em>Create the API key on ${esc(x.name)}</h4><p>Open the ${esc(x.name)} app or website and go to <span class="al-path">${esc(g[0])}</span>. Give it any label.</p>${SV_OPEN}</div>
+      <div class="al-g"><h4><em>2</em>Turn on ONLY Read and Futures</h4><p>${esc(g[1])} Do <b>NOT</b> enable Withdraw.</p>${SV_PERM}</div>
+      <div class="al-g"><h4><em>3</em>Paste this IP in the IP whitelist</h4><p>${esc(g[2])}</p>
+        <div class="al-ip al-ipbig"><span class="num" data-ipv>${esc(ip() || "IP not available yet")}</span><button type="button" data-cpip ${ip() ? "" : "disabled"}>Copy</button></div>
+        ${ip() ? "" : `<p class="al-hint">The IP will appear here once the admin sets it. Come back to this step then.</p>`}${SV_IP(ip())}</div>
+      ${x.pass ? `<div class="al-g"><h4><em>4</em>Keep your Passphrase</h4><p>${esc(x.name)} asks you to choose a Passphrase while creating the key. Write it down: you enter it on the next screen together with the key and secret.</p>${SV_PASS}</div>` : ""}
       <div class="at-btns"><button type="button" class="at-btn ghost" data-back>Back</button><button type="button" class="at-btn primary" data-next>I created the key</button></div>`;
+    }
     if (W.step === 3) return `<form class="al-stack" data-form autocomplete="off" novalidate>
       <label class="al-fld"><span>API Key</span><input type="text" data-k="key" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Paste your API key" value="${esc(W.key)}"><small class="al-hint" data-hk>16 to 128 letters and numbers.</small></label>
       <label class="al-fld"><span>API Secret</span><input type="password" data-k="secret" autocomplete="new-password" autocapitalize="off" spellcheck="false" placeholder="Paste your API secret" value="${esc(W.secret)}"><small class="al-hint" data-hs>Must be different from the key.</small></label>
+      ${exOf(W.ex).pass ? `<label class="al-fld"><span>Passphrase</span><input type="password" data-k="pass" autocomplete="new-password" autocapitalize="off" spellcheck="false" maxlength="64" placeholder="The Passphrase you set for this key" value="${esc(W.pass)}"></label>` : ""}
       <div class="al-cons">Your funds stay on your own exchange. This connects Read + Futures only, never withdraw. Commission (if any) is taken only from your in-app wallet.</div>
       <div class="at-err" data-err role="alert">${esc(W.err)}</div>
       <div class="at-btns"><button type="button" class="at-btn ghost" data-back ${W.busy ? "disabled" : ""}>Back</button><button type="submit" class="at-btn primary" data-go ${W.busy ? "disabled" : ""}>${W.busy ? "Checking..." : "Connect " + esc(exOf(W.ex).name)}</button></div></form>`;
     const r = W.res || {}, miss = r.miss || [], has = k => !miss.some(m => m.k === k);
-    if (r.ok) return `<div class="al-big"><span class="c">${ic("check", 30, 3)}</span><b style="font-size:17px">${esc(exOf(W.ex).name)} is connected</b><p class="al-hint">Read, Futures and IP whitelist confirmed.${r.bal && r.bal.futures != null ? " Futures balance: " + usd(r.bal.futures) + " USDT." : ""}</p></div><button type="button" class="at-btn primary" data-done>Done</button>`;
-    const rows = [["read", "Read permission"], ["futures", "Futures permission"], ["ip", "IP whitelist"]];
-    const extra = miss.filter(m => !["read", "futures", "ip"].includes(m.k));
-    return `<div class="al-chk">${rows.map(([k, l]) => `<div class="al-ci ${has(k) ? "ok" : "no"}"><span>${has(k) ? "✅" : "❌"}</span>${l}<b>${has(k) ? "Confirmed" : "Missing"}</b></div>`).join("")}${extra.map(m => `<div class="al-ci no"><span>❌</span>${esc(m.label || m.k)}<b>${m.k === "nowd" ? "Turn OFF" : "Missing"}</b></div>`).join("")}</div>
+    if (r.ok) return `<div class="al-big"><span class="c">${ic("check", 30, 3)}</span><b style="font-size:17px">${esc(exOf(W.ex).name)} is connected</b><p class="al-hint">Read, Futures and IP whitelist confirmed.${r.bal && r.bal.futures != null ? " Futures balance: " + usd(r.bal.futures) + " USDT." : ""}</p></div>${r.wdUnknown ? `<div class="al-note">Make sure Withdraw is OFF on this key. ${esc(exOf(W.ex).name)} does not let us check it for you.</div>` : ""}<button type="button" class="at-btn primary" data-done>Done</button>`;
+    const rows = [["read", "Read permission"], ["futures", "Futures permission"], ["ipwrong", "IP whitelist"]];
+    const extra = miss.filter(m => !["read", "futures", "ipwrong", "ip"].includes(m.k));
+    const wdn = r.wdUnknown ? `<div class="al-note">Make sure Withdraw is OFF on this key. ${esc(exOf(W.ex).name)} does not let us check it for you.</div>` : "";
+    return `<div class="al-chk">${rows.map(([k, l]) => `<div class="al-ci ${has(k) ? "ok" : "no"}"><span>${has(k) ? "✅" : "❌"}</span>${l}<b>${has(k) ? "Confirmed" : "Missing"}</b></div>`).join("")}${extra.map(m => `<div class="al-ci no"><span>❌</span>${esc(m.label || m.k)}<b>${m.k === "nowd" ? "Turn OFF" : "Missing"}</b></div>`).join("")}</div>${wdn}
       <div class="al-cons"><b>How to fix:</b> open your exchange API Management, edit this key, enable the missing items (Read and Futures only, never Withdraw), add the IP <b class="num">${esc(ip())}</b> to the whitelist, save, then tap Re-check.</div>
       <div class="at-err" data-err role="alert">${esc(W.err)}</div>
       <div class="at-btns"><button type="button" class="at-btn ghost" data-done>Close</button><button type="button" class="at-btn primary" data-re ${W.busy ? "disabled" : ""}>${W.busy ? "Checking..." : "Re-check"}</button></div>`;
@@ -157,6 +229,7 @@ function wizard(opts = {}){
     qa("[data-back]").forEach(b => b.onclick = () => { hap(4); W.step--; W.err = ""; paint(); });
     const cp = q("[data-cpip]"); if (cp) cp.onclick = () => { hap(6); copyTxt(ip(), "IP address copied"); };
     qa("[data-done]").forEach(b => b.onclick = done);
+    const mo = q("[data-more]"); if (mo) mo.onclick = () => { hap(4); W.more = !W.more; paint(); };
     const form = q("[data-form]");
     if (form){
       const k = form.querySelector('[data-k="key"]'), s = form.querySelector('[data-k="secret"]'), hk = q("[data-hk]"), hs = q("[data-hs]");
@@ -164,10 +237,13 @@ function wizard(opts = {}){
         const a = !W.key || keyOk(W.key), b = !W.secret || secOk(W.secret, W.key);
         hk.className = "al-hint " + (W.key ? (a ? "ok" : "bad") : ""); hk.textContent = !W.key ? "16 to 128 letters and numbers." : a ? "Looks good." : "Use 16 to 128 letters and numbers only.";
         hs.className = "al-hint " + (W.secret ? (b ? "ok" : "bad") : ""); hs.textContent = !W.secret ? "Must be different from the key." : b ? "Looks good." : W.secret === W.key ? "The secret must not be the same as the key." : "Check the secret: no spaces, at least 16 characters."; return keyOk(W.key) && secOk(W.secret, W.key); };
+      const pf = form.querySelector('[data-k="pass"]'); if (pf) pf.oninput = () => { W.pass = pf.value.trim(); };
       k.oninput = s.oninput = chk; chk();
       form.onsubmit = async e => { e.preventDefault(); if (W.busy) return; if (!chk()){ W.err = "Check the key and secret format."; box.querySelector("[data-err]").textContent = W.err; return; }
+        if (pf) W.pass = pf.value.trim();
+        if (needPass() && !W.pass){ W.err = "Enter the Passphrase you set for this key."; box.querySelector("[data-err]").textContent = W.err; return; }
         W.busy = true; W.err = ""; paint();
-        try { const r = await call("apitrade/connect", {ex: W.ex, key: W.key, secret: W.secret}); W.res = r || {}; W.id = r && r.id; W.secret = ""; W.key = ""; W.step = 4; hap(12); if (r && r.ok){ U.fx && U.fx("ok"); } load(true); }
+        try { const r = await call("apitrade/connect", {ex: W.ex, key: W.key, secret: W.secret, pass: needPass() ? W.pass : undefined}); W.res = r || {}; W.id = r && r.id; W.secret = ""; W.key = ""; W.pass = ""; W.step = 4; hap(12); if (r && r.ok){ U.fx && U.fx("ok"); } load(true); }
         catch (er){ W.err = errMsg(er); W.step = 3; }
         W.busy = false; paint(); };
     }
@@ -180,7 +256,7 @@ function wizard(opts = {}){
 }
 
 /* ---------- copy settings sheet ---------- */
-const SDEF = {lev: 20, margin: "isolated", sizeMode: "fixed", size: 20, capMax: 0, entry: "limit", tp: "smart", sl: "signal", slPct: 5, beTp: true, grace: 0.1, maxTrades: 0, alerts: {tp: true, daily: true, warn: true}};
+const SDEF = {levMode: "fixed", lev: 20, margin: "isolated", sizeMode: "fixed", size: 20, capMax: 0, entry: "limit", tp: "smart", sl: "signal", slPct: 5, beTp: true, grace: 0.1, maxTrades: 0, alerts: {tp: true, daily: true, warn: true}};
 const PRESETS = [
   ["Safe", {lev: 5, margin: "isolated", sizeMode: "risk", size: 1, entry: "limit", tp: "smart", sl: "signal", beTp: true, maxTrades: 3}],
   ["Balanced", {lev: 10, margin: "isolated", sizeMode: "pct", size: 5, entry: "limit", tp: "smart", sl: "signal", beTp: true, maxTrades: 5}],
@@ -194,7 +270,8 @@ function settingsSheet(){
   const html = () => `<div class="al-set">
     <div><div class="lbl">Presets</div><div class="at-chips" style="margin-top:6px">${PRESETS.map((p, i) => `<button type="button" data-pre="${i}">${p[0]}</button>`).join("")}<button type="button" data-pre="def">Reset</button></div></div>
     ${(ST && ST.chans && ST.chans.length) ? `<div><div class="lbl">Channels to copy <em>none selected = all</em></div><div class="at-chips" style="margin-top:6px">${ST.chans.map(c => `<button type="button" data-ch="${esc(c.id)}" class="${(d.chans || []).includes(c.id) ? "on" : ""}" aria-pressed="${(d.chans || []).includes(c.id)}">${esc(c.name || c.id)}</button>`).join("")}</div></div>` : ""}
-    <div><div class="lbl">Leverage <em>1 to 125x</em></div><input data-n="lev" inputmode="numeric" value="${d.lev}" style="margin:6px 0"><div class="at-chips">${[3, 5, 10, 20, 50].map(v => `<button type="button" data-lev="${v}" class="${+d.lev === v ? "on" : ""}">${v}x</button>`).join("")}</div></div>
+    <div><div class="lbl">Leverage source</div>${seg("levMode", [["fixed", "Fixed"], ["signal", "From signal"]])}</div>
+    <div><div class="lbl">${d.levMode === "signal" ? "Used when the signal has no leverage" : "Leverage"} <em>1 to 125x</em></div><input data-n="lev" inputmode="numeric" value="${d.lev}" style="margin:6px 0"><div class="at-chips">${[3, 5, 10, 20, 50].map(v => `<button type="button" data-lev="${v}" class="${+d.lev === v ? "on" : ""}">${v}x</button>`).join("")}</div></div>
     <div><div class="lbl">Margin mode</div>${seg("margin", [["isolated", "Isolated"], ["cross", "Cross"]])}</div>
     <div><div class="lbl">Position size</div>${seg("sizeMode", [["fixed", "Fixed"], ["pct", "% balance"], ["risk", "Risk %"]])}<input data-n="size" inputmode="decimal" value="${d.size}" style="margin-top:8px" aria-label="Size"><small class="al-hint">${unit}</small></div>
     <div><div class="lbl">Max margin per trade <em>0 = no cap</em></div><input data-n="capMax" inputmode="decimal" value="${d.capMax}" style="margin-top:6px"></div>
@@ -225,7 +302,7 @@ function settingsSheet(){
         if (cap < 0 || mt < 0) return er.textContent = "Values cannot be negative.";
         if (d.sl === "fixed" && !(slp > 0 && slp < 100)) return er.textContent = "Stop loss percent must be between 0 and 100.";
         if (gr < 0.05 || gr > 0.2) return er.textContent = "Entry tolerance must be 0.05 to 0.2.";
-        const patch = {lev, margin: d.margin, sizeMode: d.sizeMode, size, capMax: cap, entry: d.entry, tp: d.tp, sl: d.sl, slPct: slp, beTp: !!d.beTp, grace: gr, maxTrades: mt, alerts: d.alerts, chans: d.chans || []};
+        const patch = {levMode: d.levMode === "signal" ? "signal" : "fixed", lev, margin: d.margin, sizeMode: d.sizeMode, size, capMax: cap, entry: d.entry, tp: d.tp, sl: d.sl, slPct: slp, beTp: !!d.beTp, grace: gr, maxTrades: mt, alerts: d.alerts, chans: d.chans || []};
         e.currentTarget.disabled = true;
         try { const r = await call("apitrade/settings", {patch}); if (ST) ST.settings = (r && r.settings) || patch; hap(10); toast("Settings saved", "ok"); U.closeLayer && U.closeLayer(); }
         catch (x){ er.textContent = errMsg(x); box.querySelector("[data-save]").disabled = false; }
@@ -251,7 +328,7 @@ function historySheet(){
 
 /* ---------- dashboard (Exchange tab) ---------- */
 const head = () => `<div class="tabs pd-strip at-strip"><a class="tab" href="#/futures/BTCUSDT">USDⓈ-M</a><a class="tab" href="#/spot/BTCUSDT">Spot</a><a class="tab" href="#/trade/BTCUSDT">Up / Down</a><a class="tab tab-hot" href="#/predict">Prediction</a><a class="tab tab-hot" href="#/racer">Money Game</a><a class="tab" href="#/options">Options</a><a class="tab" href="#/copy">AI Copy Trading</a><button type="button" class="tab on">API Trade</button></div>`;
-const tabs = () => `<nav class="at-sub" aria-label="API Trade sections">${[["", "Channels"], ["trades", "My API trades"], ["connect", "Exchange"]].map(([k, l]) => `<a href="#/apitrade${k ? "/" + k : ""}" class="${k === "connect" ? "on" : ""}" ${k === "connect" ? 'aria-current="page"' : ""}>${l}</a>`).join("")}</nav>`;
+const tabs = on => `<nav class="at-sub" aria-label="API Trade sections">${[["", "Channels"], ["trades", "My API trades"], ["connect", "Exchange"]].map(([k, l]) => `<a href="#/apitrade${k ? "/" + k : ""}" class="${on === k ? "on" : ""}" ${on === k ? 'aria-current="page"' : ""}>${l}${k === "trades" && ST && ST.open && ST.open.length ? `<i>${ST.open.length}</i>` : ""}</a>`).join("")}</nav>`;
 let viewRoot = null;
 function refreshView(){ load(true).then(() => { if (viewRoot && viewRoot.isConnected) paint(viewRoot); }); }
 const chip = a => a.paused ? `<span class="al-chip warn">Paused</span>` : a.st === "ok" ? `<span class="al-chip ok"><i class="at-dot" style="margin:0"></i>Connected</span>` : a.st === "bad" ? `<span class="al-chip bad">Needs attention</span>` : `<span class="al-chip">Pending</span>`;
@@ -262,6 +339,7 @@ function acctCard(a){
     <div class="al-kv"><div><span>Futures balance</span><b class="num">${bal != null ? usd(bal) : "--"} <small>USDT</small></b></div><div><span>Open copies</span><b class="num">${((ST && ST.open) || []).filter(t => t && t.acct === a.id).length}</b></div><div><span>Profit share due</span><b class="num">$${usd(a.pending)}</b></div></div>
     ${a.hold ? `<div class="al-pause"><span>New copies are paused: the profit share is unpaid. Add USDT to your Funding wallet. It is settled automatically and copying resumes.</span><button type="button" class="at-btn primary sm" data-dep>Deposit</button></div>`
       : a.paused || a.st === "bad" ? `<div class="al-pause"><span>${esc(a.reason || (a.paused ? "Copying is paused for this account. Check your key permissions and IP whitelist." : "This key needs attention."))}</span><button type="button" class="at-btn primary sm" data-rc="${esc(a.id)}">Re-check</button></div>` : ""}
+    <div class="at-fld row"><label>${a.hold ? "Copying paused (profit share unpaid)" : a.paused ? "Copying is paused" : "Copying is on"}</label><button type="button" class="at-sw ${a.paused ? "" : "on"}" role="switch" aria-checked="${!a.paused}" data-pz="${esc(a.id)}" ${a.hold ? "disabled" : ""} aria-label="Pause or resume copying"><i></i></button></div>
     <div class="al-row"><button type="button" class="at-btn ghost sm" data-pos="${esc(a.id)}">Positions</button><button type="button" class="at-btn ghost sm" data-rm="${esc(a.id)}" style="color:var(--down)">Remove</button></div>
     <div class="al-pos" data-pl="${esc(a.id)}" hidden></div></div>`;
 }
@@ -280,7 +358,7 @@ function paint(root){
   const list = accts.length ? `<div class="al-stack ${accts.length > 1 ? "two" : ""}">${accts.map(acctCard).join("")}</div>${comm}
     <div class="al-row" style="margin-top:12px"><button type="button" class="at-btn ghost" data-set>Settings</button><button type="button" class="at-btn ghost" data-hist>History</button><button type="button" class="at-btn primary" data-add>Add exchange</button></div>`
     : `<div class="at-card al-empty"><svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="var(--brand)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg><b style="font-size:16px">Connect your exchange</b><p>Link a Read + Futures API key so signals can trade on your own exchange account. Funds never leave it.</p><button type="button" class="at-btn primary" data-add>Connect exchange</button></div>`;
-  root.innerHTML = `${head()}${tabs()}<div class="al-live"><i></i><span>Live — trades run on your own connected exchange account.</span></div>${list}
+  root.innerHTML = `${head()}${tabs("connect")}<div class="al-live"><i></i><span>Live — trades run on your own connected exchange account.</span></div>${list}
     <p class="at-fine">Risk tip: start small, keep leverage low, and keep a stop loss. You can lose the money you put in a trade.</p>`;
   bind(root);
 }
@@ -291,6 +369,9 @@ function bind(root){
     if (b("[data-set]")){ hap(6); return settingsSheet(); }
     if (b("[data-hist]")){ hap(6); return historySheet(); }
     if (b("[data-dep]")){ hap(6); location.hash = "#/deposit"; return; }
+    const pz = b("[data-pz]"); if (pz){ if (pz.disabled) return; hap(6); const id = pz.dataset.pz, a = (ST.accounts || []).find(x => x.id === id); if (!a) return; pz.disabled = true;
+      try { const r = await call("apitrade/pause", {acct: id, on: !a.paused}); a.paused = r && r.paused != null ? !!r.paused : !a.paused; toast(a.paused ? "Copying paused" : "Copying resumed", "ok"); } catch (x){ toast(errMsg(x), "err"); }
+      refreshView(); return; }
     const rc = b("[data-rc]"); if (rc){ hap(8); const a = (ST.accounts || []).find(x => x.id === rc.dataset.rc); return wizard({ex: a && a.ex, acct: rc.dataset.rc, recheck: 1}); }
     const rm = b("[data-rm]"); if (rm){ hap(8); const id = rm.dataset.rm;
       return U.modal(`<div class="al-wz"><h3>Remove this exchange?</h3><p class="al-hint" style="font-size:13px">Copying stops for this account. Your funds stay on your exchange. You can delete the API key there too.</p><div class="at-btns"><button type="button" class="at-btn ghost" data-no>Cancel</button><button type="button" class="at-btn sell" data-yes>Remove</button></div><div class="at-err" data-err role="alert"></div></div>`, el => {
@@ -311,10 +392,88 @@ function liveScreen(){
     unmount(){ viewRoot = null; }};
 }
 
+
+/* ---------- Channels tab (live posts) ---------- */
+const KIND = {close: ["Closed", ""], cancel: ["Cancelled", "down"], sl: ["Stop loss hit", "down"], tp1: ["TP1 hit", "up"], tp2: ["TP2 hit", "up"], tp3: ["TP3 hit", "up"], tp4: ["TP4 hit", "up"]};
+function postHtml(p){
+  if (p.kind === "signal"){
+    const L = isLong(p.side), tps = (p.tps || []).map(tpv);
+    return `<div class="al-sig"><div class="t"><b>${esc(String(p.sym || ""))}</b><span class="al-pill ${L ? "l" : "s"}">${L ? "LONG" : "SHORT"}</span>${num(p.lev) ? `<span class="al-lv">${num(p.lev)}x</span>` : ""}<small>${esc(ago(p.t))}</small></div>
+      <div class="al-kvs"><div><span>Entry</span><b>${esc(px(p.entry))}</b></div><div><span>SL</span><b>${esc(px(p.sl))}</b></div>${tps.length ? `<div class="w"><span>TPs</span><b>${tps.map(esc).join(" · ")}</b></div>` : ""}</div></div>`;
+  }
+  const k = KIND[p.kind] || [String(p.kind || "Update"), ""];
+  return `<div class="al-upd"><span class="k ${k[1]}">${esc(k[0])}</span><span>${esc(String(p.sym || ""))}${p.side ? " " + (isLong(p.side) ? "LONG" : "SHORT") : ""}</span><small>${esc(ago(p.t))}</small></div>`;
+}
+function channelsScreen(){
+  let timer = null, root = null, data = null, err = "", busy = false;
+  const draw = () => { if (!root) return;
+    const body = !data && !err ? `<p class="al-hint" style="padding:16px 0">Loading channels...</p>`
+      : err && !data ? `<div class="at-err" role="alert">${esc(err)}</div>`
+      : !data.length ? `<div class="at-card al-empty"><b style="font-size:16px">No channels yet</b><p>Signal channels will show up here once the admin adds them.</p></div>`
+      : `<div class="al-stack">${data.map(c => `<div class="at-card al-ch"><div class="al-chh">${chPic(c, 42)}<b>${esc(c.name || c.id)}</b><small>${(c.posts || []).length} posts</small></div>${(c.posts || []).length ? (c.posts || []).map(postHtml).join("") : `<p class="al-hint">No posts yet.</p>`}</div>`).join("")}</div>`;
+    root.innerHTML = `${head()}${tabs("")}<div class="al-tbar" style="margin-top:12px"><div class="at-h3">Live channels</div><button type="button" class="al-rf" data-rf ${busy ? "disabled" : ""}>${busy ? "Updating..." : "Refresh"}</button></div>${body}<p class="at-fine">Signals are posts from the channels. They only trade on your exchange once an API key is connected.</p>`;
+    const b = root.querySelector("[data-rf]"); if (b) b.onclick = () => { hap(5); fetchIt(); }; };
+  const fetchIt = async () => { if (busy) return; busy = true; draw();
+    try { const r = await call("apitrade/channels", {}); data = (r && r.chans) || []; err = ""; } catch (e){ err = errMsg(e); }
+    busy = false; if (root && root.isConnected) draw(); };
+  return {html: `<div class="at-root al-root"></div>`, title: "API Trade",
+    mount(view){ root = view.querySelector(".al-root") || view; draw(); fetchIt(); load(true).then(() => { if (root && root.isConnected && !data) draw(); });
+      timer = setInterval(() => { if (!document.hidden && root && root.isConnected) fetchIt(); else if (root && !root.isConnected) clearInterval(timer); }, 30000); },
+    unmount(){ clearInterval(timer); timer = null; root = null; }};
+}
+
+/* ---------- My API trades tab ---------- */
+function openCard(t){
+  const L = isLong(t.side), filled = num(t.filled) > 0 || t.filled === true, tps = (t.tps || []).map(tpv), ev = (t.events || []).filter(e => e && e.k === "partial");
+  return `<div class="at-card al-ch"><div class="al-chh"><b>${esc(String(t.symbol || t.sym || ""))}</b><span class="al-pill ${L ? "l" : "s"}">${L ? "LONG" : "SHORT"}</span>${num(t.lev) ? `<span class="al-lv">${num(t.lev)}x</span>` : ""}<small>${esc(ago(t.t0))}</small></div>
+    ${filled ? `<div class="al-kvs"><div><span>Entry</span><b>${esc(px(t.entry))}</b></div><div><span>Qty</span><b>${esc(String(+num(t.filled > 1 ? t.filled : t.qty).toPrecision(6)))}</b></div><div><span>SL</span><b>${esc(px(t.sl))}</b></div><div><span>Margin</span><b>${usd(t.alloc)}</b></div>${tps.length ? `<div class="w"><span>TPs</span><b>${tps.map(esc).join(" · ")}</b></div>` : ""}</div>` : `<div class="al-kvs"><div><span>Entry</span><b>${esc(px(t.entry))}</b></div><div><span>SL</span><b>${esc(px(t.sl))}</b></div></div>`}
+    <div class="al-row" style="gap:6px">${filled ? (t.be ? `<span class="al-badge">SL at entry</span>` : `<span class="al-badge">Filled</span>`) : `<span class="al-badge w">Entry order waiting</span>`}${t.chName ? `<span class="al-hint">${esc(t.chName)}</span>` : ""}</div></div>`;
+}
+function partialCard(t){
+  const ev = (t.events || []).filter(e => e && e.k === "partial");
+  return `<div class="at-card al-ch"><div class="al-chh"><b>${esc(String(t.symbol || t.sym || ""))}</b><span class="al-pill ${isLong(t.side) ? "l" : "s"}">${isLong(t.side) ? "LONG" : "SHORT"}</span><small>${ev.length} partial${ev.length === 1 ? "" : "s"}</small></div>
+    ${ev.map(e => `<div class="al-upd"><span class="k up">Partial close</span><span class="num">${esc(String(+num(e.qty).toPrecision(6)))} @ ${esc(px(e.px))}</span><small>${esc(ago(e.t))}</small></div>`).join("")}
+    ${t.be ? `<span class="al-badge" style="align-self:flex-start">SL at entry</span>` : ""}</div>`;
+}
+function closedCard(t){
+  const p = num(t.pnl != null ? t.pnl : t.profit);
+  return `<div class="at-card al-ch"><div class="al-chh"><b>${esc(String(t.symbol || t.sym || ""))}</b><span class="al-pill ${isLong(t.side) ? "l" : "s"}">${isLong(t.side) ? "LONG" : "SHORT"}</span>${num(t.lev) ? `<span class="al-lv">${num(t.lev)}x</span>` : ""}<b class="num ${cls(p)}" style="flex:none;text-align:end">${sgn(p)} USDT</b></div>
+    ${t.why ? `<div class="al-hint" style="margin-top:-4px">${esc(String(t.why))}</div>` : ""}
+    <div class="al-kvs"><div class="w"><span>Entry → Exit</span><b>${esc(px(t.entry))} → ${esc(px(t.exit))}</b></div></div>
+    <div class="al-row" style="justify-content:space-between;gap:6px"><span class="al-hint">${esc(t.chName || "")}</span><span class="al-hint">${esc(when(t.closed || t.t))}</span></div></div>`;
+}
+function tradesScreen(){
+  let root = null, seg = "open", hist = null, herr = "", loadingH = true;
+  const draw = () => { if (!root) return;
+    const s = ST || {}, open = s.open || [], part = open.filter(t => (t.events || []).some(e => e && e.k === "partial")), accts = s.accounts || [];
+    const st = (hist && hist.stats) || {}, h = (hist && hist.history) || [];
+    const sum = `<div class="al-sum"><div><span>24h</span><b class="num ${cls(st.pnl24)}">${sgn(st.pnl24)}</b></div><div><span>7d</span><b class="num ${cls(st.pnl7)}">${sgn(st.pnl7)}</b></div><div><span>All time</span><b class="num ${cls(st.pnlAll)}">${sgn(st.pnlAll)}</b></div><div><span>Win / Loss</span><b class="num">${num(st.wins)} / ${num(st.losses)}</b></div></div>`;
+    const empty = (t, p) => `<div class="at-card al-empty"><b style="font-size:16px">${t}</b><p>${p}</p></div>`;
+    let body;
+    if (!ST) body = `<p class="al-hint" style="padding:16px 0">Loading...</p>`;
+    else if (!accts.length) body = `<div class="at-card al-empty"><svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="var(--brand)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg><b style="font-size:16px">Connect your exchange</b><p>Connect an exchange API key and the signals will trade for you. Your trades will show up here.</p><a class="at-btn primary" href="#/apitrade/connect" style="text-decoration:none;display:inline-flex;align-items:center;justify-content:center;padding:0 22px">Connect exchange</a></div>`;
+    else if (seg === "open") body = open.length ? `<div class="al-stack">${open.map(openCard).join("")}</div>` : empty("No open trades", "New signals from your channels will appear here as soon as they are placed on your exchange.");
+    else if (seg === "part") body = part.length ? `<div class="al-stack">${part.map(partialCard).join("")}</div>` : empty("No partly closed trades", "When a take profit closes part of a trade, it shows here.");
+    else body = loadingH ? `<p class="al-hint" style="padding:16px 0">Loading history...</p>` : herr ? `<div class="at-err" role="alert">${esc(herr)}</div>` : h.length ? `<div class="al-stack">${h.map(closedCard).join("")}</div>` : empty("No closed trades yet", "Finished trades and their profit or loss will be listed here.");
+    const sg = [["open", "Open", open.length], ["part", "Partly closed", part.length], ["closed", "Closed", 0]];
+    root.innerHTML = `${head()}${tabs("trades")}<div style="margin-top:12px">${sum}</div>
+      <div class="at-seg" role="tablist" style="margin:12px 0">${sg.map(([k, l, n]) => `<button type="button" role="tab" aria-selected="${seg === k}" class="${seg === k ? "on" : ""}" data-sg="${k}">${l}${n ? ` (${n})` : ""}</button>`).join("")}</div>${body}`;
+    root.querySelectorAll("[data-sg]").forEach(b => b.onclick = () => { hap(4); seg = b.dataset.sg; draw(); }); };
+  const fetchH = async () => { loadingH = !hist; try { hist = await call("apitrade/history", {}); herr = ""; } catch (e){ herr = errMsg(e); } loadingH = false; if (root && root.isConnected) draw(); };
+  return {html: `<div class="at-root al-root"></div>`, title: "API Trade",
+    mount(view){ root = view.querySelector(".al-root") || view; draw(); load(true).then(() => { if (root && root.isConnected) draw(); }); fetchH(); },
+    unmount(){ root = null; }};
+}
+
 /* ---------- wrap the original page ---------- */
 Pages.apitrade = (params = []) => {
   if (!ST && !loading && Date.now() - lastTry > 20000) load();
-  if (isOn() && (params[0] === "connect" || params[0] === "live")) return liveScreen();
+  if (isOn()){
+    const a = params[0];
+    if (a === "connect" || a === "live") return liveScreen();
+    if (!a) return channelsScreen();
+    if (a === "trades") return tradesScreen();
+  }
   return orig(params);
 };
 window.APITRADE_LIVE = {state: () => ST, load, wizard, settings: settingsSheet, history: historySheet};

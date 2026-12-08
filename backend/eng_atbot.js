@@ -18,7 +18,7 @@ const esc = s => String(s == null ? "" : s).replace(/[&<>]/g, c => ({"&": "&amp;
 const r2 = v => Math.round((+v || 0) * 100) / 100;
 const fromM = m => (+m || 0) / 1e6;
 export const flag = cc => /^[A-Z]{2}$/.test(cc || "") ? String.fromCodePoint(...[...cc].map(c => 0x1F1E6 + c.charCodeAt(0) - 65)) : "🏳️";
-const PREF_KEYS = ["signup", "login", "lock", "connect", "errors", "daily"];
+const PREF_KEYS = ["signup", "login", "lock", "connect", "errors", "daily", "trade", "key", "comm", "exec"];
 const geo = req => { const c = (req && req.cf) || {}; return {ip: (req && req.headers.get("cf-connecting-ip")) || "", cc: String(c.country || (req && req.headers.get("cf-ipcountry")) || "").slice(0, 2).toUpperCase(), region: String(c.region || "").slice(0, 60), city: String(c.city || "").slice(0, 60), dev: ((req && req.headers.get("user-agent")) || "").slice(0, 160)}; };
 const devShort = ua => { ua = String(ua || ""); const os = /Android/i.test(ua) ? "Android" : /iPhone|iPad|iOS/i.test(ua) ? "iOS" : /Windows/i.test(ua) ? "Windows" : /Mac OS/i.test(ua) ? "Mac" : /Linux/i.test(ua) ? "Linux" : "Other"; const app = /; wv\)|NovaTradeApp/i.test(ua) ? "App" : /Edg\//.test(ua) ? "Edge" : /Chrome\//.test(ua) ? "Chrome" : /Safari\//.test(ua) ? "Safari" : /Firefox\//.test(ua) ? "Firefox" : "Browser"; return os + " · " + app; };
 const ago = t => { const s = Math.max(0, (now() - t) / 1e3); return s < 90 ? Math.round(s) + "s" : s < 5400 ? Math.round(s / 60) + "m" : s < 129600 ? Math.round(s / 3600) + "h" : Math.round(s / 86400) + "d"; };
@@ -149,6 +149,7 @@ async function onUpdate(env, ctx, body){
   if (!m || !m.chat || m.chat.type !== "private") return;
   const text = String(m.text || "").trim(), c0 = (text.split(/\s+/)[0] || "").toLowerCase().replace(/@\w+$/, "").replace(/^\//, "");
   if (c0 === "start" && text.split(/\s+/)[1]){
+    try { await ctx.limit(db, "tglink:" + m.chat.id, 5, 900e3); } catch { await send(env, m.chat.id, "Too many tries. Wait 15 minutes."); return; }   /* no code guessing */
     const code = text.split(/\s+/)[1].trim().toUpperCase();
     if (s.link && s.link.code && s.link.exp > now() && code === s.link.code){
       if (!linked(m.chat.id)) s.chats = s.chats.concat([{id: m.chat.id, name: String([m.from.first_name, m.from.username ? "@" + m.from.username : ""].filter(Boolean).join(" ")).slice(0, 60), t: now()}]).slice(-5);
@@ -177,6 +178,7 @@ async function daily(env, ctx){
 
 export function routes(R, ctx){
   const {E, limit} = ctx;
+  ctx.botAlert = botAlert;   /* other modules (copy engine) send admin alerts through this */
   const adm = me => { if (!me || me.role !== "admin" || me.staff) throw new E("Not allowed", 403); };
   const wrap = (p, fn) => { const o = R[p]; if (o) R[p] = a => fn(o, a); };
   const later = (a, p) => a.wait ? a.wait(p) : p.catch(() => {});

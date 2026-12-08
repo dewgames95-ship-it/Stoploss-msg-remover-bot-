@@ -102,7 +102,7 @@ export async function alert(env, target, msg){
   const db = env.DB; if (!db || !target) return;
   const m = {title: clip(msg && msg.title, 80) || "NovaTrade", body: clip(msg && msg.body, 200), link: okLink(clip(msg && msg.link, 200))};
   const rows = target === "admins"
-    ? (await db.prepare("SELECT h, kind, ep, p256, auth FROM push_dev WHERE admin = 1 LIMIT 20").all()).results
+    ? (await db.prepare("SELECT h, kind, ep, p256, auth FROM push_dev WHERE admin = 1 AND live = 1 LIMIT 20").all()).results
     : (await db.prepare("SELECT h, kind, ep, p256, auth FROM push_dev WHERE uid = ? AND live = 1 LIMIT 10").bind(String(target)).all()).results;
   if (!rows || !rows.length) return;
   const t = Date.now(), stmts = [], dead = [];

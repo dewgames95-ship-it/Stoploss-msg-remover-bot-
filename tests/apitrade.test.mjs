@@ -255,5 +255,24 @@ let m6 = ""; try { await login("Abcdef1!x"); } catch (e) { m6 = e.message; }
 ok(/Try again in \d+ min/.test(m6), "locked even with the right password");
 globalThis.fetch = fetch0;
 
+/* ===== v8.9.2 signal-bot parity ===== */
+const ua = (await go("apitrade/state", {}, "u2")).accounts[0];
+ok((await go("apitrade/pause", {acct: ua.id, on: false}, "u2")).paused === true, "user pauses own account");
+ok((await go("apitrade/state", {}, "u2")).accounts[0].paused === true, "pause stored");
+await go("apitrade/pause", {acct: ua.id, on: true}, "u2");
+await go("admin/apitrade/toggle", {acct: ua.id, on: false}, "ad");
+ok(await fails(() => go("apitrade/pause", {acct: ua.id, on: true}, "u2"), /admin paused/), "user can't resume an admin pause");
+await go("admin/apitrade/toggle", {acct: ua.id, on: true}, "ad");
+ok((await go("apitrade/settings", {patch: {levMode: "signal"}}, "u2")).settings.levMode === "signal", "leverage from signal setting");
+ok((await go("admin/apitrade/ucomm", {uid: "u2", pct: 10}, "ad")).map.u2 === 10, "per-user commission set");
+const us = await go("admin/apitrade/ustate", {uid: "u2"}, "ad");
+ok(us.comm === 10 && us.settings.levMode === "signal" && us.accounts.length >= 1, "admin user overview");
+ok((await go("admin/apitrade/uset", {uid: "u2", patch: {lev: 7}}, "ad")).settings.lev === 7, "admin edits user settings");
+ok(await fails(() => go("admin/apitrade/ucomm", {uid: "u2", pct: 5}, "u2"), /Not allowed/), "user can't set commission");
+const stt = await go("admin/apitrade/stats", {}, "ad");
+ok(Array.isArray(stt.top) && typeof stt.totals.pnl === "number", "copy stats");
+await go("admin/apitrade/ucomm", {uid: "u2", pct: ""}, "ad");
+ok(!("u2" in (await go("admin/apitrade/ucomm", {}, "ad")).map), "per-user commission cleared");
+
 console.log(`\nSummary: ${pass} passed, ${fail} failed (of ${pass + fail})`);
 process.exit(fail ? 1 : 0);

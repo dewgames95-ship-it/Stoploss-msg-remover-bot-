@@ -8,7 +8,7 @@ const esbuild = require("esbuild");
 
 const ROOT = path.resolve(__dirname, "..");
 const DIST = path.join(ROOT, "dist");
-const SKIP = new Set(["dist", "node_modules", ".git", "android", "tests", "scripts", ".github", "backend", "wrangler.toml", "package.json", "package-lock.json", "README.md", "SETUP.md", "CLAUDE.md", "clauderules.md", ".wrangler", "setup", "landing", "domain.json", "DOMAIN_SWITCH.md", "scratchpad"]);   /* server code and docs are never published */
+const SKIP = new Set(["dist", "vps-executor", "node_modules", ".git", "android", "tests", "scripts", ".github", "backend", "wrangler.toml", "package.json", "package-lock.json", "README.md", "SETUP.md", "CLAUDE.md", "clauderules.md", ".wrangler", "setup", "landing", "domain.json", "DOMAIN_SWITCH.md", "scratchpad"]);   /* server code and docs are never published */
 
 const html = fs.readFileSync(path.join(ROOT, "index.html"), "utf8");
 const ver = (html.match(/js\/update\.js\?v=([\d.]+)/) || [])[1] || String(Date.now());
@@ -20,7 +20,7 @@ const jsFiles = [...html.matchAll(jsRe)].map(m => m[1]);
 
 // v7.9: the admin panel code is never in the public bundle. It goes into backend/admin.gen.js (not in git) and the server
 // sends it only to a signed-in admin (POST /api/admin/code, js/admload.js runs it).
-const ADMIN_JS = new Set(["js/admin2.js", "js/admin3.js", "js/admin4.js", "js/admin5.js", "js/admin6.js", "js/admin7.js", "js/admin8.js"]);
+const ADMIN_JS = new Set(["js/admin2.js", "js/admin3.js", "js/admin4.js", "js/admin5.js", "js/admin6.js", "js/admin7.js", "js/admin8.js", "js/admin9.js"]);
 // JS: concatenated in page order as ONE classic script (same global scope as separate <script> tags).
 const js = jsFiles.filter(f => !ADMIN_JS.has(f)).map(f => `/* ${f} */\n` + fs.readFileSync(path.join(ROOT, f), "utf8")).join("\n;\n");
 const admSrc = jsFiles.filter(f => ADMIN_JS.has(f)).map(f => `/* ${f} */\n` + fs.readFileSync(path.join(ROOT, f), "utf8")).join("\n;\n") + "\n;window.__admReady && window.__admReady();\n";
@@ -92,6 +92,8 @@ for (const f of ADMIN_JS) fs.rmSync(path.join(DIST, f), { force: true });   /* v
   fs.writeFileSync(path.join(DIST, "_headers"), "/*\n" + sec.join("\n") + "\n\n/racer/*\n  ! content-security-policy\n  ! x-frame-options\n  content-security-policy: " + cspR + "\n  x-frame-options: SAMEORIGIN\n"
     /* v8.3.1: logos, flags, icons and game images rarely change: browsers keep them 7 days instead of re-checking every visit */
     + "\n/assets/*\n  cache-control: public, max-age=604800\n\n/racer/assets/*\n  cache-control: public, max-age=604800\n"
+    /* v8.9.2 the bundle URL carries ?v=<version> (bumped every deploy), so browsers keep it a year without re-checking each visit */
+    + "\n/app.min.js\n  cache-control: public, max-age=31536000, immutable\n\n/app.min.css\n  cache-control: public, max-age=31536000, immutable\n"
     /* v8.9 the APK is never cached: the download button always gets the newest build */
     + "\n/apk/*\n  cache-control: no-cache, must-revalidate\n");
 }
