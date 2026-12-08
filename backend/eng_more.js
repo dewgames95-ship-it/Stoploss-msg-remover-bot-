@@ -141,8 +141,8 @@ export function routes(R, ctx){
   /* ================= Prediction ================= */
   const pmCfg = async db => { const a = Object.assign({enabled: true, maxBet: 5000, feePct: 0}, (await gcfg(db, "nt_admin")).predict || {}); a.maxBet = +a.maxBet || 5000; a.feePct = Math.max(0, +a.feePct || 0); return a; };
   const MC = new Map();
-  async function market(token){
-    const c = MC.get(token); if (c && now() - c.t < 8000) return c.v;
+  async function market(token, fresh){   /* fresh = no cache (order placement, v9.3) */
+    const c = fresh ? null : MC.get(token); if (c && now() - c.t < 8000) return c.v;
     const arr = await getJ(`${GAMMA}/markets?clob_token_ids=${encodeURIComponent(token)}`).catch(() => null);
     const m = arr && arr[0]; if (!m) throw new E("Market not found");
     const tokens = J(m.clobTokenIds).map(String); if (tokens.length !== 2 || !tokens.includes(token)) throw new E("Market not found");
@@ -163,17 +163,25 @@ export function routes(R, ctx){
   }
   const fbBuy = (m, oi) => (m.ask > 0 && m.bid > 0 ? (oi ? r4(1 - m.bid) : m.ask) : m.prices[oi]) || 0;
   const fbSell = (m, oi) => (m.ask > 0 && m.bid > 0 ? (oi ? r4(1 - m.ask) : m.bid) : m.prices[oi]) || 0;
-  function walkBuy(L, usd, fb){
-    let left = usd, sh = 0, worst = 0;
-    for (const [p, s] of L){ if (left <= 1e-9) break; const take = Math.min(s, left / p); sh += take; left -= take * p; worst = p; }
-    if (left > 1e-9){ const p = Math.min(.999, worst || fb || 0); if (!(p > 0)) throw new E("No price available for this market right now"); sh += left / p; worst = p; }
-    return {shares: sh, avg: sh ? usd / sh : 0};
+  /* v9.3 fills only what the real order book holds: the rest is NOT filled (no cached / mid price fallback). spent = money really used, sold = shares really sold */
+  function walkBuy(L, usd){
+    let left = usd, sh = 0;
+    for (const [p, s] of L){ if (left <= 1e-9) break; const take = Math.min(s, left / p); sh += take; left -= take * p; }
+    if (!(sh > 0)) throw new E("No liquidity for this market right now");
+    const spent = usd - Math.max(0, left);
+    return {shares: sh, avg: spent / sh, spent};
   }
-  function walkSell(L, shares, fb){
-    let left = shares, got = 0, worst = 0;
-    for (const [p, s] of L){ if (left <= 1e-9) break; const take = Math.min(s, left); got += take * p; left -= take; worst = p; }
-    if (left > 1e-9){ const p = Math.max(.001, worst || fb || 0); if (!(p > 0)) throw new E("No price available for this market right now"); got += left * p; worst = p; }
-    return {proceeds: got, avg: shares ? got / shares : 0};
+  function walkSell(L, shares){
+    let left = shares, got = 0;
+    for (const [p, s] of L){ if (left <= 1e-9) break; const take = Math.min(s, left); got += take * p; left -= take; }
+    const sold = shares - Math.max(0, left);
+    if (!(sold > 0)) throw new E("No buyers for this market right now");
+    return {proceeds: got, avg: got / sold, sold};
+  }
+  /* v9.3 orders (buy and sell) are refused in the last 30 s before the market end, or when the market is closed / not taking orders */
+  function pmOpen(m){
+    const e = Date.parse(m.end || ""); if (m.closed || !m.active || !m.accepting) return false;
+    return !(e > 0 && now() >= e - 30e3);
   }
   const metaOf = (m, oi, extra) => Object.assign({mid: m.mid, eid: m.eid, slug: m.slug, q: m.q, title: m.title, img: m.img, end: m.end, outcome: m.outs[oi], oi, tokens: m.tokens, outs: m.outs}, extra || {});
   async function pmHist(db, uid, kind, meta, x){
@@ -210,7 +218,7 @@ export function routes(R, ctx){
   const dustPos = (db, uid, token) => db.prepare("DELETE FROM pm_pos WHERE uid = ? AND token = ? AND shares < 0.005 AND locked < 0.005").bind(uid, token).run();
   async function sellMarket(db, me, m, oi, sh, o){
     const c = await pmCfg(db), fee = c.feePct / 100, B = await book(m, oi);
-    const w = walkSell(B.bids, sh, fbSell(m, oi)), gross = r2(w.proceeds), f = r2(gross * fee), net = r2(gross - f);
+    const w = walkSell(B.bids, sh); sh = r4(w.sold); const gross = r2(w.proceeds), f = r2(gross * fee), net = r2(gross - f);
     const old = P((await db.prepare("SELECT v FROM pm_pos WHERE uid = ? AND token = ?").bind(me.id, m.tokens[oi]).first() || {}).v, {});
     const tp = await takePosS(db, me.id, m.tokens[oi], sh, false);
     if (!tp || !(await atomicMove(db, [tp.s], [{uid: me.id, w: "predict", amt: net, kind: "predict_sell", ref: m.mid, note: m.q.slice(0, 80)}]))) throw new E("Shares are locked in open sell orders or already sold");
@@ -226,18 +234,19 @@ export function routes(R, ctx){
     real(me); const c = await pmCfg(db); if (!c.enabled) throw new E("Prediction market is under maintenance");
     await limit(db, "pm:" + me.id, 90, 60e3);
     const token = String(body.token || ""); if (!/^\d{10,100}$/.test(token)) throw new E("Market not found");
-    const m = await market(token), oi = m.oi, fee = c.feePct / 100, side = body.side === "sell" ? "sell" : "buy", type = body.type === "limit" ? "limit" : "market", cp = cpOf(body);
+    const m = await market(token, true), oi = m.oi, fee = c.feePct / 100, side = body.side === "sell" ? "sell" : "buy", type = body.type === "limit" ? "limit" : "market", cp = cpOf(body);
+    if (!pmOpen(m)) throw new E(m.closed || !m.active || !m.accepting ? "This market is closed" : "This market is about to close. Orders are stopped 30 seconds before the end.");
     if (side === "buy"){
-      if (m.closed || !m.active || !m.accepting) throw new E("This market is closed");
       if (type === "market"){
         const amt = r2(+body.amount), min = body.copy ? .01 : 1; if (!(amt >= min)) throw new E(min === 1 ? "Minimum order is $1" : "Minimum copied order is $0.01");
         if (amt > c.maxBet) throw new E(`Max per order is $${c.maxBet}`);
-        const B = await book(m, oi), f = r2(amt * fee), w = walkBuy(B.asks, amt - f, fbBuy(m, oi));
-        if (!(w.shares > 0)) throw new E("No price available for this market right now");
-        await atomicMove(db, [addPosS(db, me.id, m, oi, w.shares, amt, cp)], [{uid: me.id, w: "predict", amt: -amt, kind: "predict_buy", ref: m.mid, note: m.q.slice(0, 80)}]);
-        await pmHist(db, me.id, "buy", metaOf(m, oi, cp ? {cp: cp.name, cpw: cp.w} : null), {shares: w.shares, price: w.avg, amount: amt, fee: f});
-        await pmStat(db, me.id, 0, amt); await recordActivity(db, me.id, "pred", amt, amt * (c.feePct / 100));
-        return Object.assign(await pmState(db, me.id), {fill: {shares: w.shares, avg: w.avg, amount: amt, fee: f}});
+        const B = await book(m, oi), w = walkBuy(B.asks, amt - r2(amt * fee));
+        const use = Math.min(amt, r2(w.spent / (1 - fee))), f = r2(use - w.spent);   /* partial fill: only the filled part is charged, the rest stays in the wallet */
+        if (!(use >= .01)) throw new E("No liquidity for this market right now");
+        await atomicMove(db, [addPosS(db, me.id, m, oi, w.shares, use, cp)], [{uid: me.id, w: "predict", amt: -use, kind: "predict_buy", ref: m.mid, note: m.q.slice(0, 80)}]);
+        await pmHist(db, me.id, "buy", metaOf(m, oi, cp ? {cp: cp.name, cpw: cp.w} : null), {shares: w.shares, price: w.avg, amount: use, fee: f});
+        await pmStat(db, me.id, 0, use); await recordActivity(db, me.id, "pred", use, f);
+        return Object.assign(await pmState(db, me.id), {fill: {shares: w.shares, avg: w.avg, amount: use, fee: f}});
       }
       const p = r4(+body.price), sh = r2(+body.shares);
       if (!(p >= .001 && p <= .999)) throw new E("Limit price must be between 0.1¢ and 99.9¢"); if (!(sh >= 1)) throw new E("Order too small: increase the amount");
@@ -761,9 +770,8 @@ export function routes(R, ctx){
   }
   /* what the app sees of a Real copy: no seed, the value now and 30 points of the past curve for the charts */
   function cpOut(c){
-    if (!c.ks) return c;
-    const o = Object.assign({}, c); delete o.ks; delete o.seed;
-    if (o.end == null){ const t = now(); o.pct = cpPct2(c, t); o.at = t; o.pts = [...Array(30)].map((_, k) => { const tt = c.since + (t - c.since) * k / 29; return [Math.round(tt), +cpPct2(c, tt).toFixed(4)]; }); }
+    const o = Object.assign({}, c); delete o.ks; delete o.seed;   /* v9.3 the seed never leaves the server (old copies without ks get the same server-computed curve) */
+    if (o.end == null){ const t = now(); o.pct = cpPct(c, t); o.at = t; o.pts = [...Array(30)].map((_, k) => { const tt = c.since + (t - c.since) * k / 29; return [Math.round(tt), +cpPct(c, tt).toFixed(4)]; }); }
     return o;
   }
   const CP_SHARE = .1, CP_MAX = 20;

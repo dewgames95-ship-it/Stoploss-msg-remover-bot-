@@ -13,7 +13,22 @@ const now = () => Date.now();
 const uid6 = () => now().toString(36) + Array.from(crypto.getRandomValues(new Uint8Array(4)), x => x.toString(16).padStart(2, "0")).join("");
 const fnv = s => { let h = 2166136261; for (const c of String(s)){ h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; };
 const fm = h => { h ^= h >>> 16; h = Math.imul(h, 0x85ebca6b); h ^= h >>> 13; h = Math.imul(h, 0xc2b2ae35); h ^= h >>> 16; return h >>> 0; };
-const hm = s => fm(fnv(s)) / 4294967296;
+/* v9.3 server secret mixed into every hash seed (daily ROI mode and leader randomness), so users cannot predict them. Set by setSec(env) before any use. */
+let SEC = "";
+const hm = s => fm(fnv(SEC + "|" + s)) / 4294967296;
+async function setSec(env){
+  if (env.SEED_KEY){ SEC = "k" + env.SEED_KEY; return; }
+  try {
+    let r = await env.DB.prepare("SELECT v FROM gcfg WHERE k = 'nt_secrets'").first(), o = {};
+    if (r && r.v) try { o = JSON.parse(r.v) || {}; } catch {}
+    if (!o.copy){
+      o.copy = Array.from(crypto.getRandomValues(new Uint8Array(24)), x => x.toString(16).padStart(2, "0")).join("");
+      await env.DB.prepare("INSERT OR IGNORE INTO gcfg (k, v, t) VALUES ('nt_secrets', ?, ?)").bind(JSON.stringify(o), now()).run();
+      r = await env.DB.prepare("SELECT v FROM gcfg WHERE k = 'nt_secrets'").first(); try { o = JSON.parse(r.v) || o; } catch {}
+    }
+    SEC = "r" + o.copy;
+  } catch (e) { if (!SEC) SEC = "r" + (env.SEED_KEY || "x"); }
+}
 const weekStart = t => WEEK0 + Math.floor((t - WEEK0) / WEEK) * WEEK;
 
 /* same profiles as js/page-x2.js MPROF (perp traders) */
@@ -94,7 +109,7 @@ export const fxDay = (lid, t, c) => hm(`${lid}:d${dayOf(t)}:loss`) < (+c.lc || 0
 export function fxMark(o, t){
   if (!(o.fx > 0) || !(o.entry > 0)) return null;
   const t0 = o.t != null ? +o.t : t, t1 = Math.max(t0 + MIN, +o.maxT || t0 + MIN), g = Math.max(0, Math.min(1, (t - t0) / (t1 - t0)));
-  const seed = (fnv(String(o.pid || o.id || o.entry)) % 6283) / 1000, amp = Math.abs(o.fx - o.entry) * .6 + o.entry * .0004 / Math.max(1, (+o.lev || 1) / 5);
+  const seed = (fnv(SEC + "|" + String(o.pid || o.id || o.entry)) % 6283) / 1000, amp = Math.abs(o.fx - o.entry) * .6 + o.entry * .0004 / Math.max(1, (+o.lev || 1) / 5);
   const w = Math.sin(t / 47e3 + seed) * .6 + Math.sin(t / 131e3 + seed * 2) * .4;
   return r6(o.entry + (o.fx - o.entry) * g + amp * w * Math.sin(Math.PI * g));
 }
@@ -188,7 +203,7 @@ async function openLeader(env, pxc, o){
   await mirror(env, pxc, o); return o;
 }
 export async function leaderTick(env, tNow = now(), opts = {}){
-  const db = env.DB; await tables(db); const pxc = prices(env), mn = Math.floor(tNow / MIN);
+  const db = env.DB; await tables(db); await setSec(env); const pxc = prices(env), mn = Math.floor(tNow / MIN);
   const open = (await db.prepare("SELECT * FROM cl_pos WHERE st = 0").all()).results, still = {};
   for (const p of open){
     if (p.fx > 0){   /* fixed daily ROI trade: closes at its planned exit when its time is up */
@@ -246,7 +261,7 @@ async function stopPe(env, pxc, uid, id, reason, strict = true){
   return null;
 }
 export async function copyTick(env, tNow = now()){
-  const db = env.DB, E = X.E; await tables(db); const pxc = prices(env), share = await shareOf(db);
+  const db = env.DB, E = X.E; await tables(db); await setSec(env); const pxc = prices(env), share = await shareOf(db);
   const rows = (await db.prepare("SELECT id, uid, v FROM cp_pos WHERE st = 0 AND v LIKE ? LIMIT 500").bind(peLike).all()).results; if (!rows.length) return;
   const lmap = new Map((await db.prepare("SELECT id, st, exit, why FROM cl_pos WHERE st = 0 OR ct > ?").bind(tNow - 3 * DAY).all()).results.map(x => [x.id, x]));
   for (const row of rows){
@@ -370,8 +385,9 @@ export function routes(R, ctx){
     const m = await mutate(db, id, me.id, async v => {
       if (!v.pe) throw new E("Not available for this copy");
       const i = v.open.findIndex(o => o.pid === pid); if (i < 0) throw new E("This position is already closed");
-      let px = v.open[i].fx ? fxMark(v.open[i], now()) : null;
-      if (px == null){ const q = await pxc.px(v.open[i].sym); if (!q || !(q.price > 0)) throw new E("Prices are temporarily unavailable. Please try again.", 503); px = q.price; }
+      if (v.open[i].fx) throw new E("This trade is managed by the trader and closes automatically. You can stop the copy instead.");   /* v9.3 daily-ROI trades: no manual close at the simulated mark */
+      let px = null;
+      { const q = await pxc.px(v.open[i].sym); if (!q || !(q.price > 0)) throw new E("Prices are temporarily unavailable. Please try again.", 503); px = q.price; }
       pnl = closePos(v, i, px, "Manual", now()); return {v};
     });
     if (!m || m.skip) throw new E("Please try again");
@@ -461,14 +477,14 @@ export function routes(R, ctx){
       const op = (await db.prepare("SELECT id, sym, long, lev, entry, t, maxT, fx FROM cl_pos WHERE lid = ? AND st = 0 ORDER BY t DESC").bind(lid).all()).results;
       const cl = (await db.prepare("SELECT sym, long, lev, entry, exit, ret, t, ct FROM cl_pos WHERE lid = ? AND st = 1 ORDER BY ct DESC LIMIT 30").bind(lid).all()).results;
       const open = []; for (const p of op){ let mk = p.fx ? fxMark(Object.assign({pid: p.id}, p), now()) : null; if (mk == null){ const q = await pxc.px(p.sym); mk = q && q.price > 0 ? q.price : p.entry; }
-        open.push(Object.assign({sym: p.sym, long: !!p.long, lev: p.lev, entry: p.entry, t: p.t, mark: mk}, p.fx ? {fx: p.fx, maxT: p.maxT, pid: p.id} : {})); }
+        open.push({sym: p.sym, long: !!p.long, lev: p.lev, entry: p.entry, t: p.t, mark: mk, pid: p.id}); }   /* v9.3 never send fx / maxT */
       out.push({id: lid, name: L.name, ini: iniOf(L.name), open, closed: cl.map(p => ({sym: p.sym, long: !!p.long, lev: p.lev, entry: p.entry, exit: p.exit, ret: p.ret, t: p.t, ct: p.ct}))});
     }
     return {leaders: out, now: now()};
   };
 
   /* ---- v8.9 AI trader stats: everyone reads the live numbers, the admin sets the start values ---- */
-  R["copy/stats"] = async ({db}) => ({stats: await liveStats(db), droi: await roiCfg(db), now: now()});
+  R["copy/stats"] = async ({db}) => ({stats: await liveStats(db), now: now()});
   const adm = me => { if (me.role !== "admin") throw new E("Not allowed", 403); };
   const cfgSave = async (db, c) => { await db.prepare("INSERT OR REPLACE INTO gcfg (k, v, t) VALUES ('nt_aistats', ?, ?)").bind(JSON.stringify(c), now()).run(); gcfgClear("nt_aistats"); };
   R["admin/aistats/get"] = async ({db, me}) => { adm(me); const c = await gcfg(db, "nt_aistats"); return {cfg: c || {}, droi: await roiCfg(db), live: await liveStats(db), leaders: Object.entries(LEADERS).map(([id, L]) => ({id, name: L.name})), now: now()}; };
@@ -510,4 +526,7 @@ export function routes(R, ctx){
     const f = await db.prepare("SELECT COALESCE(SUM(f), 0) s FROM act_tot WHERE p = 'copy'").first().catch(() => ({s: 0}));
     return {active: rows.length, invested: r2(rows.reduce((a, c) => a + (+c.inv || 0), 0)), fees: r2(f ? f.s : 0)};
   };
+
+  /* v9.3 every copy route loads the server secret first (it is mixed into the simulated marks) */
+  for (const k of Object.keys(R)) if (k.startsWith("copy/") && !R[k].__sec){ const f = R[k]; R[k] = async a => { await setSec(a.env); return f(a); }; R[k].__sec = 1; }
 }
