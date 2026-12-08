@@ -371,13 +371,125 @@ const level = () => { const xp = S().rewards.xp; return {lvl: Math.floor(xp/200)
 const APR_DEF = 0.48;   /* v8.7: 2x. Admin can change USDT Flexible (nt_admin.earn.apr.USDT[0], % per year) */
 const aprV = () => { try { const a = JSON.parse(localStorage.getItem("nt_admin") || "{}"), v = a.earn && a.earn.apr && a.earn.apr.USDT && a.earn.apr.USDT[0]; if (v != null && v !== "" && isFinite(+v) && +v >= 0 && +v <= 500) return +v / 100; } catch {} return APR_DEF; };
 /* Earn total = flexible vault + locked products (principal + accrued simple interest) */
-function earnValue(){ const L = (S().earn?.locked || []), now = Date.now(); return vaultValue() + L.reduce((a, x) => a + x.amount * (1 + x.apr * Math.max(0, Math.min(now, x.flex ? Infinity : x.start + x.days * 864e5) - (x.last || x.start)) / 31536e6), 0); }
+function earnValue(){ const L = (S().earn?.locked || []), now = Date.now(); return vaultValue() + vipPrincipal() + L.reduce((a, x) => a + x.amount * (1 + x.apr * Math.max(0, Math.min(now, x.flex ? Infinity : x.start + x.days * 864e5) - (x.last || x.start)) / 31536e6), 0); }
 function vaultValue(){ const v = S().vault; return v.bal * (1 + aprV() * (Date.now() - v.since) / 31536e6); }
 function vaultMove(amount, dir){
   const v = S().vault, cur = vaultValue();
   if (dir === "in"){ if (amount > store.wb("earn") + 1e-9) return "Insufficient Earn balance"; v.bal = cur + amount; v.since = Date.now(); store.addWallet("earn", -amount, "vault"); }
   else { if (amount > cur + 1e-9) return "Amount exceeds your Vault balance."; v.bal = cur - amount; v.since = Date.now(); store.addWallet("earn", amount, "vault"); }
   store.save(); bus.emit("vault"); return null;
+}
+
+/* ---- VIP Investment Plans (v9.4). Replaces Earn.
+   Plans: nt_admin.vip = {enabled, plans:[...]} (admin) with the built-in defaults as fallback. Real runs on the server and is mirrored into store.s.vip
+   (js/srv-more.js); Demo runs here on the device with the Demo wallets. Same rules: daily profit (amount x rate% less fee% of profit) to Funding every 24 h
+   from the start, principal back to Funding at the end, no early exit. store.s.vip = {pos: running, hist: finished (50), log: [{t, a}]} ---- */
+const VIP_DAY = 864e5, vr2 = v => Math.round(v * 100) / 100, vr6 = v => Math.round(v * 1e6) / 1e6;
+const VIP_PK = ["Daily profit to Funding", "Principal back at the end", "Priority support", "Personal manager"];
+const VIP_DEFAULT = [
+  {id:"p1", tier:"VIP 1", name:"Beginner", bio:"A gentle start. Small amounts, a long term and steady daily profit.", days:90, rate:0.010, fee:30, min:10, max:100, banner:"assets/vip/banner1.svg", logo:"assets/vip/logo1.svg", color:"#0EA5E9", perks:[VIP_PK[0], "Daily report"]},
+  {id:"p2", tier:"VIP 2", name:"Starter", bio:"For growing balances. A shorter term with a slightly higher daily rate.", days:60, rate:0.011, fee:20, min:100, max:1000, banner:"assets/vip/banner2.svg", logo:"assets/vip/logo2.svg", color:"#16A363", perks:[VIP_PK[0], VIP_PK[1]]},
+  {id:"p3", tier:"VIP 3", name:"Pro", bio:"Our most chosen plan. Balanced term, rate and amount range.", days:45, rate:0.012, fee:15, min:1000, max:5000, banner:"assets/vip/banner3.svg", logo:"assets/vip/logo3.svg", color:"#1F5CFF", popular:true, tag:"Popular", perks:[VIP_PK[0], VIP_PK[1], VIP_PK[2]]},
+  {id:"p4", tier:"VIP 4", name:"Expert", bio:"Higher amounts and a faster term for experienced investors.", days:30, rate:0.013, fee:10, min:5000, max:15000, banner:"assets/vip/banner4.svg", logo:"assets/vip/logo4.svg", color:"#7C3AED", perks:[VIP_PK[0], VIP_PK[1], VIP_PK[2]]},
+  {id:"p5", tier:"VIP 5", name:"Elite", bio:"The best daily rate with the shortest term for large balances.", days:20, rate:0.015, fee:5, min:15000, max:30000, banner:"assets/vip/banner5.svg", logo:"assets/vip/logo5.svg", color:"#D99A0B", tag:"Best rate", perks:[VIP_PK[0], VIP_PK[2], VIP_PK[3]]}
+];
+const vipUrl = u => { u = String(u || "").trim().slice(0, 600); return /^https:\/\/[^\s"'<>]+$/i.test(u) || /^(\/(?!\/)|assets\/)[^\s"'<>]*$/.test(u) ? u : ""; };
+const vipNum = (v, lo, hi, d) => { v = +v; return isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d; };
+function vipClean(p, i){
+  if (!p || typeof p !== "object") return null;
+  const id = String(p.id || "").toLowerCase();
+  if (!/^[a-z0-9_-]{1,24}$/.test(id)) return null;
+  const min = vipNum(p.min, 0, 1e9, 0), max = vipNum(p.max, 0, 1e9, 0);
+  if (!(min > 0) || !(max >= min)) return null;
+  const col = /^#[0-9a-f]{6}$/i.test(String(p.color || "")) ? String(p.color) : "#1F5CFF", tag = String(p.tag || "").trim().slice(0, 24);
+  return {id, tier: String(p.tier || "").trim().slice(0, 16), name: String(p.name || id).trim().slice(0, 40) || id, bio: String(p.bio || "").trim().slice(0, 300),
+    days: Math.round(vipNum(p.days, 1, 3650, 30)), rate: vipNum(p.rate, 0, 5, 0), fee: vipNum(p.fee, 0, 100, 10), feeLabel: String(p.feeLabel || "").trim().slice(0, 24), min, max,
+    banner: vipUrl(p.banner), logo: vipUrl(p.logo), color: col, popular: !!p.popular, tag: tag || (p.popular ? "Popular" : ""),
+    perks: (Array.isArray(p.perks) ? p.perks : []).map(x => String(x || "").trim().slice(0, 60)).filter(Boolean).slice(0, 6), on: p.on !== false, order: vipNum(p.order, -1e6, 1e6, i + 1)};
+}
+function vipPlans(){
+  let a = null; try { a = JSON.parse(localStorage.getItem("nt_admin") || "{}").vip; } catch {}
+  const list = a && Array.isArray(a.plans) ? a.plans : VIP_DEFAULT;
+  const seen = new Set(), plans = [];
+  list.forEach((p, i) => { const c = vipClean(p, i); if (c && c.on && !seen.has(c.id)){ seen.add(c.id); plans.push(c); } });
+  plans.sort((x, y) => x.order - y.order);
+  return {enabled: !(a && a.enabled === false), plans};
+}
+const vipS = () => { const s = S(); if (!s.vip || typeof s.vip !== "object") s.vip = {}; const v = s.vip; if (!Array.isArray(v.pos)) v.pos = []; if (!Array.isArray(v.hist)) v.hist = []; if (!Array.isArray(v.credits)) v.credits = []; return v; };
+const vipReal = () => { try { return !!(window.RW && RW.RC()) || !!(window.ACCT && ACCT.isReal && ACCT.isReal()); } catch { return false; } };
+const vipPrincipal = () => (S().vip && Array.isArray(S().vip.pos) ? S().vip.pos : []).reduce((a, x) => a + (x.st ? 0 : +x.amount || 0), 0);
+const vipNet = p => vr6(p.amount * p.rate / 100 * (1 - p.fee / 100));
+function vipTotals(){
+  const v = vipS(), now = Date.now(), run = v.pos.filter(x => !x.st);
+  const paidTotal = vr6(v.pos.concat(v.hist).reduce((a, x) => a + (+x.paid || 0), 0));
+  const paidToday = vr6(v.credits.filter(x => now - x.t < VIP_DAY).reduce((a, x) => a + x.amount, 0));
+  const next = run.length ? Math.min(...run.map(x => x.nextPayAt)) : 0;
+  return {invested: vr6(run.reduce((a, x) => a + x.amount, 0)), paidToday, paidTotal, nextPayAt: next, active: run.length};
+}
+/* one daily payout (day last+1) at time t: net profit to Funding, or added to the plan when auto-reinvest is on. Returns the net profit. */
+function vipPay(p, t, seen){
+  const net = vipNet(p), v = vipS(); p.last++; p.paid = vr6((p.paid || 0) + net);
+  if (p.auto){ p.amount = vr6(p.amount + net); p.reinvested = vr6((p.reinvested || 0) + net); }
+  else { const acc = vr6((p.carry || 0) + net), cr = Math.floor(acc * 100 + 1e-7) / 100; p.carry = vr6(acc - cr);
+    if (cr > 0){ store.addWallet("funding", cr, "vip"); (S().tx ||= []).unshift({id: uid(), kind: "deposit", amount: cr, method: "VIP profit · " + p.name, t}); } }
+  p.daily = vipNet(p); p.nextPayAt = p.start + p.last * VIP_DAY;
+  v.credits.push({id: p.id + ":" + p.last, name: p.name, amount: net, t, auto: !!p.auto, seen: !!seen});
+  return net;
+}
+/* Demo: open a plan. Day 1's profit is credited at once; the next days at the same clock time. Returns {err} or {pos, credited}. */
+function vipInvest(pid, amount, from, auto){
+  const pl = vipPlans(); if (!pl.enabled) return {err: "VIP Plans are paused right now. Please try again later."};
+  const p = pl.plans.find(x => x.id === pid); if (!p) return {err: "This plan is not available."};
+  from = from === "funding" ? "funding" : "spot"; amount = +amount;
+  if (!isFinite(amount) || !(amount > 0)) return {err: "Enter a valid amount."};
+  amount = vr2(amount);
+  if (amount < p.min - 1e-9) return {err: "Minimum for this plan is " + p.min + " USDT."};
+  if (amount > p.max + 1e-9) return {err: "Maximum for this plan is " + p.max + " USDT."};
+  if (amount > store.wb(from) + 1e-9) return {err: "Insufficient balance"};
+  const v = vipS(); if (v.pos.filter(x => !x.st).length >= 20) return {err: "You can have at most 20 running VIP plans."};
+  store.addWallet(from, -amount, "vip");
+  const now = Date.now();
+  const pos = {id: uid(), pid: p.id, tier: p.tier, name: p.name, amount, rate: p.rate, fee: p.fee, days: p.days, src: from, amount0: amount, start: now, endAt: now + p.days * VIP_DAY, last: 0, paid: 0, reinvested: 0, auto: !!auto, daily: 0, carry: 0, st: 0, nextPayAt: now, color: p.color, logo: p.logo};
+  v.pos.unshift(pos);
+  (S().tx ||= []).unshift({id: uid(), kind: "withdraw", amount, method: "VIP Plan · " + p.name, t: now});
+  const credited = vipPay(pos, now, true);
+  store.save(); bus.emit("vip");
+  return {pos, credited};
+}
+/* Demo: every unpaid day is paid exactly once (last only moves forward); principal (with reinvested profit) back at endAt. */
+function vipSettle(){
+  if (vipReal()) return false;
+  const v = vipS(), now = Date.now(); let ch = false;
+  v.pos.slice().forEach(p => {
+    if (p.st) return;
+    const due = Math.min(p.days, Math.floor((now - p.start) / VIP_DAY) + 1);
+    while (p.last < due){ vipPay(p, p.start + p.last * VIP_DAY, false); ch = true; }
+    if (p.last >= p.days && now >= p.endAt){
+      store.addWallet("funding", p.amount + vr2(p.carry || 0), "vip"); p.carry = 0; p.st = 1; p.doneT = now; ch = true;
+      (S().tx ||= []).unshift({id: uid(), kind: "deposit", amount: p.amount, method: "VIP principal · " + p.name, t: now});
+      store.notify("VIP plan completed", `${p.name}: ${money(p.amount)} USDT principal and ${money(p.paid)} USDT profit ${p.auto ? "were" : "was"} credited to your Funding wallet`, "ok");
+    }
+  });
+  if (ch){
+    v.hist = v.pos.filter(x => x.st).concat(v.hist).slice(0, 50); v.pos = v.pos.filter(x => !x.st);
+    v.credits = v.credits.filter(x => !x.seen ? true : now - x.t < 3 * VIP_DAY).slice(-300);
+    store.save(); bus.emit("vip");
+  }
+  return ch;
+}
+/* Demo: switch auto-reinvest on a running plan */
+function vipAuto(id, on){ const p = vipS().pos.find(x => x.id === id && !x.st); if (!p) return {err: "Plan not found."}; p.auto = !!on; store.save(); bus.emit("vip"); return {ok: true}; }
+/* Demo: credits not shown yet / mark them shown (up to time t) */
+const vipUnseen = () => vipS().credits.filter(x => !x.seen);
+function vipSeen(t){ const v = vipS(); v.credits.forEach(x => { if (x.t <= t) x.seen = true; }); store.save(); }
+/* Demo one-time refund of the old Earn (Flexible vault + locked / flexible positions + accrued interest) to Funding. Real is refunded by the server. */
+function earnRefund94(){
+  if (vipReal() || S().earnMig94) return 0;
+  let amt = 0; try { amt = vr2(earnValue() - vipPrincipal()); } catch {}
+  const s = S(); s.vault = {bal: 0, since: Date.now()}; if (s.earn && typeof s.earn === "object") s.earn.locked = [];
+  s.earnMig94 = true;
+  if (amt >= 0.01){ store.addWallet("funding", amt, "earn-refund"); (s.tx ||= []).unshift({id: uid(), kind: "deposit", amount: amt, method: "Earn refund", t: Date.now()}); store.notify("Earn has moved to VIP Plans", `${money(amt)} USDT from your old Earn positions was returned to your Funding wallet`, "ok"); }
+  store.save(); bus.emit("vault"); return amt;
 }
 
 window.E = {alignedExpiry, payoutOf, earnValue, marginInfo, adjustMargin, setPosLev, refreshLiq, liqPrice, maxLev, futValidate, openFut, futPnl, closeFut, cancelOrder, setTpSl, TASKS, BADGES, award, taskDone, claim, streak, checkIn, CHECKIN, level, dayKey, vaultValue, vaultMove, get APR(){ return aprV(); }, validate, place, livePnl, stats, todaySeries, RATIO};
@@ -408,5 +520,5 @@ function closeBinaryEarly(id){
   bus.emit("positions"); bus.emit("history"); bus.emit("settled", rec);
   return {rec};
 }
-Object.assign(window.E, {earlyValue, closeBinaryEarly});
+Object.assign(window.E, {earlyValue, closeBinaryEarly, earnRefund94, vip: {plans: vipPlans, clean: vipClean, invest: vipInvest, settle: vipSettle, auto: vipAuto, unseen: vipUnseen, seen: vipSeen, totals: vipTotals, net: vipNet, state: vipS, DEFAULT: VIP_DEFAULT}});
 })();

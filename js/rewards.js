@@ -43,14 +43,14 @@ const TASKS = [
   {id:"pred", g:"trade", m:"pred", ic:"predict", t:"Prediction volume", d:"Every {per} USDT of shares bought or sold", per:100, amt:1, cap:10, kind:"bonus", w:"predict", go:"#/predict", u:"USDT"},
   {id:"race", g:"game", m:"races", ic:"car", t:"Play races", d:"Every {per} races played in Money Game", per:5, amt:1, cap:5, kind:"bonus", w:"games", go:"#/racer", u:"races"},
   {id:"win", g:"game", m:"wins", ic:"trophy", t:"Win races", d:"Every {per} races won in Money Game", per:3, amt:2, cap:6, kind:"bonus", w:"games", go:"#/racer", u:"wins"},
-  {id:"stake", g:"earn", type:"once", m:"stake1", ic:"earn", t:"Subscribe to locked staking", d:"Lock at least {per} USDT in one locked Earn product", per:50, amt:2, kind:"cash", w:"spot", go:"#/earn", u:"USDT"},
-  {id:"stake5", g:"earn", type:"once", m:"stakeT", ic:"vault", t:"Lock 500 USDT in staking", d:"Subscribe {per} USDT in total to locked Earn products", per:500, amt:5, kind:"cash", w:"spot", go:"#/earn", u:"USDT"},
+  {id:"stake", g:"earn", type:"once", m:"stake1", ic:"earn", t:"Invest in a VIP Plan", d:"Invest at least {per} USDT in one VIP plan", per:50, amt:2, kind:"cash", w:"spot", go:"#/earn", u:"USDT"},
+  {id:"stake5", g:"earn", type:"once", m:"stakeT", ic:"vault", t:"Invest 500 USDT in VIP Plans", d:"Invest {per} USDT in total in VIP plans", per:500, amt:5, kind:"cash", w:"spot", go:"#/earn", u:"USDT"},
   {id:"copy1", g:"copy", type:"once", m:"copyD", ic:"users", t:"Copy an AI trader for 1 day", d:"Keep one AI copy running for {per} day", per:1, amt:0.5, kind:"bonus", w:"futures", go:"#/copy", u:"days"},
   {id:"copy5", g:"copy", type:"once", m:"copyD", ic:"rocket", t:"Copy an AI trader for 5 days", d:"Keep one AI copy running for {per} days", per:5, amt:2, kind:"bonus", w:"futures", go:"#/copy", u:"days"},
   {id:"ref1", g:"ref", type:"once", m:"valid", ic:"share", t:"Invite 1 valid friend", d:"{per} friend who deposits and trades", per:1, amt:5, kind:"cash", w:"spot", go:"#/referral", u:"valid"},
   {id:"ref5", g:"ref", type:"once", m:"valid", ic:"crown", t:"Invite 5 valid friends", d:"{per} friends who deposit and trade", per:5, amt:30, kind:"cash", w:"spot", go:"#/referral", u:"valid"}
 ];
-const GROUPS = [["trade", "Trading rewards", "Trade any product. Volume counts the full position size, leverage included."], ["game", "Money Game", "Race and win to collect Trading bonus."], ["earn", "Earn", "Lock USDT in staking and get USDT back."], ["copy", "AI Copy Trading", "Keep an AI copy running."], ["ref", "Invite friends", "A friend is valid after a 20 USDT deposit and 100 USDT of trading."]];
+const GROUPS = [["trade", "Trading rewards", "Trade any product. Volume counts the full position size, leverage included."], ["game", "Money Game", "Race and win to collect Trading bonus."], ["earn", "VIP Plans", "Invest in a plan and earn every day."], ["copy", "AI Copy Trading", "Keep an AI copy running."], ["ref", "Invite friends", "A friend is valid after a 20 USDT deposit and 100 USDT of trading."]];
 function rwCfg(){
   const c = rd("nt_adm_rw", {}) || {}, out = {on: c.on !== false, t: {}};
   TASKS.forEach(t => { const o = (c.t && c.t[t.id]) || {}; out.t[t.id] = {on: o.on !== false, amt: +o.amt > 0 ? +o.amt : t.amt, per: +o.per > 0 ? +o.per : t.per, cap: o.cap != null && +o.cap >= 0 ? +o.cap : (t.cap || 0), kind: o.kind === "cash" || o.kind === "bonus" ? o.kind : t.kind}; });
@@ -60,7 +60,7 @@ function saveRwCfg(c){ wr("nt_adm_rw", c); bus.emit("rewards"); }
 
 /* ---------------- activity ledger ---------------- */
 const FEE_RATE = {bin:.01, opt:.01, cfd:.0003, pred:.01, game:0};   /* v8.3: Money Game pays no referral commission */
-const PN = {fut:"Futures", spot:"Spot", bin:"Up / Down", opt:"Options", cfd:"CFD", pred:"Prediction", game:"Money Game", copy:"AI Copy Trading", earn:"Earn"};
+const PN = {fut:"Futures", spot:"Spot", bin:"Up / Down", opt:"Options", cfd:"CFD", pred:"Prediction", game:"Money Game", copy:"AI Copy Trading", earn:"VIP Plans"};
 const AK = () => KN("nt_act");
 let A = null, SETS = {}, svT = 0;
 function act(){
@@ -111,8 +111,9 @@ function scan(){
       const dv = r2(v - a.pv); if (dv > 0){ let fp = FEE_RATE.pred; try { fp = Math.max(fp, (+PRED.cfg().feePct || 0) / 100); } catch {} add("pred", dv, dv * fp, aid); a.pv = v; ch++; } } } catch {}
     try { const d = window.RACER ? RACER.data() : null; arr(d && d.bets).forEach(x => { if (!x || !x.id || x.refunded || !fresh("g", x.id + ":" + (x.t || ""))) return; ch++; const v = +x.amount || 0; add("game", v, v * FEE_RATE.game, aid); if (x.win) T("game").w++; }); } catch {}
     arr(s.earn && s.earn.locked).forEach(x => { if (!x || !x.id || x.flex || !fresh("e", x.id)) return; ch++; const v = +x.amount || 0; add("earn", v, 0, aid); const t = T("earn"); t.w = Math.max(t.w || 0, v); });
+    arr(s.vip && s.vip.pos).concat(arr(s.vip && s.vip.hist)).forEach(x => { if (!x || !x.id || !fresh("e", x.id)) return; ch++; const v = +x.amount || 0; add("earn", v, 0, aid); const t = T("earn"); t.w = Math.max(t.w || 0, v); });   /* v9.4 VIP Plans count as the old staking tasks */
     arr(s.copies && s.copies.history).forEach(x => { if (!x || x.mock || !x.id || !fresh("cp", x.id + ":" + (x.end || ""))) return; ch++; add("copy", 0, Math.max(0, +x.fee || 0), aid, 0); });
-    arr(s.tx).forEach(x => { if (!x || x.kind !== "deposit" || !x.id) return; if (/earn|strategy|redemption|maturity|interest|refund|reward/i.test(String(x.method || ""))) return;
+    arr(s.tx).forEach(x => { if (!x || x.kind !== "deposit" || !x.id) return; if (/earn|vip|strategy|redemption|maturity|interest|refund|reward/i.test(String(x.method || ""))) return;
       if (/pending|reject|fail/i.test(String(x.status || ""))) return; if (!fresh("d", x.id)) return; ch++; const v = +x.amount || 0; T("dep").v = r2(T("dep").v + v); T("dep").n++; const b = BY(aid); b.dep = r2(b.dep + v); });
   } catch (e) { console.error(e); }
   payComm();

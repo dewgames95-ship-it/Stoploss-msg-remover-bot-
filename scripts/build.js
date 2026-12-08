@@ -20,7 +20,7 @@ const jsFiles = [...html.matchAll(jsRe)].map(m => m[1]);
 
 // v7.9: the admin panel code is never in the public bundle. It goes into backend/admin.gen.js (not in git) and the server
 // sends it only to a signed-in admin (POST /api/admin/code, js/admload.js runs it).
-const ADMIN_JS = new Set(["js/admin2.js", "js/admin3.js", "js/admin4.js", "js/admin5.js", "js/admin6.js", "js/admin7.js", "js/admin8.js", "js/admin9.js", "js/admin10.js", "js/admin11.js"]);
+const ADMIN_JS = new Set(["js/admin2.js", "js/admin3.js", "js/admin4.js", "js/admin5.js", "js/admin6.js", "js/admin7.js", "js/admin8.js", "js/admin9.js", "js/admin10.js", "js/admin11.js", "js/admin13.js", "js/admin14.js"]);
 // JS: concatenated in page order as ONE classic script (same global scope as separate <script> tags).
 const js = jsFiles.filter(f => !ADMIN_JS.has(f)).map(f => `/* ${f} */\n` + fs.readFileSync(path.join(ROOT, f), "utf8")).join("\n;\n");
 const admSrc = jsFiles.filter(f => ADMIN_JS.has(f)).map(f => `/* ${f} */\n` + fs.readFileSync(path.join(ROOT, f), "utf8")).join("\n;\n") + "\n;window.__admReady && window.__admReady();\n";

@@ -1,7 +1,7 @@
-/* js/srv-more.js: Real-mode client bridge for Prediction, Money Game, Earn and Rewards / Referral (server: backend/eng_more.js).
+/* js/srv-more.js: Real-mode client bridge for Prediction, Money Game, VIP Plans and Rewards / Referral (server: backend/eng_more.js).
    Only active when window.RW.RC() is true (Real account + cloud). Demo is untouched.
    - API.call("predict.*" / "racer.*") is answered by the server; the server state is mirrored into U.store.s / PRED data in the shapes the UI already reads.
-   - Earn and Rewards use small hooks (window.EARN_SRV / window.RWD_SRV) that js/page-more.js and js/rewards.js call when .on() is true. */
+   - VIP Plans: window.VIP_SRV (js/vip.js). Rewards use window.RWD_SRV (js/rewards.js). */
 (function(){
 if (!window.U || !window.RW || !window.API || !window.Cloud) return;
 const {store, bus, toast} = U;
@@ -64,19 +64,26 @@ API.call = function(name, data){
   return oc.call(API, name, data);
 };
 
-/* ---------------- Earn ---------------- */
-function applyEarn(st){
-  if (!st) return; const e = store.s.earn && typeof store.s.earn === "object" ? store.s.earn : (store.s.earn = {});
-  e.locked = st.locked || []; e.flexInt = +st.flexInt || 0; e.lockedInt = +st.lockedInt || 0;
-  if (st.balance != null) setW({earn: st.balance});
-  bus.emit("vault");
+/* ---------------- VIP Investment Plans (v9.4, replaces Earn; server: backend/eng_vip.js) ---------------- */
+let VPL = null;   /* plans from the server: {enabled, plans} */
+function applyVip(st){
+  if (!st) return;
+  const v = store.s.vip && typeof store.s.vip === "object" ? store.s.vip : (store.s.vip = {});
+  v.pos = Array.isArray(st.active) ? st.active : []; v.hist = Array.isArray(st.history) ? st.history : []; v.credits = Array.isArray(st.credits) ? st.credits : []; v.totals = st.totals || null; v.srvAt = Date.now();
+  if (st.plans) VPL = {enabled: st.enabled !== false, plans: st.plans};
+  if (st.balances) setW(st.balances);
+  const e = store.s.earn; if (e && typeof e === "object"){ e.locked = []; e.flexInt = 0; e.lockedInt = 0; }   /* the server refunded old Earn to Funding */
+  bus.emit("vip"); bus.emit("vault");
 }
-const earnSync = () => call("earn/state").then(applyEarn).catch(() => {});
-window.EARN_SRV = {
-  on: RC,
-  sub: async (coin, days, usd, auto) => { const st = await call("earn/sub", {coin, days, usd, auto: !!auto}); applyEarn(st); try { bus.emit("rewards"); } catch {} return st; },
-  redeem: async id => { const st = await call("earn/redeem", {id}); applyEarn(st); return st; }
+const vipSync = () => call("vip/state").then(applyVip).catch(() => {});
+window.VIP_SRV = {
+  on: RC, sync: vipSync, plans: () => VPL,
+  plansLoad: () => call("vip/plans").then(j => { if (j && Array.isArray(j.plans)) VPL = {enabled: j.enabled !== false, plans: j.plans}; bus.emit("vip"); return VPL; }).catch(() => VPL),
+  invest: async (pid, amount, from, auto) => { const st = await call("vip/invest", {pid, amount, from, auto: !!auto}); applyVip(st); try { bus.emit("rewards"); } catch {} return st; },
+  auto: async (id, on) => { const st = await call("vip/auto", {id, auto: !!on}); if (st && Array.isArray(st.active)) applyVip(st); else await vipSync(); return st; },
+  seen: async t => { const v = store.s.vip; if (v && Array.isArray(v.credits)) v.credits = v.credits.filter(c => c.t > t); try { await call("vip/seen", {t}); } catch {} }
 };
+window.EARN_SRV = {on: RC};   /* old Earn hooks: Real Earn is closed (the server refunded it) */
 
 /* ---------------- Rewards + referral ---------------- */
 let REFS = [];
@@ -111,16 +118,16 @@ function loop(){
   if (!RC() || document.hidden) return;
   const h = hash(), pd = PRED && PRED._data ? PRED._data() : null;
   if (/^#\/(predict|assets|home)/.test(h) || (pd && (pd.positions.length || pd.orders.length))) pmSync();
-  if (/^#\/(earn|assets|home|rewards)/.test(h) || ((store.s.earn || {}).locked || []).length) earnSync();
+  if (/^#\/(earn|vip|assets|home|rewards)/.test(h) || ((store.s.vip || {}).pos || []).length) vipSync();
   if (/^#\/(rewards|referral|invite|refer)/.test(h)) rwSync();
 }
-function boot(){ if (!RC()) return; pmSync(); earnSync(); rwSync(); }
+function boot(){ if (!RC()) return; pmSync(); vipSync(); rwSync(); }
 setTimeout(boot, 1800);
 setInterval(loop, 30000);
-addEventListener("hashchange", () => { if (/^#\/(rewards|referral|invite|refer)/.test(hash())) rwSync(); if (/^#\/predict/.test(hash())) pmSync(); if (/^#\/earn/.test(hash())) earnSync(); });
+addEventListener("hashchange", () => { if (/^#\/(rewards|referral|invite|refer)/.test(hash())) rwSync(); if (/^#\/predict/.test(hash())) pmSync(); if (/^#\/(earn|vip)/.test(hash())) vipSync(); });
 
 /* ---------------- products open in Real ---------------- */
-if (window.RW_LIVE){ ["predict", "racer", "earn", "rewards"].forEach(n => RW_LIVE.add(n)); }
+if (window.RW_LIVE){ ["predict", "racer", "earn", "vip", "rewards"].forEach(n => RW_LIVE.add(n)); }
 
 /* ---------------- admin: per-user Money Game win % ---------------- */
 /* v7.9: admin code is loaded only for admins (js/admload.js); this part runs when it arrives */

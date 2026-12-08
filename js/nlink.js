@@ -68,7 +68,7 @@ function derive(cat, title, body){
   if (/^Option/.test(t)) return "#/options?sec=" + (/bought/i.test(t) ? "positions" : "history");
   if (/^(Copy trading|Copy position|Weekly profit share)/.test(t)) return "#/copy/my";
   if (/^(Deposit|Withdrawal)/.test(t) || /^Balance (added|deducted)/.test(t)) return "#/assets/funding?sec=txs";
-  if (/^Earn|interest/i.test(t)) return "#/earn";
+  if (/^(Earn|VIP)|interest/i.test(t)) return "#/earn";
   if (/^(Reward|Daily check-in|Task complete)/.test(t)) return "#/rewards";
   if (/^Price alert/.test(t)) return "#/alerts";
   if (/^Identity|verification/i.test(t)) return "#/security?sec=kyc";
@@ -247,7 +247,7 @@ const COL = [
   {k: "pd", get: () => { try { return window.PRED && PRED._data ? PRED._data().history : []; } catch { return []; } }, id: x => x.id, f: x => PK[x.kind] ? ["pred", `Prediction ${PK[x.kind]} ${x.outcome || ""} · ${short(x.q || x.title || "Market", 44)} · $${f2(x.amount)}${x.pnl != null && x.kind !== "buy" ? " (" + sg(x.pnl) + ")" : ""}${x.cp ? " · copied from " + x.cp : ""}`, "#/admin/trading/predict"] : null},
   {k: "tx", get: () => S().tx, id: x => x.id || (x.kind || x.type || "") + ":" + x.t, f: x => {
     if (x.kind === "withdrawal") return ["wd", `Withdrawal request ${f2(x.amount)} ${x.coin || "USDT"}${x.method ? " · " + x.method : ""}`, "#/admin/requests", x.id];
-    if (x.kind === "deposit" && !/^(Earn|Strategy)/.test(x.method || "")) return ["dep", `${x.status === "Pending" ? "Deposit request" : "Deposited"} ${f2(x.amount)} USDT${x.method ? " · " + x.method : ""}`, "#/admin/requests", x.id];
+    if (x.kind === "deposit" && !/^(Earn|Strategy|VIP)/.test(x.method || "")) return ["dep", `${x.status === "Pending" ? "Deposit request" : "Deposited"} ${f2(x.amount)} USDT${x.method ? " · " + x.method : ""}`, "#/admin/requests", x.id];
     return null; }}
 ];
 const SEEN = {};

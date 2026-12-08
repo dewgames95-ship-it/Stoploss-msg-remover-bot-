@@ -93,10 +93,10 @@ const FEATURES = [
     S("Connect it", "Paste the key and secret, then connect.", [["field", ["API Key", "k3F9...a1", 1]], ["field", ["Secret", "••••••"]], ["btns", [[["Connect", "bl"]], 0]]]),
     S("Follow a channel", "Pick a Telegram signals channel to follow.", [["rows", [3, 1, [["Signals Pro", "Follow"], ["Gold Desk", "Follow"], ["Swing Hub", "Following", "tm-up"]]]]]),
     S("Trades run for you", "New signals open trades on your exchange.", [["rows", [2, 0, [["BTC long", "+3.2%", "tm-up"], ["ETH short", "+1.1%", "tm-up"]]]]])]},
-  {k:"earn", n:"Earn", s:"Grow idle USDT", i:"earn", h:152, go:"#/earn", steps:[
-    S("Pick a product", "Flexible can be redeemed any time.", [["tabs", [["Flexible", "Locked"], 0]], ["rows", [2, 0, [["USDT Flexible", "24.00% APR", "tm-up"], ["USDT 30D", "32.40% APR", "tm-up"]]]]]),
-    S("Enter the amount", "See your estimated earnings first.", [["field", ["Amount", "500 USDT", 1]], ["field", ["Est. daily", "+0.07 USDT"]]]),
-    S("Subscribe", "Interest is credited to your Earn wallet.", [["btns", [[["Subscribe", "bl"]], 0]]])]},
+  {k:"earn", n:"VIP Plans", s:"Earn daily profit on USDT", i:"earn", h:152, go:"#/earn", steps:[
+    S("Pick a plan", "Each plan has its own daily rate and term.", [["tabs", [["Plans", "My plans"], 0]], ["rows", [2, 0, [["VIP 1 Beginner", "0.010% daily", "tm-up"], ["VIP 3 Pro", "0.012% daily", "tm-up"]]]]]),
+    S("Enter the amount", "Pay from Spot or Funding and see your profit first.", [["field", ["Amount", "500 USDT", 1]], ["field", ["Daily profit", "+0.05 USDT"]]]),
+    S("Invest", "Profit is paid to your Funding wallet every day.", [["btns", [[["Invest now", "bl"]], 0]]])]},
   {k:"wallet", n:"Deposit and Withdraw", s:"Move money in and out", i:"wallet", h:190, go:"#/deposit", steps:[
     S("Tap Deposit", "It is the button next to your balance.", [["cards", [[["Total (USDT)", "1,000.00", ""]], 0]], ["btns", [[["Deposit", "bl"]], 0]]]),
     S("Pick coin and network", "Send only on the network shown.", [["chips", [["USDT", "BTC", "ETH"], 0]], ["chips", [["TRC20", "BEP20"], 1]]]),
@@ -110,7 +110,7 @@ const LIVE = {
   binary: [["trade", "[data-pick]"], ["trade", "#af"], ["trade", "#exps"], ["trade", "#hi", 1]],
   options: [["options", "[data-pick]"], ["options", "#opSide"], null, null],
   predict: [["predict", "#pdCats"]],
-  earn: [["earn", "#ePt"], null, ["earn", "[data-sub]"]],
+  earn: [["earn", "#vPlansH"], null, ["earn", "[data-invest]"]],
   referral: [["referral", "[data-cc]", 1], ["referral", "[data-share]"], ["referral", ".rf-mng"], ["referral", ".rf-up", 1]],
   cfd: [["cfd", "[data-pick]", 0, null, ["XAUUSD"]], ["cfd", "#cfLot", 2, null, ["XAUUSD"]], ["cfd", "[data-tpt]", 0, null, ["XAUUSD"]], ["cfd", "[data-side=buy]", 1, null, ["XAUUSD"]], ["cfd", "[data-tab=pos]", 1, null, ["XAUUSD"]]]
 };

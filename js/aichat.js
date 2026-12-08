@@ -86,8 +86,8 @@ const PH = {
   cant: {en: ["I couldn't prepare that one. Could you give me the exact market, side and amount?", "I wasn't able to set that up. Tell me the symbol and amount again and I'll retry."], hn: ["Ye wala ready nahi ho paya. Exact market, side aur amount ek baar phir batao?", "Isko set nahi kar paya. Symbol aur amount dobara batao, main phir try karta hoon."]},
   money: {en: [k => `I'm not able to ${k} for you, that always has to be done by you on the ${k === "deposit" ? "Deposit" : "Withdraw"} page so you can check the network and address yourself. It's just one tap away:`, k => `For your safety I can't ${k} funds on your behalf. You can do it yourself here:`],
           hn: [k => `${k === "deposit" ? "Deposit" : "Withdraw"} main aapki taraf se nahi kar sakta, wo aapko khud ${k === "deposit" ? "Deposit" : "Withdraw"} page pe karna hoga taaki network aur address aap khud check karo. Ye raha page:`, k => `Safety ke liye ${k === "deposit" ? "deposit" : "withdraw"} main nahi karta. Aap yahan se khud kar sakte ho:`]},
-  help: {en: ["I can look at your wallets, positions, PnL, orders and history, explain any term, check prices, and prepare trades, transfers, copy trading or Earn for you to confirm. What would you like to do?", "Happy to help. Ask me about your balance or trades, a price, or tell me what to set up, for example *Close my BTC position* or *Transfer 50 from spot to futures*."],
-         hn: ["Main aapke wallets, positions, PnL, orders aur history dekh sakta hoon, koi bhi term samjha sakta hoon, prices bata sakta hoon, aur trade, transfer, copy trading ya Earn ready kar sakta hoon jise aap confirm karo. Kya karna hai?", "Bilkul help karunga. Balance, trades ya price poochho, ya bolo kya set karna hai, jaise *Mera BTC position close karo* ya *50 spot se futures me transfer karo*."]},
+  help: {en: ["I can look at your wallets, positions, PnL, orders and history, explain any term, check prices, and prepare trades, transfers or copy trading for you to confirm. What would you like to do?", "Happy to help. Ask me about your balance or trades, a price, or tell me what to set up, for example *Close my BTC position* or *Transfer 50 from spot to futures*."],
+         hn: ["Main aapke wallets, positions, PnL, orders aur history dekh sakta hoon, koi bhi term samjha sakta hoon, prices bata sakta hoon, aur trade, transfer ya copy trading ready kar sakta hoon jise aap confirm karo. Kya karna hai?", "Bilkul help karunga. Balance, trades ya price poochho, ya bolo kya set karna hai, jaise *Mera BTC position close karo* ya *50 spot se futures me transfer karo*."]},
   none: {en: ["There's nothing matching that right now.", "I couldn't find anything like that on your account."], hn: ["Abhi aisa kuch nahi mila.", "Aapke account me aisa kuch nahi dikha."]}
 };
 const L2 = lang => lang === "en" ? "en" : "hn";
@@ -100,7 +100,7 @@ const ROUTES = {
   trade:["Up / Down", "Predict Up or Down over short expiries.", "clock"], options:["Options", "Call and put options settled in USDT.", "target"],
   cfd:["CFD", "Forex, metals, indices and crypto CFDs.", "chart"],
   assets:["Assets", "All your wallets, balances and PnL.", "wallet"], deposit:["Deposit", "Add USDT to your account.", "down"], withdraw:["Withdraw", "Move funds out of your account.", "up"],
-  earn:["Earn", "Earn interest on idle funds, flexible or locked.", "earn"], rewards:["Rewards", "Daily check-in, tasks and badges.", "gift"],
+  earn:["VIP Plans", "VIP Investment Plans: daily profit on USDT, paid to Funding.", "earn"], rewards:["Rewards", "Daily check-in, tasks and badges.", "gift"],
   alerts:["Price Alerts", "Get notified when a price is reached.", "bell"], academy:["Tutorial", "Step-by-step guides for every feature, plus short lessons.", "book"], settings:["Settings", "Theme, sounds, defaults and data.", "gear"],
   profile:["Profile", "Your stats, account and security.", "users"], support:["Support", "Contact us or browse quick help.", "headset"], copy:["Copy Trading", "Follow verified traders with a single tap.", "users"],
   predict:["Prediction", "Event markets with live odds.", "predict"], racer:["Money Game", "A fast arcade game with real rewards.", "car"], history:["History", "All your past trades and orders.", "history"],
@@ -263,7 +263,7 @@ CFD (#/cfd/SYM): forex, metals, indices, stocks with lots, leverage, TP / SL; ma
 Chart (#/chart/SYM): timeframes, candle / line, indicators (premium ones first), drawing tools, full screen; the dotted line and the right box show the last price and the candle countdown.
 Prediction markets (#/predict): buy Yes / No shares of real event markets; price = market's probability; cash out any time; portfolio at #/predict/portfolio.
 AI Copy Trading (#/copy): pick a trader card (ROI, PnL, max drawdown, copiers), Copy with an amount; My copies at #/copy/my; stop any time. Results follow the trader and can be negative.
-Earn (#/earn): Flexible (redeem any time) or Locked 30 / 60 / 90 / 120 days; interest credited daily.
+VIP Investment Plans (#/earn or #/vip; this replaced Earn): pick a plan (daily rate, term, amount range), pay from Spot or Funding; profit (minus a fee on profit only) is paid to the Funding wallet every day and the principal returns at the end of the term. No early exit. Old Earn positions were refunded to Funding.
 Money Game (#/racer): bet on a race; it is a game of chance; history shows your PnL.
 Rewards (#/rewards): daily check-in (7-day cycle, missing a day restarts), trading tasks, badges, level / XP; Trading bonus can be used as margin but not withdrawn.
 Referral (#/referral): share code or link; commission from friends' trading fees; tiers rise with valid referrals.
@@ -297,7 +297,7 @@ function systemPrompt(c, kind){
      '{"action":"prediction_sell","id":"<prediction position id>"} (cash out) | {"action":"prediction_buy","id":"<prediction position id>","amount":10} (buy more of an outcome the user already holds; new markets: link #/predict)',
      '{"action":"transfer","from":"spot","to":"futures","amount":50}',
      '{"action":"copy_start","trader":"<trader name>","amount":100} | {"action":"copy_stop","id":"<copy id>"}',
-     '{"action":"earn_subscribe","coin":"USDT","days":0,"amount":100} (days 0 = Flexible, else 30, 60, 90 or 120; amount in USDT from the Earn wallet) | {"action":"earn_redeem","id":"<flexible product id>"} or {"action":"earn_redeem","flexible":true,"amount":50}',
+     '(Earn was replaced by VIP Plans: do not offer earn_subscribe or earn_redeem; send the user to #/earn with a link card.)',
      '{"action":"set_alert","sym":"BTCUSDT","price":70000} | {"action":"navigate","route":"#/futures/BTCUSDT"}',
      "NEVER deposit or withdraw for the user, and never pretend to. If asked, kindly explain they need to do it themselves for safety and add a link card to #/deposit or #/withdraw."].join("\n"),
     "Teach simply when asked. Never promise profits; mention risk briefly for leveraged trades.",
@@ -444,7 +444,7 @@ function earnCard(){
   const e = earnInfo(); if (!(e.flexibleUSDT > 0.004) && !e.products.length) return `<div class="ai-card ai-empty">${ic("earn", 20, 1.6)}<span>Nothing in Earn yet</span></div>`;
   const rows = []; if (e.flexibleUSDT > 0.004) rows.push(`<div class="ai-po"><span class="ai-pn"><b><span class="ai-plb">USDT Flexible</span></b><small>Redeem any time</small></span><span class="ai-pp"><b class="num">${fmt(e.flexibleUSDT)}</b><small>USDT</small></span></div>`);
   e.products.forEach(p => rows.push(`<div class="ai-po"><span class="ai-pn"><b><span class="ai-plb">${esc(p.coin)} ${esc(p.type)}</span></b><small>${p.aprPct}% APR${p.maturity ? " · ends " + esc(p.maturity.slice(0, 10)) : ""}</small></span><span class="ai-pp"><b class="num">${fmt(p.amountUSDT)}</b><small class="up">+${fmt(p.accruedUSDT)}</small></span></div>`));
-  return `<div class="ai-card ai-cardl">${rows.join("")}<button class="ai-lk" ${goAttr("#/earn")}>${ic("earn", 15)} Open Earn ${ic("chev", 14)}</button></div>`;
+  return `<div class="ai-card ai-cardl">${rows.join("")}<button class="ai-lk" ${goAttr("#/earn")}>${ic("earn", 15)} Open VIP Plans ${ic("chev", 14)}</button></div>`;
 }
 function linkCard(route, title, desc, focus){
   if (/^https?:/i.test(route)){
@@ -873,8 +873,8 @@ const GLOSS = [
     "Long tab kamata hai jab price upar jaaye, short tab jab neeche. Futures me dono kar sakte ho."],
   [/isolated|cross/, "#/futures", "With isolated margin each position has its own margin, so a loss is limited to it. With cross, your whole futures balance backs every position: liquidation is further away but more is at risk.",
     "Isolated me har position ka apna margin hota hai, loss usi tak limited. Cross me poora futures balance har position ko back karta hai: liquidation door, lekin risk zyada paise pe."],
-  [/\bearn\b|\bapr\b|interest|savings?|vault|staking/, "#/earn", "Earn pays interest on funds you're not trading. Flexible can be redeemed any time, while locked products pay a higher APR for a fixed term.",
-    "Earn me jo paisa trade me nahi laga, uspe interest milta hai. Flexible kabhi bhi nikaal sakte ho, locked me fixed time ke liye zyada APR milta hai."],
+  [/\bearn\b|\bapr\b|interest|savings?|vault|staking|\bvip\b/, "#/earn", "VIP Investment Plans pay a daily profit on the USDT you invest, straight to your Funding wallet. Pick a plan, pay from Spot or Funding, and your principal returns at the end of the term (no early exit). The fee is taken only from profit.",
+    "VIP Investment Plans me aap USDT invest karte ho aur roz ka profit seedha Funding wallet me aata hai. Plan chuno, Spot ya Funding se pay karo, term ke end me principal wapas milta hai (early exit nahi). Fee sirf profit par lagti hai."],
   [/predict|polymarket|odds/, "#/predict", "In Prediction you buy shares of an outcome priced between 0 and 1 USDT. If it happens each share pays 1 USDT, otherwise 0, so the price is basically the market's probability.",
     "Prediction me aap kisi outcome ke shares 0 se 1 USDT ke beech khareedte ho. Wo hua to har share 1 USDT deta hai, warna 0, isliye price hi market ki probability hai."],
   [/copy ?trad|\bbots?\b|auto ?trad/, "#/copy", "Copy trading mirrors an AI trader's trades in your account in proportion to the amount you put in, and you can stop whenever you like. A 10% share of the profit goes to the trader.",

@@ -154,12 +154,12 @@ function bindChips(root, ml){
 const VTICK = '<svg class="hm-vt" viewBox="0 0 24 24" width="12" height="12" aria-label="Verified"><path fill="#2F8BFF" d="M12 1.8l2.4 1.8 3-.2.9 2.9 2.5 1.7-.9 2.9.9 2.9-2.5 1.7-.9 2.9-3-.2L12 20.2l-2.4-1.8-3 .2-.9-2.9-2.5-1.7.9-2.9-.9-2.9 2.5-1.7.9-2.9 3 .2z"/><path d="M8 12.2l2.7 2.6L16.2 9" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const SHORT = [
   ["AI Copy Trading","users","#/copy"],["Rewards Hub","gift","#/rewards"],["Futures","layers","#/futures"],["Tutorial","book","#/academy"],["Options","target","#/options"],
-  ["Earn","earn","#/earn"],["Money Game","car","#/racer"],["Prediction","predict","#/predict"],["Up / Down","clock","#/trade"]
+  ["VIP Plans","earn","#/earn"],["Money Game","car","#/racer"],["Prediction","predict","#/predict"],["Up / Down","clock","#/trade"]
 ];
 /* "More" sheet: every shortcut, grouped (Binance style) */
 const ALLSC = [
   ["Trade", [["Markets","chart","#/markets"],["Futures","layers","#/futures"],["Spot","swap","#/spot"],["Up / Down","clock","#/trade"],["Prediction","predict","#/predict"],["Money Game","car","#/racer"],["Options","target","#/options"],["AI Copy Trading","users","#/copy"]]],
-  ["Funds", [["Assets","wallet","#/assets"],["Deposit","down","#/deposit"],["Withdraw","up","#/withdraw"],["Earn","earn","#/earn"],["PnL Analysis","pie","#/pnl"],["Trade History","history","#/history"]]],
+  ["Funds", [["Assets","wallet","#/assets"],["Deposit","down","#/deposit"],["Withdraw","up","#/withdraw"],["VIP Plans","earn","#/earn"],["PnL Analysis","pie","#/pnl"],["Trade History","history","#/history"]]],
   ["Rewards & Tools", [["Rewards Hub","trophy","#/rewards"],["Referral","share","#/referral"],["Price Alerts","ring","#/alerts"],["Tutorial","book","#/academy"],["Daily Rewards","gift","#/rewards"]]],
   ["Account", [["Profile","users","#/profile"],["Security","shield","#/security"],["Settings","gear","#/settings"],["Support","headset","#/support"],["Community","chat","#/community"],["About","info","#/about"]]]
 ];
@@ -171,7 +171,7 @@ function moreSheet(){
 }
 const SLIDES = [
   ["Join the Rewards Hub and claim up to 500 USDT","Daily check-in, tasks and badges","#/rewards","trophy"],
-  ["Earn up to 86% APR on idle USDT","Flexible and locked Earn products","#/earn","coins"],
+  ["VIP Investment Plans","Earn daily profit on your USDT","#/earn","coins"],
   ["Futures Trading Competition: share 100,000 USDT","Trade perpetuals and climb the board","#/futures","podium"],
   ["Copy top traders with a single tap","Follow verified strategies","#/copy","rocket"],
   ["Options are live: calls and puts on BTC, ETH and more","Max loss is limited to the premium","#/options","shield"],
@@ -342,7 +342,7 @@ const gsClear = () => { try { localStorage.removeItem(GS_KEY); } catch (e) {} };
 /* name, icon, route, extra keywords */
 const GS_PAGES = [
   ["Markets","chart","#/markets","coins crypto stocks forex"],["Spot","swap","#/spot","trade buy sell"],["Futures","layers","#/futures","perpetual leverage contract"],["Up / Down","clock","#/trade","binary trade"],["Options","target","#/options","call put"],
-  ["Prediction","predict","#/predict","events polymarket odds"],["Money Game","car","#/racer","racer game"],["AI Copy Trading","users","#/copy","copy traders ai"],["Earn","earn","#/earn","staking savings interest"],
+  ["Prediction","predict","#/predict","events polymarket odds"],["Money Game","car","#/racer","racer game"],["AI Copy Trading","users","#/copy","copy traders ai"],["VIP Plans","earn","#/earn","vip investment plans staking savings earn interest profit"],
   ["Rewards Hub","trophy","#/rewards","tasks daily check-in badges bonus"],["Referral","share","#/referral","invite refer friends"],["Price Alerts","ring","#/alerts","alert notification"],["Learn","book","#/academy","tutorial academy lessons guide"],
   ["Assets","wallet","#/assets","balance wallet funding"],["Deposit","down","#/deposit","add funds refill"],["Withdraw","up","#/withdraw","send funds"],["PnL Analysis","pie","#/pnl","profit loss"],["Trade History","history","#/history","orders transactions"],
   ["AI Assistant","chat","#/ai","chat help"],["Community","chat","#/community","social posts"],["Support","headset","#/support","help contact"],["About Us","info","#/about","company"],["VIP","crown","#/vip","level fees"],["VIP Signals","crown","#/apitrade","api trading signals"],["CFD","layers","#/cfd","contracts for difference"]
