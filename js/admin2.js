@@ -422,7 +422,7 @@ function head(title, back, noMode){
   const who = (A.me() && (A.me().name || A.me().email)) || "A";
   return `<header class="a2-top ${back ? "hasback" : ""}"><button class="a2-ib a2-pf" data-prof aria-label="Profile, app look and account">${esc(String(who).trim().charAt(0).toUpperCase() || "A")}</button>${back ? `<a class="a2-ib" href="${back}" aria-label="Back">${I("back", 20)}</a>` : `<span class="a2-lgw">${logoHtml()}</span>`}
     <div class="a2-ttl"><b>${esc(title)}</b><small>${appName()} Admin</small></div>
-    <button class="a2-gsb" data-gsearch type="button" aria-label="Search users, email, transactions" aria-keyshortcuts="/">${I("search", 18)}<span>Search users, email, tx hash</span><kbd>/</kbd></button>${noMode ? "" : modeChip()}
+    <button class="a2-gsb" data-gsearch type="button" aria-label="Search the admin panel: pages, settings, users, transactions" aria-keyshortcuts="/">${I("search", 18)}<span>Search settings, users, tx hash</span><kbd>/</kbd></button>${noMode ? "" : modeChip()}
     <a class="a2-ib a2-bell" href="#/admin/notifs" aria-label="Notifications">${I("bell", 20)}${un ? `<em class="a2-bd" data-ucount>${un > 9 ? "9+" : un}</em>` : ""}</a>
     <button class="a2-ib a2-hlp" data-help aria-label="Help: what is where">${I("info", 20)}</button>
     <button class="a2-ib a2-mb" data-menu aria-label="Open menu">${I("menu", 22)}</button></header>`;
@@ -477,12 +477,14 @@ function setFinAutoPay(on){
 }
 
 /* ---------- global search ("/" shortcut) ---------- */
-const gsHtml = () => `<div class="a2-gs" hidden><div class="a2-gs-s" data-gsclose></div><div class="a2-gs-p" role="dialog" aria-label="Search"><label class="a2-search">${I("search", 18)}<input id="a2gs" placeholder="Name, email, user ID or tx hash" aria-label="Search the admin panel" autocomplete="off" spellcheck="false"><kbd>Esc</kbd></label><div id="a2gsr" class="a2-gsr" role="listbox"></div></div></div>`;
+const gsHtml = () => `<div class="a2-gs" hidden><div class="a2-gs-s" data-gsclose></div><div class="a2-gs-p" role="dialog" aria-label="Search"><label class="a2-search">${I("search", 18)}<input id="a2gs" placeholder="Pages, settings, users, email or tx hash" aria-label="Search the admin panel" autocomplete="off" spellcheck="false"><kbd>Esc</kbd></label><div id="a2gsr" class="a2-gsr" role="listbox"></div></div></div>`;
 function gsFind(q){
   const t = q.trim().toLowerCase(); if (!t) return null;
   const users = A.accounts().filter(u => `${u.name} ${u.email} ${u.id}`.toLowerCase().includes(t)).slice(0, 6), txs = [];
   ["real", "demo"].forEach(m => txOf(m).forEach(x => { if (!(isWd(x) || isDep(x) || /^admin-/.test(x.kind || ""))) return; if (`${x.txHash || ""} ${x.id || ""} ${x.addr || ""}`.toLowerCase().includes(t)) txs.push({x, m}); }));
-  return {users, txs:txs.slice(0, 6), secs:SECS.filter(s => `${s.t} ${s.d}`.toLowerCase().includes(t)).slice(0, 3)};
+  /* v9.0: pages, sections, settings and buttons of the whole panel (js/admin10.js); falls back to the section list */
+  const X2 = window.Admin2, pages = X2 && X2.idxFind ? X2.idxFind(t, 10) : [];
+  return {users, txs:txs.slice(0, 6), pages, secs:pages.length ? [] : SECS.filter(s => `${s.t} ${s.d}`.toLowerCase().includes(t)).slice(0, 3)};
 }
 function txSheet(x, m){
   const w = isWd(x), adm = /^admin-/.test(x.kind || ""), pend = m === "real" && ((w && x.status === "Processing") || (isDep(x) && x.status === "Pending"));
@@ -493,20 +495,24 @@ function txSheet(x, m){
   });
 }
 function bindSearch(r){
+  let PG = [];
   const gs = r.querySelector(".a2-gs"), inp = r.querySelector("#a2gs"), out = r.querySelector("#a2gsr"); let act = -1;
   const items = () => [...out.querySelectorAll("[data-go]")];
-  const open = () => { gs.hidden = false; out.innerHTML = `<p class="a2-hint">Type a name, email, user ID or a transaction hash.</p>`; inp.value = ""; act = -1; setTimeout(() => inp.focus(), 30); };
+  const open = () => { gs.hidden = false; out.innerHTML = `<p class="a2-hint">Search any page, setting or button of the admin panel, or a user's name, email, ID or a transaction hash.</p>`; inp.value = ""; act = -1; setTimeout(() => inp.focus(), 30); };
   const close = () => { gs.hidden = true; inp.blur(); };
   const go = id => {
     const [k, a, b] = id.split("|"); close();
+    if (k === "p"){ const e = PG[+a]; if (e && window.Admin2.idxGo) window.Admin2.idxGo(e); return; }
     if (k === "u") location.hash = "#/admin/user/" + a; else if (k === "s") location.hash = "#/admin" + (a ? "/" + a : "");
     else { const x = txOf(a).find(z => z.id === b); if (x) setTimeout(() => txSheet(x, a), 60); }
   };
   const draw = () => {
     const f = gsFind(inp.value); act = -1;
-    if (!f){ out.innerHTML = `<p class="a2-hint">Type a name, email, user ID or a transaction hash.</p>`; return; }
+    if (!f){ out.innerHTML = `<p class="a2-hint">Search any page, setting or button of the admin panel, or a user's name, email, ID or a transaction hash.</p>`; return; }
+    PG = f.pages; const X2 = window.Admin2;
     const g = (t, a) => a ? `<div class="a2-gh">${t}</div>${a}` : "";
-    const h = g("Users", f.users.map(u => `<button class="a2-gi" data-go="u|${esc(u.id)}" role="option"><span class="a2-av sm">${esc((u.name || "?")[0].toUpperCase())}</span><span><b>${esc(u.name)}</b><small>${esc(u.email)} &middot; ${esc(u.id)}</small></span></button>`).join("")) +
+    const h = g("Pages and settings", f.pages.map((e, i) => `<button class="a2-gi" data-go="p|${i}" role="option"><span class="a2-ai">${I(X2.idxIcon(e.r), 16)}</span><span><b>${esc(e.l)}</b><small>${esc(X2.idxSub(e))}</small></span></button>`).join("")) +
+      g("Users", f.users.map(u => `<button class="a2-gi" data-go="u|${esc(u.id)}" role="option"><span class="a2-av sm">${esc((u.name || "?")[0].toUpperCase())}</span><span><b>${esc(u.name)}</b><small>${esc(u.email)} &middot; ${esc(u.id)}</small></span></button>`).join("")) +
       g("Transactions", f.txs.map(({x, m}) => `<button class="a2-gi" data-go="t|${m}|${esc(x.id)}" role="option"><span class="a2-ai ${isWd(x) ? "dn" : "upc"}">${I(isWd(x) ? "out" : "fin", 16)}</span><span><b>${isWd(x) ? "Withdrawal" : /^admin-/.test(x.kind || "") ? "Admin adjustment" : "Deposit"} ${n2(x.amount)} ${esc(x.coin || "USDT")}</b><small class="${x.txHash ? "mono" : ""}">${esc(x.txHash ? x.txHash.slice(0, 22) + "..." : x.id)} &middot; ${m === "real" ? "Real" : "Demo"} &middot; ${esc(x.status || "Completed")}</small></span></button>`).join("")) +
       g("Go to", f.secs.map(s => `<button class="a2-gi" data-go="s|${s.k}" role="option"><span class="a2-ai">${I(s.i, 16)}</span><span><b>${s.t}</b><small>${s.d}</small></span></button>`).join(""));
     out.innerHTML = h || empty("Nothing found for this search.");

@@ -319,3 +319,8 @@ kbd{font:600 11px/1 ui-monospace,Menlo,monospace;padding:3px 6px;border-radius:5
 @keyframes a2-spin{to{transform:rotate(360deg)}}
 @media (prefers-reduced-motion:reduce){.a2-ld:before{animation-duration:2.4s}}
 .a2-b:focus-visible,.a2-ib:focus-visible,.a2-chip:focus-visible{outline:2px solid var(--a2);outline-offset:2px}
+
+/* v9.0 admin search: the setting a search result points to */
+.a10-hit{outline:2px solid var(--a2);outline-offset:3px;border-radius:8px;animation:a10f 1.3s ease 2}
+@keyframes a10f{50%{outline-color:transparent}}
+@media (prefers-reduced-motion:reduce){.a10-hit{animation:none}}

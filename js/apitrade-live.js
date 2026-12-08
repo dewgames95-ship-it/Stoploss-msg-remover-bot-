@@ -1,11 +1,8 @@
-/* ===== API Trade LIVE layer: real exchange connection (Read + Futures only), dashboard, copy settings, history =====
-   Wraps the global Pages.apitrade (js/apitrade.js stays untouched). While the server feature is OFF/unknown the original page renders.
-   When Cloud.call("apitrade/state") says {on:1}, the "Exchange" tab (#/apitrade/connect, alias #/apitrade/live) becomes the live dashboard;
-   every other route (Channels, My API trades, channel pages) still goes to the original page. */
+/* ===== API Trade v9: channels, per-channel copy, positions, history, exchange (all data from the server; Real mode only) =====
+   Routes: #/apitrade (channels) · /positions (alias /trades) · /history · /connect (alias /live) · /ch/<id> */
 (function(){
 if (!window.Pages || !window.U || !Pages.apitrade || window.__apitradeLive) return;
 window.__apitradeLive = true;
-const orig = Pages.apitrade;
 const {esc, ic, fmt, toast} = U;
 const hap = (p = 8) => U.buzz && U.buzz(p);
 const call = (r, b) => window.Cloud && Cloud.call ? Cloud.call(r, b || {}) : Promise.reject(new Error("Offline"));
@@ -16,13 +13,12 @@ function load(force){
   if (loading) return loading;
   if (!force && ST) return Promise.resolve(ST);
   lastTry = Date.now();
-  loading = call("apitrade/state", {}).then(s => { const was = !!ST; ST = s && typeof s === "object" ? s : null; if (ST && !was) rerouteIfOpen(); return ST; })
+  loading = call("apitrade/state", {}).then(s => { ST = s && typeof s === "object" ? s : null; return ST; })
     .catch(() => ST).finally(() => { loading = null; });
   return loading;
 }
 const isOn = () => !!(ST && +ST.on);
-function rerouteIfOpen(){ try { if (/^#\/apitrade(\/(connect|live|trades))?\/?$/.test(location.hash)) dispatchEvent(new HashChangeEvent("hashchange")); } catch {} }
-const boot = () => { try { if (window.Cloud && Cloud.on !== false) load(); } catch {} };
+const boot = () => { try { if (window.Cloud && Cloud.on !== false && window.Auth && Auth.me && Auth.me()) load(); } catch {} };
 if (document.readyState === "loading") addEventListener("DOMContentLoaded", () => setTimeout(boot, 800)); else setTimeout(boot, 800);
 
 /* ---------- small helpers ---------- */
@@ -173,6 +169,7 @@ const SV_PASS = sv("0 0 300 56", "Create a passphrase and keep it",
 /* ---------- connect wizard (popup) ---------- */
 function wizard(opts = {}){
   if (!isOn()) return toast("API Trade is turned off right now.", "bad");
+  if (window.ACCT && ACCT.isDemo()){ hap(6); return toast("API Trade works only in Real mode", "bad"); }
   const W = {step: opts.recheck ? 4 : opts.ex ? 2 : 1, ex: opts.ex || "binance", key: "", secret: "", pass: "", busy: false, err: "", res: opts.recheck ? {ok: false, miss: []} : null, id: opts.acct || null};
   const ip = () => (ST && ST.ip) || "";
   const bar = () => `<div class="al-bar" aria-hidden="true">${[1, 2, 3, 4].map(i => `<i class="${i <= W.step ? "on" : ""}"></i>`).join("")}</div>`;
@@ -208,6 +205,7 @@ function wizard(opts = {}){
       <label class="al-fld"><span>API Secret</span><input type="password" data-k="secret" autocomplete="new-password" autocapitalize="off" spellcheck="false" placeholder="Paste your API secret" value="${esc(W.secret)}"><small class="al-hint" data-hs>Must be different from the key.</small></label>
       ${exOf(W.ex).pass ? `<label class="al-fld"><span>Passphrase</span><input type="password" data-k="pass" autocomplete="new-password" autocapitalize="off" spellcheck="false" maxlength="64" placeholder="The Passphrase you set for this key" value="${esc(W.pass)}"></label>` : ""}
       <div class="al-cons">Your funds stay on your own exchange. This connects Read + Futures only, never withdraw. Commission (if any) is taken only from your in-app wallet.</div>
+      <div class="al-cons">Your API key is encrypted and stored on our server. We never ask for Withdraw permission.</div>
       <div class="at-err" data-err role="alert">${esc(W.err)}</div>
       <div class="at-btns"><button type="button" class="at-btn ghost" data-back ${W.busy ? "disabled" : ""}>Back</button><button type="submit" class="at-btn primary" data-go ${W.busy ? "disabled" : ""}>${W.busy ? "Checking..." : "Connect " + esc(exOf(W.ex).name)}</button></div></form>`;
     const r = W.res || {}, miss = r.miss || [], has = k => !miss.some(m => m.k === k);
@@ -257,147 +255,112 @@ function wizard(opts = {}){
   U.modal(`<div class="al-wz" role="dialog" aria-label="Connect exchange"></div>`, el => { box = el.querySelector(".al-wz"); paint(); if (opts.recheck){ const b = box.querySelector("[data-re]"); if (b) b.click(); } });
 }
 
-/* ---------- copy settings sheet ---------- */
-const SDEF = {levMode: "fixed", lev: 20, margin: "isolated", sizeMode: "fixed", size: 20, capMax: 0, entry: "limit", tp: "smart", sl: "signal", slPct: 5, beTp: true, grace: 0.1, maxTrades: 0, alerts: {tp: true, daily: true, warn: true}};
-const PRESETS = [
-  ["Safe", {lev: 5, margin: "isolated", sizeMode: "risk", size: 1, entry: "limit", tp: "smart", sl: "signal", beTp: true, maxTrades: 3}],
-  ["Balanced", {lev: 10, margin: "isolated", sizeMode: "pct", size: 5, entry: "limit", tp: "smart", sl: "signal", beTp: true, maxTrades: 5}],
-  ["Bold", {lev: 20, margin: "isolated", sizeMode: "pct", size: 10, entry: "even", tp: "even", sl: "signal", beTp: false, maxTrades: 8}],
-];
-function settingsSheet(){
-  const d = Object.assign({}, SDEF, (ST && ST.settings) || {}); d.alerts = Object.assign({}, SDEF.alerts, d.alerts || {});
-  const seg = (f, o) => `<div class="at-seg" role="radiogroup">${o.map(([v, l]) => `<button type="button" role="radio" aria-checked="${d[f] === v}" class="${d[f] === v ? "on" : ""}" data-s="${f}" data-v="${v}">${l}</button>`).join("")}</div>`;
-  const sw = (f, l, a) => `<div class="at-fld row"><label>${l}</label><button type="button" class="at-sw ${(a ? d.alerts[f] : d[f]) ? "on" : ""}" role="switch" aria-checked="${!!(a ? d.alerts[f] : d[f])}" data-sw="${f}" ${a ? 'data-al="1"' : ""} aria-label="${esc(l)}"><i></i></button></div>`;
-  const unit = {fixed: "USDT per trade", pct: "% of balance", risk: "% risk per trade"}[d.sizeMode];
-  const html = () => `<div class="al-set">
-    <div><div class="lbl">Presets</div><div class="at-chips" style="margin-top:6px">${PRESETS.map((p, i) => `<button type="button" data-pre="${i}">${p[0]}</button>`).join("")}<button type="button" data-pre="def">Reset</button></div></div>
-    ${(ST && ST.chans && ST.chans.length) ? `<div><div class="lbl">Channels to copy <em>none selected = all</em></div><div class="at-chips" style="margin-top:6px">${ST.chans.map(c => `<button type="button" data-ch="${esc(c.id)}" class="${(d.chans || []).includes(c.id) ? "on" : ""}" aria-pressed="${(d.chans || []).includes(c.id)}">${esc(c.name || c.id)}</button>`).join("")}</div></div>` : ""}
-    <div><div class="lbl">Leverage source</div>${seg("levMode", [["fixed", "Fixed"], ["signal", "From signal"]])}</div>
-    <div><div class="lbl">${d.levMode === "signal" ? "Used when the signal has no leverage" : "Leverage"} <em>1 to 125x</em></div><input data-n="lev" inputmode="numeric" value="${d.lev}" style="margin:6px 0"><div class="at-chips">${[3, 5, 10, 20, 50].map(v => `<button type="button" data-lev="${v}" class="${+d.lev === v ? "on" : ""}">${v}x</button>`).join("")}</div></div>
-    <div><div class="lbl">Margin mode</div>${seg("margin", [["isolated", "Isolated"], ["cross", "Cross"]])}</div>
-    <div><div class="lbl">Position size</div>${seg("sizeMode", [["fixed", "Fixed"], ["pct", "% balance"], ["risk", "Risk %"]])}<input data-n="size" inputmode="decimal" value="${d.size}" style="margin-top:8px" aria-label="Size"><small class="al-hint">${unit}</small></div>
-    <div><div class="lbl">Max margin per trade <em>0 = no cap</em></div><input data-n="capMax" inputmode="decimal" value="${d.capMax}" style="margin-top:6px"></div>
-    <div><div class="lbl">Entry</div>${seg("entry", [["limit", "Limit"], ["market", "Market"], ["even", "Split"]])}</div>
-    <div><div class="lbl">Take profit</div>${seg("tp", [["smart", "Smart"], ["even", "Even"], ["tp1_30", "TP1 30%"], ["tp1_all", "TP1 all"], ["custom", "Custom"]])}</div>
-    <div><div class="lbl">Stop loss</div>${seg("sl", [["signal", "From signal"], ["fixed", "Fixed %"], ["off", "Off"]])}${d.sl === "fixed" ? `<input data-n="slPct" inputmode="decimal" value="${d.slPct}" style="margin-top:8px" aria-label="Stop loss percent"><small class="al-hint">% from entry</small>` : ""}${d.sl === "off" ? `<small class="al-hint bad">Without a stop loss a trade can lose your whole margin.</small>` : ""}</div>
-    ${sw("beTp", "Move stop to entry after TP1")}
-    <div><div class="lbl">Entry tolerance <em>0.05 to 0.2</em></div><input data-n="grace" inputmode="decimal" value="${d.grace}" style="margin-top:6px"></div>
-    <div><div class="lbl">Max open trades <em>0 = no limit</em></div><input data-n="maxTrades" inputmode="numeric" value="${d.maxTrades}" style="margin-top:6px"></div>
-    <div><div class="lbl">Blocked coins <em>never copied</em></div><input data-n="blk" autocapitalize="characters" placeholder="e.g. PEPE, DOGE" value="${esc(Array.isArray(d.blk) ? d.blk.join(", ") : String(d.blk || ""))}" style="margin-top:6px"></div>
-    <div><div class="lbl">Alerts</div>${sw("tp", "Take profit hit", 1)}${sw("daily", "Daily summary", 1)}${sw("warn", "Risk warnings", 1)}</div>
-    <div class="at-err" data-err role="alert"></div><button type="button" class="at-btn primary" data-save>Save settings</button></div>`;
-  U.sheet("Copy settings", `<div data-sbox></div>`, el => {
-    const box = el.querySelector("[data-sbox]");
-    const grab = () => box.querySelectorAll("[data-n]").forEach(i => d[i.dataset.n] = i.value.trim());
-    const paint = () => { box.innerHTML = html(); bind(); };
-    function bind(){
-      box.querySelectorAll("[data-s]").forEach(b => b.onclick = () => { grab(); hap(4); d[b.dataset.s] = b.dataset.v; paint(); });
-      box.querySelectorAll("[data-lev]").forEach(b => b.onclick = () => { grab(); hap(4); d.lev = +b.dataset.lev; paint(); });
-      box.querySelectorAll("[data-ch]").forEach(b => b.onclick = () => { grab(); hap(4); const id = b.dataset.ch, L = (d.chans || []).filter(x => x !== id); if (L.length === (d.chans || []).length) L.push(id); d.chans = L; paint(); });
-      box.querySelectorAll("[data-sw]").forEach(b => b.onclick = () => { grab(); hap(5); const f = b.dataset.sw; if (b.dataset.al) d.alerts[f] = !d.alerts[f]; else d[f] = !d[f]; paint(); });
-      box.querySelectorAll("[data-pre]").forEach(b => b.onclick = () => { hap(6); const p = b.dataset.pre; Object.assign(d, p === "def" ? SDEF : PRESETS[+p][1]); if (p === "def") d.alerts = Object.assign({}, SDEF.alerts); paint(); });
-      box.querySelector("[data-save]").onclick = async e => {
-        grab(); const er = box.querySelector("[data-err]");
-        const lev = Math.round(num(d.lev)), size = num(d.size), cap = num(d.capMax), slp = num(d.slPct), gr = num(d.grace), mt = Math.round(num(d.maxTrades));
-        if (lev < 1 || lev > 125) return er.textContent = "Leverage must be 1 to 125.";
-        if (!(size > 0)) return er.textContent = "Enter a position size above 0.";
-        if (d.sizeMode !== "fixed" && size > 100) return er.textContent = "Percent size cannot be above 100.";
-        if (cap < 0 || mt < 0) return er.textContent = "Values cannot be negative.";
-        if (d.sl === "fixed" && !(slp > 0 && slp < 100)) return er.textContent = "Stop loss percent must be between 0 and 100.";
-        if (gr < 0.05 || gr > 0.2) return er.textContent = "Entry tolerance must be 0.05 to 0.2.";
-        const patch = {levMode: d.levMode === "signal" ? "signal" : "fixed", lev, margin: d.margin, sizeMode: d.sizeMode, size, capMax: cap, entry: d.entry, tp: d.tp, sl: d.sl, slPct: slp, beTp: !!d.beTp, grace: gr, maxTrades: mt, alerts: d.alerts, chans: d.chans || [], blk: Array.isArray(d.blk) ? d.blk : String(d.blk || "").split(/[\s,;]+/).filter(Boolean).slice(0, 30)};
-        e.currentTarget.disabled = true;
-        try { const r = await call("apitrade/settings", {patch}); if (ST) ST.settings = (r && r.settings) || patch; hap(10); toast("Settings saved", "ok"); U.closeLayer && U.closeLayer(); }
-        catch (x){ er.textContent = errMsg(x); box.querySelector("[data-save]").disabled = false; }
-      };
-    }
-    paint();
-  });
-}
 
-/* ---------- history sheet ---------- */
-function historySheet(){
-  U.sheet("History", `<div class="al-stack" data-hbox><p class="al-hint">Loading...</p></div>`, el => {
-    const box = el.querySelector("[data-hbox]");
-    call("apitrade/history", {}).then(r => {
-      const h = (r && r.history) || [], c = (r && r.commissions) || [];
-      const trades = h.length ? h.map(t => { const p = num(t.pnl != null ? t.pnl : t.profit);
-        return `<div class="al-hr"><div class="t"><b>${esc(t.symbol || t.sym || "")} ${esc(String(t.side || ""))}</b><b class="num ${cls(p)}">${sgn(p)} USDT</b></div><div class="m">${t.entry != null ? "Entry " + esc(String(t.entry)) : ""}${t.exit != null ? " / Exit " + esc(String(t.exit)) : ""} ${esc(when(t.closed || t.t))}</div></div>`; }).join("") : `<p class="al-hint">No closed trades yet.</p>`;
-      const coms = c.length ? c.map(m => `<div class="al-hr"><div class="t"><b>${esc(String(m.cycle || ""))}</b><b class="num">${usd(m.share)} USDT</b></div><div class="m">Net ${sgn(m.net)} USDT / Status: ${esc(String(m.status || "pending"))}${m.txid ? " / Tx " + esc(String(m.txid)) : ""}</div></div>`).join("") : `<p class="al-hint">No commission cycles yet.</p>`;
-      box.innerHTML = `<div class="at-h3" style="margin-top:0">Closed trades</div>${trades}<div class="at-h3">Commission</div>${coms}`;
-    }).catch(e => { box.innerHTML = `<div class="at-err" role="alert">${esc(errMsg(e))}</div>`; });
-  });
-}
+/* ---------- v9 extra styles (prefix al-) ---------- */
+(function css2(){
+  if (document.getElementById("al2-css")) return;
+  const s = document.createElement("style"); s.id = "al2-css";
+  s.textContent = `
+.al-lockb{display:flex;align-items:center;gap:10px;margin:10px 0 4px;padding:10px 12px;border-radius:12px;background:color-mix(in srgb,var(--warn,#F0B90B) 14%,transparent);min-width:0}
+.al-lockb>svg{flex:none;color:var(--warn,#F0B90B)}.al-lockb>div{flex:1;min-width:0;font-size:12.5px;line-height:1.4;color:var(--text-2)}.al-lockb b{display:block;font-size:13.5px;color:var(--text)}
+.al-lockb button{flex:none;height:32px;padding:0 12px;border-radius:16px;background:var(--brand);color:#fff;font-weight:700;font-size:12.5px;white-space:nowrap}
+.al-sumc{margin:10px 0 2px;padding:12px 14px;border-radius:16px;background:var(--card-2);display:flex;flex-direction:column;gap:10px;min-width:0}
+.al-logos{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--muted);min-width:0}.al-logos .st{display:flex;flex:none}.al-logos .st .at-lg{margin-inline-start:-8px;box-shadow:0 0 0 2px var(--card-2)}.al-logos .st .at-lg:first-child{margin-inline-start:0}
+.al-logos span.t{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.al-3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.al-3>div{min-width:0}.al-3 span{display:block;font-size:11.5px;color:var(--muted)}.al-3 b{display:block;font-size:15px;font-weight:700;margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.al-cc{cursor:pointer}.al-cc .h{align-items:center}.al-cc .nm{gap:5px}
+.al-vb{flex:none;display:inline-flex}
+.al-bio{margin-top:8px;font-size:12.5px;line-height:1.45;color:var(--text-2);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+.al-cc .cpy,.al-cpb{display:inline-flex;align-items:center;gap:5px;height:32px;padding:0 16px;border-radius:999px;background:var(--brand);color:#fff;font-size:13px;font-weight:700;flex:none;white-space:nowrap}
+.al-cc .cpy.on,.al-cpb.on{background:var(--brand-soft);color:var(--brand)}
+.al-spw{direction:ltr;margin:10px 0 2px;height:38px}.al-spw.big{height:96px}.al-sp{width:100%;height:100%;display:block}
+.al-cc .b span{white-space:nowrap}
+.al-dh{display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center;padding:6px 0 2px}.al-dh b.n{display:flex;align-items:center;gap:6px;font-size:19px}
+.al-dh .at-lg{flex:none}
+.al-pc .h{align-items:flex-start;gap:10px}.al-pc .nm{flex-wrap:wrap;row-gap:2px}.al-pc .r{margin-inline-start:auto;text-align:end;flex:none;display:flex;flex-direction:column;gap:2px}
+.al-pc .r b{font-size:20px;font-weight:800;line-height:1.1}.al-pc .r span{font-size:12.5px;font-weight:700}
+.al-pc .b div:nth-child(n){text-align:start}
+.al-pc .b{margin-top:12px}.al-pc .b+.b{margin-top:10px;border-top:0;padding-top:0}
+.al-pc .b div,.al-hc .b div{min-width:0}.al-pc .b b,.al-hc .b b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.al-pc .ft{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:10px;padding-top:10px;border-top:1px solid var(--line);font-size:12px;color:var(--muted)}
+.al-pc .ft>span{display:inline-flex;align-items:center;gap:6px;min-width:0}.al-pc .ft>span>em{font-style:normal;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.al-hc .h{align-items:flex-start;gap:10px}.al-hc .r{margin-inline-start:auto;text-align:end;flex:none;display:flex;flex-direction:column;gap:2px}.al-hc .r b{font-size:17px;font-weight:800}.al-hc .r span{font-size:12px;font-weight:700}
+.al-hc .ft{display:flex;justify-content:space-between;gap:8px;margin-top:8px;font-size:12px;color:var(--muted)}.al-hc .ft span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.al-tp{display:inline-flex;align-items:center;height:18px;padding:0 6px;border-radius:9px;font-size:10px;font-weight:800;background:var(--up-bg);color:var(--up)}
+.al-sum small{display:block;font-size:10.5px;font-weight:700;margin-top:1px}
+.al-bal{font-size:26px;font-weight:800;letter-spacing:-.02em;line-height:1.1}.al-bal small{font-size:13px;font-weight:600;color:var(--muted);letter-spacing:0}
+.al-balw{display:flex;flex-direction:column;gap:2px}.al-balw span{font-size:12px;color:var(--muted)}
+.al-acct .al-kv{grid-template-columns:repeat(2,minmax(0,1fr))}
+.al-adv{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;padding:12px 14px;border-radius:12px;background:var(--input);color:var(--text);font-weight:700;font-size:14px}
+.al-adv .cv{display:inline-flex;transition:transform .2s}.al-adv.open .cv{transform:rotate(180deg)}
+.al-advb{display:flex;flex-direction:column;gap:16px}
+.al-chp{display:flex;gap:8px;flex-wrap:wrap}.al-chp button{height:34px;padding:0 14px;border-radius:17px;background:var(--input);color:var(--text);font-weight:700;font-size:13px}.al-chp button.on{background:var(--brand-soft);color:var(--brand)}
+.al-amt{position:relative}.al-amt input{padding-inline-end:56px;font-size:18px;font-weight:700}.al-amt em{position:absolute;inset-inline-end:12px;top:50%;transform:translateY(-50%);font-style:normal;color:var(--muted);font-size:13px;font-weight:600;pointer-events:none}
+.al-chs{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:12px;background:var(--input);min-width:0}.al-chs b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.al-hd{display:flex;align-items:center;gap:6px;margin:8px 0 0;min-height:44px}.al-hd h1{flex:1;min-width:0;font-size:17px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:center}
+.al-more2{margin-top:12px}
+[dir=rtl] .al-hd .icon-btn svg{transform:scaleX(-1)}
+.at-sub{margin-top:10px;gap:16px}.at-sub a{font-size:14.5px}`;
+  document.head.appendChild(s);
+})();
 
-/* ---------- dashboard (Exchange tab) ---------- */
-const head = () => `<div class="tabs pd-strip at-strip"><a class="tab" href="#/futures/BTCUSDT">USDⓈ-M</a><a class="tab" href="#/spot/BTCUSDT">Spot</a><a class="tab" href="#/trade/BTCUSDT">Up / Down</a><a class="tab tab-hot" href="#/predict">Prediction</a><a class="tab tab-hot" href="#/racer">Money Game</a><a class="tab" href="#/options">Options</a><a class="tab" href="#/copy">AI Copy Trading</a><button type="button" class="tab on">API Trade</button></div>`;
-const offNote = () => isOn() ? "" : `<div class="al-off" role="status"><b>API Trade is turned off right now.</b><span>You can see channels and your trades. Connecting a new exchange opens when the admin turns it on.</span></div>`;
-const tabs = on => offNote() + `<nav class="at-sub" aria-label="API Trade sections">${[["", "Channels"], ["trades", "My API trades"], ["connect", "Exchange"]].map(([k, l]) => `<a href="#/apitrade${k ? "/" + k : ""}" class="${on === k ? "on" : ""}" ${on === k ? 'aria-current="page"' : ""}>${l}${k === "trades" && ST && ST.open && ST.open.length ? `<i>${ST.open.length}</i>` : ""}</a>`).join("")}</nav>`;
-let viewRoot = null;
-function refreshView(){ load(true).then(() => { if (viewRoot && viewRoot.isConnected) paint(viewRoot); }); }
-const chip = a => a.paused ? `<span class="al-chip warn">Paused</span>` : a.st === "ok" ? `<span class="al-chip ok"><i class="at-dot" style="margin:0"></i>Connected</span>` : a.st === "bad" ? `<span class="al-chip bad">Needs attention</span>` : `<span class="al-chip">Pending</span>`;
-function acctCard(a){
-  const bal = a.bal && typeof a.bal === "object" ? a.bal.futures : a.bal;
-  return `<div class="at-card al-acct" data-acct="${esc(a.id)}">
-    <div class="al-ah">${exLogo(a.ex, 42)}<div><b>${esc(a.exName || exOf(a.ex).name)}</b><small>${esc(a.label || "")}</small></div>${chip(a)}</div>
-    <div class="al-kv"><div><span>Futures balance</span><b class="num">${bal != null ? usd(bal) : "--"} <small>USDT</small></b></div><div><span>Open copies</span><b class="num">${((ST && ST.open) || []).filter(t => t && t.acct === a.id).length}</b></div><div><span>Profit share due</span><b class="num">$${usd(a.pending)}</b></div></div>
-    ${a.hold ? `<div class="al-pause"><span>New copies are paused: the profit share is unpaid. Add USDT to your Funding wallet. It is settled automatically and copying resumes.</span><button type="button" class="at-btn primary sm" data-dep>Deposit</button></div>`
-      : a.paused || a.st === "bad" ? `<div class="al-pause"><span>${esc(a.reason || (a.paused ? "Copying is paused for this account. Check your key permissions and IP whitelist." : "This key needs attention."))}</span><button type="button" class="at-btn primary sm" data-rc="${esc(a.id)}">Re-check</button></div>` : ""}
-    <div class="at-fld row"><label>${a.hold ? "Copying paused (profit share unpaid)" : a.paused ? "Copying is paused" : "Copying is on"}</label><button type="button" class="at-sw ${a.paused ? "" : "on"}" role="switch" aria-checked="${!a.paused}" data-pz="${esc(a.id)}" ${a.hold ? "disabled" : ""} aria-label="Pause or resume copying"><i></i></button></div>
-    <div class="al-row"><button type="button" class="at-btn ghost sm" data-pos="${esc(a.id)}">Positions</button><button type="button" class="at-btn ghost sm" data-rm="${esc(a.id)}" style="color:var(--down)">Remove</button></div>
-    <div class="al-pos" data-pl="${esc(a.id)}" hidden></div></div>`;
-}
-function posHtml(list){
-  if (!list.length) return `<p class="al-hint">No open positions on this account.</p>`;
-  return list.map(p => { const L = String(p.side).toLowerCase().startsWith("l") || String(p.side).toLowerCase() === "buy";
-    return `<div class="al-p"><div><b>${esc(p.symbol)}</b> <span class="${L ? "up" : "down"}" style="font-weight:700">${L ? "Long" : "Short"}</span> <span class="al-hint">${num(p.lev)}x</span></div><div class="r"><b class="num ${cls(p.pnl)}">${sgn(p.pnl)}</b></div>
-    <div class="m"><span>Size ${fmt(num(p.contracts), 4)}</span><span>Entry ${fmt(num(p.entry), 4)}</span><span>Mark ${fmt(num(p.mark), 4)}</span><span>Margin ${usd(p.margin)}</span>${p.liq ? `<span>Liq. ${fmt(num(p.liq), 4)}</span>` : ""}</div></div>`; }).join("");
-}
-function paint(root){
-  const s = ST || {}, accts = s.accounts || [];
-  const pend = accts.reduce((x, a) => x + num(a.pending), 0);
-  const gh = s.graceUntil ? Math.max(0, Math.ceil((s.graceUntil - Date.now()) / 3600e3)) : 0;
-  const comm = `<div class="at-card al-comm"><span>${ic("info", 16)}</span><span>Profit share ${num(s.comm)}%</span><b class="num">$${usd(s.pendingUsd != null ? s.pendingUsd : s.pending != null && typeof s.pending !== "object" ? s.pending : 0)} pending</b></div>`
-    + (gh && !s.onHold ? `<div class="al-pause" style="margin-top:8px"><span>Your Funding wallet is too low for the profit share. Add USDT within ${gh}h or new copies pause.</span><button type="button" class="at-btn primary sm" data-dep>Deposit</button></div>` : "");
-  const list = accts.length ? `<div class="al-stack ${accts.length > 1 ? "two" : ""}">${accts.map(acctCard).join("")}</div>${comm}
-    <div class="al-row" style="margin-top:12px"><button type="button" class="at-btn ghost" data-set>Settings</button><button type="button" class="at-btn ghost" data-hist>History</button><button type="button" class="at-btn primary" data-add>Add exchange</button></div>`
-    : `<div class="at-card al-empty"><svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="var(--brand)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg><b style="font-size:16px">Connect your exchange</b><p>Link a Read + Futures API key so signals can trade on your own exchange account. Funds never leave it.</p><button type="button" class="at-btn primary" data-add>Connect exchange</button></div>`;
-  root.innerHTML = `${head()}${tabs("connect")}<div class="al-live"><i></i><span>Live — trades run on your own connected exchange account.</span></div>${list}
-    <p class="at-fine">Risk tip: start small, keep leverage low, and keep a stop loss. You can lose the money you put in a trade.</p>`;
-  bind(root);
-}
-function bind(root){
-  root.onclick = async e => {
-    const t = e.target, b = sel => t.closest(sel);
-    if (b("[data-add]")){ hap(8); return wizard(); }
-    if (b("[data-set]")){ hap(6); return settingsSheet(); }
-    if (b("[data-hist]")){ hap(6); return historySheet(); }
-    if (b("[data-dep]")){ hap(6); location.hash = "#/deposit"; return; }
-    const pz = b("[data-pz]"); if (pz){ if (pz.disabled) return; hap(6); const id = pz.dataset.pz, a = (ST.accounts || []).find(x => x.id === id); if (!a) return; pz.disabled = true;
-      try { const r = await call("apitrade/pause", {acct: id, on: !a.paused}); a.paused = r && r.paused != null ? !!r.paused : !a.paused; toast(a.paused ? "Copying paused" : "Copying resumed", "ok"); } catch (x){ toast(errMsg(x), "err"); }
-      refreshView(); return; }
-    const rc = b("[data-rc]"); if (rc){ hap(8); const a = (ST.accounts || []).find(x => x.id === rc.dataset.rc); return wizard({ex: a && a.ex, acct: rc.dataset.rc, recheck: 1}); }
-    const rm = b("[data-rm]"); if (rm){ hap(8); const id = rm.dataset.rm;
-      return U.modal(`<div class="al-wz"><h3>Remove this exchange?</h3><p class="al-hint" style="font-size:13px">Copying stops for this account. Your funds stay on your exchange. You can delete the API key there too.</p><div class="at-btns"><button type="button" class="at-btn ghost" data-no>Cancel</button><button type="button" class="at-btn sell" data-yes>Remove</button></div><div class="at-err" data-err role="alert"></div></div>`, el => {
-        el.querySelector("[data-no]").onclick = () => U.closeLayer && U.closeLayer();
-        el.querySelector("[data-yes]").onclick = async ev => { ev.currentTarget.disabled = true; try { await call("apitrade/remove", {acct: id}); hap(10); toast("Exchange removed", "ok"); U.closeLayer && U.closeLayer(); refreshView(); } catch (x){ el.querySelector("[data-err]").textContent = errMsg(x); ev.currentTarget.disabled = false; } };
-      }); }
-    const ps = b("[data-pos]"); if (ps){ hap(5); const id = ps.dataset.pos, box = root.querySelector(`[data-pl="${CSS.escape(id)}"]`); if (!box) return;
-      if (!box.hidden && !ps.dataset.again){ box.hidden = true; ps.textContent = "Positions"; return; }
-      box.hidden = false; box.innerHTML = `<p class="al-hint">Loading...</p>`; ps.textContent = "Hide positions";
-      try { const r = await call("apitrade/positions", {acct: id}); box.innerHTML = `<div class="al-row"><button type="button" class="at-btn ghost sm" data-pr="${esc(id)}">Refresh</button></div>${posHtml((r && r.positions) || [])}`; }
-      catch (x){ box.innerHTML = `<div class="at-err" role="alert">${esc(errMsg(x))}</div>`; } return; }
-    const pr = b("[data-pr]"); if (pr){ hap(5); const id = pr.dataset.pr, btn = root.querySelector(`[data-pos="${CSS.escape(id)}"]`); if (btn){ btn.dataset.again = "1"; btn.click(); delete btn.dataset.again; } }
-  };
-}
-function liveScreen(){
-  return {html: `<div class="at-root al-root"><p class="al-hint" style="padding:20px 0">Loading...</p></div>`, title: "API Trade",
-    mount(view){ const r = view.querySelector(".al-root") || view; viewRoot = r; paint(r); load(true).then(() => { if (r.isConnected) paint(r); }); },
-    unmount(){ viewRoot = null; }};
-}
+/* ---------- mode, login, shared data ---------- */
+const loggedIn = () => { try { return !!(window.Auth && Auth.me && Auth.me()); } catch { return false; } };
+const isDemo = () => !window.ACCT || ACCT.isDemo();
+const LOCK_MSG = "API Trade works only in Real mode";
+const locked = () => { if (!isDemo()) return false; hap(6); toast(LOCK_MSG, "bad"); return true; };
+const accts = () => (ST && Array.isArray(ST.accounts) ? ST.accounts : []);
+const follows = () => (ST && ST.follows && typeof ST.follows === "object" ? ST.follows : {});
+const isFol = id => { const f = follows()[id]; return !!(f && +f.on); };
+const pc = (v, sign = true) => (sign ? (num(v) > 0.004 ? "+" : num(v) < -0.004 ? "-" : "") : "") + fmt(Math.abs(num(v)), 2) + "%";
+const futBal = a => { const b = a && a.bal && typeof a.bal === "object" ? a.bal.futures : a && a.bal; return b == null || b === "" ? null : num(b); };
+const totalFut = () => accts().filter(a => a.st === "ok").reduce((x, a) => x + (futBal(a) || 0), 0);
 
+const D = {ch: null, chErr: "", pos: null, perr: [], hist: null, herr: ""};
+let cur = null, failed = false;
+const redraw = () => { try { cur && cur.draw(); } catch {} };
+async function fetchCh(){ try { const r = await call("apitrade/channels", {}); D.ch = (r && Array.isArray(r.chans)) ? r.chans : []; D.chErr = ""; } catch (e){ D.chErr = errMsg(e); } redraw(); }
+async function fetchPos(){
+  if (!accts().length){ D.pos = []; D.perr = []; return redraw(); }
+  try { const r = await call("apitrade/positions", {}); const n = JSON.stringify(r || {}); D.pos = (r && r.positions) || []; D.perr = (r && r.errors) || []; if (D.sig !== n){ D.sig = n; redraw(); } } catch (e){ if (!D.pos) D.pos = []; D.perr = [{error: errMsg(e)}]; redraw(); }
+}
+async function fetchHist(){ try { D.hist = await call("apitrade/history", {}); D.herr = ""; } catch (e){ D.herr = errMsg(e); } redraw(); }
+const chanOf = id => (D.ch || []).find(c => c.id === id) || (ST && (ST.chans || []).find(c => c.id === id)) || null;
 
-/* ---------- Channels tab (live posts) ---------- */
+/* ---------- small renderers ---------- */
+const tick = (s = 15) => `<span class="al-vb" role="img" aria-label="Verified"><svg viewBox="0 0 24 24" width="${s}" height="${s}"><path fill="#2F8BFF" d="M12 1.8l2.4 1.8 3-.2.9 2.9 2.5 1.7-.9 2.9.9 2.9-2.5 1.7-.9 2.9-3-.2L12 20.2l-2.4-1.8-3 .2-.9-2.9-2.5-1.7.9-2.9-.9-2.9 2.5-1.7.9-2.9 3 .2z"/><path d="M8 12.2l2.8 2.8L16.2 9.4" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>`;
+function spark(pts, big){
+  pts = (Array.isArray(pts) ? pts : []).map(Number).filter(isFinite); if (pts.length < 2) return "";
+  const h = big ? 96 : 38, mn = Math.min(...pts), mx = Math.max(...pts), rg = mx - mn || 1, col = pts[pts.length - 1] >= pts[0] ? "var(--up)" : "var(--down)";
+  const d = pts.map((v, i) => (i ? "L" : "M") + (i / (pts.length - 1) * 100).toFixed(2) + " " + (h - 4 - (v - mn) / rg * (h - 8)).toFixed(2)).join("");
+  return `<div class="al-spw${big ? " big" : ""}"><svg class="al-sp" viewBox="0 0 100 ${h}" preserveAspectRatio="none" aria-hidden="true"><path d="${d}L100 ${h}L0 ${h}Z" fill="${col}" opacity=".12"/><path d="${d}" fill="none" stroke="${col}" stroke-width="1.8" vector-effect="non-scaling-stroke" stroke-linejoin="round" stroke-linecap="round"/></svg></div>`;
+}
+const statsRow = s => { s = s || {}; return `<div class="b four"><div><span>Win rate</span><b class="num">${fmt(num(s.wr), 1)}%</b></div><div><span>1D ROI</span><b class="num ${cls(s.roi1)}">${pc(s.roi1)}</b></div><div><span>7D ROI</span><b class="num ${cls(s.roi7)}">${pc(s.roi7)}</b></div><div><span>30D ROI</span><b class="num ${cls(s.roi30)}">${pc(s.roi30)}</b></div></div>`; };
+const emptyCard = (t, p, extra = "") => `<div class="at-card al-empty"><b style="font-size:16px">${esc(t)}</b><p>${esc(p)}</p>${extra}</div>`;
+const LINK_SVG = `<svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="var(--brand)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg>`;
+const connectCard = () => `<div class="at-card al-empty">${LINK_SVG}<b style="font-size:16px">Connect your exchange</b><p>Link a Read + Futures API key so channel signals can trade on your own exchange account. Funds never leave it.</p><button type="button" class="at-btn primary" data-add>Connect exchange</button></div>`;
+const loginCard = () => `<div class="at-card al-empty"><svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="var(--brand)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg><b style="font-size:16px">Log in to use API Trade</b><p>Copy signal channels on your own exchange account. Log in to see channels, positions and history.</p><a class="at-btn primary" href="#/login" style="text-decoration:none">Log in</a></div>`;
+
+function lockBanner(){
+  return isDemo() ? `<div class="al-lockb" role="status">${ic("lock", 20)}<div><b>${LOCK_MSG}</b><span>Demo shows how it looks. Switch to Real to connect an exchange and copy channels.</span></div><button type="button" data-real>Switch to Real</button></div>` : "";
+}
+const offNote2 = () => isOn() ? "" : `<div class="al-off" role="status"><b>API Trade is turned off right now.</b><span>You can see channels and your trades. Connecting a new exchange opens when the admin turns it on.</span></div>`;
+function summary(){
+  const a = accts(); if (!a.length) return "";
+  const seen = [...new Set(a.map(x => x.ex))], pnlU = (D.pos || []).reduce((x, p) => x + num(p.pnl), 0), st = (D.hist && D.hist.stats) || {};
+  return `<div class="al-sumc"><div class="al-logos"><span class="st">${seen.slice(0, 5).map(x => exLogo(x, 26)).join("")}</span><span class="t">${esc(seen.map(x => exOf(x).name).join(" · "))}</span></div>
+    <div class="al-3"><div><span>Futures (USDT)</span><b class="num">${usd(totalFut())}</b></div><div><span>Unrealized PnL</span><b class="num ${cls(pnlU)}">${D.pos ? sgn(pnlU) : "--"}</b></div><div><span>Today's PnL</span><b class="num ${cls(st.pnl24)}">${D.hist ? sgn(st.pnl24) : "--"}</b></div></div></div>`;
+}
+const PROD_TABS = `<div class="tabs pd-strip at-strip"><a class="tab" href="#/futures/BTCUSDT">USDⓈ-M</a><a class="tab" href="#/spot/BTCUSDT">Spot</a><a class="tab" href="#/trade/BTCUSDT">Up / Down</a><a class="tab tab-hot" href="#/predict">Prediction</a><a class="tab tab-hot" href="#/racer">Money Game</a><a class="tab" href="#/options">Options</a><a class="tab" href="#/copy">AI Copy Trading</a><button type="button" class="tab on">API Trade</button></div>`;
+const subTabs = on => { const n = D.pos ? D.pos.length : ((ST && ST.open) || []).length;
+  return `<nav class="at-sub" aria-label="API Trade sections">${[["", "Channels"], ["positions", "Positions"], ["history", "History"], ["connect", "Exchange"]].map(([k, l]) => `<a href="#/apitrade${k ? "/" + k : ""}" class="${on === k ? "on" : ""}" ${on === k ? 'aria-current="page"' : ""}>${l}${k === "positions" && n ? `<i>${n}</i>` : ""}</a>`).join("")}</nav>`; };
+
+/* ---------- channel cards ---------- */
+function chanCard(c){
+  const f = isFol(c.id) || (!ST && c.following);
+  return `<div class="px-lc ax-lc al-cc" data-go="#/apitrade/ch/${esc(c.id)}" role="link" tabindex="0"><div class="h">${chPic(c, 44)}<div class="grow"><div class="nm"><span class="ellipsis">${esc(c.name || c.id)}</span>${c.verified ? tick(15) : ""}</div></div><button type="button" class="cpy${f ? " on" : ""}" data-cp="${esc(c.id)}">${f ? `Copying ${ic("pen", 12, 2.2)}` : "Copy"}</button></div>
+    ${c.bio ? `<div class="al-bio">${esc(c.bio)}</div>` : ""}${spark((c.stats || {}).spark)}${statsRow(c.stats)}</div>`;
+}
 const KIND = {close: ["Closed", ""], cancel: ["Cancelled", "down"], sl: ["Stop loss hit", "down"], tp1: ["TP1 hit", "up"], tp2: ["TP2 hit", "up"], tp3: ["TP3 hit", "up"], tp4: ["TP4 hit", "up"]};
 function postHtml(p){
   if (p.kind === "signal"){
@@ -408,77 +371,192 @@ function postHtml(p){
   const k = KIND[p.kind] || [String(p.kind || "Update"), ""];
   return `<div class="al-upd"><span class="k ${k[1]}">${esc(k[0])}</span><span>${esc(String(p.sym || ""))}${p.side ? " " + (isLong(p.side) ? "LONG" : "SHORT") : ""}</span><small>${esc(ago(p.t))}</small></div>`;
 }
-function channelsScreen(){
-  let timer = null, root = null, data = null, err = "", busy = false;
-  const draw = () => { if (!root) return;
-    const body = !data && !err ? `<p class="al-hint" style="padding:16px 0">Loading channels...</p>`
-      : err && !data ? `<div class="at-err" role="alert">${esc(err)}</div>`
-      : !data.length ? `<div class="at-card al-empty"><b style="font-size:16px">No channels yet</b><p>Signal channels will show up here once the admin adds them.</p></div>`
-      : `<div class="al-stack ${data.length > 1 ? "two" : ""}">${data.map(c => `<div class="at-card al-ch"><div class="al-chh">${chPic(c, 42)}<b>${esc(c.name || c.id)}</b><small>${(c.posts || []).length} posts</small></div>${(c.posts || []).length ? (c.posts || []).map(postHtml).join("") : `<p class="al-hint">No posts yet.</p>`}</div>`).join("")}</div>`;
-    root.innerHTML = `${head()}${tabs("")}<div class="al-tbar" style="margin-top:12px"><div class="at-h3">Live channels</div><button type="button" class="al-rf" data-rf ${busy ? "disabled" : ""}>${busy ? "Updating..." : "Refresh"}</button></div>${body}<p class="at-fine">Signals are posts from the channels. They only trade on your exchange once an API key is connected.</p>`;
-    const b = root.querySelector("[data-rf]"); if (b) b.onclick = () => { hap(5); fetchIt(); }; };
-  const fetchIt = async () => { if (busy) return; busy = true; draw();
-    try { const r = await call("apitrade/channels", {}); data = (r && r.chans) || []; err = ""; } catch (e){ err = errMsg(e); }
-    busy = false; if (root && root.isConnected) draw(); };
-  return {html: `<div class="at-root al-root"></div>`, title: "API Trade",
-    mount(view){ root = view.querySelector(".al-root") || view; draw(); fetchIt(); load(true).then(() => { if (root && root.isConnected && !data) draw(); });
-      timer = setInterval(() => { if (!document.hidden && root && root.isConnected) fetchIt(); else if (root && !root.isConnected) clearInterval(timer); }, 30000); },
-    unmount(){ clearInterval(timer); timer = null; root = null; }};
+function chansBody(){
+  if (!D.ch && !D.chErr) return `<p class="al-hint" style="padding:16px 0">Loading channels...</p>`;
+  if (!D.ch) return `<div class="at-err" role="alert">${esc(D.chErr)}</div>`;
+  if (!D.ch.length) return emptyCard("No channels yet", "Signal channels will show up here once the admin adds them.");
+  return `<div class="al-tbar" style="margin:12px 0 8px"><div class="at-h3">Signal channels</div></div><div class="al-stack ${D.ch.length > 1 ? "two" : ""}">${D.ch.map(chanCard).join("")}</div>
+    <p class="at-fine">Tap Copy on a channel and choose an amount per trade. Trades open on your own exchange account. You can lose the money you put in a trade.</p>`;
+}
+function detailBody(id){
+  const c = chanOf(id);
+  if (!D.ch && !D.chErr) return `<p class="al-hint" style="padding:16px 0">Loading...</p>`;
+  if (!c) return emptyCard("Channel not found", "This channel is not available.", `<a class="at-btn ghost" href="#/apitrade" style="text-decoration:none;max-width:240px">All channels</a>`);
+  const f = isFol(c.id), s = c.stats || {}, posts = c.posts || [];
+  return `<div class="px-lc ax-lc"><div class="al-dh">${chPic(c, 72)}<b class="n"><span>${esc(c.name || c.id)}</span>${c.verified ? tick(18) : ""}</b>${c.bio ? `<div class="al-bio" style="-webkit-line-clamp:unset;margin:0">${esc(c.bio)}</div>` : ""}</div>${spark(s.spark, true)}${statsRow(s)}
+    ${s.real ? `<div class="al-hint" style="margin-top:8px">Based on ${num(s.n)} closed copies in the last 30 days.</div>` : ""}
+    <button type="button" class="at-btn ${f ? "ghost" : "primary"}" data-cp="${esc(c.id)}" style="margin-top:14px">${f ? "Copying · Edit" : "Copy"}</button></div>
+    <div class="al-tbar" style="margin:16px 0 8px"><div class="at-h3">Recent posts</div></div>
+    ${posts.length ? `<div class="al-stack al-ch at-card">${posts.map(postHtml).join("")}</div>` : `<p class="al-hint">No posts yet.</p>`}
+    <p class="at-fine">Past results do not guarantee future results. You can lose the money you put in a trade.</p>`;
 }
 
-/* ---------- My API trades tab ---------- */
-function openCard(t){
-  const L = isLong(t.side), filled = num(t.filled) > 0 || t.filled === true, tps = (t.tps || []).map(tpv), ev = (t.events || []).filter(e => e && e.k === "partial");
-  return `<div class="at-card al-ch"><div class="al-chh"><b>${esc(String(t.symbol || t.sym || ""))}</b><span class="al-pill ${L ? "l" : "s"}">${L ? "LONG" : "SHORT"}</span>${num(t.lev) ? `<span class="al-lv">${num(t.lev)}x</span>` : ""}<small>${esc(ago(t.t0))}</small></div>
-    ${filled ? `<div class="al-kvs"><div><span>Entry</span><b>${esc(px(t.entry))}</b></div><div><span>Qty</span><b>${esc(String(+num(t.filled > 1 ? t.filled : t.qty).toPrecision(6)))}</b></div><div><span>SL</span><b>${esc(px(t.sl))}</b></div><div><span>Margin</span><b>${usd(t.alloc)}</b></div>${tps.length ? `<div class="w"><span>TPs</span><b>${tps.map(esc).join(" · ")}</b></div>` : ""}</div>` : `<div class="al-kvs"><div><span>Entry</span><b>${esc(px(t.entry))}</b></div><div><span>SL</span><b>${esc(px(t.sl))}</b></div></div>`}
-    <div class="al-row" style="gap:6px">${filled ? (t.be ? `<span class="al-badge">SL at entry</span>` : `<span class="al-badge">Filled</span>`) : `<span class="al-badge w">Entry order waiting</span>`}${t.chName ? `<span class="al-hint">${esc(t.chName)}</span>` : ""}</div></div>`;
+/* ---------- positions ---------- */
+const tpTxt = p => { const t = p.tps || []; return t.length ? tpv(t[0]) + (t.length > 1 ? " +" + (t.length - 1) : "") : "--"; };
+function posCard(p){
+  const L = isLong(p.side), name = String(p.symbol || "").replace(/USDT$/, "") || "?";
+  return `<div class="px-lc ax-lc al-pc"><div class="h">${exLogo(p.ex, 34)}<div class="grow" style="min-width:0"><div class="nm"><span class="ellipsis">${esc(String(p.symbol || ""))}</span></div><div class="px-mut" style="margin-top:4px;gap:6px;flex-wrap:wrap"><span class="px-tag ${L ? "up" : "dn"}">${L ? "LONG" : "SHORT"}</span>${num(p.lev) ? `<span class="px-tag">${num(p.lev)}x</span>` : ""}${p.tpHit ? `<span class="al-tp">TP hit</span>` : ""}</div></div>
+    <div class="r"><b class="num ${cls(p.pnl)}">${sgn(p.pnl)}</b><span class="num ${cls(p.pnlPct != null ? p.pnlPct : p.pnl)}">${pc(p.pnlPct)}</span></div></div>
+    <div class="b four"><div><span>Entry</span><b class="num">${esc(px(p.entry))}</b></div><div><span>Mark</span><b class="num">${esc(px(p.mark))}</b></div><div><span>Size</span><b class="num">${esc(px(p.qty))}</b></div><div><span>Margin</span><b class="num">${usd(p.margin)}</b></div></div>
+    <div class="b"><div><span>Liq. price</span><b class="num">${esc(px(p.liq))}</b></div><div><span>TP</span><b class="num">${esc(tpTxt(p))}</b></div><div><span>SL</span><b class="num">${esc(px(p.sl))}</b></div></div>
+    <div class="ft"><span>${p.copy ? `<em>${esc(p.chName || "Channel")}</em>` : `<em>Manual</em>`}<em>· ${esc(p.exName || exOf(p.ex).name)}</em></span><span>${esc(ago(p.t0))}</span></div></div>`;
 }
-function partialCard(t){
-  const ev = (t.events || []).filter(e => e && e.k === "partial");
-  return `<div class="at-card al-ch"><div class="al-chh"><b>${esc(String(t.symbol || t.sym || ""))}</b><span class="al-pill ${isLong(t.side) ? "l" : "s"}">${isLong(t.side) ? "LONG" : "SHORT"}</span><small>${ev.length} partial${ev.length === 1 ? "" : "s"}</small></div>
-    ${ev.map(e => `<div class="al-upd"><span class="k up">Partial close</span><span class="num">${esc(String(+num(e.qty).toPrecision(6)))} @ ${esc(px(e.px))}</span><small>${esc(ago(e.t))}</small></div>`).join("")}
-    ${t.be ? `<span class="al-badge" style="align-self:flex-start">SL at entry</span>` : ""}</div>`;
-}
-function closedCard(t){
-  const p = num(t.pnl != null ? t.pnl : t.profit);
-  return `<div class="at-card al-ch"><div class="al-chh"><b>${esc(String(t.symbol || t.sym || ""))}</b><span class="al-pill ${isLong(t.side) ? "l" : "s"}">${isLong(t.side) ? "LONG" : "SHORT"}</span>${num(t.lev) ? `<span class="al-lv">${num(t.lev)}x</span>` : ""}<b class="num ${cls(p)}" style="flex:none;text-align:end">${sgn(p)} USDT</b></div>
-    ${t.why ? `<div class="al-hint" style="margin-top:-4px">${esc(String(t.why))}</div>` : ""}
-    <div class="al-kvs"><div class="w"><span>Entry → Exit</span><b>${esc(px(t.entry))} → ${esc(px(t.exit))}</b></div></div>
-    <div class="al-row" style="justify-content:space-between;gap:6px"><span class="al-hint">${esc(t.chName || "")}</span><span class="al-hint">${esc(when(t.closed || t.t))}</span></div></div>`;
-}
-function tradesScreen(){
-  let root = null, seg = "open", hist = null, herr = "", loadingH = true;
-  const draw = () => { if (!root) return;
-    const s = ST || {}, open = s.open || [], part = open.filter(t => (t.events || []).some(e => e && e.k === "partial")), accts = s.accounts || [];
-    const st = (hist && hist.stats) || {}, h = (hist && hist.history) || [];
-    const sum = `<div class="al-sum"><div><span>24h</span><b class="num ${cls(st.pnl24)}">${sgn(st.pnl24)}</b></div><div><span>7d</span><b class="num ${cls(st.pnl7)}">${sgn(st.pnl7)}</b></div><div><span>All time</span><b class="num ${cls(st.pnlAll)}">${sgn(st.pnlAll)}</b></div><div><span>Win / Loss</span><b class="num">${num(st.wins)} / ${num(st.losses)}</b></div></div>`;
-    const empty = (t, p) => `<div class="at-card al-empty"><b style="font-size:16px">${t}</b><p>${p}</p></div>`;
-    let body;
-    if (!ST) body = `<p class="al-hint" style="padding:16px 0">Loading...</p>`;
-    else if (!accts.length) body = `<div class="at-card al-empty"><svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="var(--brand)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg><b style="font-size:16px">Connect your exchange</b><p>Connect an exchange API key and the signals will trade for you. Your trades will show up here.</p><a class="at-btn primary" href="#/apitrade/connect" style="text-decoration:none;display:inline-flex;align-items:center;justify-content:center;padding:0 22px">Connect exchange</a></div>`;
-    else if (seg === "open") body = open.length ? `<div class="al-stack ${open.length > 1 ? "two" : ""}">${open.map(openCard).join("")}</div>` : empty("No open trades", "New signals from your channels will appear here as soon as they are placed on your exchange.");
-    else if (seg === "part") body = part.length ? `<div class="al-stack ${part.length > 1 ? "two" : ""}">${part.map(partialCard).join("")}</div>` : empty("No partly closed trades", "When a take profit closes part of a trade, it shows here.");
-    else body = loadingH ? `<p class="al-hint" style="padding:16px 0">Loading history...</p>` : herr ? `<div class="at-err" role="alert">${esc(herr)}</div>` : h.length ? `<div class="al-stack">${h.map(closedCard).join("")}</div>` : empty("No closed trades yet", "Finished trades and their profit or loss will be listed here.");
-    const sg = [["open", "Open", open.length], ["part", "Partly closed", part.length], ["closed", "Closed", 0]];
-    root.innerHTML = `${head()}${tabs("trades")}<div style="margin-top:12px">${sum}</div>
-      <div class="at-seg" role="tablist" style="margin:12px 0">${sg.map(([k, l, n]) => `<button type="button" role="tab" aria-selected="${seg === k}" class="${seg === k ? "on" : ""}" data-sg="${k}">${l}${n ? ` (${n})` : ""}</button>`).join("")}</div>${body}`;
-    root.querySelectorAll("[data-sg]").forEach(b => b.onclick = () => { hap(4); seg = b.dataset.sg; draw(); }); };
-  const fetchH = async () => { loadingH = !hist; try { hist = await call("apitrade/history", {}); herr = ""; } catch (e){ herr = errMsg(e); } loadingH = false; if (root && root.isConnected) draw(); };
-  return {html: `<div class="at-root al-root"></div>`, title: "API Trade",
-    mount(view){ root = view.querySelector(".al-root") || view; draw(); load(true).then(() => { if (root && root.isConnected) draw(); }); fetchH(); },
-    unmount(){ root = null; }};
+function posBody(){
+  if (!accts().length) return connectCard();
+  const errs = (D.perr || []).map(e => `<div class="al-note" role="status">${e.exName ? `<b>${esc(e.exName)}:</b> ` : ""}${esc(e.error || "Could not read positions.")}</div>`).join("");
+  if (!D.pos) return `<p class="al-hint" style="padding:16px 0">Loading positions...</p>${errs}`;
+  return `${errs ? `<div class="al-stack" style="margin-bottom:10px">${errs}</div>` : ""}${D.pos.length ? `<div class="al-stack ${D.pos.length > 1 ? "two" : ""}">${D.pos.map(posCard).join("")}</div>` : emptyCard("No open positions", "Copied trades and your own exchange positions appear here. Updates every 10 seconds.")}`;
 }
 
-/* ---------- wrap the original page ---------- */
+/* ---------- history ---------- */
+function histCard(t){
+  const p = num(t.pnl != null ? t.pnl : t.profit), L = isLong(t.side);
+  return `<div class="px-lc ax-lc al-hc"><div class="h"><div class="grow" style="min-width:0"><div class="nm"><span class="ellipsis">${esc(String(t.symbol || t.sym || ""))}</span></div><div class="px-mut" style="margin-top:4px;gap:6px"><span class="px-tag ${L ? "up" : "dn"}">${L ? "LONG" : "SHORT"}</span>${num(t.lev) ? `<span class="px-tag">${num(t.lev)}x</span>` : ""}${t.why ? `<span class="px-tag br">${esc(String(t.why))}</span>` : ""}</div></div><div class="r"><b class="num ${cls(p)}">${sgn(p)}</b><span class="num ${cls(p)}">${pc(t.pnlPct)}</span></div></div>
+    <div class="al-kvs" style="margin-top:10px"><div class="w"><span>Entry → Exit</span><b>${esc(px(t.entry))} → ${esc(px(t.exit))}</b></div></div>
+    <div class="ft"><span>${esc(t.chName || "Manual")}</span><span>${esc(when(t.closed || t.t))}</span></div></div>`;
+}
+function histBody(){
+  if (!accts().length) return connectCard();
+  if (!D.hist && !D.herr) return `<p class="al-hint" style="padding:16px 0">Loading history...</p>`;
+  if (!D.hist) return `<div class="at-err" role="alert">${esc(D.herr)}</div>`;
+  const st = D.hist.stats || {}, h = D.hist.history || [];
+  const sum = `<div class="al-sum"><div><span>24h</span><b class="num ${cls(st.pnl24)}">${sgn(st.pnl24)}</b></div><div><span>7d</span><b class="num ${cls(st.pnl7)}">${sgn(st.pnl7)}</b>${st.pnlPct7 != null ? `<small class="num ${cls(st.pnlPct7)}">${pc(st.pnlPct7)}</small>` : ""}</div><div><span>All time</span><b class="num ${cls(st.pnlAll)}">${sgn(st.pnlAll)}</b>${st.pnlPctAll != null ? `<small class="num ${cls(st.pnlPctAll)}">${pc(st.pnlPctAll)}</small>` : ""}</div><div><span>Win / Loss</span><b class="num">${num(st.wins)} / ${num(st.losses)}</b></div></div>`;
+  return `${sum}<div style="margin-top:12px">${h.length ? `<div class="al-stack ${h.length > 1 ? "two" : ""}">${h.map(histCard).join("")}</div>` : emptyCard("No closed trades yet", "Finished trades and their profit or loss will be listed here.")}</div>`;
+}
+
+/* ---------- Exchange tab ---------- */
+const chip = a => a.paused ? `<span class="al-chip warn">Paused</span>` : a.st === "ok" ? `<span class="al-chip ok"><i class="at-dot" style="margin:0"></i>Connected</span>` : a.st === "bad" ? `<span class="al-chip bad">Needs attention</span>` : `<span class="al-chip">Pending</span>`;
+function acctCard(a){
+  const bal = futBal(a);
+  return `<div class="at-card al-acct" data-acct="${esc(a.id)}">
+    <div class="al-ah">${exLogo(a.ex, 42)}<div><b>${esc(a.exName || exOf(a.ex).name)}</b><small>${esc(a.label || "")}</small></div>${chip(a)}</div>
+    <div class="al-balw"><span>Futures balance</span><div class="al-bal num">${bal != null ? usd(bal) : "--"} <small>USDT</small></div></div>
+    <div class="al-kv"><div><span>Open copies</span><b class="num">${(D.pos || []).filter(p => p.acct === a.id && p.copy).length || ((ST && ST.open) || []).filter(t => t && t.acct === a.id).length}</b></div><div><span>Profit share due</span><b class="num">$${usd(a.pending)}</b></div></div>
+    ${a.hold ? `<div class="al-pause"><span>New copies are paused: the profit share is unpaid. Add USDT to your Funding wallet. It is settled automatically and copying resumes.</span><button type="button" class="at-btn primary sm" data-dep>Deposit</button></div>`
+      : a.paused || a.st === "bad" ? `<div class="al-pause"><span>${esc(a.reason || (a.paused ? "Copying is paused for this account. Check your key permissions and IP whitelist." : "This key needs attention."))}</span><button type="button" class="at-btn primary sm" data-rc="${esc(a.id)}">Re-check</button></div>` : ""}
+    <div class="at-fld row"><label>${a.hold ? "Copying paused (profit share unpaid)" : a.paused ? "Copying is paused" : "Copying is on"}</label><button type="button" class="at-sw ${a.paused ? "" : "on"}" role="switch" aria-checked="${!a.paused}" data-pz="${esc(a.id)}" ${a.hold ? "disabled" : ""} aria-label="Pause or resume copying"><i></i></button></div>
+    <div class="al-row"><button type="button" class="at-btn ghost sm" data-rc="${esc(a.id)}">Re-check</button><button type="button" class="at-btn ghost sm" data-rm="${esc(a.id)}" style="color:var(--down)">Remove</button></div></div>`;
+}
+function connBody(){
+  const s = ST || {}, list = accts();
+  const gh = s.graceUntil ? Math.max(0, Math.ceil((s.graceUntil - Date.now()) / 3600e3)) : 0;
+  const comm = `<div class="at-card al-comm"><span>${ic("info", 16)}</span><span>Profit share ${num(s.comm)}%</span><b class="num">$${usd(s.pendingUsd != null ? s.pendingUsd : s.pending != null && typeof s.pending !== "object" ? s.pending : 0)} pending</b></div>`
+    + (gh && !s.onHold ? `<div class="al-pause" style="margin-top:8px"><span>Your Funding wallet is too low for the profit share. Add USDT within ${gh}h or new copies pause.</span><button type="button" class="at-btn primary sm" data-dep>Deposit</button></div>` : "");
+  return `<div class="al-live"><i></i><span>Live: trades run on your own connected exchange account.</span></div>${list.length ? `<div class="al-stack ${list.length > 1 ? "two" : ""}">${list.map(acctCard).join("")}</div>${comm}<div class="al-row" style="margin-top:12px"><button type="button" class="at-btn primary" data-add>Add exchange</button></div>` : connectCard()}
+    <p class="at-fine">Your API key is encrypted and stored on our server. We never ask for Withdraw permission.</p>`;
+}
+
+/* ---------- copy sheet (per channel) ---------- */
+const SDEF2 = {levMode: "fixed", lev: 10, margin: "isolated", entry: "limit", tp: "smart", sl: "signal", slPct: 5, beTp: true, grace: 0.1, maxTrades: 0, alerts: {tp: true, daily: true, warn: true}};
+function copySheet(chId){
+  if (!loggedIn()){ location.hash = "#/login"; return; }
+  if (locked()) return;
+  if (!isOn()) return toast("API Trade is turned off right now.", "bad");
+  if (!accts().length){ toast("Connect your exchange first", "info"); return wizard(); }
+  const c = chanOf(chId) || {id: chId, name: chId}, f = follows()[chId], fol = !!(f && +f.on);
+  const d = Object.assign({}, SDEF2, f || {}); d.alerts = Object.assign({}, SDEF2.alerts, (f && f.alerts) || {});
+  d.amt = f && num(f.amt || f.size) ? String(num(f.amt || f.size)) : "";
+  let adv = false;
+  const seg = (k, o) => `<div class="at-seg" role="radiogroup">${o.map(([v, l]) => `<button type="button" role="radio" aria-checked="${d[k] === v}" class="${d[k] === v ? "on" : ""}" data-s="${k}" data-v="${v}">${l}</button>`).join("")}</div>`;
+  const html = () => `<div class="al-set">
+    <div class="al-chs">${chPic(c, 36)}<b>${esc(c.name || c.id)}</b>${c.verified ? tick(15) : ""}</div>
+    <div class="al-fld"><span>Amount per trade (USDT margin)</span><div class="al-amt"><input data-amt inputmode="decimal" autocomplete="off" placeholder="0.00" value="${esc(d.amt)}" aria-label="Amount per trade in USDT"><em>USDT</em></div>
+      <div class="al-chp">${[10, 25, 50, 100].map(v => `<button type="button" data-q="${v}" class="${+d.amt === v ? "on" : ""}">${v}</button>`).join("")}</div>
+      <small class="al-hint">Available Futures balance: <b class="num">${usd(totalFut())}</b> USDT</small></div>
+    <button type="button" class="al-adv ${adv ? "open" : ""}" data-advt aria-expanded="${adv}"><span>Advanced</span><span class="cv">${ic("chevd", 16, 2.4)}</span></button>
+    ${adv ? `<div class="al-advb">
+      <div><div class="lbl">Leverage source</div>${seg("levMode", [["fixed", "Fixed"], ["signal", "From signal"]])}</div>
+      <div><div class="lbl">${d.levMode === "signal" ? "Used when the signal has no leverage" : "Leverage"} <em>1 to 125x</em></div><input data-n="lev" inputmode="numeric" value="${esc(d.lev)}" style="margin:6px 0"><div class="at-chips">${[3, 5, 10, 20, 50].map(v => `<button type="button" data-lev="${v}" class="${+d.lev === v ? "on" : ""}">${v}x</button>`).join("")}</div></div>
+      <div><div class="lbl">Margin mode</div>${seg("margin", [["isolated", "Isolated"], ["cross", "Cross"]])}</div>
+      <div><div class="lbl">Entry</div>${seg("entry", [["limit", "Limit"], ["market", "Market"], ["even", "Split"]])}</div>
+      <div><div class="lbl">Take profit</div>${seg("tp", [["smart", "Smart"], ["even", "Even"], ["tp1_30", "TP1 30%"], ["tp1_all", "TP1 all"], ["custom", "Custom"]])}</div>
+      <div><div class="lbl">Stop loss</div>${seg("sl", [["signal", "From signal"], ["fixed", "Fixed %"], ["off", "Off"]])}${d.sl === "fixed" ? `<input data-n="slPct" inputmode="decimal" value="${esc(d.slPct)}" style="margin-top:8px" aria-label="Stop loss percent"><small class="al-hint">% from entry</small>` : ""}${d.sl === "off" ? `<small class="al-hint bad">Without a stop loss a trade can lose your whole margin.</small>` : ""}</div>
+      <div class="at-fld row"><label>Move stop to entry after TP1</label><button type="button" class="at-sw ${d.beTp ? "on" : ""}" role="switch" aria-checked="${!!d.beTp}" data-sw="beTp" aria-label="Move stop to entry after TP1"><i></i></button></div>
+      <div><div class="lbl">Max open trades <em>0 = no limit</em></div><input data-n="maxTrades" inputmode="numeric" value="${esc(d.maxTrades)}" style="margin-top:6px"></div>
+      <div><div class="lbl">Blocked coins <em>never copied</em></div><input data-n="blk" autocapitalize="characters" placeholder="e.g. PEPE, DOGE" value="${esc(Array.isArray(d.blk) ? d.blk.join(", ") : String(d.blk || ""))}" style="margin-top:6px"></div></div>` : ""}
+    <div class="at-err" data-err role="alert"></div>
+    <div class="at-btns">${fol ? `<button type="button" class="at-btn sell" data-stop>Stop copying</button>` : ""}<button type="button" class="at-btn primary" data-save>${fol ? "Save" : "Copy"}</button></div></div>`;
+  U.sheet("Copy · " + (c.name || c.id), `<div data-sbox></div>`, el => {
+    const box = el.querySelector("[data-sbox]");
+    const grab = () => { const a = box.querySelector("[data-amt]"); if (a) d.amt = a.value.trim().replace(",", "."); box.querySelectorAll("[data-n]").forEach(i => d[i.dataset.n] = i.value.trim()); };
+    const paint = () => { box.innerHTML = html(); bind(); };
+    function bind(){
+      const er = () => box.querySelector("[data-err]");
+      box.querySelectorAll("[data-q]").forEach(b => b.onclick = () => { grab(); hap(4); d.amt = b.dataset.q; paint(); });
+      box.querySelector("[data-advt]").onclick = () => { grab(); hap(4); adv = !adv; paint(); };
+      box.querySelectorAll("[data-s]").forEach(b => b.onclick = () => { grab(); hap(4); d[b.dataset.s] = b.dataset.v; paint(); });
+      box.querySelectorAll("[data-lev]").forEach(b => b.onclick = () => { grab(); hap(4); d.lev = +b.dataset.lev; paint(); });
+      box.querySelectorAll("[data-sw]").forEach(b => b.onclick = () => { grab(); hap(5); d[b.dataset.sw] = !d[b.dataset.sw]; paint(); });
+      const stop = box.querySelector("[data-stop]");
+      if (stop) stop.onclick = async () => { stop.disabled = true;
+        try { const r = await call("apitrade/follow", {ch: chId, on: false, settings: f || {}}); if (ST && r && r.follows) ST.follows = r.follows; else if (ST) { ST.follows = Object.assign({}, follows(), {[chId]: Object.assign({}, f, {on: 0})}); } hap(8); toast("Copying stopped", "ok"); U.closeLayer && U.closeLayer(); redraw(); }
+        catch (x){ er().textContent = errMsg(x); stop.disabled = false; } };
+      box.querySelector("[data-save]").onclick = async e => {
+        grab(); const btn = e.currentTarget, amt = num(d.amt);
+        const lev = Math.round(num(d.lev)), slp = num(d.slPct), mt = Math.round(num(d.maxTrades));
+        if (!(amt >= 1 && amt <= 100000)) return er().textContent = "Enter an amount between 1 and 100000 USDT.";
+        if (lev < 1 || lev > 125) { adv = true; paint(); return er().textContent = "Leverage must be 1 to 125."; }
+        if (mt < 0) return er().textContent = "Values cannot be negative.";
+        if (d.sl === "fixed" && !(slp > 0 && slp < 100)) return er().textContent = "Stop loss percent must be between 0 and 100.";
+        const settings = {amt, levMode: d.levMode === "signal" ? "signal" : "fixed", lev, margin: d.margin, entry: d.entry, tp: d.tp, sl: d.sl, slPct: slp || 5, beTp: !!d.beTp, grace: num(d.grace, 0.1), maxTrades: mt, alerts: d.alerts, blk: Array.isArray(d.blk) ? d.blk : String(d.blk || "").split(/[\s,;]+/).filter(Boolean).slice(0, 30)};
+        btn.disabled = true;
+        try { const r = await call("apitrade/follow", {ch: chId, on: true, settings}); if (ST) ST.follows = (r && r.follows) || Object.assign({}, follows(), {[chId]: Object.assign({}, settings, {on: 1})}); hap(10); U.fx && U.fx("ok"); toast(fol ? "Copy settings saved" : "Copying " + (c.name || "channel"), "ok"); U.closeLayer && U.closeLayer(); redraw(); }
+        catch (x){ er().textContent = errMsg(x); btn.disabled = false; }
+      };
+    }
+    paint();
+  });
+}
+
+/* ---------- screens ---------- */
+function refreshView(){ load(true).then(() => { fetchPos(); redraw(); }); }
+function screen(tab, arg){
+  let root = null, timers = [];
+  const frame = () => {
+    if (!loggedIn()) return PROD_TABS + loginCard();
+    if (!ST) return PROD_TABS + (failed ? `<div class="at-card al-empty"><b style="font-size:16px">Could not load API Trade</b><p>Check your connection and try again.</p><button type="button" class="at-btn primary" data-retry>Retry</button></div>` : `<p class="al-hint" style="padding:20px 0">Loading...</p>`);
+    if (tab === "ch") return `<header class="al-hd"><button class="icon-btn" data-back aria-label="Back">${ic("back", 20)}</button><h1>${esc((chanOf(arg) || {}).name || "Channel")}</h1><span style="width:40px"></span></header>${lockBanner()}${detailBody(arg)}`;
+    const body = tab === "positions" ? posBody() : tab === "history" ? histBody() : tab === "connect" ? connBody() : chansBody();
+    return PROD_TABS + lockBanner() + offNote2() + summary() + subTabs(tab) + `<div style="margin-top:12px">${body}</div>`;
+  };
+  const draw = () => { if (!root) return; const sc = window.scrollY; root.innerHTML = frame(); if (window.scrollY !== sc) window.scrollTo(0, sc); };
+  const onClick = async e => {
+    const t = e.target, b = s => t.closest(s);
+    if (b("[data-real]")){ hap(6); return window.ACCT && ACCT.setMode("real"); }
+    if (b("[data-retry]")){ failed = false; draw(); load(true).then(draw); return; }
+    const cp = b("[data-cp]"); if (cp){ e.stopPropagation(); hap(6); return copySheet(cp.dataset.cp); }
+    const go = b("[data-go]"); if (go){ hap(3); location.hash = go.dataset.go; return; }
+    if (b("[data-add]")){ if (!loggedIn()){ location.hash = "#/login"; return; } if (locked()) return; hap(8); return wizard(); }
+    if (b("[data-dep]")){ hap(6); location.hash = "#/deposit"; return; }
+    const pz = b("[data-pz]"); if (pz){ if (pz.disabled || locked()) return; hap(6); const id = pz.dataset.pz, a = accts().find(x => x.id === id); if (!a) return; pz.disabled = true;
+      try { const r = await call("apitrade/pause", {acct: id, on: !a.paused}); a.paused = r && r.paused != null ? !!r.paused : !a.paused; toast(a.paused ? "Copying paused" : "Copying resumed", "ok"); } catch (x){ toast(errMsg(x), "bad"); }
+      return refreshView(); }
+    const rc = b("[data-rc]"); if (rc){ if (locked()) return; hap(8); const a = accts().find(x => x.id === rc.dataset.rc); return wizard({ex: a && a.ex, acct: rc.dataset.rc, recheck: 1}); }
+    const rm = b("[data-rm]"); if (rm){ if (locked()) return; hap(8); const id = rm.dataset.rm;
+      return U.modal(`<div class="al-wz"><h3>Remove this exchange?</h3><p class="al-hint" style="font-size:13px">Copying stops for this account. Your funds stay on your exchange. You can delete the API key there too.</p><div class="at-btns"><button type="button" class="at-btn ghost" data-no>Cancel</button><button type="button" class="at-btn sell" data-yes>Remove</button></div><div class="at-err" data-err role="alert"></div></div>`, el => {
+        el.querySelector("[data-no]").onclick = () => U.closeLayer && U.closeLayer();
+        el.querySelector("[data-yes]").onclick = async ev => { ev.currentTarget.disabled = true; try { await call("apitrade/remove", {acct: id}); hap(10); toast("Exchange removed", "ok"); U.closeLayer && U.closeLayer(); refreshView(); } catch (x){ el.querySelector("[data-err]").textContent = errMsg(x); ev.currentTarget.disabled = false; } };
+      }); }
+  };
+  return {html: `<div class="at-root al-root"></div>`, title: "API Trade",
+    mount(view){
+      root = view.querySelector(".al-root") || view; cur = {draw}; root.onclick = onClick;
+      root.onkeydown = e => { if (e.key === "Enter" && e.target.matches && e.target.matches("[data-go]")) location.hash = e.target.dataset.go; };
+      if (!loggedIn()){ ST = null; D.ch = D.pos = D.hist = null; draw(); return; }
+      draw();
+      load(true).then(s => { failed = !s; draw(); if (s){ if (tab === "" || tab === "ch") fetchCh(); if (accts().length){ if (tab !== "ch") fetchPos(); if (tab === "history" || tab === "") fetchHist(); } } });
+      if (tab === "" || tab === "ch") fetchCh();
+      timers.push(setInterval(() => { if (document.hidden || !root || !root.isConnected) return; if (tab === "positions" && ST && accts().length) fetchPos(); }, 10000));
+      timers.push(setInterval(() => { if (document.hidden || !root || !root.isConnected) return; if ((tab === "" || tab === "ch") && ST) fetchCh(); }, 30000));
+    },
+    unmount(){ timers.forEach(clearInterval); timers = []; if (cur && cur.draw === draw) cur = null; root = null; }};
+}
+
+/* ---------- route wrapper ---------- */
 Pages.apitrade = (params = []) => {
-  if (!ST && !loading && Date.now() - lastTry > 20000) load();
-  if (ST){   /* v8.9.2 new screens whether API Trade is on or off */
-    const a = params[0];
-    if (a === "connect" || a === "live") return liveScreen();
-    if (!a) return channelsScreen();
-    if (a === "trades") return tradesScreen();
-  }
-  return orig(params);
+  if (!ST && !loading && loggedIn() && Date.now() - lastTry > 20000) load();
+  const a = params[0];
+  return screen(a === "ch" ? "ch" : a === "positions" || a === "trades" ? "positions" : a === "history" ? "history" : a === "connect" || a === "live" ? "connect" : "", params[1]);
 };
-window.APITRADE_LIVE = {state: () => ST, load, wizard, settings: settingsSheet, history: historySheet};
+window.APITRADE_LIVE = {state: () => ST, load, wizard, copy: copySheet};
 })();

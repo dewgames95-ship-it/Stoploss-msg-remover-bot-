@@ -149,6 +149,18 @@ Pages.assets = (params) => {
     });
   }
   const CHIPS = () => `<div class="px-sec-h" style="margin-top:14px"><h2>Coins</h2></div><div class="px-chips2"><div class="px-chip-g"><button data-v="crypto" class="on">Crypto</button><button data-v="account">Account</button></div><span class="sp"></span><button class="icon-btn" data-sq aria-label="Search">${ic("search",18,1.7)}</button><button class="icon-btn" data-filter aria-label="Sort">${ic("sort",18,1.7)}</button></div>`;
+  /* v9: API Trade positions from the user's own exchange (Real mode, logged in) */
+  let ATP = {t: 0, list: null};
+  function atPortfolio(host, H){
+    if (!host || !window.ACCT || !ACCT.isReal() || !window.Auth || !Auth.me || !Auth.me() || !window.Cloud || !Cloud.call) return;
+    const sec = document.createElement("div"); sec.className = "px-sec"; host.appendChild(sec);
+    const paint = list => { if (!sec.isConnected) return; if (!list || !list.length){ sec.remove(); return; }
+      const sg = v => (+v > 0 ? "+" : +v < 0 ? "-" : "") + money(Math.abs(+v || 0));
+      sec.innerHTML = `<div class="px-sec-h"><h2>API Trade positions (${list.length})</h2><a href="#/apitrade/positions">All</a></div>` + list.slice(0, 5).map(p => { const L = /^l|^buy/i.test(String(p.side || ""));
+        return `<a class="px-row" href="#/apitrade/positions"><div class="grow"><b>${esc(String(p.symbol || ""))}</b> <span class="px-tag ${L ? "up" : "dn"}">${L ? "Long" : "Short"}${+p.lev ? " " + (+p.lev) + "x" : ""}</span><div class="px-mut">${esc(p.copy ? (p.chName || "Channel") : "Manual")} · ${esc(p.exName || p.ex || "")}</div></div><div class="r"><b class="num ${cls(p.pnl)}">${H(sg(p.pnl))}</b><span class="px-mut num">${H(sgnPct(+p.pnlPct || 0))}</span></div></a>`; }).join(""); };
+    if (ATP.list && Date.now() - ATP.t < 8000) return paint(ATP.list);
+    Cloud.call("apitrade/positions", {}).then(r => { ATP = {t: Date.now(), list: (r && r.positions) || []}; paint(ATP.list); }).catch(() => sec.remove());
+  }
   function render(r){
     const s = S(), t = totals(), hide = !!s.settings.hideBal, H = v => hide ? "******" : v, box = r.querySelector("#ab");
     const PI = UI.assetsProdInfo && UI.assetsProdInfo(tab);
@@ -183,6 +195,7 @@ Pages.assets = (params) => {
       <div class="big num">${H(money(val))}<small>USDT ${ic("chevd",12,2)}</small></div><div class="eq num">${H("≈ $" + money(val * (M.usdtUsd ? M.usdtUsd() : 1)))}</div>
       ${pnl != null ? `<button class="pl" data-pnl>Today's PnL <b class="num ${cls(pnl)}">${H(sgnUsd(pnl) + " (" + sgnPct(pc) + ")")}</b>${ic("chev",12,2)}</button>` : ""}</div>${acts}<div class="px-car-ph"></div><div id="alist">${body}</div>`;
     try { UI.assetsCarousel && UI.assetsCarousel(box); } catch (e) {}
+    try { if (tab === "overview" && view !== "account") atPortfolio(box.querySelector("#alist"), H); } catch (e) {}
     if (PI) try { UI.assetsProdBind(box, tab, () => render(r)); } catch (e) {}
     box.querySelectorAll("[data-dust]").forEach(b => b.onclick = () => UI.dustSheet(() => render(r)));
     box.querySelectorAll("#eaProds .pm-prod[data-p]").forEach(el => el.onclick = () => { const [c, d] = el.dataset.p.split(":"); window.EarnUI && window.EarnUI.subscribe(c, +d, () => render(r)); });

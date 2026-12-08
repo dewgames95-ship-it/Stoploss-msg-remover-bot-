@@ -203,7 +203,7 @@ Every admin setting is saved on the server and applies to all users right away.
 | Path | What it is |
 |---|---|
 | `index.html`, `js/*.js`, `css/*.css` | The app (plain-JS SPA). `npm run build` bundles it into `dist/app.min.js` / `app.min.css` |
-| `js/admin2.js` … `js/admin9.js` | Admin panel. NOT in the public bundle: the build writes `backend/admin.gen.js` and `POST /api/admin/code` serves it to admins only |
+| `js/admin2.js` … `js/admin10.js` (admin10 = whole-panel search index) | Admin panel. NOT in the public bundle: the build writes `backend/admin.gen.js` and `POST /api/admin/code` serves it to admins only |
 | `js/apitrade-live.js` | API Trade for users (connect wizard, Channels, My API trades, Exchange) |
 | `js/i18n.js`, `i18n/*.json` | 20 languages (user side). New text is English; translate with `i18n/README.md` |
 | `landing/` | Landing page (root domain) |
