@@ -75,8 +75,11 @@ fs.writeFileSync(path.join(DIST, "domain.json"), JSON.stringify({domain: DOM.dom
   const src = fs.readFileSync(path.join(L, "index.html"), "utf8"), cut = src.indexOf('<a class="skip"');
   if (cut < 0) throw new Error("build: landing/index.html: cannot find the end of the head part");
   if (/<script(?![^>]*\bsrc=)/i.test(src) || /\son[a-z]+\s*=\s*["']/i.test(src)) throw new Error("build: landing/index.html must not have inline scripts or on*= handlers (CSP)");
+  /* v9.5.2 landing files are cached 1 h by browsers with no version in their URL, so a new landing page could load an old site.css /
+     old i18n/en.js (unstyled highlights strip showing raw "hl.1" keys). Every local css/js URL on the landing page now carries ?v=<app version>. */
+  const lpv = t => t.replace(/(<(?:link|script)\b[^>]*?\s(?:href|src)=")(?!https?:|\/\/|data:)([^"?]+\.(?:css|js))(?:\?[^"]*)?"/g, (m, a, f) => `${a}${f}?v=${ver}"`);
   fs.writeFileSync(path.join(LD, "index.html"), '<!doctype html>\n<html lang="en" data-theme="light">\n<head>\n<meta charset="utf-8">\n'
-    + src.slice(0, cut).trim() + `\n<link rel="icon" href="/favicon.svg" type="image/svg+xml">\n<link rel="canonical" href="https://${DOM.domain}/">\n</head>\n<body>\n` + src.slice(cut) + "\n</body>\n</html>\n");
+    + lpv(src.slice(0, cut).trim()) + `\n<link rel="icon" href="/favicon.svg" type="image/svg+xml">\n<link rel="canonical" href="https://${DOM.domain}/">\n</head>\n<body>\n` + lpv(src.slice(cut)) + "\n</body>\n</html>\n");
 }
 fs.writeFileSync(path.join(DIST, "app.min.js"), jsOut);
 for (const f of ADMIN_JS) fs.rmSync(path.join(DIST, f), { force: true });   /* v7.9: no admin source files in the public site */

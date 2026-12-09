@@ -86,7 +86,8 @@ async function landing(request, env, u){
   const url = new URL(u); url.pathname = p;
   const res = await env.ASSETS.fetch(new Request(url, request));
   const r = new Response(res.body, res);
-  if (res.ok) r.headers.set("cache-control", p === "/landing/" ? "public, max-age=300" : "public, max-age=3600");
+  /* v9.5.2 the landing page itself is re-checked on every visit (304 when unchanged), so phones see a new deploy at once and load its ?v= stamped css/js */
+  if (res.ok) r.headers.set("cache-control", p === "/landing/" ? "no-cache" : "public, max-age=3600");
   return secure(r);
 }
 async function hostRoute(request, env, u, ctx){

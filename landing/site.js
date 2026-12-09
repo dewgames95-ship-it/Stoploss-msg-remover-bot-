@@ -194,9 +194,11 @@ const lb = $("#langBtn"), lm = $("#langMenu"), lc = $("#langCode");
 const langOf = c => { const m = LANGS.find(l => c && l[0].toLowerCase() === String(c).toLowerCase()); return m ? m[0] : null; };
 let chosen = langOf(store.get("nt-lp-lang"));
 { let q = null; try { q = new URLSearchParams(location.search).get("lang"); } catch {} if (langOf(q)){ chosen = langOf(q); store.set("nt-lp-lang", chosen); } }
+/* v9.5.2 cache-busting suffix: the build stamps every landing css/js URL with ?v=<app version>; copy it for language files loaded later */
+const LPV = (() => { try { const t = document.querySelector('script[src*="i18n/en.js"]'); const m = t && /\?v=([^&#]+)/.exec(t.getAttribute("src") || ""); return m ? "?v=" + m[1] : ""; } catch { return ""; } })();
 const loadLang = code => new Promise(res => {
   if (code === "en" || NTL[code]) return res();
-  const s = document.createElement("script"); s.charset = "utf-8"; s.src = "i18n/" + code + ".js";
+  const s = document.createElement("script"); s.charset = "utf-8"; s.src = "i18n/" + code + ".js" + LPV;   /* v9.5.2 same ?v= as the page's own files (build adds it), so a cached old dictionary is not reused */
   s.onload = () => res(); s.onerror = () => { s.remove(); res(); };   /* missing file: the page just stays English */
   document.head.appendChild(s);
 });
@@ -205,8 +207,10 @@ const AT = [["t-aria", "aria-label"], ["t-alt", "alt"], ["t-title", "title"], ["
 function applyLang(noPhones){
   const rtl = RTL.includes(lang);
   root.lang = lang === "hi-en" ? "hi-Latn" : lang; if (rtl) root.dir = "rtl"; else root.removeAttribute("dir");
-  $$("[data-t]").forEach(el => { el.textContent = T(el.dataset.t); });
-  $$("[data-t-html]").forEach(el => { el.innerHTML = T(el.dataset.tHtml); });
+  /* v9.5.2 a key missing from every dictionary (e.g. an old cached i18n/en.js) keeps the English text written in the HTML instead of showing the raw key */
+  const txt = (el, k) => { const v = T(k); if (v !== k || !el.textContent.trim()) el.textContent = v; };
+  $$("[data-t]").forEach(el => txt(el, el.dataset.t));
+  $$("[data-t-html]").forEach(el => { const k = el.dataset.tHtml, v = T(k); if (v !== k || !el.textContent.trim()) el.innerHTML = v; });
   AT.forEach(([d, a]) => $$("[data-" + d + "]").forEach(el => el.setAttribute(a, T(el.getAttribute("data-" + d)))));
   if (metaD) metaD.setAttribute("content", T("meta.desc"));
   setMenu(!mn.hidden);
