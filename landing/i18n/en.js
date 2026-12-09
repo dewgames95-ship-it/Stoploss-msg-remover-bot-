@@ -370,5 +370,22 @@ window.NTL=window.NTL||{};NTL["en"]={
 "ind.res": "Resistance {v}",
 "ind.sup": "Support {v}",
 "ind.liq24": "Liquidations 24h {v}",
-"ind.ai": "AI Forecast"
+"ind.ai": "AI Forecast",
+"vip.t1": "VIP",
+"vip.t2": "Investment Plans",
+"vip.sub": "Put USDT to work. Profit is paid every day and your principal comes back at the end.",
+"vip.daily": "Daily",
+"vip.dur": "Duration",
+"vip.days": "{n} days",
+"vip.range": "Amount",
+"vip.share": "Profit share",
+"vip.details": "View details",
+"vip.total": "Total est.",
+"vip.net": "Est. net after share",
+"vip.try": "Try an amount (USDT)",
+"vip.o.day": "Daily profit (after share)",
+"vip.o.share": "Profit share ({p})",
+"vip.o.profit": "Profit in {n} days",
+"vip.o.end": "You get at the end",
+"vip.note": "Sample values. Rates are estimates and can change."
 };

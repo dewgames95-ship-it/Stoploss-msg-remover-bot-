@@ -239,7 +239,7 @@ await inStep("max 20");
   await go("vip/auto", {id: r0.id, auto: true, amount: 1e6, rate: 5, fee: 0, days: 1, last: 0}, "u2");
   const r1 = await DB.prepare("SELECT * FROM vip_pos WHERE id = ?").bind(r0.id).first();
   ok(r1.auto === 1 && ["amount", "rate", "fee", "days", "last", "paid", "start", "src"].every(k => r1[k] === r0[k]), "vip/auto changes nothing but auto");
-  ok(Object.keys(R).filter(k => k.startsWith("vip/")).sort().join() === "vip/auto,vip/invest,vip/plans,vip/seen,vip/state", "user VIP routes: " + Object.keys(R).filter(k => k.startsWith("vip/")).join());
+  ok(Object.keys(R).filter(k => k.startsWith("vip/")).sort().join() === "vip/auto,vip/invest,vip/plans,vip/public,vip/seen,vip/state,vip/topup,vip/upgrade", "user VIP routes: " + Object.keys(R).filter(k => k.startsWith("vip/")).join());
 }
 
 /* ================= admin list ================= */
@@ -250,6 +250,74 @@ const ad = await go("admin/vip/list", {status: "done", q: "u1@"}, "own");
 ok(ad.positions.length === 2 && ad.positions.every(p => p.st === 1), "admin list: status + search");
 ok(near(al.totals.reinvested, g1 + g2 + g3 + g5, 1e-5) && al.totals.due24h >= 0, "admin list: reinvested total");
 ok(near(al.totals.paidOut, 60 * net2 + 90 * net1 + c4 + (await led("u2", "vip_profit")).s / 1e6, 1e-5), "admin list: cash paid out " + al.totals.paidOut);
+
+/* ================= v9.5 topup / upgrade / vip/public / tr ================= */
+{
+  await mk("u6"); await move(DB, "u6", "spot", 5000, "test"); await move(DB, "u6", "funding", 100, "test");
+  const T0 = Date.now() + 400 * DAY; VIP_TEST.setNow(() => T0);
+  const P = (id, o) => Object.assign({id, tier: "VIP " + o.order, name: "N" + o.order, days: 10, rate: 1, fee: 20, min: 100, max: 500, on: true}, o);
+  await setVip({enabled: true, plans: [P("t1", {order: 1, min: 100, max: 500, tr: {"hi-en": {name: "Shuruaat", bio: "x".repeat(400), banner: "javascript:alert(1)", logo: "https://a.b/l.png", perks: ["a", "", "b"]}, en: {name: "no"}, "bad key!": {name: "no"}, fr: {banner: "<x>"}}}),
+    P("t2", {order: 2, min: 600, max: 2000, days: 5, rate: 2, fee: 10}), P("t3", {order: 3, min: 2000, max: 9000, on: false}), P("t0", {order: 0, min: 10, max: 50})]});
+  await clr();
+  const inv = await go("vip/invest", {pid: "t1", amount: 300, from: "spot"}, "u6"); const id = inv.id;
+  /* tr sanitised */
+  const pub = await go("vip/public", {}, null);
+  ok(pub.enabled && pub.plans.map(p => p.id).join() === "t0,t1,t2", "vip/public: visible plans by order, off plan hidden: " + pub.plans.map(p => p.id));
+  const t1 = pub.plans.find(p => p.id === "t1");
+  ok(t1.tr["hi-en"].name === "Shuruaat" && t1.tr["hi-en"].bio.length === 300 && !("banner" in t1.tr["hi-en"]) && t1.tr["hi-en"].logo === "https://a.b/l.png" && t1.tr["hi-en"].perks.join() === "a,b" && !t1.tr.en && !t1.tr["bad key!"] && !t1.tr.fr, "tr sanitised: " + JSON.stringify(t1.tr));
+  ok(!JSON.stringify(pub).match(/"on"|"order"|"uid"|"email"/) && !("_cookie" in pub), "vip/public has no secrets");
+  { const st = await go("vip/state", {}, "u6"); ok(st.plans.find(p => p.id === "t1").tr["hi-en"], "vip/state plans carry tr"); const pl = await go("vip/plans", {}, "u6"); ok(pl.plans.find(p => p.id === "t1").tr["hi-en"], "vip/plans carry tr"); }
+  /* public route needs no login: no `me` at all */
+  ok(!(await err(() => go("vip/public", {}, null))), "vip/public works without a user");
+  /* topup */
+  const sp0 = await bal("spot", "u6");
+  const tp = await go("vip/topup", {id, amount: 150.567, from: "spot"}, "u6");
+  const a1 = tp.active.find(p => p.id === id);
+    ok(near(a1.amount, 450.56) && near(a1.amount0, 450.56) && near(sp0 - await bal("spot", "u6"), 150.56), "topup: principal 450.56, spot -150.56 (2 decimals floor)");
+  ok((await led("u6", "vip_topup", id)).n === 1, "topup: one ledger row vip_topup");
+  { const e = await err(() => go("vip/topup", {id, amount: 60, from: "spot"}, "u6")); ok(e && /Above this plan's max/.test(e.message), "topup over max refused"); }
+  { const e = await err(() => go("vip/topup", {id, amount: 10, from: "x"}, "u6")); ok(e && /Spot or Funding/.test(e.message), "topup bad wallet refused"); }
+  { const e = await err(() => go("vip/topup", {id, amount: 10, from: "spot"}, "u1")); ok(e && /not found/.test(e.message), "topup of another user's plan refused"); }
+  { const e = await err(() => go("vip/topup", {id, amount: 10, from: "funding"}, "u6")); ok(!e, "topup from funding ok"); }
+  { const e = await err(() => go("vip/topup", {id, amount: 40, from: "spot", demo: true}, "u6")); ok(e && /Demo/.test(e.message), "topup demo refused"); }
+  await inStep("topup");
+  /* parallel topups: never above max, ledger = balance */
+  await clr(); { const b = await bal("spot", "u6");
+    const rs = await Promise.allSettled([...Array(6)].map(() => go("vip/topup", {id, amount: 20, from: "spot"}, "u6")));
+    const pos = await DB.prepare("SELECT amount, amt0 FROM vip_pos WHERE id = ?").bind(id).first();
+    ok(pos.amount <= 500 + 1e-9 && near(b - await bal("spot", "u6"), pos.amount - 460.56) && near(pos.amt0, pos.amount) && pos.amount > 460.56, `6 parallel topups: principal ${pos.amount} <= max, exact debit`); await inStep("parallel topup"); }
+  const PR = (await DB.prepare("SELECT amount FROM vip_pos WHERE id = ?").bind(id).first()).amount;
+  /* future profit uses the new amount: day 2 pays on 500 */
+  VIP_TEST.setNow(() => T0 + DAY + 1000); { const f0 = await bal("funding", "u6"); await go("vip/state", {}, "u6");
+    ok(near(await bal("funding", "u6") - f0, PR * 0.01 * 0.8, 1e-5), "next daily profit on the new principal"); }
+  /* upgrade */
+  VIP_TEST.setNow(() => T0 + 2 * DAY);
+  await clr(); { const e = await err(() => go("vip/upgrade", {id, pid: "t2", amount: 50, from: "spot"}, "u6")); ok(e && /Minimum for this plan is 600/.test(e.message), "upgrade below min refused"); }
+  { const e = await err(() => go("vip/upgrade", {id, pid: "t3", amount: 500, from: "spot"}, "u6")); ok(e && /not available/.test(e.message), "upgrade to an off plan refused"); }
+  { const e = await err(() => go("vip/upgrade", {id, pid: "t0", amount: 0}, "u6")); ok(e && /higher/.test(e.message), "upgrade to a lower plan refused"); }
+  { const e = await err(() => go("vip/upgrade", {id, pid: "t2", amount: 150}, "u6")); ok(e && /Spot or Funding/.test(e.message), "upgrade with money needs a wallet"); }
+  const before = await DB.prepare("SELECT * FROM vip_pos WHERE id = ?").bind(id).first(), sp1 = await bal("spot", "u6"), fu1 = await bal("funding", "u6");
+  await go("vip/state", {}, "u6");   /* settles the due day 3 payment first, like the route does */
+  const mid = await DB.prepare("SELECT * FROM vip_pos WHERE id = ?").bind(id).first(), fu2 = await bal("funding", "u6");
+  const up = await go("vip/upgrade", {id, pid: "t2", amount: 150, from: "spot"}, "u6");
+  const a2 = up.active.find(p => p.id === id), net = Math.round((PR + 150) * 0.02 * 0.9 * 1e6) / 1e6;
+  ok(a2.pid === "t2" && a2.tier === "VIP 2" && a2.rate === 2 && a2.fee === 10 && a2.days === 5 && near(a2.amount, PR + 150) && a2.start === T0 + 2 * DAY && a2.last === 1 && near(a2.endAt, T0 + 2 * DAY + 5 * DAY, 1) && a2.nextPayAt === T0 + 3 * DAY, "upgrade: restarts on the new plan (new rate/fee/days/start)");
+  ok(near(await bal("spot", "u6"), sp1 - 150) && near(await bal("funding", "u6") - fu2, net, 1e-5) && near(a2.paid, mid.paid + net, 1e-5) && near(a2.daily, net, 1e-6), "upgrade: spot -150, day 1 of the new plan paid, paid total kept");
+  ok((await led("u6", "vip_upgrade", id)).n === 1, "upgrade: ledger vip_upgrade");
+  ok(up.active.find(p => p.id === id).activity.some(a => a.pair === "Upgraded from VIP 1 to VIP 2"), "upgrade: activity row");
+  await inStep("upgrade");
+  { const f = await bal("funding", "u6"); VIP_TEST.setNow(() => T0 + 2 * DAY + 3600e3); await go("vip/state", {}, "u6"); ok(near(await bal("funding", "u6"), f), "after upgrade: nothing more paid before 24 h"); }
+  { const e = await err(() => go("vip/upgrade", {id, pid: "t2", amount: 0}, "u6")); ok(e && /higher/.test(e.message), "upgrade to the same plan refused"); }
+  /* upgrade with amount 0 when principal already fits, and parallel double upgrade pays once */
+  await move(DB, "u6", "spot", 3000, "test");
+  await go("vip/upgrade", {id, pid: "t2", amount: 0}, "u6").catch(() => {});
+  await setVip({enabled: true, plans: [P("t1", {order: 1, min: 100, max: 500}), P("t2", {order: 2, min: 600, max: 2000, days: 5, rate: 2, fee: 10}), P("t4", {order: 4, min: 500, max: 5000, days: 3, rate: 3, fee: 0})]});
+  await clr(); { const f = await bal("funding", "u6");
+    const rs = await Promise.allSettled([...Array(5)].map(() => go("vip/upgrade", {id, pid: "t4", amount: 0}, "u6")));
+    const n = rs.filter(x => x.status === "fulfilled").length, pay = await bal("funding", "u6") - f;
+    ok(n === 1 && near(pay, (PR + 150) * 0.03, 1e-5) && (await DB.prepare("SELECT COUNT(*) n FROM vip_act WHERE pos_id = ? AND side = 'upgrade'").bind(id).first()).n === 2, `5 parallel upgrades: ${n} went through, day 1 paid once`); await inStep("parallel upgrade"); }
+  VIP_TEST.setNow(null);
+}
 
 VIP_TEST.setNow(null);
 console.log(`vip: ${pass}/${pass + fail} passed`);

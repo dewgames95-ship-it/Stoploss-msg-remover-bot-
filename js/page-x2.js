@@ -70,7 +70,7 @@ const copyNow = () => cstate().active.reduce((a, c) => a + c.amt * (1 + copyPct(
 Pages.assets = (params) => {
   let tab = params[0] || "overview"; if (tab === "binary") tab = "spot"; if (tab === "funding") tab = "fund"; if (tab === "copying") tab = "copy"; if (tab === "predict" || tab === "prediction") tab = "pred"; if (tab === "games" || tab === "racer" || tab === "moneygame") tab = "game";
   let view = "crypto", q = "", showQ = false, sortBy = "value";
-  const TABS = [["overview","Overview"],["fund","Funding"],["spot","Spot"],["futures","Futures"],["copy","Copy"],["earn","VIP Plans"],["pred","Prediction"],["game","Money Game"],["cfd","CFD"]];
+  const TABS = [["overview","Overview"],["spot","Spot"],["fund","Funding"],["earn","VIP Plans"],["copy","AI Copy Trading"],["futures","Futures"],["pred","Prediction"],["game","Money Game"],["cfd","CFD"]];
   const html = `<div class="px-page px-as"><div class="px-tabs" id="atabs">${TABS.map(([k,n]) => `<button data-at="${k}" class="${tab===k?"on":""}">${n}</button>`).join("")}</div><div id="ab"></div></div>`;
   function totals(){
     const s = S(), bin = s.positions.reduce((a,p) => a + p.amount, 0), fm = s.fut.positions.reduce((a,p) => a + p.margin, 0) + s.fut.orders.reduce((a,o) => a + o.margin + o.fee, 0);
@@ -171,10 +171,11 @@ Pages.assets = (params) => {
   function render(r){
     const s = S(), t = totals(), hide = !!s.settings.hideBal, H = v => hide ? "******" : v, box = r.querySelector("#ab");
     const PI = UI.assetsProdInfo && UI.assetsProdInfo(tab);
-    const label = {overview:"Total Assets", fund:"Funding Account", spot:"Spot Account", futures:"Futures Account", copy:"Copy Trading", earn:"Earn Account"}[tab] || (PI && PI.label);
-    const val = PI ? PI.val : {overview:t.total, fund:store.wb("funding"), spot:t.spot + store.wb("spot"), futures:t.fut + store.wb("futures"), copy:t.cv, earn:t.vault}[tab];
-    const pnl = PI ? PI.pnl : {overview:t.tp, fund:null, spot:t.hp, futures:t.up, copy:t.cpn, earn:null}[tab];
-    const pc = pnl == null ? 0 : pnl / Math.max(1, val - pnl) * 100;
+    const label = {overview:"Total Assets", fund:"Funding Account", spot:"Spot Account", futures:"Futures Account", copy:"Copy Trading", earn:"VIP Plans"}[tab] || (PI && PI.label);
+    const vipRun = tab === "earn" ? ((s.vip && s.vip.pos) || []).filter(x => !x.st) : [], vipInv = vipRun.reduce((a, x) => a + (+x.amount || 0), 0), vipPnl = vipRun.reduce((a, x) => a + (+x.paid || 0), 0), vipB0 = vipRun.reduce((a, x) => a + (+(x.amount0 != null ? x.amount0 : x.amount) || 0), 0);
+    const val = PI ? PI.val : {overview:t.total, fund:store.wb("funding"), spot:t.spot + store.wb("spot"), futures:t.fut + store.wb("futures"), copy:t.cv, earn:vipInv}[tab];
+    const pnl = PI ? PI.pnl : {overview:t.tp, fund:null, spot:t.hp, futures:t.up, copy:t.cpn, earn:vipPnl}[tab];
+    const pc = pnl == null ? 0 : tab === "earn" ? (vipB0 > 0 ? pnl / vipB0 * 100 : 0) : pnl / Math.max(1, val - pnl) * 100;
     const acts = `<div class="px-acts"><a href="#/deposit" class="pri"><span>${ic("down",24,1.8)}</span>Deposit</a><a href="#/withdraw"><span>${ic("up",24,1.8)}</span>Withdraw</a><button data-xfer><span>${ic("swap",24,1.8)}</span>Transfer</button><a href="#/copy"><span>${ic("users",24,1.8)}</span>AI Copy</a></div>`;
     const promo = `<a class="px-promo" href="#/earn"><div class="tx"><b>Earn up to 86% APR on USDT</b><span>Flexible and locked plans, redeem anytime</span></div>${ART.coins(84)}<i class="arr">${ic("chev",14,2)}</i></a>`;
     let body = "";
@@ -183,6 +184,10 @@ Pages.assets = (params) => {
       const wb = store.wb, parts = [["Funding","fund",wb("funding"),"#2E6BFF"],["Spot","spot",wb("spot") + t.hv,"#7FA6FF"],["Futures","futures",Math.max(0,t.fut) + wb("futures"),"#5B6575"],["Up / Down / Options","spot",t.bin,"#8A94A6"],["Copy Trading","copy",t.cv,"#A8B3C4"],["VIP Plans","earn",t.vault + wb("earn"),"#D3D9E2"],["Money Game","games",wb("games"),"#6E7B93"],["Prediction","predict",wb("predict"),"#B9C2D3"]], sum = parts.reduce((a,p) => a + p[2], 0) || 1;
       body = CHIPS() + `<div class="px-alloc">${parts.filter(p => p[2] > 0).map(p => `<i style="flex:${p[2]/sum};background:${p[3]}"></i>`).join("")}</div>
         ${parts.map(([n,k,v,c]) => `<button class="px-acc" data-go="${k}"><i style="background:${c}"></i><div class="grow"><b>${n}</b><span class="px-mut">${hide ? "**" : (v/sum*100).toFixed(1) + "% of total"}</span></div><div class="r"><b class="num">${H(money(v))}</b><span class="px-mut">USDT</span></div><span class="ch">${ic("chev",14)}</span></button>`).join("")}`;
+    } else if (tab === "earn"){
+      const look = x => (window.VIP_UI && VIP_UI.look(x)) || x;
+      body = `<div class="px-sec-h" style="margin-top:6px"><h2>Running VIP plans (${vipRun.length})</h2></div>` + (vipRun.length ? vipRun.map(x => { const lk = look(x), d = Math.min(x.days, x.last || 0), dl = x.daily != null && isFinite(+x.daily) ? +x.daily : x.amount * x.rate / 100 * (1 - x.fee / 100), b0 = +(x.amount0 != null ? x.amount0 : x.amount), pn = +x.paid || 0, nx = x.nextPayAt || (x.start + (x.last || 0) * 864e5);
+        return `<a class="px-row vp-asr" href="#/earn"><div class="grow"><b>${esc(lk.name)}</b> <span class="px-tag">${esc(lk.tier || "")}</span><div class="px-mut num">Invested ${H(money(x.amount))} USDT &middot; ${H("+" + money(dl))} / day</div><div class="px-mut">Day ${d} / ${x.days} &middot; Next payout ${esc(U.dateStr(nx))}</div></div><div class="r"><b class="num ${cls(pn)}">${H(sgnUsd(pn))}</b><span class="px-mut num">${H(sgnPct(b0 > 0 ? pn / b0 * 100 : 0))}</span></div></a>`; }).join("") : empty("wallet", "No running VIP plans")) + `<a class="px-btn pri blk" style="margin-top:12px" href="#/earn">Go to VIP Plans</a>`;
     } else {
       let rows = rowsFor(t); if (s.settings.hideSmall) rows = rows.filter(x => x.val >= 1);
       if (q) rows = rows.filter(x => (x.coin + NAMES(x.coin)).toUpperCase().includes(q.toUpperCase()));
@@ -194,13 +199,13 @@ Pages.assets = (params) => {
         + (rows.length ? rows.map(x => coinRow(x, H)).join("") : empty("wallet", s.settings.hideSmall ? "No balances above 1 USDT" : "No assets"));
       if (tab === "spot") body += `<a class="px-btn blk" style="margin-top:12px" href="#/trade">Trade</a>`;
       if (tab === "futures") body += `<div class="px-sec"><div class="px-sec-h"><h2>Position history</h2><a href="#/history">All</a></div>${s.fut.history.length ? UI.historyHtml(s.fut.history.slice(0, 5)) : empty("file","No closed positions")}</div>`;
-      if (tab === "copy"){ const act = cstate().active; body += `<div class="px-sec-h" style="margin-top:14px"><h2>Active copies (${act.length})</h2><a href="#/copy/my">My copying</a></div>` + (act.length ? act.map(c => { const p = copyPct(c), pn = c.amt * p / 100; return `<a class="px-row" href="#/copy/my">${ART.avatar(c.lid, 36)}<div class="grow"><b>${esc(c.name)}</b><div class="px-mut">Invested ${H(money(c.amt))} USDT</div></div><div class="r"><b class="num ${cls(pn)}">${H(signed(pn))}</b><span class="px-mut num">${H(sgnPct(p))}</span></div></a>`; }).join("") : empty("users","No active copies")) + `<a class="px-btn pri blk" style="margin-top:12px" href="#/copy">Find traders</a>`; }
-      if (tab === "earn") body += `<a class="px-btn pri blk" style="margin-top:12px" href="#/earn">Go to VIP Plans</a>`;   /* v9.4 Earn products replaced by VIP Investment Plans */
+      if (tab === "copy"){ const act = cstate().active; body += `<div class="px-sec-h" style="margin-top:14px"><h2>Active copies (${act.length})</h2><a href="#/copy/my">My copying</a></div>` + (act.length ? act.map(c => { const p = copyPct(c), pn = c.amt * p / 100; return `<a class="px-row" href="#/copy/my">${ART.avatar(c.lid, 36)}<div class="grow"><b>${esc(c.name)}</b><div class="px-mut">Invested ${H(money(c.amt))} USDT</div></div><div class="r"><b class="num ${cls(pn)}">${H(signed(pn))}</b><span class="px-mut num">${H(sgnPct(p))}</span></div></a>`; }).join("") : empty("users","No active copies")) + `<a class="px-btn pri blk" style="margin-top:12px" href="#/copy">Find traders</a>`;
+        try { const lv = []; act.forEach(c => ((c.mir && c.mir.open) || []).forEach(o => lv.push(myPosHtml(c, o)))); if (lv.length) body += `<div class="px-sec-h" style="margin-top:14px"><h2>Live positions (${lv.length})</h2></div>` + lv.slice(0, 20).join(""); } catch (e) {} }
       if (tab === "fund" || tab === "overview") body += `<div class="px-sec"><div class="px-sec-h"><h2>Recent transactions</h2><a href="#/history">Trade history</a></div>${txList(s.tx.slice(0, tab === "fund" ? 20 : 5))}</div>`;
     }
     box.innerHTML = `<div class="px-ah"><div class="top"><div class="lb">${label}<button data-eye aria-label="${hide ? "Show" : "Hide"} balance">${ic(hide?"eyeoff":"eye",16)}</button></div><span class="sp"></span><button class="icon-btn" data-pnl aria-label="PnL analysis">${ic("chart",20,1.7)}</button><a class="icon-btn" href="#/history" aria-label="History">${ic("clockh",20,1.7)}</a></div>
       <div class="big num">${H(money(val))}<small>USDT ${ic("chevd",12,2)}</small></div><div class="eq num">${H("≈ $" + money(val * (M.usdtUsd ? M.usdtUsd() : 1)))}</div>
-      ${pnl != null ? `<button class="pl" data-pnl>Today's PnL <b class="num ${cls(pnl)}">${H(sgnUsd(pnl) + " (" + sgnPct(pc) + ")")}</b>${ic("chev",12,2)}</button>` : ""}</div>${acts}<div class="px-car-ph"></div><div id="alist">${body}</div>`;
+      ${pnl != null && tab === "earn" ? `<div class="pl">Total PnL <b class="num ${cls(pnl)}">${H(sgnUsd(pnl) + " (" + sgnPct(pc) + ")")}</b></div>` : pnl != null ? `<button class="pl" data-pnl>${tab === "copy" ? "Total PnL" : "Today's PnL"} <b class="num ${cls(pnl)}">${H(sgnUsd(pnl) + " (" + sgnPct(pc) + ")")}</b>${ic("chev",12,2)}</button>` : ""}</div>${acts}<div class="px-car-ph"></div><div id="alist">${body}</div>`;
     try { UI.assetsCarousel && UI.assetsCarousel(box); } catch (e) {}
     try { if (tab === "overview" && view !== "account") atPortfolio(box.querySelector("#alist"), H); } catch (e) {}
     if (PI) try { UI.assetsProdBind(box, tab, () => render(r)); } catch (e) {}

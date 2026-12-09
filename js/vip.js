@@ -10,8 +10,12 @@ const DAY = 864e5;
 const real = () => { try { return !!(window.VIP_SRV && VIP_SRV.on()); } catch { return false; } };
 const modeReal = () => { try { return !!(window.ACCT && ACCT.isReal()); } catch { return false; } };
 const vs = () => { const s = store.s; if (!s.vip || typeof s.vip !== "object") s.vip = {}; const v = s.vip; if (!Array.isArray(v.pos)) v.pos = []; if (!Array.isArray(v.hist)) v.hist = []; if (!Array.isArray(v.credits)) v.credits = []; return v; };
-const src = () => { let p = null; if (real()){ try { p = VIP_SRV.plans(); } catch {} } return p && Array.isArray(p.plans) ? p : E.vip.plans(); };
-const planOf = pid => (src().plans || []).find(p => p.id === pid) || (E.vip.DEFAULT.find(p => p.id === pid)) || null;
+/* v9.5 plan text in the app language: plan.tr[lang] fields, English (the base fields) as fallback */
+const lang = () => { try { return (window.I18N && I18N.lang) || "en"; } catch { return "en"; } };
+const locP = p => { const t = p && p.tr && p.tr[lang()]; if (!t || typeof t !== "object") return p; const o = Object.assign({}, p, {l: 1});
+  ["tier", "name", "bio", "tag", "banner", "logo"].forEach(k => { if (t[k]) o[k] = t[k]; }); if (Array.isArray(t.perks) && t.perks.length) o.perks = t.perks; return o; };
+const src = () => { let p = null; if (real()){ try { p = VIP_SRV.plans(); } catch {} } p = p && Array.isArray(p.plans) ? p : E.vip.plans(); return {enabled: p.enabled, plans: p.plans.map(locP)}; };
+const planOf = pid => (src().plans || []).find(p => p.id === pid) || locP(E.vip.DEFAULT.find(p => p.id === pid)) || null;
 const f2 = v => fmt(v, 2), f4 = v => fmt(v, v !== 0 && Math.abs(v) < 1 ? 4 : 2);
 const pc = v => (+(+v).toFixed(3)).toString() + "%";
 const colOf = p => (p && /^#[0-9a-f]{6}$/i.test(p.color || "")) ? p.color : "#1F5CFF";
@@ -33,7 +37,8 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
 const logoH = (p, sz) => `<span class="vp-lg" style="--c:${colOf(p)};width:${sz}px;height:${sz}px"><svg width="${Math.round(sz * .5)}" height="${Math.round(sz * .5)}" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 7l4.5 4L12 4l4.5 7L21 7l-2 11H5z"/></svg>${p && p.logo ? `<img src="${esc(p.logo)}" alt="" loading="lazy" decoding="async" data-oe="rm">` : ""}</span>`;
 const banH = p => p && p.banner ? `<div class="vp-ban"><img src="${esc(p.banner)}" alt="" loading="lazy" decoding="async" data-oe="hp"></div>` : "";
 const head = p => `<div class="vp-hd">${logoH(p, 40)}<div class="vp-nm"><small>${esc(p.tier || "")}</small><b>${esc(p.name)}</b></div></div>`;
-const posLook = x => { const p = planOf(x.pid) || {}; return {tier: x.tier, name: x.name, logo: x.logo || p.logo, color: x.color || p.color}; };
+const posLook = x => { const p = planOf(x.pid) || {}; return {tier: p.l ? p.tier : x.tier, name: p.l ? p.name : x.name, logo: x.logo || p.logo, color: x.color || p.color}; };
+const roiOf = x => { const b = +(x.amount0 != null ? x.amount0 : x.amount); return b > 0 ? (+x.paid || 0) / b * 100 : 0; };
 function totals(){
   const v = vs(), L = E.vip.totals(), T = real() && v.totals ? v.totals : null, run = v.pos.filter(x => !x.st);
   const num = (a, b) => a != null && isFinite(+a) ? +a : b;
@@ -54,7 +59,8 @@ function planCard(p, paused){
 }
 /* strategy activity (only what the server sends: pos.activity [{pair, side, entry, exit, pnl, t}]) */
 const px = v => v == null || !isFinite(+v) ? "--" : fmt(+v, Math.abs(+v) < 1 ? 5 : Math.abs(+v) < 100 ? 3 : 2);
-const actRow = a => { const long = /long|buy/i.test(String(a.side || "")), pn = +a.pnl || 0;
+const actRow = a => { if (String(a.side || "") === "upgrade") return `<div class="vp-ar"><div class="vp-ar1"><b>${esc(a.pair || "Upgraded")}</b><em>${a.t ? U.dateStr(a.t) : ""}</em></div></div>`;
+  const long = /long|buy/i.test(String(a.side || "")), pn = +a.pnl || 0;
   return `<div class="vp-ar"><div class="vp-ar1"><b>${esc(a.pair || "")}</b><span class="vp-sd ${long ? "l" : "s"}">${long ? "Long" : "Short"}</span><em>${a.t ? U.dateStr(a.t) : ""}</em></div><div class="vp-ar2"><span class="num">${px(a.entry)} &rarr; ${px(a.exit)}</span><b class="num ${pn >= 0 ? "up" : "down"}">${pn >= 0 ? "+" : ""}${f4(pn)}</b></div></div>`; };
 const openAct = new Set();
 const actH = x => { const a = Array.isArray(x.activity) ? x.activity.filter(r => r && typeof r === "object") : []; if (!a.length) return "";
@@ -62,11 +68,12 @@ const actH = x => { const a = Array.isArray(x.activity) ? x.activity.filter(r =>
 function posCard(x){
   const lk = posLook(x), p = planOf(x.pid) || {}, d = Math.min(x.days, x.last || 0), c = colOf(lk);
   return `<article class="vp-pos" style="--c:${c}"><div class="vp-ph">${head(lk)}<span class="pm-pill g">Running</span></div>
-    <div class="pm-pos-g"><div><span>${x.auto && x.amount0 != null && +x.amount > +x.amount0 + 1e-9 ? "Plan value" : "Invested"}</span><b class="num">${f2(x.amount)}</b></div><div><span>Per day (after ${esc(lab(p).toLowerCase())})</span><b class="num up">+${f4(daily(x))}</b></div><div><span>Paid so far</span><b class="num up">${f4(+x.paid || 0)}</b></div><div><span>PnL $</span><b class="num up">+$${f2(+x.paid || 0)}</b></div><div><span>ROI %</span><b class="num up">+${(+(x.amount0 ?? x.amount) > 0 ? (+x.paid || 0) / +(x.amount0 ?? x.amount) * 100 : 0).toFixed(2)}%</b></div></div>
+    <div class="pm-pos-g"><div><span>${x.auto && x.amount0 != null && +x.amount > +x.amount0 + 1e-9 ? "Plan value" : "Invested"}</span><b class="num">${f2(x.amount)}</b></div><div><span>Per day (after ${esc(lab(p).toLowerCase())})</span><b class="num up">+${f4(daily(x))}</b></div><div><span>Paid so far</span><b class="num up">${f4(+x.paid || 0)}</b></div><div><span>PnL $</span><b class="num up">+$${f2(+x.paid || 0)}</b></div><div><span>ROI %</span><b class="num up">+${roiOf(x).toFixed(2)}%</b></div></div>
     <div class="pm-bar"><i style="width:${(d / x.days * 100).toFixed(2)}%;background:${c}"></i></div>
     <div class="pm-pos-f"><span>Day ${d} / ${x.days}</span><span>Ends ${dts(endOf(x))}</span></div>
     <div class="vp-np"><span>${x.nextIsPrincipal ? "Principal returns in" : "Next profit in"}</span><b class="num" data-np="${esc(x.id)}">${left(nextOf(x) - Date.now())}</b></div>
     <div class="vp-au"><div><b>Auto-reinvest</b><span>${x.auto ? "Daily profit is added to this plan" + (+x.reinvested > 0 ? " (" + f4(+x.reinvested) + " USDT so far)" : "") : "Daily profit is paid to your Funding wallet"}</span></div><button type="button" class="switch${x.auto ? " on" : ""}" role="switch" aria-checked="${!!x.auto}" aria-label="Auto-reinvest" data-auto="${esc(x.id)}"></button></div>
+    <div class="vp-pb"><button type="button" class="btn btn-ghost" data-more="${esc(x.id)}">Invest more</button><button type="button" class="btn btn-primary" data-upg="${esc(x.id)}">Upgrade</button></div>
     ${actH(x)}</article>`;
 }
 function histCard(x){
@@ -74,6 +81,16 @@ function histCard(x){
   return `<article class="vp-pos vp-h" style="--c:${colOf(lk)}"><div class="vp-ph">${head(lk)}<span class="pm-pill">Completed</span></div>
     <div class="pm-pos-g"><div><span>Invested</span><b class="num">${f2(x.amount0 != null ? x.amount0 : x.amount)}</b></div><div><span>Term</span><b>${x.days} days</b></div><div><span>Total profit</span><b class="num up">+${f4(+x.paid || 0)}</b></div></div>
     <div class="pm-pos-f"><span>Started ${dts(x.start)}</span><span>Ended ${dts(doneOf(x))}</span></div></article>`;
+}
+const runPos = () => vs().pos.filter(x => !x.st);
+function mineBtn(){
+  const a = runPos(), pnl = a.reduce((t, x) => t + (+x.paid || 0), 0), b = a.reduce((t, x) => t + (+(x.amount0 != null ? x.amount0 : x.amount) || 0), 0), roi = b > 0 ? pnl / b * 100 : 0;
+  return `<button type="button" class="vp-mn" data-mine><span class="vp-mn-l"><b>My Investment</b><small>${a.length} running</small></span><span class="vp-mn-r"><b class="num up">+$${f2(pnl)}</b><small>ROI +${roi.toFixed(2)}%</small></span><i>${ic("chev", 16, 2)}</i></button>`;
+}
+function slideH(){
+  const L = (src().plans || []).filter(p => p.banner);
+  if (!L.length) return `<div class="vp-sl"><button type="button" class="vp-sl-i vp-sl-d" data-learn><span class="vp-sl-t"><b>VIP Investment Plans</b><small>Daily profit paid to your Funding wallet</small><em>Learn more</em></span></button></div>`;
+  return `<div class="vp-sl">${L.map(p => `<button type="button" class="vp-sl-i" data-learn style="--c:${colOf(p)}"><img src="${esc(p.banner)}" alt="" loading="lazy" decoding="async" data-oe="rm"><span class="vp-sl-t"><b>${esc(p.name)}</b><small>${pc(p.rate)} daily &middot; ${p.days} days</small><em>Learn more</em></span></button>`).join("")}</div>`;
 }
 const mineH = () => { const a = vs().pos.filter(x => !x.st); return a.length ? a.map(posCard).join("") : empty("No running plans yet", "Pick a plan below to start earning every day."); };
 const histH = () => { const h = vs().hist; return h.length ? h.map(histCard).join("") : empty("No finished plans yet", "Plans that reach the end of their term appear here."); };
@@ -182,44 +199,157 @@ function openActAll(id){
   U.sheet("Activity · " + x.name, `<div class="vp-actl">${a.map(actRow).join("")}</div>`);
 }
 
+/* ---------- v9.5: learn, My Investment, Invest more, Upgrade ---------- */
+function clicks(e){
+  const T = e.target;
+  const b = T.closest("[data-invest]"); if (b) return openInvest(b.dataset.invest);
+  if (T.closest("[data-learn]")) return openLearn();
+  if (T.closest("[data-mine]")) return openMine();
+  const mo = T.closest("[data-more]"); if (mo) return openMore(mo.dataset.more);
+  const up = T.closest("[data-upg]"); if (up) return openUpg(up.dataset.upg);
+  const al = T.closest("[data-actall]"); if (al) return openActAll(al.dataset.actall);
+  const sw = T.closest("[data-auto]");
+  if (sw){
+    const id = sw.dataset.auto, on = !sw.classList.contains("on");
+    sw.classList.toggle("on", on); sw.setAttribute("aria-checked", on);
+    const x = vs().pos.find(q => q.id === id);
+    if (real()){ VIP_SRV.auto(id, on).catch(er => { sw.classList.toggle("on", !on); toast((er && er.message) || "Could not change auto-reinvest", "bad"); }); }
+    else { const res = E.vip.auto(id, on); if (res && res.err){ sw.classList.toggle("on", !on); toast(res.err, "bad"); } }
+    if (x) x.auto = on;
+  }
+}
+function openLearn(){
+  U.sheet("VIP Investment Plans", `<div class="vp-ln"><p>Put USDT into a VIP plan and earn a small profit every day. Pick a plan by its amount range, daily rate and duration.</p>
+    <div class="ax-hsteps"><div><i>1</i><span>Choose a plan and the amount, paying from your Spot or Funding wallet.</span></div><div><i>2</i><span>Your profit is credited to your Funding wallet every 24 hours. Day 1 is paid when the plan starts.</span></div><div><i>3</i><span>At the end of the term your principal comes back to your Funding wallet.</span></div></div>
+    <ul class="vp-rules"><li>A profit share is taken only from profit, never from your principal.</li><li>No early exit while a plan is running.</li><li>You can invest more into a running plan, up to its maximum.</li><li>You can upgrade to a higher plan. The plan restarts today and the unfinished day of the old plan earns nothing.</li></ul>
+    <p class="vp-note">Returns are not guaranteed to stay the same. Plan terms can change for new investments; running plans keep their terms.</p></div>`);
+}
+let mineOpen = false;
+function openMine(){
+  mineOpen = true;
+  U.sheet("My Investment", `<div class="vp-body" id="vMineS">${mineH()}</div>`, null, () => { mineOpen = false; });
+}
+const payFrom = (st, avail) => `<span class="pm-lbl">Pay from</span><div class="pm-seg w" id="vpFrom"><button type="button" data-f="spot" class="${st.from === "spot" ? "on" : ""}">Spot</button><button type="button" data-f="funding" class="${st.from === "funding" ? "on" : ""}">Funding</button></div><div class="vp-av"><span>Available</span><b class="num" id="vpAv">${f2(avail)} USDT</b></div>`;
+const availOf = w => Math.floor((+store.wb(w) || 0) * 100 + 1e-7) / 100;
+const rc2 = v => Math.ceil(v * 100 - 1e-7) / 100;
+const call2 = async (name, a) => { if (real()){ const r = await Cloud.call(name, a); try { await VIP_SRV.sync(); } catch {} return r; } const f = name === "vip/topup" ? E.vip.topup(a.id, a.amount, a.from) : E.vip.upgrade(a.id, a.pid, a.amount, a.from); if (f && f.err) throw new Error(f.err); return f; };
+function openMore(id, st){
+  const x = vs().pos.find(q => q.id === id && !q.st); if (!x) return toast("Plan not found.", "bad");
+  const p = planOf(x.pid), lk = posLook(x), max = p ? +p.max : Infinity, cur = +x.amount;
+  st = Object.assign({from: "spot", amt: "", err: ""}, st);
+  const room = Math.max(0, Math.floor((max - cur) * 100 + 1e-7) / 100);
+  U.sheet("Invest more", `<div class="vp-sh" style="--c:${colOf(lk)}"><div class="vp-shh">${head(lk)}</div>
+    <div class="vp-grid"><div><span>Invested now</span><b class="num">${f2(cur)}</b></div><div><span>Plan maximum</span><b class="num">${isFinite(max) ? f2(max) : "--"}</b></div></div>
+    ${payFrom(st, availOf(st.from))}
+    <span class="pm-lbl">Amount</span><div class="pm-fld" id="vpFld"><input id="vpAmt" type="text" inputmode="decimal" autocomplete="off" placeholder="0 - ${f2(room)}" aria-label="Amount in USDT" value="${esc(st.amt)}"><span class="u">USDT</span><button type="button" class="mx" id="vpMax">Max</button></div>
+    <div class="vp-calc" id="vpCalc"></div>
+    <p class="vp-note">The new total must stay within this plan's maximum. Future daily profit uses the new total.</p>
+    <div class="pm-err" id="vpErr" role="alert">${esc(st.err)}</div><button class="btn btn-primary pm-cta" type="button" id="vpGo">Invest more</button></div>`, el => {
+    const $ = q => el.querySelector(q), inp = $("#vpAmt"); let busy = false;
+    const val = () => { const n = parseFloat(String(inp.value).replace(/,/g, "")); return isFinite(n) && n > 0 ? Math.round(n * 100) / 100 : 0; };
+    const err = m => { $("#vpErr").textContent = m || ""; $("#vpFld").classList.toggle("err", !!m); };
+    const calc = () => { const a = val(), t = cur + a; $("#vpAv").textContent = f2(availOf(st.from)) + " USDT";
+      $("#vpCalc").innerHTML = `<div><span>New total</span><b class="num">${a ? f2(t) : "--"} USDT</b></div><div><span>Plan maximum</span><b class="num">${isFinite(max) ? f2(max) : "--"} USDT</b></div><div class="vp-tot"><span>New daily profit (after ${esc(lab(p).toLowerCase())})</span><b class="num">${a && p ? "+" + f4(t * p.rate / 100 * (1 - p.fee / 100)) : "--"}</b></div>`; };
+    el.querySelectorAll("#vpFrom [data-f]").forEach(b => b.onclick = () => { st.from = b.dataset.f; el.querySelectorAll("#vpFrom [data-f]").forEach(q => q.classList.toggle("on", q === b)); err(""); calc(); });
+    inp.oninput = () => { inp.value = inp.value.replace(/[^\d.,]/g, ""); err(""); calc(); };
+    $("#vpMax").onclick = () => { const m = Math.min(room, availOf(st.from)); inp.value = m > 0 ? String(m) : ""; err(""); calc(); };
+    $("#vpGo").onclick = async () => {
+      if (busy) return; const a = val();
+      if (!a) return err("Enter a valid amount.");
+      if (a > room + 1e-9) return err("Above this plan's max. Upgrade to a higher plan.");
+      if (a > availOf(st.from) + 1e-9) return err("Insufficient balance");
+      st.amt = String(a); busy = true; $("#vpGo").disabled = true;
+      try { await call2("vip/topup", {id, amount: a, from: st.from}); toast(`${f2(a)} USDT added to ${lk.name}`, "ok"); try { U.fx("claim"); } catch {} openMine(); if (cur0()) cur0().draw(); }
+      catch (er) { busy = false; if (er && er.cancel){ $("#vpGo").disabled = false; return; } openMore(id, Object.assign({}, st, {err: (er && er.message) || "Could not invest"})); }
+    };
+    calc();
+  });
+}
+const cur0 = () => cur;
+function openUpg(id, st){
+  const x = vs().pos.find(q => q.id === id && !q.st); if (!x) return toast("Plan not found.", "bad");
+  const all = src().plans || [], ci = all.findIndex(q => q.id === x.pid), cp = all[ci] || null, lk = posLook(x), cur1 = +x.amount;
+  const hi = ci >= 0 ? all.slice(ci + 1) : all.filter(q => q.min > cur1);
+  if (src().enabled === false) return toast("VIP Plans are paused right now. Please try again later.", "bad");
+  if (!hi.length) return toast("You are on the highest plan.", "info");
+  st = Object.assign({from: "spot", pid: hi[0].id, amt: null, err: ""}, st);
+  const pl = () => hi.find(q => q.id === st.pid) || hi[0];
+  const need = q => Math.max(0, rc2(q.min - cur1));
+  if (st.amt == null) st.amt = need(pl()) > 0 ? String(need(pl())) : "0";
+  U.sheet("Upgrade plan", `<div class="vp-sh" style="--c:${colOf(lk)}"><div class="vp-shh">${head(lk)}</div>
+    <div class="vp-grid"><div><span>Invested now</span><b class="num">${f2(cur1)}</b></div><div><span>Current plan</span><b>${esc(lk.tier || lk.name)}</b></div></div>
+    <span class="pm-lbl">Upgrade to</span><div class="vp-pl" id="vpPl">${hi.map(q => `<button type="button" data-pid="${esc(q.id)}" class="${q.id === st.pid ? "on" : ""}" style="--c:${colOf(q)}">${logoH(q, 32)}<span class="vp-pl-n"><small>${esc(q.tier || "")}</small><b>${esc(q.name)}</b></span><span class="vp-pl-r"><b>${pc(q.rate)} / day</b><small>${q.days} days &middot; ${fmt(q.min, q.min % 1 ? 2 : 0)} - ${fmt(q.max, q.max % 1 ? 2 : 0)}</small></span></button>`).join("")}</div>
+    ${payFrom(st, availOf(st.from))}
+    <span class="pm-lbl">Amount to add</span><div class="pm-fld" id="vpFld"><input id="vpAmt" type="text" inputmode="decimal" autocomplete="off" placeholder="0" aria-label="Amount to add in USDT" value="${esc(st.amt)}"><span class="u">USDT</span><button type="button" class="mx" id="vpMax">Max</button></div>
+    <div class="vp-calc" id="vpCalc"></div>
+    <p class="vp-note">The plan restarts today on the new plan. Profit for the unfinished day of your current plan is cancelled.</p>
+    <div class="pm-err" id="vpErr" role="alert">${esc(st.err)}</div><button class="btn btn-primary pm-cta" type="button" id="vpGo">Review upgrade</button></div>`, el => {
+    const $ = q => el.querySelector(q), inp = $("#vpAmt"); let busy = false;
+    const val = () => { const n = parseFloat(String(inp.value).replace(/,/g, "")); return isFinite(n) && n > 0 ? Math.round(n * 100) / 100 : 0; };
+    const err = m => { $("#vpErr").textContent = m || ""; $("#vpFld").classList.toggle("err", !!m); };
+    const calc = () => { const q = pl(), a = val(), t = cur1 + a; $("#vpAv").textContent = f2(availOf(st.from)) + " USDT";
+      $("#vpCalc").innerHTML = `<div><span>New total</span><b class="num">${f2(t)} USDT</b></div><div><span>Range of ${esc(q.name)}</span><b class="num">${fmt(q.min, q.min % 1 ? 2 : 0)} - ${fmt(q.max, q.max % 1 ? 2 : 0)}</b></div><div class="vp-tot"><span>New daily profit (after ${esc(lab(q).toLowerCase())})</span><b class="num">+${f4(t * q.rate / 100 * (1 - q.fee / 100))}</b></div>`; };
+    el.querySelectorAll("#vpFrom [data-f]").forEach(b => b.onclick = () => { st.from = b.dataset.f; el.querySelectorAll("#vpFrom [data-f]").forEach(q => q.classList.toggle("on", q === b)); err(""); calc(); });
+    el.querySelectorAll("#vpPl [data-pid]").forEach(b => b.onclick = () => { st.pid = b.dataset.pid; el.querySelectorAll("#vpPl [data-pid]").forEach(q => q.classList.toggle("on", q === b)); const n = need(pl()); inp.value = String(n); el.querySelector(".vp-sh").style.setProperty("--c", colOf(pl())); err(""); calc(); });
+    inp.oninput = () => { inp.value = inp.value.replace(/[^\d.,]/g, ""); err(""); calc(); };
+    $("#vpMax").onclick = () => { const m = Math.max(0, Math.min(Math.floor((pl().max - cur1) * 100 + 1e-7) / 100, availOf(st.from))); inp.value = String(m); err(""); calc(); };
+    $("#vpGo").onclick = async () => {
+      if (busy) return; const q = pl(), a = val(), t = Math.round((cur1 + a) * 100) / 100;
+      if (t < q.min - 1e-9) return err(`Minimum for ${q.name} is ${q.min} USDT. Add at least ${f2(need(q))} USDT.`);
+      if (t > q.max + 1e-9) return err(`Maximum for ${q.name} is ${q.max} USDT.`);
+      if (a > availOf(st.from) + 1e-9) return err("Insufficient balance");
+      st.amt = String(a);
+      const ok = await confirmUpg(lk, q, x, a, t);
+      if (!ok) return openUpg(id, st);
+      busy = true;
+      try { await call2("vip/upgrade", {id, pid: q.id, amount: a, from: st.from}); toast(`Upgraded to ${q.name}`, "ok"); try { U.fx("claim"); } catch {} openMine(); if (cur0()) cur0().draw(); }
+      catch (er) { busy = false; if (er && er.cancel) return openUpg(id, st); openUpg(id, Object.assign({}, st, {err: (er && er.message) || "Could not upgrade"})); }
+    };
+    calc();
+  });
+}
+function confirmUpg(lk, q, x, a, t){
+  const rows = [["Current plan", esc((lk.tier ? lk.tier + " " : "") + lk.name)], ["New plan", esc((q.tier ? q.tier + " " : "") + q.name)], ["Current principal", f2(x.amount) + " USDT"], ["Amount to add", f2(a) + " USDT"], ["New principal", f2(t) + " USDT"], ["New daily profit", pc(q.rate)], [lab(q), pc(q.fee)], ["New duration", q.days + " days (restarts today)"]];
+  return new Promise(res => {
+    U.sheet("Confirm upgrade", `<div class="cf-rows">${rows.map(([k, v]) => `<div><span>${esc(k)}</span><b class="num">${v}</b></div>`).join("")}</div>
+      <p class="vp-warn">Profit for the unfinished day of your current plan is cancelled.</p>
+      <div class="vp-btns"><button class="btn btn-ghost" type="button" data-no>Cancel</button><button class="btn btn-primary" type="button" data-yes>Upgrade</button></div>`, el => {
+      el.querySelector("[data-no]").onclick = () => { res(false); U.closeLayer(); };
+      el.querySelector("[data-yes]").onclick = () => { res(true); U.closeLayer(); };
+    }, () => res(false));
+  });
+}
+
+window.VIP_UI = {look: posLook};
+
 /* ---------- page ---------- */
 Pages.earn = Pages.vip = () => {
   const html = `${UI.pageHead("VIP Investment Plans")}<div class="pm-page vp-page"><p class="vp-sub">Stake USDT, earn daily, profit paid to your Funding wallet every day. ${esc(lab(null))} is taken only from profit.</p>
+    <div id="vSl">${slideH()}</div>
+    <div id="vMn">${mineBtn()}</div>
     <div class="vp-sum" id="vSum">${sumH()}</div>
-    ${secH("My VIP Investments", "vMineH")}<div id="vMine" class="vp-body">${mineH()}</div>
     ${secH("VIP Investment Plans", "vPlansH")}<div id="vPlans" class="vp-body">${plansH()}</div>
     ${secH("History")}<div id="vHist" class="vp-body">${histH()}</div></div>`;
   return {html, title: "VIP Investment Plans", mount(r){
     const $ = q => r.querySelector(q);
     let lastSync = 0;
-    const draw = () => { $("#vSum").innerHTML = sumH(); $("#vMine").innerHTML = mineH(); $("#vPlans").innerHTML = plansH(); $("#vHist").innerHTML = histH(); };
-    const toMine = () => { draw(); try { $("#vMineH").scrollIntoView({block: "start"}); } catch {} };
+    const draw = () => { $("#vSum").innerHTML = sumH(); $("#vMn").innerHTML = mineBtn(); $("#vSl").innerHTML = slideH(); $("#vPlans").innerHTML = plansH(); $("#vHist").innerHTML = histH(); const m = document.getElementById("vMineS"); if (m) m.innerHTML = mineH(); };
+    const toMine = () => { draw(); openMine(); };
     cur = {draw, toMine};
     const sync = () => { if (!real()) return; lastSync = Date.now(); try { VIP_SRV.plansLoad(); VIP_SRV.sync(); } catch {} };
     if (real()) sync(); else E.vip.settle();
-    r.addEventListener("click", e => {
-      const b = e.target.closest("[data-invest]"); if (b) return openInvest(b.dataset.invest);
-      const al = e.target.closest("[data-actall]"); if (al) return openActAll(al.dataset.actall);
-      const sw = e.target.closest("[data-auto]");
-      if (sw){
-        const id = sw.dataset.auto, on = !sw.classList.contains("on");
-        sw.classList.toggle("on", on); sw.setAttribute("aria-checked", on);
-        const x = vs().pos.find(q => q.id === id);
-        if (real()){ VIP_SRV.auto(id, on).catch(er => { sw.classList.toggle("on", !on); toast((er && er.message) || "Could not change auto-reinvest", "bad"); }); }
-        else { const res = E.vip.auto(id, on); if (res && res.err){ sw.classList.toggle("on", !on); toast(res.err, "bad"); } }
-        if (x) x.auto = on;
-      }
-    });
+    r.addEventListener("click", clicks);
+    document.getElementById("sheet").addEventListener("click", clicks);
     r.addEventListener("toggle", e => { const d = e.target; if (d && d.dataset && d.dataset.act){ if (d.open) openAct.add(d.dataset.act); else openAct.delete(d.dataset.act); } }, true);
     const tick = () => {
       const t = totals(), n = $("[data-sumnp]"); if (n) n.textContent = t.next ? left(t.next - Date.now()) : "--";
       let due = false;
-      r.querySelectorAll("[data-np]").forEach(el => { const x = vs().pos.find(q => q.id === el.dataset.np); if (!x) return; const ms = nextOf(x) - Date.now(); el.textContent = ms > 0 ? left(ms) : "Processing"; if (ms <= 0) due = true; });
+      document.querySelectorAll("[data-np]").forEach(el => { const x = vs().pos.find(q => q.id === el.dataset.np); if (!x) return; const ms = nextOf(x) - Date.now(); el.textContent = ms > 0 ? left(ms) : "Processing"; if (ms <= 0) due = true; });
       if (due){ if (real()){ if (Date.now() - lastSync > 15000) sync(); } else E.vip.settle(); }
     };
     const iv = setInterval(tick, 1000), off = bus.on("vip", draw);
     const iv2 = setInterval(() => { if (real()) sync(); else E.vip.settle(); }, 60000);
-    this.unmount = () => { clearInterval(iv); clearInterval(iv2); try { off && off(); } catch {} cur = null; };
+    this.unmount = () => { clearInterval(iv); clearInterval(iv2); try { document.getElementById("sheet").removeEventListener("click", clicks); } catch {} try { off && off(); } catch {} cur = null; };
   }};
 };
 

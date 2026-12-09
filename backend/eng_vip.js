@@ -8,6 +8,9 @@
    Exactly once: every payout batch has "UPDATE vip_pos ... WHERE id = ? AND last = ? AND auto = ? AND st = 0", which must change a row,
    else the whole batch (credits included) rolls back (wallet.js atomicMove), so parallel crons / state calls can never pay a day twice.
    Routes: vip/plans, vip/state, vip/invest {pid, amount, from: "spot"|"funding", auto}, vip/auto {id, auto}, vip/seen {t}, admin/vip/list {status?, q?}.
+   v9.5: vip/public (no login: visible plans for the landing, also GET /api/vip/public in worker.js), vip/topup {id, amount, from} (more money into a running
+   plan, new principal <= plan max), vip/upgrade {id, pid, amount, from} (move a running plan to a higher plan: the unfinished day of the old plan earns nothing,
+   the position restarts on the new plan exactly like a fresh invest incl. day 1 in advance; paid totals are kept). plan.tr = per-language overrides.
    Old Earn: the one-time refund (earnRefundAll / earnRefundUser in eng_more.js) runs from the cron and on vip/state. */
 import {earnRefundAll, earnRefundUser, earnMigDone, gcfg} from "./eng_more.js";
 
@@ -39,6 +42,21 @@ export function cleanImg(u){
   return "";
 }
 const num = (v, lo, hi) => { if (v === "" || v == null) return NaN; const x = +v; return isFinite(x) && x >= lo && x <= hi ? x : NaN; };
+/* v9.5 plan.tr = {"<lang>": {tier, name, bio, tag, perks, banner, logo}}: same limits as the base fields, empty fields are dropped (the app falls back to English), max 20 languages */
+export function cleanTr(tr){
+  const out = {}; if (!tr || typeof tr !== "object" || Array.isArray(tr)) return out;
+  let n = 0;
+  for (const k of Object.keys(tr)){
+    if (n >= 20) break;
+    if (!/^[A-Za-z-]{2,6}$/.test(k) || k === "en") continue;
+    const t = tr[k]; if (!t || typeof t !== "object" || Array.isArray(t)) continue;
+    const o = {}, tier = str(t.tier, 24), name = str(t.name, 40), bio = str(t.bio, 300), tag = str(t.tag, 20), banner = cleanImg(t.banner), logo = cleanImg(t.logo);
+    const perks = (Array.isArray(t.perks) ? t.perks : []).map(x => str(x, 60)).filter(Boolean).slice(0, 6);
+    if (tier) o.tier = tier; if (name) o.name = name; if (bio) o.bio = bio; if (tag) o.tag = tag; if (perks.length) o.perks = perks; if (banner) o.banner = banner; if (logo) o.logo = logo;
+    if (Object.keys(o).length){ out[k] = o; n++; }
+  }
+  return out;
+}
 export function cleanPlan(p, i = 0){
   if (!p || typeof p !== "object") return null;
   const id = String(p.id || ""); if (!/^[a-z0-9_-]{1,24}$/.test(id)) return null;
@@ -47,7 +65,7 @@ export function cleanPlan(p, i = 0){
   const color = /^#[0-9a-f]{6}$/i.test(String(p.color || "")) ? String(p.color) : "#1F5CFF";
   return {id, tier: str(p.tier, 24), name: str(p.name, 40) || id, bio: str(p.bio, 300), days, rate, fee, feeLabel: str(p.feeLabel, 30) || "Profit share", min: r2(min), max: r2(max),
     banner: cleanImg(p.banner), logo: cleanImg(p.logo), color, popular: !!p.popular, tag: str(p.tag, 20),
-    perks: (Array.isArray(p.perks) ? p.perks : []).map(x => str(x, 60)).filter(Boolean).slice(0, 6), on: p.on !== false, order: isFinite(+p.order) ? +p.order : i + 1};
+    perks: (Array.isArray(p.perks) ? p.perks : []).map(x => str(x, 60)).filter(Boolean).slice(0, 6), tr: cleanTr(p.tr), on: p.on !== false, order: isFinite(+p.order) ? +p.order : i + 1};
 }
 /* {enabled, plans (all valid plans, sorted by order)} from nt_admin.vip, defaults when missing */
 export async function vipCfg(db){
@@ -56,6 +74,12 @@ export async function vipCfg(db){
   v.plans.forEach((p, i) => { const c = cleanPlan(p, i); if (c && !seen.has(c.id)){ seen.add(c.id); plans.push(c); } });
   plans.sort((x, y) => x.order - y.order);
   return {enabled: v.enabled !== false, plans};
+}
+/* v9.5 public plans (landing, no login): only the fields the page shows, nothing secret */
+const PUB_F = ["id", "tier", "name", "bio", "days", "rate", "fee", "feeLabel", "min", "max", "banner", "logo", "color", "popular", "tag", "perks", "tr"];
+export async function vipPublic(db){
+  const c = await vipCfg(db);
+  return {enabled: c.enabled, plans: c.plans.filter(p => p.on).map(p => Object.fromEntries(PUB_F.map(k => [k, p[k]])))};
 }
 const visible = c => ({enabled: c.enabled, plans: c.plans.filter(p => p.on)});
 
@@ -171,6 +195,8 @@ export function routes(R, ctx){
 
   R["vip/plans"] = async ({db}) => visible(await vipCfg(db));
   R["vip/state"] = async ({env, me}) => state(env, me.id);
+  /* v9.5 no login (listed in api.js OPEN); rate limited per IP */
+  R["vip/public"] = async ({db, ip}) => { await limit(db, "vipp:" + ip, 120, 60e3); return vipPublic(db); };
   R["vip/invest"] = async ({db, env, body, me}) => {
     real(me);
     if (body.demo || body.mode === "demo") throw new E("VIP Plans in Demo run on your device.");
@@ -197,6 +223,62 @@ export function routes(R, ctx){
     if (!ok) throw new E(`You can have at most ${MAX_RUN} running VIP plans.`);
     await creditAlert(env, pos, d1.sum);
     return Object.assign(await state(env, me.id), {id, steps: vipSteps({src: from, amount, name: pname(p), days: p.days, auto: !!auto})});
+  };
+  /* v9.5 more money into a RUNNING plan (same plan). New principal must stay <= the plan's CURRENT max. Debit + amount change in ONE batch,
+     guarded by the row as read (id, uid, st = 0, last, amount): a payout or a second call in between makes the batch roll back. */
+  R["vip/topup"] = async ({db, env, body, me}) => {
+    real(me);
+    if (body.demo || body.mode === "demo") throw new E("VIP Plans in Demo run on your device.");
+    await limit(db, "vipt:" + me.id, 20, 60e3);
+    await tables(db);
+    const cfg = await vipCfg(db); if (!cfg.enabled) throw new E("VIP Plans are paused right now. Please try again later.");
+    const from = String(body.from || ""); if (from !== "spot" && from !== "funding") throw new E("Choose Spot or Funding to pay from.");
+    const a0 = +body.amount; if (!isFinite(a0) || !(a0 > 0)) throw new E("Enter a valid amount.");
+    const add = Math.floor(a0 * 100 + 1e-7) / 100; if (!(add > 0)) throw new E("Enter a valid amount.");
+    const id = String(body.id || ""); await payUser(env, me.id);
+    const pos = await db.prepare("SELECT * FROM vip_pos WHERE id = ? AND uid = ? AND st = 0").bind(id, me.id).first();
+    if (!pos) throw new E("Plan not found or already finished.");
+    const p = cfg.plans.find(x => x.id === pos.pid); if (!p || !p.on) throw new E("This plan is not available.");
+    if (pos.last >= pos.days) throw new E("This plan is about to finish. Please start a new plan.");
+    const total = r6(pos.amount + add); if (total > p.max + 1e-9) throw new E("Above this plan's max. Upgrade to a higher plan.");
+    const st = db.prepare("UPDATE vip_pos SET amount = ?, amt0 = ROUND(COALESCE(amt0, amount) + ?, 6) WHERE id = ? AND uid = ? AND st = 0 AND last = ? AND amount = ?").bind(total, add, id, me.id, pos.last, pos.amount);
+    const ok = await atomicMove(db, [st], [{uid: me.id, w: from, amt: -add, kind: "vip_topup", ref: id, note: `${pname(pos)} · invest more`}]);
+    if (!ok) throw new E("Your plan changed. Please try again.");
+    return Object.assign(await state(env, me.id), {id});
+  };
+  /* v9.5 move a RUNNING plan to a higher plan. The unfinished day of the old plan earns nothing; the position restarts on the new plan like a fresh invest
+     (start = now, day 1 paid in advance in the same batch, endAt = start + days). paid / reinv totals, auto flag and the first amt0 are kept. */
+  R["vip/upgrade"] = async ({db, env, body, me}) => {
+    real(me);
+    if (body.demo || body.mode === "demo") throw new E("VIP Plans in Demo run on your device.");
+    await limit(db, "vipt:" + me.id, 20, 60e3);
+    await tables(db);
+    const cfg = await vipCfg(db); if (!cfg.enabled) throw new E("VIP Plans are paused right now. Please try again later.");
+    const a0 = body.amount == null || body.amount === "" ? 0 : +body.amount; if (!isFinite(a0) || a0 < 0) throw new E("Enter a valid amount.");
+    const add = Math.floor(a0 * 100 + 1e-7) / 100, from = String(body.from || "");
+    if (add > 0 && from !== "spot" && from !== "funding") throw new E("Choose Spot or Funding to pay from.");
+    const id = String(body.id || ""); await payUser(env, me.id);
+    const pos = await db.prepare("SELECT * FROM vip_pos WHERE id = ? AND uid = ? AND st = 0").bind(id, me.id).first();
+    if (!pos) throw new E("Plan not found or already finished.");
+    const cur = cfg.plans.find(x => x.id === pos.pid), np = cfg.plans.find(x => x.id === String(body.pid || ""));
+    if (!np || !np.on) throw new E("This plan is not available.");
+    if (np.id === pos.pid || (cur && np.order <= cur.order)) throw new E("Choose a higher plan.");
+    const total = r6(pos.amount + add);
+    if (total < np.min - 1e-9) throw new E(`Minimum for this plan is ${np.min} USDT.`);
+    if (total > np.max + 1e-9) throw new E(`Maximum for this plan is ${np.max} USDT.`);
+    const t = NOW(), auto = pos.auto ? 1 : 0, np2 = {id, uid: me.id, tier: np.tier, name: np.name, amount: total, rate: np.rate, fee: np.fee, days: np.days, auto};
+    const d1 = plan(np2, 1, 1), reinv = auto ? d1.sum : 0, from0 = pos.tier || pos.name || "", to0 = np.tier || np.name || "";
+    const st = [db.prepare("UPDATE vip_pos SET pid = ?, tier = ?, name = ?, amount = ?, rate = ?, fee = ?, days = ?, start = ?, last = 1, paid = ROUND(paid + ?, 6), reinv = ROUND(reinv + ?, 6), amt0 = ROUND(COALESCE(amt0, amount) + ?, 6) WHERE id = ? AND uid = ? AND st = 0 AND pid = ? AND last = ? AND amount = ? AND auto = ?")
+      .bind(np.id, np.tier, np.name, d1.amount, np.rate, np.fee, np.days, t, d1.sum, reinv, add, id, me.id, pos.pid, pos.last, pos.amount, auto),
+      db.prepare("INSERT INTO vip_act (pos_id, uid, pair, side, entry, exit, pnl, t) VALUES (?, ?, ?, 'upgrade', NULL, NULL, NULL, ?)").bind(id, me.id, `Upgraded from ${from0} to ${to0}`.slice(0, 80), t)];
+    const cr = crRows(db, np2, d1.days, t); if (cr) st.push(cr);
+    const mv = [];
+    if (add > 0) mv.push({uid: me.id, w: from, amt: -add, kind: "vip_upgrade", ref: id, note: `${from0} to ${to0} · added to plan`});
+    if (!auto) d1.days.forEach(x => mv.push({uid: me.id, w: "funding", amt: x.net, kind: "vip_profit", ref: id, note: `${pname(np)} · day 1/${np.days} profit (paid in advance)`}));
+    const ok = await atomicMove(db, st, mv);
+    if (!ok) throw new E("Your plan changed. Please try again.");
+    await creditAlert(env, np2, d1.sum);
+    return Object.assign(await state(env, me.id), {id});
   };
   /* turn auto-reinvest on / off on one of the user's running plans (from the next credit on) */
   R["vip/auto"] = async ({db, env, body, me}) => {

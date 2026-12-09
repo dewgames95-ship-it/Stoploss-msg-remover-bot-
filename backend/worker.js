@@ -1,5 +1,6 @@
 /* NovaTrade Worker: /api/* -> backend/api.js, everything else -> static site (dist/).
    v7.9 security headers on every response (OWASP: CSP, HSTS, no framing, no MIME sniffing, no referrer leaks, locked browser features). */
+import {vipPublic} from "./eng_vip.js";
 import {handleApi, cleanup, scanDeposits, runCrons, siteInfo} from "./api.js";
 import {mediaGet} from "./eng_media.js";   /* v9.2 */
 import {isBlocked} from "./eng_ipblock.js";   /* v9.5 IP block */
@@ -65,6 +66,19 @@ async function siteRes(request, env, ctx){
   if (c) try { const p = c.put(key, res.clone()); ctx && ctx.waitUntil ? ctx.waitUntil(p) : await p; } catch {}
   return secure(new Response(request.method === "HEAD" ? null : res.body, res));
 }
+/* v9.5 GET/POST /api/vip/public: visible VIP plans for the landing (no login, no secrets, any origin, cached 60 s) */
+const VIPP_H = {"content-type": "application/json; charset=utf-8", "access-control-allow-origin": "*", "access-control-allow-methods": "GET, POST, OPTIONS", "access-control-allow-headers": "content-type", "access-control-max-age": "600"};
+async function vipPubRes(request, env, ctx){
+  if (request.method === "OPTIONS") return secure(new Response(null, {status: 204, headers: VIPP_H}));
+  if (request.method !== "GET" && request.method !== "HEAD" && request.method !== "POST") return secure(new Response(JSON.stringify({error: "Not found"}), {status: 405, headers: JSONH}));
+  const key = new Request("https://site.cache.invalid/api/vip/public"); let c = null; try { c = typeof caches !== "undefined" ? caches.default : null; } catch {}
+  let hit = null; try { hit = c && await c.match(key); } catch {}
+  if (hit) return secure(new Response(request.method === "HEAD" ? null : hit.body, hit));
+  let body; try { body = JSON.stringify(await vipPublic(env.DB)); } catch { body = JSON.stringify({enabled: false, plans: []}); }
+  const res = new Response(body, {headers: Object.assign({"cache-control": "public, max-age=60"}, VIPP_H)});
+  if (c) try { const p = c.put(key, res.clone()); ctx && ctx.waitUntil ? ctx.waitUntil(p) : await p; } catch {}
+  return secure(new Response(request.method === "HEAD" ? null : res.body, res));
+}
 async function landing(request, env, u){
   let p = u.pathname;
   if (p === "/" || p === "/index.html" || p === "/landing" || p === "/landing/") p = "/landing/";
@@ -100,6 +114,7 @@ async function hostRoute(request, env, u, ctx){
   if (host === H.api + "." + D){
     if (u.pathname === "/domain.json") return secure(await env.ASSETS.fetch(request));
     if (u.pathname === "/api/site") return siteRes(request, env, ctx);
+    if (u.pathname === "/api/vip/public") return vipPubRes(request, env, ctx);
     if (!u.pathname.startsWith("/api/")) return notFound();
     const cors = corsHeaders(request.headers.get("origin"), allowed);
     if (request.method === "OPTIONS") return cors ? secure(new Response(null, {status: 204, headers: cors})) : secure(new Response(null, {status: 403, headers: {vary: "Origin"}}));
@@ -116,6 +131,7 @@ async function hostRoute(request, env, u, ctx){
 }
 async function serve(request, env, u, ctx){
   if (u.pathname === "/api/site") return siteRes(request, env, ctx);
+  if (u.pathname === "/api/vip/public") return vipPubRes(request, env, ctx);
   if (u.pathname.startsWith("/media/")) return mediaGet(request, env, u, ctx);   /* v9.2 admin media (KV or R2) */
   if (u.pathname.startsWith("/api/")) return secure(await handleApi(request, env, u.pathname.slice(5), ctx));
   /* v8.3.1: crawler files for whatever domain the site runs on (no static copy, so a new domain needs no edit) */
