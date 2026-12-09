@@ -115,7 +115,7 @@ Then sign up on the site and run `node scripts/cf.js admin YOUR-EMAIL` to become
 1. Bump `?v=` on every tag in `index.html`, the cache names in `sw.js`, and `VER` in `js/i18n.js` if dictionaries changed.
 2. `npm run build`, `npm test`, `npm run test:dist` (all must pass), plus the engine test for the part you changed.
 3. Commit to the dev branch and push, then push the same tree to `main`.
-4. Start the Cloudflare build (Workers Builds: build `npm run build`, deploy `npx wrangler deploy`, branch `main`, no preview builds). A GitHub push does not start it by itself in this repo; start it from the Cloudflare API or dashboard.
+4. Pushes to `main` auto-deploy through GitHub Actions (`.github/workflows/deploy.yml`: `npm ci`, `npm run build`, `npx wrangler deploy --keep-vars`, using the repo secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`). Watch it under the repo's Actions tab. Manual fallback: the Cloudflare Workers build (build `npm run build`, deploy `npx wrangler deploy`, branch `main`) or `node scripts/cf.js deploy`.
 5. Open the live site and check the new version.
 
 Without GitHub: `node scripts/cf.js deploy`.
