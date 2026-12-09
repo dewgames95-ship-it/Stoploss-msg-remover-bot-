@@ -278,7 +278,7 @@ function openUpg(id, st){
   if (st.amt == null) st.amt = need(pl()) > 0 ? String(need(pl())) : "0";
   U.sheet("Upgrade plan", `<div class="vp-sh" style="--c:${colOf(lk)}"><div class="vp-shh">${head(lk)}</div>
     <div class="vp-grid"><div><span>Invested now</span><b class="num">${f2(cur1)}</b></div><div><span>Current plan</span><b>${esc(lk.tier || lk.name)}</b></div></div>
-    <span class="pm-lbl">Upgrade to</span><div class="vp-pl" id="vpPl">${hi.map(q => `<button type="button" data-pid="${esc(q.id)}" class="${q.id === st.pid ? "on" : ""}" style="--c:${colOf(q)}">${logoH(q, 32)}<span class="vp-pl-n"><small>${esc(q.tier || "")}</small><b>${esc(q.name)}</b></span><span class="vp-pl-r"><b>${pc(q.rate)} / day</b><small>${q.days} days &middot; ${fmt(q.min, q.min % 1 ? 2 : 0)} - ${fmt(q.max, q.max % 1 ? 2 : 0)}</small></span></button>`).join("")}</div>
+    <span class="pm-lbl">Upgrade to</span><div class="vp-up" id="vpPl">${hi.map(q => `<button type="button" data-pid="${esc(q.id)}" class="${q.id === st.pid ? "on" : ""}" style="--c:${colOf(q)}">${logoH(q, 32)}<span class="vp-up-n"><small>${esc(q.tier || "")}</small><b>${esc(q.name)}</b></span><span class="vp-up-r"><b>${pc(q.rate)} / day</b><small>${q.days} days &middot; ${fmt(q.min, q.min % 1 ? 2 : 0)} - ${fmt(q.max, q.max % 1 ? 2 : 0)}</small></span></button>`).join("")}</div>
     ${payFrom(st, availOf(st.from))}
     <span class="pm-lbl">Amount to add</span><div class="pm-fld" id="vpFld"><input id="vpAmt" type="text" inputmode="decimal" autocomplete="off" placeholder="0" aria-label="Amount to add in USDT" value="${esc(st.amt)}"><span class="u">USDT</span><button type="button" class="mx" id="vpMax">Max</button></div>
     <div class="vp-calc" id="vpCalc"></div>
