@@ -168,6 +168,7 @@ Pages.assets = (params) => {
     ATP.busy = true;
     Cloud.call("apitrade/positions", {}).then(r => { ATP = {t: Date.now(), list: (r && r.positions) || []}; paint(ATP.list); }).catch(() => { ATP = {t: Date.now(), list: []}; sec.remove(); });
   }
+  let vipSl = null, vipSlH = "";
   function render(r){
     const s = S(), t = totals(), hide = !!s.settings.hideBal, H = v => hide ? "******" : v, box = r.querySelector("#ab");
     const PI = UI.assetsProdInfo && UI.assetsProdInfo(tab);
@@ -176,7 +177,7 @@ Pages.assets = (params) => {
     const val = PI ? PI.val : {overview:t.total, fund:store.wb("funding"), spot:t.spot + store.wb("spot"), futures:t.fut + store.wb("futures"), copy:t.cv, earn:vipInv}[tab];
     const pnl = PI ? PI.pnl : {overview:t.tp, fund:null, spot:t.hp, futures:t.up, copy:t.cpn, earn:vipPnl}[tab];
     const pc = pnl == null ? 0 : tab === "earn" ? (vipB0 > 0 ? pnl / vipB0 * 100 : 0) : pnl / Math.max(1, val - pnl) * 100;
-    const acts = `<div class="px-acts"><a href="#/deposit" class="pri"><span>${ic("down",24,1.8)}</span>Deposit</a><a href="#/withdraw"><span>${ic("up",24,1.8)}</span>Withdraw</a><button data-xfer><span>${ic("swap",24,1.8)}</span>Transfer</button><a href="#/copy"><span>${ic("users",24,1.8)}</span>AI Copy</a></div>`;
+    const acts = tab === "earn" ? `<div class="px-acts"><button data-vmine class="pri"><span>${ic("wallet",24,1.8)}</span>My Investment</button><a href="#/earn"><span>${ic("up",24,1.8)}</span>Invest</a><button data-vupg><span>${ic("zap",24,1.8)}</span>Upgrade</button><button data-xfer><span>${ic("swap",24,1.8)}</span>Transfer</button></div>` : `<div class="px-acts"><a href="#/deposit" class="pri"><span>${ic("down",24,1.8)}</span>Deposit</a><a href="#/withdraw"><span>${ic("up",24,1.8)}</span>Withdraw</a><button data-xfer><span>${ic("swap",24,1.8)}</span>Transfer</button><a href="#/copy"><span>${ic("users",24,1.8)}</span>AI Copy</a></div>`;
     const promo = `<a class="px-promo" href="#/earn"><div class="tx"><b>Earn up to 86% APR on USDT</b><span>Flexible and locked plans, redeem anytime</span></div>${ART.coins(84)}<i class="arr">${ic("chev",14,2)}</i></a>`;
     let body = "";
     if (PI){ body = UI.assetsProd(tab, H); }
@@ -187,7 +188,7 @@ Pages.assets = (params) => {
     } else if (tab === "earn"){
       const look = x => (window.VIP_UI && VIP_UI.look(x)) || x;
       body = `<div class="px-sec-h" style="margin-top:6px"><h2>Running VIP plans (${vipRun.length})</h2></div>` + (vipRun.length ? vipRun.map(x => { const lk = look(x), d = Math.min(x.days, x.last || 0), dl = x.daily != null && isFinite(+x.daily) ? +x.daily : x.amount * x.rate / 100 * (1 - x.fee / 100), b0 = +(x.amount0 != null ? x.amount0 : x.amount), pn = +x.paid || 0, nx = x.nextPayAt || (x.start + (x.last || 0) * 864e5);
-        return `<a class="px-row vp-asr" href="#/earn"><div class="grow"><b>${esc(lk.name)}</b> <span class="px-tag">${esc(lk.tier || "")}</span><div class="px-mut num">Invested ${H(money(x.amount))} USDT &middot; ${H("+" + money(dl))} / day</div><div class="px-mut">Day ${d} / ${x.days} &middot; Next payout ${esc(U.dateStr(nx))}</div></div><div class="r"><b class="num ${cls(pn)}">${H(sgnUsd(pn))}</b><span class="px-mut num">${H(sgnPct(b0 > 0 ? pn / b0 * 100 : 0))}</span></div></a>`; }).join("") : empty("wallet", "No running VIP plans")) + `<a class="px-btn pri blk" style="margin-top:12px" href="#/earn">Go to VIP Plans</a>`;
+        return `<a class="px-row vp-asr" href="#/earn"><div class="grow"><b>${esc(lk.name)}</b> <span class="px-tag">${esc(lk.tier || "")}</span><div class="px-mut num">Invested ${H(money(x.amount))} USDT &middot; ${H("+" + money(dl))} / day</div><div class="px-mut">Day ${d} / ${x.days} &middot; Next payout ${esc(U.dateStr(nx))}</div></div><div class="r"><b class="num ${cls(pn)}">${H(sgnUsd(pn))}</b><span class="px-mut num">${H(sgnPct(b0 > 0 ? pn / b0 * 100 : 0))}</span></div></a>`; }).join("") : empty("wallet", "No running VIP plans"));
     } else {
       let rows = rowsFor(t); if (s.settings.hideSmall) rows = rows.filter(x => x.val >= 1);
       if (q) rows = rows.filter(x => (x.coin + NAMES(x.coin)).toUpperCase().includes(q.toUpperCase()));
@@ -206,13 +207,15 @@ Pages.assets = (params) => {
     box.innerHTML = `<div class="px-ah"><div class="top"><div class="lb">${label}<button data-eye aria-label="${hide ? "Show" : "Hide"} balance">${ic(hide?"eyeoff":"eye",16)}</button></div><span class="sp"></span><button class="icon-btn" data-pnl aria-label="PnL analysis">${ic("chart",20,1.7)}</button><a class="icon-btn" href="#/history" aria-label="History">${ic("clockh",20,1.7)}</a></div>
       <div class="big num">${H(money(val))}<small>USDT ${ic("chevd",12,2)}</small></div><div class="eq num">${H("≈ $" + money(val * (M.usdtUsd ? M.usdtUsd() : 1)))}</div>
       ${pnl != null && tab === "earn" ? `<div class="pl">Total PnL <b class="num ${cls(pnl)}">${H(sgnUsd(pnl) + " (" + sgnPct(pc) + ")")}</b></div>` : pnl != null ? `<button class="pl" data-pnl>${tab === "copy" ? "Total PnL" : "Today's PnL"} <b class="num ${cls(pnl)}">${H(sgnUsd(pnl) + " (" + sgnPct(pc) + ")")}</b>${ic("chev",12,2)}</button>` : ""}</div>${acts}<div class="px-car-ph"></div><div id="alist">${body}</div>`;
-    try { UI.assetsCarousel && UI.assetsCarousel(box); } catch (e) {}
+    try { if (tab === "earn" && window.VIP_UI && VIP_UI.slides){ const ph = box.querySelector(".px-car-ph"), h = VIP_UI.slides(); if (ph){ if (!vipSl || vipSlH !== h){ vipSl = document.createElement("div"); vipSl.innerHTML = h; vipSlH = h; } ph.appendChild(vipSl); } } else UI.assetsCarousel && UI.assetsCarousel(box); } catch (e) {}
     try { if (tab === "overview" && view !== "account") atPortfolio(box.querySelector("#alist"), H); } catch (e) {}
     if (PI) try { UI.assetsProdBind(box, tab, () => render(r)); } catch (e) {}
     box.querySelectorAll("[data-dust]").forEach(b => b.onclick = () => UI.dustSheet(() => render(r)));
     box.querySelectorAll("#eaProds .pm-prod[data-p]").forEach(el => el.onclick = () => { const [c, d] = el.dataset.p.split(":"); window.EarnUI && window.EarnUI.subscribe(c, +d, () => render(r)); });
     box.querySelectorAll("[data-coin]").forEach(b => { const go = () => UI.coinSheet && UI.coinSheet(b.dataset.coin, t, () => render(r)); b.onclick = go; b.onkeydown = e => { if (e.key === "Enter") go(); }; });
     box.querySelectorAll("[data-xfer]").forEach(b => b.onclick = () => UI.transferSheet({done: () => render(r)}));
+    box.querySelectorAll("[data-vmine]").forEach(b => b.onclick = () => { try { VIP_UI.mine(); } catch (e) { location.hash = "#/earn"; } });
+    box.querySelectorAll("[data-vupg]").forEach(b => b.onclick = () => { let n = 0; try { n = VIP_UI.running(); } catch (e) {} if (!n) return toast("No running VIP plans", "info"); VIP_UI.mine(); });
     box.querySelectorAll("[data-wl]").forEach(b => b.onclick = () => UI.transferSheet({to: b.dataset.wl}));
     box.querySelectorAll("[data-eye]").forEach(b => b.onclick = () => { s.settings.hideBal = !s.settings.hideBal; store.save(); render(r); });
     box.querySelectorAll("[data-pnl]").forEach(b => b.onclick = () => { if (window.Pages && Pages.pnl) location.hash = "#/pnl"; else pnlSheet(t); });

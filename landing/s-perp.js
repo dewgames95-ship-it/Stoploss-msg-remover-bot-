@@ -118,7 +118,7 @@ NT.def("perp", {
     /* 3.6 open long */
     await at(3600); await S.tap(q("[data-long]"));
     ST.pnlLock = false; ST.noise = 0; ST.base = ENTRY; ST.drift = 0; setPx(); setBook("f");
-    open = true; S.toast(NTT.h("pp.opened", {n: 10}), "ok", 1700);
+    open = true; S.sfx("open"); S.toast(NTT.h("pp.opened", {n: 10}), "ok", 1700);
     q("[data-ptab]").textContent = NTT("pp.pos", {n: 1}); q("[data-avbl]").textContent = "500.00 USDT";
     const pb = q("[data-pb]"); pb.innerHTML = ""; const card = pos(); pb.appendChild(card);
     q("[data-amt]").textContent = ""; q("[data-cost]").textContent = "-- USDT"; q("[data-liq]").textContent = "--"; q(".vf .sl b").style.left = "0%";
@@ -129,7 +129,7 @@ NT.def("perp", {
       pnlEl.textContent = "+" + fmt(Math.max(0, pn)); roeEl.textContent = "+" + fmt(Math.max(0, pn) / MARGIN * 100) + "%"; markEl.textContent = fmt(ENTRY + ST.drift + ST.noise * (1 - p) * .6); if (raw >= 1){ ST.pnlLock = true; ST.noise = 0; pnlEl.textContent = "+38.40"; roeEl.textContent = "+7.68%"; markEl.textContent = fmt(ENTRY + DRIFT); } }, "inOut");
     /* 7.6 close */
     await at(7600); await S.tap(card.querySelector("[data-close]"));
-    S.toast(NTT.h("pp.closedt", {a: "38.40"}), "ok", 1800);
+    S.sfx("close"); S.toast(NTT.h("pp.closedt", {a: "38.40"}), "ok", 1800);
     card.style.transition = "opacity .5s, transform .5s"; card.style.opacity = "0"; card.style.transform = "translateY(8px)";
     q("[data-avbl]").textContent = "1,038.40 USDT"; q("[data-ptab]").textContent = NTT("pp.pos", {n: 0}); open = false; ST.pnlLock = false;
     S.at(550, () => { pb.innerHTML = `<div class="empty nt-in">${ic("fut", 26, 1.4)}<span>${NTT.h("pp.nopos")}</span></div>`; });
@@ -144,7 +144,7 @@ NT.def("perp", {
     S.tween(500, t => { q(".vs .sl b").style.left = (20 * t) + "%"; });
     /* 11.0 buy */
     await at(11000); await S.tap(q("[data-buy]"));
-    S.toast(NTT.h("pp.bought", {a: "0.00207"}), "ok", 1800);
+    S.sfx("open"); S.toast(NTT.h("pp.bought", {a: "0.00207"}), "ok", 1800);
     q("[data-savbl]").textContent = "800.00 USDT"; q("[data-samt]").textContent = ""; q("[data-rcv]").textContent = "-- BTC"; q("[data-sfee]").textContent = "-- USDT"; q(".vs .sl b").style.left = "0%";
     await at(11900); const hp = q("[data-spb]"); $("[data-stab]").forEach(e => e.classList.toggle("on", e.dataset.stab === "h"));
     hp.innerHTML = `<div class="hold nt-in">${coin("btc", 28)}<div class="hn"><b>BTC</b><small>${NTT.h("pp.bitcoin")}</small></div><div class="hv"><b class="num">0.00207</b><small class="num">≈ 199.84 USDT</small></div></div>`;

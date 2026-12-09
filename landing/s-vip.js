@@ -33,9 +33,14 @@ function draw(){
     <dl class="vp-kv"><div><dt>${T("vip.dur")}</dt><dd>${T("vip.days", {n: p.days})}</dd></div><div><dt>${T("vip.range")}</dt><dd>${rng(p)}</dd></div><div><dt>${esc(p.feeLabel && p.feeLabel !== "Profit share" ? p.feeLabel : T("vip.share"))}</dt><dd>${pc(p.fee)}</dd></div></dl>
     <button class="btn btn-out btn-sm vp-b" type="button" data-vp="${i}">${T("vip.details")}</button></article>`).join("");
 }
-function calc(){
+/* the amount is always inside the plan's range: typing is calculated with the clamped value, blur / change / Enter puts the clamped value back */
+const clampAmt = (p, v) => { v = +v; return !isFinite(v) || v <= 0 ? p.min : Math.min(p.max, Math.max(p.min, v)); };
+function calc(fix){
   const p = cur, inp = $("#vAmt"); if (!p || !inp) return;
-  const a = Math.min(p.max, Math.max(p.min, +inp.value || p.min)), g = a * p.rate / 100, s = g * p.fee / 100, n = g - s, tot = n * p.days;
+  const raw = +inp.value, a = clampAmt(p, raw);
+  if (fix) inp.value = String(+a.toFixed(2));
+  inp.classList.toggle("bad", inp.value !== "" && (raw < p.min || raw > p.max));
+  const g = a * p.rate / 100, s = g * p.fee / 100, n = g - s, tot = n * p.days;
   $("#vOut").innerHTML = `<div><span>${T("vip.o.day")}</span><b>${usd(n, 4)}</b></div><div><span>${T("vip.o.share", {p: pc(p.fee)})}</span><b>-${usd(s * p.days)}</b></div><div><span>${T("vip.o.profit", {n: p.days})}</span><b>${usd(tot)}</b></div><div class="hl"><span>${T("vip.o.end")}</span><b>${usd(a + tot)}</b></div>`;
 }
 function fill(){
@@ -47,9 +52,9 @@ function fill(){
     ${L(p, "bio") ? `<p class="vm-bio">${esc(L(p, "bio"))}</p>` : ""}
     <div class="vm-grid"><div><span>${T("vip.range")}</span><b>${rng(p)}</b></div><div><span>${T("vip.dur")}</span><b>${T("vip.days", {n: p.days})}</b></div><div><span>${T("vip.daily")}</span><b>${pc(p.rate)}</b></div><div><span>${T("vip.total")}</span><b>${pc(p.rate * p.days)}</b></div><div><span>${esc(p.feeLabel && p.feeLabel !== "Profit share" ? p.feeLabel : T("vip.share"))}</span><b>${pc(p.fee)}</b></div><div><span>${T("vip.net")}</span><b>${pc(p.rate * p.days * (1 - p.fee / 100))}</b></div></div>
     ${perks.length ? `<ul class="vm-perks">${perks.map(x => `<li>${ck}<span>${esc(x)}</span></li>`).join("")}</ul>` : ""}
-    <label class="vm-lbl" for="vAmt">${T("vip.try")}</label><input id="vAmt" type="number" inputmode="decimal" min="${p.min}" max="${p.max}" step="1" value="${p.min}"><div class="vm-out" id="vOut"></div>
+    <label class="vm-lbl" for="vAmt">${T("vip.try")}</label><input id="vAmt" type="number" inputmode="decimal" min="${p.min}" max="${p.max}" step="any" value="${p.min}"><small class="vm-lim">${T("vip.limit", {r: rng(p)})}</small><div class="vm-out" id="vOut"></div>
     <p class="vm-note">${T("vip.note")}</p>`;
-  calc(); $("#vAmt").addEventListener("input", calc); $("#vX").addEventListener("click", close);
+  calc(); const ai = $("#vAmt"); ai.addEventListener("input", () => calc()); ai.addEventListener("change", () => calc(true)); ai.addEventListener("blur", () => calc(true)); ai.addEventListener("keydown", e => { if (e.key === "Enter") calc(true); }); $("#vX").addEventListener("click", close);
 }
 function open(i, from){
   if (!plans[i]) return; cur = plans[i]; back = from || document.activeElement; fill();
@@ -65,7 +70,7 @@ addEventListener("keydown", e => { if (md.hidden) return;
   if (e.key === "Escape"){ e.preventDefault(); close(); }
   else if (e.key === "Tab"){ const f = $$("button,input,a[href]", box); if (!f.length) return; const i = f.indexOf(document.activeElement), l = f.length - 1;
     if (e.shiftKey && i <= 0){ e.preventDefault(); f[l].focus(); } else if (!e.shiftKey && (i === l || i < 0)){ e.preventDefault(); f[0].focus(); } } });
-document.addEventListener("nt-lang", () => { draw(); if (cur && !md.hidden){ const v = $("#vAmt") && $("#vAmt").value, y = box.scrollTop; fill(); if (v) { $("#vAmt").value = v; calc(); } box.scrollTop = y; } });
+document.addEventListener("nt-lang", () => { draw(); if (cur && !md.hidden){ const v = $("#vAmt") && $("#vAmt").value, y = box.scrollTop; fill(); if (v) { $("#vAmt").value = v; calc(true); } box.scrollTop = y; } });
 
 /* plans from the API (first 4 visible plans by order); any problem = the defaults stay */
 const clean = j => {

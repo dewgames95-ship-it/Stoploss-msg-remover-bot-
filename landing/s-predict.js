@@ -99,7 +99,7 @@ ${nav("")}
     // ---- confirm ----
     await S.tap(sh.querySelector("[data-ok]"));
     S.closeSheet();
-    S.toast(NTT.h("pd.bought", {n: "80.64"}));
+    S.sfx("open"); S.toast(NTT.h("pd.bought", {n: "80.64"}));
     S.q("[data-pos]").innerHTML = `<h4>${NTT.h("pd.pos")}</h4><div class="pr-prow nt-in"><div class="l"><b>${NTT.h("pd.posl", {n: "80.64"})}</b>${NTT.h("pd.posr", {p: 62, c: "50.00"})}</div><div class="r">${NTT.h("pd.value")}<b data-val>50.00</b><i class="up" data-pnl>+0.00</i></div></div>`;
     const val = S.q("[data-val]"), pnl = S.q("[data-pnl]");
     const setVal = x => { val.textContent = fmt(x); pnl.textContent = sgn(x - 50); pnl.className = x >= 50 ? "up" : "dn"; };
@@ -123,7 +123,7 @@ ${nav("")}
     const ban = document.createElement("div"); ban.className = "pr-res nt-pop"; ban.innerHTML = `${ic("check", 26, 3)}<div>${NTT.h("pd.res")}<small>${NTT.h("pd.res2")}</small></div>`;
     S.q(".pr-det").appendChild(ban);
     S.count(val, 74 * .8064, 80.64, 600); S.at(620, () => setVal(80.64));
-    S.toast(NTT.h("ud.won", {a: "30.64"}), "ok", 2400);
+    S.sfx("win"); S.toast(NTT.h("ud.won", {a: "30.64"}), "ok", 2400);
     await S.wait(2800);
   }
 });

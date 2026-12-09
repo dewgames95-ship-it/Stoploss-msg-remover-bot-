@@ -179,6 +179,8 @@ class Scene {
   /* finger drag from an element by dx/dy stage px */
   async swipe(el, dx, dy, ms = 600){ const p = this.pos(el); const d = document.createElement("i"); d.className = "nt-tap dn"; this.stage.appendChild(d);
     await this.tween(ms, t => { d.style.left = p.x + dx * t + "px"; d.style.top = p.y + dy * t + "px"; }, "inOut"); d.classList.add("up"); this.at(500, () => d.remove()); }
+  /* short beep for a trade event ("open" | "close" | "win" | "lose"): only in real time (not while a language change fast-forwards the scene), only after the visitor's first touch */
+  sfx(k){ if (this.alive && this.mode === "real" && window.NTS) window.NTS.play(k); }
   /* app style toast at the top of the phone */
   toast(html, kind = "ok", ms = 1800){ const t = document.createElement("div"); t.className = "nt-toast " + kind; t.innerHTML = (kind === "ok" ? ic("check", 16, 2.6) : kind === "bad" ? ic("close", 16, 2.6) : ic("info", 16, 2.2)) + `<span>${html}</span>`; this.stage.appendChild(t);
     requestAnimationFrame(() => t.classList.add("on")); this.at(ms, () => { t.classList.remove("on"); this.at(400, () => t.remove()); }); return t; }

@@ -1,36 +1,25 @@
 /* Money Game: the owner's real screen recording of a full race (countdown -> race -> finish -> YOU WON), 15 s, played as is.
-   Shown whole (its own app strip and bottom bar included) inside the phone frame; the phone stays dark in both themes like the recording.
-   Browsers only autoplay muted video, so a "Tap for sound" button turns the sound on at 50 % volume. */
+   The phone frame is cut to the video's own shape (540 x 1172), so the video fills the whole screen with a rounded border around it.
+   Sound: plays with sound at 70 % volume (NTS.vol). Browsers only autoplay muted video, so it starts muted when it must and is
+   un-muted automatically on the visitor's first touch / key / scroll anywhere on the page (see sfx.js). No button, no icon. */
 {
-let soundOn = false;
-const SPK = on => `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H2v6h4l5 4z"/>${on ? '<path d="M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/>' : '<path d="m22 9-6 6M16 9l6 6"/>'}</svg>`;
-function soundBtn(v){
-  const ph = v.closest(".nt-phone"); if (!ph) return;
-  let b = ph.querySelector(".rc-snd");
-  if (!b){
-    b = document.createElement("button"); b.type = "button"; b.className = "rc-snd";
-    b.addEventListener("click", e => {
-      e.stopPropagation(); soundOn = !soundOn;
-      const vid = ph.querySelector(".rc-vid"); if (vid){ vid.muted = !soundOn; vid.volume = .5; if (soundOn && vid.paused){ const p = vid.play(); p && p.catch && p.catch(() => {}); } }
-      paint();
-    });
-    ph.appendChild(b);
-  }
-  const paint = () => { b.innerHTML = SPK(soundOn) + `<span>${NTT.h(soundOn ? "rc.on" : "rc.tap")}</span>`; b.setAttribute("aria-pressed", String(soundOn)); b.setAttribute("aria-label", NTT(soundOn ? "rc.off.aria" : "rc.on.aria")); };
-  b.__paint = paint;
-  paint();
+const vol = () => (window.NTS ? window.NTS.vol : .7);
+function loud(v){
+  if (!v || !window.NTS || !window.NTS.on) return;
+  v.volume = vol(); v.muted = false;
+  if (v.paused){ const p = v.play(); p && p.catch && p.catch(() => { v.muted = true; const q = v.play(); q && q.catch && q.catch(() => {}); }); }
 }
-document.addEventListener("nt-lang", () => document.querySelectorAll(".rc-snd").forEach(b => b.__paint && b.__paint()));
+/* the moment sound is allowed: un-mute the video that is playing now (later loops start loud by themselves) */
+if (window.NTS) window.NTS.onUnlock(() => document.querySelectorAll(".rc-vid").forEach(loud));
 NT.def("racer", {
   title: "Money Game", keep: true,
   dur: 15100,
   html: () => `<div class="rc-box"><video class="rc-vid" poster="racer-poster.jpg" muted playsinline preload="auto"><source src="racer.webm" type="video/webm"><source src="racer.mp4" type="video/mp4"></video></div>`,
   async run(S){
     const v = S.q(".rc-vid"); if (!v) return;
-    v.volume = .5; v.muted = !soundOn;
-    soundBtn(v);
+    v.volume = vol(); v.muted = !(window.NTS && window.NTS.on);
     try { v.currentTime = 0; } catch {}
-    const p = v.play(); if (p && p.catch) p.catch(() => { v.muted = true; soundOn = false; const q = v.play(); q && q.catch && q.catch(() => {}); });
+    const p = v.play(); if (p && p.catch) p.catch(() => { v.muted = true; const q = v.play(); q && q.catch && q.catch(() => {}); });
   }
 });
 }

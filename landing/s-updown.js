@@ -78,14 +78,14 @@ NT.def("updown", {
     await S.tap(S.q("#udup"));
     ord0 = {px: P}; tgt = () => ord0.px + ord0.px * .0007 * Math.min(1, (S.now() - ord0.t) / 3800); ord0.t = S.now();
     ch.set({entry: {px: P, up: true, label: NTT("ud.dir", {n: 10})}});
-    S.toast(NTT.h("ud.placed", {n: 10}), "info", 2000);
+    S.sfx("open"); S.toast(NTT.h("ud.placed", {n: 10}), "info", 2000);
     ord.classList.add("open");
     S.q("#udcd span").textContent = "00:15";
     await S.tween(4000, p => { S.q("#udcd span").textContent = "00:" + pad(Math.ceil(15 * (1 - p))); }, "lin");
     S.q("#udcd span").textContent = "00:00";
     /* win */
     ord.classList.remove("open"); ord.classList.add("done"); tgt = null; ord0 = null;
-    S.toast(NTT.h("ud.won", {a: "9.20"}), "ok", 2200);
+    S.sfx("win"); S.toast(NTT.h("ud.won", {a: "9.20"}), "ok", 2200);
     await S.wait(300);
     ch.set({entry: null});
   }

@@ -66,7 +66,7 @@ NT.def("copy", {
     await till(2200); await S.tap(q("#shI")); q("#shI").classList.add("f");
     const v = q("#shV"); v.textContent = ""; await S.type(v, "500", 9); q("#ch5").classList.add("on");
     await till(3750); await S.tap(q("#shGo")); S.closeSheet();
-    S.toast(NTT.h("cp.started"), "ok", 1700);
+    S.sfx("open"); S.toast(NTT.h("cp.started"), "ok", 1700);
     const cb = q('[data-k="0"] .cp-cb'); cb.textContent = NTT("cp.copying"); cb.classList.add("on");
     q("#sInv").textContent = "500.00";
     /* My copying */
@@ -79,7 +79,7 @@ NT.def("copy", {
     q("#pE").classList.remove("hid"); q("#pE").classList.add("nt-in"); set(q("#lpH"), NTT("cp.live", {n: 2}));
     S.tween(2000, p => { st.b = 27.3 - 3.7 * p; st.e = 3.73 * p; render(); }, "inOut");
     await till(10000); await S.tap(q("#stopB"));
-    S.toast(`<span style="display:block;width:252px;white-space:normal;line-height:1.3">${NTT.h("cp.closed1")}<br>${NTT.h("cp.closed2")}</span>`, "ok", 2300);
+    S.sfx("win"); S.toast(`<span style="display:block;width:252px;white-space:normal;line-height:1.3">${NTT.h("cp.closed1")}<br>${NTT.h("cp.closed2")}</span>`, "ok", 2300);
     q("#myc").classList.add("out"); await S.wait(420);
     q("#myc").style.display = "none"; set(q("#aH"), NTT("cp.active", {n: 0})); q("#cpE").classList.add("on", "nt-in");
     ["#sInv", "#sVal"].forEach(s => q(s).textContent = "0.00"); set(q("#sPl"), "+0.00", 0);

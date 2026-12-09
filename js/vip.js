@@ -115,7 +115,7 @@ function openInvest(pid, st){
       <div><span>Est. total</span><b>${pc(gross(p))}</b></div><div><span>${esc(lab(p))}</span><b>${pc(p.fee)}</b></div><div><span>Est. net</span><b>${pc(netPct(p))}</b></div></div>
     <span class="pm-lbl">Pay from</span>
     <div class="pm-seg w" id="vpFrom"><button type="button" data-f="spot" class="${st.from === "spot" ? "on" : ""}">Spot</button><button type="button" data-f="funding" class="${st.from === "funding" ? "on" : ""}">Funding</button></div>
-    <div class="vp-av"><span>Available</span><b class="num" id="vpAv"></b></div>
+    <div class="vp-av"><span>Available</span><span class="vp-avr"><b class="num" id="vpAv"></b><button type="button" class="vp-plus" data-xf aria-label="Transfer funds" title="Transfer funds">${ic("plus", 14, 2.4)}</button></span></div>
     <span class="pm-lbl">Amount</span><div class="pm-fld" id="vpFld"><input id="vpAmt" type="text" inputmode="decimal" autocomplete="off" placeholder="${p.min} - ${p.max}" aria-label="Amount in USDT" value="${esc(st.amt)}"><span class="u">USDT</span><button type="button" class="mx" id="vpMax">Max</button></div>
     <div class="vp-au in"><div><b>Auto-reinvest daily profit</b><span>Each day's profit is added to your plan instead of paid out, so it earns more.</span></div><button type="button" class="switch${st.auto ? " on" : ""}" id="vpAuto" role="switch" aria-checked="${!!st.auto}" aria-label="Auto-reinvest daily profit"></button></div>
     <div class="vp-calc" id="vpCalc"></div>
@@ -146,6 +146,7 @@ function openInvest(pid, st){
       if (!ok) return openInvest(pid, Object.assign({}, st, {sync: false}));
       activate(p, a, st);
     };
+    const xfb = el.querySelector("[data-xf]"); if (xfb) xfb.onclick = () => { try { UI.transferSheet({to: st.from, done: () => { try { calc(); } catch {} } }); } catch {} };
     calc();
   });
 }
@@ -229,7 +230,7 @@ function openMine(){
   mineOpen = true;
   U.sheet("My Investment", `<div class="vp-body" id="vMineS">${mineH()}</div>`, null, () => { mineOpen = false; });
 }
-const payFrom = (st, avail) => `<span class="pm-lbl">Pay from</span><div class="pm-seg w" id="vpFrom"><button type="button" data-f="spot" class="${st.from === "spot" ? "on" : ""}">Spot</button><button type="button" data-f="funding" class="${st.from === "funding" ? "on" : ""}">Funding</button></div><div class="vp-av"><span>Available</span><b class="num" id="vpAv">${f2(avail)} USDT</b></div>`;
+const payFrom = (st, avail) => `<span class="pm-lbl">Pay from</span><div class="pm-seg w" id="vpFrom"><button type="button" data-f="spot" class="${st.from === "spot" ? "on" : ""}">Spot</button><button type="button" data-f="funding" class="${st.from === "funding" ? "on" : ""}">Funding</button></div><div class="vp-av"><span>Available</span><span class="vp-avr"><b class="num" id="vpAv">${f2(avail)} USDT</b><button type="button" class="vp-plus" data-xf aria-label="Transfer funds" title="Transfer funds">${ic("plus", 14, 2.4)}</button></span></div>`;
 const availOf = w => Math.floor((+store.wb(w) || 0) * 100 + 1e-7) / 100;
 const rc2 = v => Math.ceil(v * 100 - 1e-7) / 100;
 const call2 = async (name, a) => { if (real()){ const r = await Cloud.call(name, a); try { await VIP_SRV.sync(); } catch {} return r; } const f = name === "vip/topup" ? E.vip.topup(a.id, a.amount, a.from) : E.vip.upgrade(a.id, a.pid, a.amount, a.from); if (f && f.err) throw new Error(f.err); return f; };
@@ -262,6 +263,7 @@ function openMore(id, st){
       try { await call2("vip/topup", {id, amount: a, from: st.from}); toast(`${f2(a)} USDT added to ${lk.name}`, "ok"); try { U.fx("claim"); } catch {} openMine(); if (cur0()) cur0().draw(); }
       catch (er) { busy = false; if (er && er.cancel){ $("#vpGo").disabled = false; return; } openMore(id, Object.assign({}, st, {err: (er && er.message) || "Could not invest"})); }
     };
+    const xfb = el.querySelector("[data-xf]"); if (xfb) xfb.onclick = () => { try { UI.transferSheet({to: st.from, done: () => { try { calc(); } catch {} } }); } catch {} };
     calc();
   });
 }
@@ -305,6 +307,7 @@ function openUpg(id, st){
       try { await call2("vip/upgrade", {id, pid: q.id, amount: a, from: st.from}); toast(`Upgraded to ${q.name}`, "ok"); try { U.fx("claim"); } catch {} openMine(); if (cur0()) cur0().draw(); }
       catch (er) { busy = false; if (er && er.cancel) return openUpg(id, st); openUpg(id, Object.assign({}, st, {err: (er && er.message) || "Could not upgrade"})); }
     };
+    const xfb = el.querySelector("[data-xf]"); if (xfb) xfb.onclick = () => { try { UI.transferSheet({to: st.from, done: () => { try { calc(); } catch {} } }); } catch {} };
     calc();
   });
 }
@@ -320,7 +323,12 @@ function confirmUpg(lk, q, x, a, t){
   });
 }
 
-window.VIP_UI = {look: posLook};
+const asSlides = () => {
+  const L = (src().plans || []).filter(p => p.banner);
+  if (!L.length) return `<div class="vp-sl vp-asl"><a class="vp-sl-i vp-sl-d" href="#/earn"><span class="vp-sl-t"><b>VIP Investment Plans</b><small>Daily profit paid to your Funding wallet</small><em>Learn more</em></span></a></div>`;
+  return `<div class="vp-sl vp-asl">${L.map(p => `<a class="vp-sl-i" href="#/earn" style="--c:${colOf(p)}"><img src="${esc(p.banner)}" alt="" loading="lazy" decoding="async" data-oe="rm"><span class="vp-sl-t"><b>${esc(p.name)}</b><small>${pc(p.rate)} daily &middot; ${p.days} days</small><em>Learn more</em></span></a>`).join("")}</div>`;
+};
+window.VIP_UI = {look: posLook, mine: openMine, running: () => runPos().length, slides: asSlides};
 
 /* ---------- page ---------- */
 Pages.earn = Pages.vip = () => {

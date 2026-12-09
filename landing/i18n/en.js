@@ -387,5 +387,13 @@ window.NTL=window.NTL||{};NTL["en"]={
 "vip.o.share": "Profit share ({p})",
 "vip.o.profit": "Profit in {n} days",
 "vip.o.end": "You get at the end",
-"vip.note": "Sample values. Rates are estimates and can change."
+"vip.note": "Sample values. Rates are estimates and can change.",
+"vip.limit": "Allowed amount: {r}",
+"rc.note": "Invest a small amount and watch the race. Short rounds, simple rules. A winning car pays 1.9x your bet, so a little can grow fast. Only play with what you can afford to lose.",
+"aria.hl": "Why traders choose us",
+"hl.1": "Connect your wallet",
+"hl.2": "Trade anonymously",
+"hl.3": "No taxes",
+"hl.4": "Simple email and password signup. No extra details asked",
+"hl.5": "Your funds are always in your control"
 };

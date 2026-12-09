@@ -458,3 +458,14 @@ html.lg-open{overflow:hidden}
   .rev{container-type:inline-size}
   .ind-wrap{max-width:none}
 }
+
+/* highlight strip (after the stats) */
+.pks{padding:8px 0 clamp(28px,5vw,48px)}
+.pk-list{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px}
+.pk{display:flex;flex-direction:column;align-items:flex-start;gap:10px;padding:16px;border-radius:18px;background:var(--p-card);border:1px solid var(--p-line);font-weight:700;font-size:14.5px;line-height:1.35;color:var(--p-text)}
+.pk-ic{display:grid;place-items:center;width:40px;height:40px;border-radius:12px;background:color-mix(in srgb,var(--p-brand) 12%,transparent);color:var(--p-brand-t)}
+@media (max-width:900px){.pk-list{grid-template-columns:repeat(2,minmax(0,1fr))}.pk:last-child{grid-column:1/-1}}
+@media (max-width:420px){.pk{flex-direction:row;align-items:center;padding:12px 14px}.pk-list{grid-template-columns:minmax(0,1fr);gap:8px}.pk:last-child{grid-column:auto}}
+/* Money Game note under its phone */
+.hw-note{margin:14px auto 0;max-width:248px;text-align:center;font-size:13px;line-height:1.5;color:var(--p-text2)}
+.hw-stage{align-items:start}

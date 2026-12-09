@@ -1,7 +1,11 @@
-/* the owner's recording (540 x 1172) is shown whole: object-fit cover inside the screen, phone kept dark in both themes */
+/* The owner's recording (540 x 1172) fills the whole screen: the phone is cut to the video's shape (screen width 93.2 % of the phone,
+   so phone height = 0.932 / (540/1172) + 0.068 = 2.0905 x width), no status bar and no bottom strip, rounded screen corners, dark in both themes. */
+.nt-phone[data-screen="racer"]{aspect-ratio:1/2.0905;border-radius:13.5% / 6.5%;--bg:#0E1320;--text:#F2F4F7;--sbtext:#F2F4F7;--bezel:#2A2F3A}
+.nt-phone[data-screen="racer"] .nt-scr{border-radius:11% / 5.1%;background:#0E1320}
+.nt-phone[data-screen="racer"] .nt-scr::after{display:none}
+.nt-phone[data-screen="racer"] .nt-stage{height:781px !important;background:#0E1320}
+.nt-phone[data-screen="racer"] .nt-sb{display:none}
+.nt-phone[data-screen="racer"] .nt-app{top:0}
 .nt-s-racer{background:#0E1320}
 .nt-s-racer .rc-box{position:absolute;inset:0;overflow:hidden;background:#0E1320}
 .nt-s-racer .rc-vid{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 0}
-.nt-phone[data-screen="racer"]{--bg:#0E1320;--text:#F2F4F7;--sbtext:#F2F4F7;--bezel:#2A2F3A}
-.nt-phone .rc-snd{position:absolute;right:8%;top:27%;z-index:40;display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 12px;border:0;border-radius:99px;background:rgba(14,19,32,.78);color:#fff;font:600 12px/1 inherit;font-family:inherit;cursor:pointer;backdrop-filter:blur(6px);box-shadow:0 4px 14px rgba(0,0,0,.25)}
-.nt-phone .rc-snd:focus-visible{outline:2px solid #3b82f6;outline-offset:2px}
