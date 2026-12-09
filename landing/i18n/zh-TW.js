@@ -370,5 +370,22 @@ window.NTL=window.NTL||{};NTL["zh-TW"]={
 "faq.q1": "註冊免費嗎？",
 "faq.a1": "是的。註冊免費，無需信用卡。向應用程式中您專屬的地址入金 USDT，即可用一個帳戶交易所有產品。",
 "meta.desc": "在一個應用程式中交易漲 / 跌、現貨與永續合約、預測、AI 跟單交易和 Money Game。免費註冊，無需信用卡。",
-"mode.real": "真實"
+"mode.real": "真實",
+"vip.t1": "VIP",
+"vip.t2": "投資方案",
+"vip.sub": "讓你的 USDT 為你賺取收益。收益每日發放,本金到期返還。",
+"vip.daily": "每日",
+"vip.dur": "期限",
+"vip.days": "{n} 天",
+"vip.range": "金額",
+"vip.share": "收益分成",
+"vip.details": "查看詳情",
+"vip.total": "預估總額",
+"vip.net": "分成後預估淨收益",
+"vip.try": "試算金額 (USDT)",
+"vip.o.day": "每日收益(分成後)",
+"vip.o.share": "收益分成 ({p})",
+"vip.o.profit": "{n} 天收益",
+"vip.o.end": "到期可得",
+"vip.note": "範例數值。收益率為預估,可能會有變動。"
 };

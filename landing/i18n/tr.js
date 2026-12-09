@@ -370,5 +370,22 @@ window.NTL=window.NTL||{};NTL["tr"]={
 "faq.q1": "Kayıt ücretsiz mi?",
 "faq.a1": "Evet. Kayıt ücretsizdir ve kart gerekmez. Uygulamadaki kendi adresine USDT yatır ve tüm ürünlerde tek hesaptan işlem yap.",
 "meta.desc": "Yukarı / Aşağı, Spot ve Perp, Tahmin, AI Copy Trading ve Money Game işlemlerini tek uygulamada yap. Ücretsiz kayıt, kart gerekmez.",
-"mode.real": "Gerçek"
+"mode.real": "Gerçek",
+"vip.t1": "VIP",
+"vip.t2": "Yatırım Planları",
+"vip.sub": "USDT'lerini çalıştır. Kâr her gün ödenir ve anaparan sonunda iade edilir.",
+"vip.daily": "Günlük",
+"vip.dur": "Süre",
+"vip.days": "{n} gün",
+"vip.range": "Tutar",
+"vip.share": "Kâr payı",
+"vip.details": "Ayrıntıları gör",
+"vip.total": "Tahmini toplam",
+"vip.net": "Paydan sonra tahmini net",
+"vip.try": "Bir tutar dene (USDT)",
+"vip.o.day": "Günlük kâr (paydan sonra)",
+"vip.o.share": "Kâr payı ({p})",
+"vip.o.profit": "{n} günde kâr",
+"vip.o.end": "Sonunda alacağın tutar",
+"vip.note": "Örnek değerlerdir. Oranlar tahminidir ve değişebilir."
 };

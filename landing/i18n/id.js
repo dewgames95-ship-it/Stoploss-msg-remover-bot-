@@ -370,5 +370,22 @@ window.NTL=window.NTL||{};NTL["id"]={
 "faq.q1": "Apakah daftar gratis?",
 "faq.a1": "Ya. Daftar gratis dan tanpa kartu. Deposit USDT ke alamat Anda sendiri di aplikasi dan trading semua produk dari satu akun.",
 "meta.desc": "Trading Naik / Turun, Spot dan Perp, Prediksi, AI Copy Trading, dan Money Game dalam satu aplikasi. Daftar gratis, tanpa kartu.",
-"mode.real": "Real"
+"mode.real": "Real",
+"vip.t1": "VIP",
+"vip.t2": "Paket Investasi",
+"vip.sub": "Buat USDT-mu bekerja. Profit dibayar setiap hari dan modalmu kembali di akhir.",
+"vip.daily": "Harian",
+"vip.dur": "Durasi",
+"vip.days": "{n} hari",
+"vip.range": "Jumlah",
+"vip.share": "Bagi hasil",
+"vip.details": "Lihat detail",
+"vip.total": "Total est.",
+"vip.net": "Est. bersih setelah bagi hasil",
+"vip.try": "Coba jumlah (USDT)",
+"vip.o.day": "Profit harian (setelah bagi hasil)",
+"vip.o.share": "Bagi hasil ({p})",
+"vip.o.profit": "Profit dalam {n} hari",
+"vip.o.end": "Kamu terima di akhir",
+"vip.note": "Nilai contoh. Tingkat adalah perkiraan dan dapat berubah."
 };

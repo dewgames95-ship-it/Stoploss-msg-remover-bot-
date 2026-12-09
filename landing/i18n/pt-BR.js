@@ -370,5 +370,22 @@ window.NTL=window.NTL||{};NTL["pt-BR"]={
 "faq.q1": "O cadastro é grátis?",
 "faq.a1": "Sim. O cadastro é grátis e não precisa de cartão. Deposite USDT no seu endereço no app e opere todos os produtos com uma única conta.",
 "meta.desc": "Opere Sobe / Desce, Spot e Perp, Previsão, AI Copy Trading e Money Game em um só app. Cadastro grátis, sem cartão.",
-"mode.real": "Real"
+"mode.real": "Real",
+"vip.t1": "VIP",
+"vip.t2": "Planos de investimento",
+"vip.sub": "Faça seus USDT trabalharem. O lucro é pago todos os dias e seu capital volta no final.",
+"vip.daily": "Diário",
+"vip.dur": "Duração",
+"vip.days": "{n} dias",
+"vip.range": "Valor",
+"vip.share": "Participação nos lucros",
+"vip.details": "Ver detalhes",
+"vip.total": "Total est.",
+"vip.net": "Líquido est. após a participação",
+"vip.try": "Teste um valor (USDT)",
+"vip.o.day": "Lucro diário (após a participação)",
+"vip.o.share": "Participação ({p})",
+"vip.o.profit": "Lucro em {n} dias",
+"vip.o.end": "Você recebe no final",
+"vip.note": "Valores de exemplo. As taxas são estimativas e podem mudar."
 };

@@ -370,5 +370,22 @@ window.NTL=window.NTL||{};NTL["fr"]={
 "faq.q1": "L’inscription est-elle gratuite ?",
 "faq.a1": "Oui. L’inscription est gratuite et sans carte. Déposez des USDT sur votre propre adresse dans l’appli et tradez tous les produits depuis un seul compte.",
 "meta.desc": "Tradez Hausse / Baisse, Spot et Perp, Prédiction, AI Copy Trading et Money Game dans une seule appli. Inscription gratuite, sans carte.",
-"mode.real": "Réel"
+"mode.real": "Réel",
+"vip.t1": "VIP",
+"vip.t2": "Plans d'investissement",
+"vip.sub": "Faites travailler vos USDT. Le profit est versé chaque jour et votre capital vous revient à la fin.",
+"vip.daily": "Quotidien",
+"vip.dur": "Durée",
+"vip.days": "{n} jours",
+"vip.range": "Montant",
+"vip.share": "Part des profits",
+"vip.details": "Voir les détails",
+"vip.total": "Total est.",
+"vip.net": "Net est. après part",
+"vip.try": "Essayez un montant (USDT)",
+"vip.o.day": "Profit quotidien (après part)",
+"vip.o.share": "Part des profits ({p})",
+"vip.o.profit": "Profit sur {n} jours",
+"vip.o.end": "Vous recevez à la fin",
+"vip.note": "Valeurs d'exemple. Les taux sont des estimations et peuvent changer."
 };

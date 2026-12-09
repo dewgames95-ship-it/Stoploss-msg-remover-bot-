@@ -370,5 +370,22 @@ window.NTL=window.NTL||{};NTL["hi-en"]={
 "faq.q1": "Kya sign up free hai?",
 "faq.a1": "Haan. Sign up free hai aur card ki zaroorat nahi. App mein apne address par USDT deposit karo aur ek account se har product trade karo.",
 "meta.desc": "Up / Down, Spot aur Perp, Prediction, AI Copy Trading aur Money Game ek hi app mein trade karo. Sign up free, card nahi chahiye.",
-"mode.real": "Real"
+"mode.real": "Real",
+"vip.t1": "VIP",
+"vip.t2": "Investment Plans",
+"vip.sub": "Apne USDT ko kaam par lagao. Profit roz milta hai aur aapka principal end mein wapas aa jata hai.",
+"vip.daily": "Roz",
+"vip.dur": "Duration",
+"vip.days": "{n} din",
+"vip.range": "Amount",
+"vip.share": "Profit share",
+"vip.details": "Details dekhein",
+"vip.total": "Total est.",
+"vip.net": "Share ke baad est. net",
+"vip.try": "Amount try karein (USDT)",
+"vip.o.day": "Daily profit (share ke baad)",
+"vip.o.share": "Profit share ({p})",
+"vip.o.profit": "{n} din mein profit",
+"vip.o.end": "End mein aapko milega",
+"vip.note": "Sample values. Rates estimate hain aur badal sakte hain."
 };

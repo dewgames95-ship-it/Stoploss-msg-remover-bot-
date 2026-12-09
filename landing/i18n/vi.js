@@ -370,5 +370,22 @@ window.NTL=window.NTL||{};NTL["vi"]={
 "faq.q1": "Đăng ký có miễn phí không?",
 "faq.a1": "Có. Đăng ký miễn phí và không cần thẻ. Nạp USDT vào địa chỉ riêng của bạn trong ứng dụng và giao dịch mọi sản phẩm từ một tài khoản.",
 "meta.desc": "Giao dịch Lên / Xuống, Spot và Perp, Dự đoán, AI Copy Trading và Money Game trong một ứng dụng. Đăng ký miễn phí, không cần thẻ.",
-"mode.real": "Thực"
+"mode.real": "Thực",
+"vip.t1": "VIP",
+"vip.t2": "Gói đầu tư",
+"vip.sub": "Cho USDT của bạn sinh lời. Lợi nhuận được trả mỗi ngày và vốn gốc được hoàn lại khi kết thúc.",
+"vip.daily": "Hằng ngày",
+"vip.dur": "Thời hạn",
+"vip.days": "{n} ngày",
+"vip.range": "Số tiền",
+"vip.share": "Chia sẻ lợi nhuận",
+"vip.details": "Xem chi tiết",
+"vip.total": "Tổng ước tính",
+"vip.net": "Ròng ước tính sau chia sẻ",
+"vip.try": "Thử một số tiền (USDT)",
+"vip.o.day": "Lợi nhuận mỗi ngày (sau chia sẻ)",
+"vip.o.share": "Chia sẻ lợi nhuận ({p})",
+"vip.o.profit": "Lợi nhuận trong {n} ngày",
+"vip.o.end": "Bạn nhận khi kết thúc",
+"vip.note": "Giá trị minh họa. Tỷ lệ chỉ là ước tính và có thể thay đổi."
 };

@@ -370,5 +370,22 @@ window.NTL=window.NTL||{};NTL["zh-CN"]={
 "faq.q1": "注册免费吗？",
 "faq.a1": "是的。注册免费，无需银行卡。向应用中您专属的地址充值 USDT，即可用一个账户交易全部产品。",
 "meta.desc": "在一个应用中交易涨 / 跌、现货与永续合约、预测、AI 跟单交易和 Money Game。免费注册，无需银行卡。",
-"mode.real": "真实"
+"mode.real": "真实",
+"vip.t1": "VIP",
+"vip.t2": "投资计划",
+"vip.sub": "让你的 USDT 为你赚取收益。收益每日发放,本金到期返还。",
+"vip.daily": "每日",
+"vip.dur": "期限",
+"vip.days": "{n} 天",
+"vip.range": "金额",
+"vip.share": "收益分成",
+"vip.details": "查看详情",
+"vip.total": "预计总额",
+"vip.net": "分成后预计净收益",
+"vip.try": "试算金额 (USDT)",
+"vip.o.day": "每日收益(分成后)",
+"vip.o.share": "收益分成 ({p})",
+"vip.o.profit": "{n} 天收益",
+"vip.o.end": "到期可得",
+"vip.note": "示例数值。收益率为预估,可能会有变动。"
 };

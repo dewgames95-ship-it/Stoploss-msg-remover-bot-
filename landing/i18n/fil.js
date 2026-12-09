@@ -370,5 +370,22 @@ window.NTL=window.NTL||{};NTL["fil"]={
 "faq.q1": "Libre ba ang mag-sign up?",
 "faq.a1": "Oo. Libre ang pag-sign up at hindi kailangan ng card. Mag-deposit ng USDT sa sarili mong address sa app at i-trade ang lahat ng produkto mula sa isang account.",
 "meta.desc": "I-trade ang Up / Down, Spot at Perp, Prediction, AI Copy Trading at Money Game sa isang app. Libreng mag-sign up, walang card.",
-"mode.real": "Real"
+"mode.real": "Real",
+"vip.t1": "VIP",
+"vip.t2": "Mga Investment Plan",
+"vip.sub": "Pagtrabahuin ang iyong USDT. Araw-araw binabayaran ang kita at babalik sa iyo ang puhunan sa dulo.",
+"vip.daily": "Araw-araw",
+"vip.dur": "Tagal",
+"vip.days": "{n} araw",
+"vip.range": "Halaga",
+"vip.share": "Hati sa kita",
+"vip.details": "Tingnan ang detalye",
+"vip.total": "Tinatayang kabuuan",
+"vip.net": "Tinatayang net pagkatapos ng hati",
+"vip.try": "Subukan ang halaga (USDT)",
+"vip.o.day": "Kita kada araw (pagkatapos ng hati)",
+"vip.o.share": "Hati sa kita ({p})",
+"vip.o.profit": "Kita sa {n} araw",
+"vip.o.end": "Matatanggap mo sa dulo",
+"vip.note": "Mga halimbawang halaga. Ang mga rate ay tantiya lamang at maaaring magbago."
 };

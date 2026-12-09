@@ -370,5 +370,22 @@ window.NTL=window.NTL||{};NTL["ko"]={
 "faq.q1": "가입은 무료인가요?",
 "faq.a1": "네. 가입은 무료이며 카드가 필요 없습니다. 앱에서 나만의 주소로 USDT를 입금하면 하나의 계정으로 모든 상품을 거래할 수 있습니다.",
 "meta.desc": "상승 / 하락, 현물과 Perp, 예측, AI 카피 트레이딩, Money Game을 하나의 앱에서 거래하세요. 무료 가입, 카드 불필요.",
-"mode.real": "실전"
+"mode.real": "실전",
+"vip.t1": "VIP",
+"vip.t2": "투자 플랜",
+"vip.sub": "USDT를 굴려 보세요. 수익은 매일 지급되고 원금은 만기에 돌려드립니다.",
+"vip.daily": "일일",
+"vip.dur": "기간",
+"vip.days": "{n}일",
+"vip.range": "금액",
+"vip.share": "수익 분배",
+"vip.details": "상세 보기",
+"vip.total": "총 예상 금액",
+"vip.net": "분배 후 예상 순수익",
+"vip.try": "금액 입력해 보기 (USDT)",
+"vip.o.day": "일일 수익 (분배 후)",
+"vip.o.share": "수익 분배 ({p})",
+"vip.o.profit": "{n}일 수익",
+"vip.o.end": "만기 시 수령액",
+"vip.note": "예시 값입니다. 수익률은 예상치이며 변경될 수 있습니다."
 };

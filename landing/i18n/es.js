@@ -370,5 +370,22 @@ window.NTL=window.NTL||{};NTL["es"]={
 "faq.q1": "¿Es gratis registrarse?",
 "faq.a1": "Sí. Registrarse es gratis y no necesitas tarjeta. Deposita USDT en tu propia dirección en la app y podrás operar todos los productos desde una sola cuenta.",
 "meta.desc": "Opera Sube / Baja, Spot y Perp, Predicción, AI Copy Trading y Money Game en una sola app. Registro gratis, sin tarjeta.",
-"mode.real": "Real"
+"mode.real": "Real",
+"vip.t1": "VIP",
+"vip.t2": "Planes de inversión",
+"vip.sub": "Pon tus USDT a trabajar. La ganancia se paga cada día y tu capital vuelve al final.",
+"vip.daily": "Diario",
+"vip.dur": "Duración",
+"vip.days": "{n} días",
+"vip.range": "Monto",
+"vip.share": "Participación en ganancias",
+"vip.details": "Ver detalles",
+"vip.total": "Total est.",
+"vip.net": "Neto est. tras la participación",
+"vip.try": "Prueba un monto (USDT)",
+"vip.o.day": "Ganancia diaria (tras la participación)",
+"vip.o.share": "Participación ({p})",
+"vip.o.profit": "Ganancia en {n} días",
+"vip.o.end": "Recibes al final",
+"vip.note": "Valores de ejemplo. Las tasas son estimaciones y pueden cambiar."
 };

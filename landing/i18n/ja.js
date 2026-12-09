@@ -370,5 +370,22 @@ window.NTL=window.NTL||{};NTL["ja"]={
 "faq.q1": "登録は無料ですか？",
 "faq.a1": "はい。登録は無料で、カードは不要です。アプリ内のご自身のアドレスにUSDTを入金すれば、ひとつのアカウントですべてのプロダクトを取引できます。",
 "meta.desc": "アップ / ダウン、現物とPerp、予測、AIコピートレード、Money Gameをひとつのアプリで取引。登録無料、カード不要。",
-"mode.real": "リアル"
+"mode.real": "リアル",
+"vip.t1": "VIP",
+"vip.t2": "投資プラン",
+"vip.sub": "USDTを運用しましょう。利益は毎日支払われ、元本は満期時に戻ります。",
+"vip.daily": "日次",
+"vip.dur": "期間",
+"vip.days": "{n}日間",
+"vip.range": "金額",
+"vip.share": "利益シェア",
+"vip.details": "詳細を見る",
+"vip.total": "合計(目安)",
+"vip.net": "シェア後の純額(目安)",
+"vip.try": "金額を試す(USDT)",
+"vip.o.day": "日次利益(シェア後)",
+"vip.o.share": "利益シェア({p})",
+"vip.o.profit": "{n}日間の利益",
+"vip.o.end": "満期時に受け取る額",
+"vip.note": "サンプル値です。利率は目安であり、変更される場合があります。"
 };
