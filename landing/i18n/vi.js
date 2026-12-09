@@ -387,5 +387,13 @@ window.NTL=window.NTL||{};NTL["vi"]={
 "vip.o.share": "Chia sẻ lợi nhuận ({p})",
 "vip.o.profit": "Lợi nhuận trong {n} ngày",
 "vip.o.end": "Bạn nhận khi kết thúc",
-"vip.note": "Giá trị minh họa. Tỷ lệ chỉ là ước tính và có thể thay đổi."
+"vip.note": "Giá trị minh họa. Tỷ lệ chỉ là ước tính và có thể thay đổi.",
+"vip.limit": "Số tiền cho phép: {r}",
+"rc.note": "Đầu tư một khoản nhỏ và xem cuộc đua. Vòng ngắn, luật đơn giản. Xe thắng trả 1,9x tiền cược, nên một khoản nhỏ cũng có thể tăng nhanh. Chỉ chơi với số tiền bạn có thể chấp nhận mất.",
+"aria.hl": "Vì sao trader chọn chúng tôi",
+"hl.1": "Kết nối ví của bạn",
+"hl.2": "Giao dịch ẩn danh",
+"hl.3": "Không thuế",
+"hl.4": "Đăng ký đơn giản bằng email và mật khẩu. Không yêu cầu thêm thông tin",
+"hl.5": "Tiền của bạn luôn do bạn kiểm soát"
 };

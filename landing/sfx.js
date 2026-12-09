@@ -6,7 +6,7 @@
    - NTS.onUnlock(fn): run fn when sound becomes allowed (or right away if it already is). */
 (() => {
 const NTS = window.NTS = window.NTS || {};
-NTS.vol = .7; NTS.on = false;
+NTS.vol = .35; NTS.on = false;
 let ctx = null; const subs = [];
 const mk = () => { if (ctx) return ctx; try { const C = window.AudioContext || window.webkitAudioContext; if (C) ctx = new C(); } catch {} return ctx; };
 NTS.onUnlock = fn => { if (NTS.on) fn(); else subs.push(fn); };

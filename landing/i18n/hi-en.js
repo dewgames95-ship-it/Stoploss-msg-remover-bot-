@@ -387,5 +387,13 @@ window.NTL=window.NTL||{};NTL["hi-en"]={
 "vip.o.share": "Profit share ({p})",
 "vip.o.profit": "{n} din mein profit",
 "vip.o.end": "End mein aapko milega",
-"vip.note": "Sample values. Rates estimate hain aur badal sakte hain."
+"vip.note": "Sample values. Rates estimate hain aur badal sakte hain.",
+"vip.limit": "Allowed amount: {r}",
+"rc.note": "Chhoti si amount lagao aur race dekho. Short rounds, simple rules. Jeetne wali car aapki bet ka 1.9x deti hai, isliye thoda sa bhi jaldi badh sakta hai. Sirf wahi paisa lagao jo aap kho sakte ho.",
+"aria.hl": "Traders hume kyun chunte hain",
+"hl.1": "Apna wallet connect karein",
+"hl.2": "Anonymously trade karein",
+"hl.3": "Koi tax nahi",
+"hl.4": "Email aur password se simple signup. Koi extra details nahi poochhi jaati",
+"hl.5": "Aapke funds hamesha aapke control mein rehte hain"
 };

@@ -387,5 +387,13 @@ window.NTL=window.NTL||{};NTL["fil"]={
 "vip.o.share": "Hati sa kita ({p})",
 "vip.o.profit": "Kita sa {n} araw",
 "vip.o.end": "Matatanggap mo sa dulo",
-"vip.note": "Mga halimbawang halaga. Ang mga rate ay tantiya lamang at maaaring magbago."
+"vip.note": "Mga halimbawang halaga. Ang mga rate ay tantiya lamang at maaaring magbago.",
+"vip.limit": "Pinapayagang halaga: {r}",
+"rc.note": "Mag-invest ng maliit na halaga at panoorin ang karera. Maiikling round, simpleng patakaran. Ang nanalong sasakyan ay nagbabayad ng 1.9x ng taya mo, kaya mabilis lumago kahit maliit. Maglaro lang gamit ang pera na kaya mong mawala.",
+"aria.hl": "Bakit kami pinipili ng mga trader",
+"hl.1": "I-connect ang iyong wallet",
+"hl.2": "Mag-trade nang anonymous",
+"hl.3": "Walang buwis",
+"hl.4": "Simpleng pag-sign up gamit ang email at password. Walang dagdag na detalyeng hihingin",
+"hl.5": "Laging nasa kontrol mo ang iyong pondo"
 };

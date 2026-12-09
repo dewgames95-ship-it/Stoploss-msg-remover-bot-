@@ -387,5 +387,13 @@ window.NTL=window.NTL||{};NTL["id"]={
 "vip.o.share": "Bagi hasil ({p})",
 "vip.o.profit": "Profit dalam {n} hari",
 "vip.o.end": "Kamu terima di akhir",
-"vip.note": "Nilai contoh. Tingkat adalah perkiraan dan dapat berubah."
+"vip.note": "Nilai contoh. Tingkat adalah perkiraan dan dapat berubah.",
+"vip.limit": "Jumlah yang diizinkan: {r}",
+"rc.note": "Investasikan jumlah kecil dan tonton balapannya. Ronde singkat, aturan sederhana. Mobil pemenang membayar 1,9x taruhan Anda, jadi jumlah kecil bisa tumbuh cepat. Mainlah hanya dengan dana yang siap Anda relakan.",
+"aria.hl": "Mengapa trader memilih kami",
+"hl.1": "Hubungkan dompet Anda",
+"hl.2": "Trading secara anonim",
+"hl.3": "Tanpa pajak",
+"hl.4": "Daftar mudah dengan email dan kata sandi. Tanpa data tambahan",
+"hl.5": "Dana Anda selalu berada dalam kendali Anda"
 };

@@ -387,5 +387,13 @@ window.NTL=window.NTL||{};NTL["tr"]={
 "vip.o.share": "Kâr payı ({p})",
 "vip.o.profit": "{n} günde kâr",
 "vip.o.end": "Sonunda alacağın tutar",
-"vip.note": "Örnek değerlerdir. Oranlar tahminidir ve değişebilir."
+"vip.note": "Örnek değerlerdir. Oranlar tahminidir ve değişebilir.",
+"vip.limit": "İzin verilen tutar: {r}",
+"rc.note": "Küçük bir tutar yatırın ve yarışı izleyin. Kısa turlar, basit kurallar. Kazanan araba bahsinizin 1,9 katını öder, yani az bir tutar bile hızla büyüyebilir. Yalnızca kaybetmeyi göze alabileceğiniz tutarla oynayın.",
+"aria.hl": "Trader'lar neden bizi seçiyor",
+"hl.1": "Cüzdanınızı bağlayın",
+"hl.2": "Anonim işlem yapın",
+"hl.3": "Vergi yok",
+"hl.4": "E-posta ve şifreyle basit kayıt. Ek bilgi istenmez",
+"hl.5": "Fonlarınız her zaman sizin kontrolünüzde"
 };

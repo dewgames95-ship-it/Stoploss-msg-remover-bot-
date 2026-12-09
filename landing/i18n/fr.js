@@ -387,5 +387,13 @@ window.NTL=window.NTL||{};NTL["fr"]={
 "vip.o.share": "Part des profits ({p})",
 "vip.o.profit": "Profit sur {n} jours",
 "vip.o.end": "Vous recevez à la fin",
-"vip.note": "Valeurs d'exemple. Les taux sont des estimations et peuvent changer."
+"vip.note": "Valeurs d'exemple. Les taux sont des estimations et peuvent changer.",
+"vip.limit": "Montant autorisé : {r}",
+"rc.note": "Investissez un petit montant et suivez la course. Manches courtes, règles simples. Une voiture gagnante paie 1,9x votre mise, un peu peut donc grandir vite. Ne jouez qu'avec ce que vous pouvez vous permettre de perdre.",
+"aria.hl": "Pourquoi les traders nous choisissent",
+"hl.1": "Connectez votre wallet",
+"hl.2": "Tradez en toute anonymité",
+"hl.3": "Aucune taxe",
+"hl.4": "Inscription simple par e-mail et mot de passe. Aucune information supplémentaire demandée",
+"hl.5": "Vos fonds restent toujours sous votre contrôle"
 };

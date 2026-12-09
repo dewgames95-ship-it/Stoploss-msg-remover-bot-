@@ -387,5 +387,13 @@ window.NTL=window.NTL||{};NTL["de"]={
 "vip.o.share": "Gewinnbeteiligung ({p})",
 "vip.o.profit": "Gewinn in {n} Tagen",
 "vip.o.end": "Du erhältst am Ende",
-"vip.note": "Beispielwerte. Die Raten sind Schätzungen und können sich ändern."
+"vip.note": "Beispielwerte. Die Raten sind Schätzungen und können sich ändern.",
+"vip.limit": "Erlaubter Betrag: {r}",
+"rc.note": "Investiere einen kleinen Betrag und verfolge das Rennen. Kurze Runden, einfache Regeln. Ein gewinnendes Auto zahlt das 1,9-Fache deines Einsatzes, schon wenig kann schnell wachsen. Spiele nur mit Geld, dessen Verlust du dir leisten kannst.",
+"aria.hl": "Warum Trader sich für uns entscheiden",
+"hl.1": "Wallet verbinden",
+"hl.2": "Anonym handeln",
+"hl.3": "Keine Steuern",
+"hl.4": "Einfache Registrierung mit E-Mail und Passwort. Keine weiteren Angaben nötig",
+"hl.5": "Deine Gelder bleiben immer unter deiner Kontrolle"
 };
