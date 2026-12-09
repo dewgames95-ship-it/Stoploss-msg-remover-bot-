@@ -14,6 +14,7 @@
 <link rel="stylesheet" href="s-racer.css">
 <link rel="stylesheet" href="rtl.css">
 <link rel="stylesheet" href="s-app.css">
+<link rel="stylesheet" href="s-vip.css">
 
 <a class="skip" href="#main" data-t="skip">Skip to content</a>
 
@@ -152,6 +153,15 @@
   </div>
 </section>
 
+<!-- ============ VIP INVESTMENT PLANS ============ -->
+<section class="vip" id="vip">
+  <div class="wrap">
+    <h2 class="h2 rv"><span data-t="vip.t1">VIP</span> <span class="hl-w b" data-t="vip.t2">Investment Plans</span></h2>
+    <p class="sub rv" style="--d:.08s" data-t="vip.sub">Put USDT to work. Profit is paid every day and your principal comes back at the end.</p>
+    <div class="vp-grid" id="vipGrid"></div>
+  </div>
+</section>
+
 <!-- ============ SAFETY + TOOLS ============ -->
 <section class="safe" id="safety">
   <div class="wrap">
@@ -276,6 +286,11 @@
   </div>
 </div>
 
+<!-- VIP plan details open in this window (tap outside, X or Esc closes) -->
+<div class="vm" id="vipModal" hidden>
+  <div class="vm-box" id="vipBox" role="dialog" aria-modal="true" aria-labelledby="vipTitle"></div>
+</div>
+
 <script src="i18n/en.js"></script>
 <script src="t.js"></script>
 <script src="stage.js"></script>
@@ -285,5 +300,6 @@
 <script src="s-copy.js"></script>
 <script src="s-racer.js"></script>
 <script src="s-app.js"></script>
+<script src="s-vip.js"></script>
 <script src="legal-data.js"></script>
 <script src="site.js"></script>

@@ -20,13 +20,23 @@ const DEF = [
 
 const okUrl = u => { u = String(u || "").trim(); return /^https:\/\/[^\s"'<>]+$/i.test(u) || /^\/?(media|assets)\/[^\s"'<>]+$/.test(u) ? u.slice(0, 500) : ""; };
 const num = (v, d) => { v = +v; return isFinite(v) ? v : d; };
+const normTr = t => {
+  const o = {}; if (!t || typeof t !== "object") return o;
+  Object.keys(t).filter(k => /^[A-Za-z-]{2,6}$/.test(k) && k !== "en").slice(0, 20).forEach(k => {
+    const x = t[k]; if (!x || typeof x !== "object") return; const r = {};
+    [["tier", 16], ["name", 40], ["bio", 300], ["tag", 20]].forEach(([f, n]) => { const v = String(x[f] || "").trim().slice(0, n); if (v) r[f] = v; });
+    const pk = (Array.isArray(x.perks) ? x.perks : []).map(v => String(v).trim().slice(0, 60)).filter(Boolean).slice(0, 6); if (pk.length) r.perks = pk;
+    ["banner", "logo"].forEach(f => { const v = okUrl(x[f]); if (v) r[f] = v; });
+    if (Object.keys(r).length) o[k] = r; });
+  return o;
+};
 const norm = (p, i) => {
   p = p && typeof p === "object" ? p : {};
   const min = Math.max(0.01, num(p.min, 10));
   return {id: /^[a-z0-9_-]{1,24}$/.test(p.id) ? p.id : "p" + (i + 1), tier: String(p.tier || "").slice(0, 16), name: String(p.name || "Plan").slice(0, 40), bio: String(p.bio || "").slice(0, 300),
     days: Math.min(3650, Math.max(1, Math.round(num(p.days, 30)))), rate: Math.min(5, Math.max(0, num(p.rate, 0.01))), fee: Math.min(100, Math.max(0, num(p.fee, 10))), feeLabel: String(p.feeLabel || "").trim().slice(0, 30) || "Profit share",
     min, max: Math.max(min, num(p.max, min)), banner: okUrl(p.banner), logo: okUrl(p.logo), color: /^#[0-9a-f]{6}$/i.test(p.color) ? p.color : "#1F5CFF",
-    popular: !!p.popular, tag: String(p.tag || "").slice(0, 20), perks: (Array.isArray(p.perks) ? p.perks : []).map(x => String(x).trim().slice(0, 60)).filter(Boolean).slice(0, 6), on: p.on !== false, order: num(p.order, i + 1)};
+    popular: !!p.popular, tag: String(p.tag || "").slice(0, 20), perks: (Array.isArray(p.perks) ? p.perks : []).map(x => String(x).trim().slice(0, 60)).filter(Boolean).slice(0, 6), on: p.on !== false, order: num(p.order, i + 1), tr: normTr(p.tr)};
 };
 const saved = () => { const v = (A.adminSettings() || {}).vip; return {enabled: !v || v.enabled !== false, plans: (v && Array.isArray(v.plans) ? v.plans : DEF).map(norm).sort((a, b) => a.order - b.order)}; };
 let D = null, DIRTY = false;
@@ -37,7 +47,7 @@ const crown = '<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColo
 const logoHtml = p => p.logo ? `<span class="a13-lg"><img src="${esc(p.logo)}" alt="" data-oe="rm"></span>` : `<span class="a13-lg" style="color:${esc(p.color)};background:color-mix(in srgb,${esc(p.color)} 16%,transparent)">${crown}</span>`;
 
 const css = document.getElementById("a13-css") || Object.assign(document.createElement("style"), {id: "a13-css"});
-css.textContent = `.a13-row .a2-b{font-size:12px;padding:5px 9px;white-space:nowrap;min-width:0}.a13-row{display:flex;align-items:center;gap:10px;padding:10px 0;border-top:1px solid var(--line);flex-wrap:wrap}.a13-row:first-child{border-top:0}
+css.textContent = `.a13-lb{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 10px}.a13-lb .ch{display:inline-flex;align-items:center;gap:5px;height:30px;border-radius:999px;border:1px solid var(--line);background:var(--input);color:var(--text);font:inherit;font-size:12px;padding:0 9px;cursor:pointer;white-space:nowrap}.a13-lb .ch.on{border-color:#1F5CFF;box-shadow:0 0 0 2px rgba(31,92,255,.25)}.a13-lb .ch img{width:16px;height:12px;border-radius:2px;object-fit:cover}.a13-lb .ch svg{color:#1F5CFF}.a13-lb .ch .x{margin-left:2px;color:var(--muted);font-size:14px;line-height:1;padding:0 2px}.a13-lp{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px;margin:0 0 12px;padding:8px;border:1px solid var(--line);border-radius:12px}.a13-lp[hidden]{display:none}.a13-lp .ch{justify-content:flex-start}.a13-lp .ch[disabled]{opacity:.45}.a13-row .a2-b{font-size:12px;padding:5px 9px;white-space:nowrap;min-width:0}.a13-row{display:flex;align-items:center;gap:10px;padding:10px 0;border-top:1px solid var(--line);flex-wrap:wrap}.a13-row:first-child{border-top:0}
 .a13-row.off{opacity:.55}
 .a13-lg{flex:none;width:40px;height:40px;border-radius:50%;display:grid;place-items:center;overflow:hidden;background:var(--input)}.a13-lg img{width:100%;height:100%;object-fit:cover}
 .a13-m{flex:1 1 150px;min-width:0}.a13-m b{display:block;font-size:14px}.a13-m small{display:block;color:var(--muted);font-size:12px;margin-top:2px}
@@ -95,14 +105,14 @@ const cardHtml = p => {
 /* ---------- editor sheet ---------- */
 function editor(plan, isNew, done){
   const p = {...plan, perks: plan.perks.slice()};
-  const html = `<div class="a2-sh"><div id="a13pv"></div>
+  const html = `<div class="a2-sh"><div class="a13-lb" id="a13lb"></div><div class="a13-lp" id="a13lp" hidden></div><div id="a13pv"></div>
     <div class="a2-g2">${field("Tier label", "a13t", p.tier, {type: "text", max: 16})}${field("Name (header)", "a13n", p.name, {type: "text", max: 40})}</div>
     <div class="a2-lbl">Description <span class="a13-cn" id="a13bc"></span></div><textarea class="a13-ta" id="a13b" maxlength="300"></textarea>
-    <div class="a2-g3">${field("Days", "a13d", p.days, {min: 1, step: 1})}${field("Daily %", "a13r", p.rate, {min: 0, step: "any"})}${field("Profit share %", "a13f", p.fee, {min: 0, step: "any"})}</div>
+    <div data-en><div class="a2-g3">${field("Days", "a13d", p.days, {min: 1, step: 1})}${field("Daily %", "a13r", p.rate, {min: 0, step: "any"})}${field("Profit share %", "a13f", p.fee, {min: 0, step: "any"})}</div>
     ${field("Profit share label (shown to users)", "a13fl", p.feeLabel, {type: "text", max: 30, ph: "Profit share"})}
     <div class="a2-g2">${field("Min (USDT)", "a13mn", p.min, {min: 0, step: "any"})}${field("Max (USDT)", "a13mx", p.max, {min: 0, step: "any"})}</div>
     <div class="a2-lbl">Colour</div><input type="color" class="a13-col" id="a13c" value="${esc(p.color)}" aria-label="Plan colour">
-    ${tog("a13p", p.popular, "Popular", "Highlight in the plan colour with a tag")}
+    ${tog("a13p", p.popular, "Popular", "Highlight in the plan colour with a tag")}</div>
     ${field("Tag text", "a13g", p.tag, {type: "text", max: 20, ph: "Popular, Best rate"})}
     <div class="a2-lbl">Perks (one per line, up to 6) <span class="a13-cn" id="a13pc"></span></div><textarea class="a13-ta" id="a13pk"></textarea>
     <div class="a2-lbl">Banner image (top of the card)</div><div class="a13-up"><button type="button" class="a2-b" data-up="banner">${I("upload", 14)} Upload</button><button type="button" class="a2-b" data-rm="banner">Remove</button></div>
@@ -112,10 +122,36 @@ function editor(plan, isNew, done){
     <button class="a2-b pri" id="a13ok">${isNew ? "Add plan" : "Apply changes"}</button></div>`;
   U.sheet(isNew ? "Add plan" : "Edit plan", html, el => {
     const q = s => el.querySelector(s);
+    const m = {...p, tr: JSON.parse(JSON.stringify(p.tr || {}))}; let cur = "en";
+    const LG = (window.I18N && I18N.LANGS || []).filter(l => l[0] !== "en");
+    const lgn = c => (LG.find(l => l[0] === c) || [c, "us", c]);
+    const fl = c => `<img src="assets/flags/l/${esc(lgn(c)[1])}.svg" alt="" data-oe="rm">`;
+    const tick = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>';
+    const F = ["tier", "name", "bio", "tag", "perks", "banner", "logo"];
+    const ids = {tier: "#a13t", name: "#a13n", bio: "#a13b", tag: "#a13g", perks: "#a13pk", banner: "#a13bu", logo: "#a13lu"};
+    const src = () => cur === "en" ? m : (m.tr[cur] || {});
+    const load = () => { const s = src(), en = cur === "en";
+      F.forEach(f => { const e = q(ids[f]), v = s[f] == null ? "" : s[f]; e.value = f === "perks" ? (v || []).join("\n") : v; if (!en) { const b = m[f]; e.placeholder = (f === "perks" ? (b || []).join(", ") : b || "") + " (English)"; } else e.placeholder = e.dataset.ph0 || ""; });
+      el.querySelectorAll("[data-en]").forEach(x => x.hidden = !en); };
+    const flush = () => { const o = {};
+      F.forEach(f => { const v = q(ids[f]).value; o[f] = f === "perks" ? v.split("\n").map(x => x.trim()).filter(Boolean) : v.trim(); });
+      if (cur === "en") Object.assign(m, o); else { const r = {}; F.forEach(f => { if (f === "perks" ? o[f].length : o[f]) r[f] = o[f]; }); if (Object.keys(r).length) m.tr[cur] = r; else delete m.tr[cur]; } };
+    const bar = () => { const keys = Object.keys(m.tr);
+      q("#a13lb").innerHTML = `<button type="button" class="ch ${cur === "en" ? "on" : ""}" data-lg="en">${I18N && I18N.flag ? '<img src="assets/flags/l/us.svg" alt="" data-oe="rm">' : ""}English</button>` + keys.map(c => `<span class="ch ${cur === c ? "on" : ""}" data-lg="${esc(c)}">${fl(c)}${esc(lgn(c)[3] || lgn(c)[2])}${tick}<span class="x" data-lx="${esc(c)}" title="Remove">&times;</span></span>`).join("") + `<button type="button" class="ch" id="a13la">+ Add language</button>`;
+      q("#a13lp").innerHTML = LG.map(l => `<button type="button" class="ch" data-add="${esc(l[0])}" ${m.tr[l[0]] ? "disabled" : ""}>${fl(l[0])}${esc(l[3])}</button>`).join(""); };
+    const go = c => { flush(); cur = c; load(); bar(); q("#a13lp").hidden = true; pv(); };
+    el.addEventListener("click", e => {
+      const x = e.target.closest("[data-lx]"), a = e.target.closest("[data-add]"), g = e.target.closest("[data-lg]");
+      if (x) { e.stopPropagation(); const c = x.dataset.lx;
+        flush(); delete m.tr[c]; if (cur === c) cur = "en"; load(); bar(); pv(); return; }
+      if (a) { flush(); m.tr[a.dataset.add] = m.tr[a.dataset.add] || {}; cur = a.dataset.add; load(); bar(); q("#a13lp").hidden = true; pv(); return; }
+      if (g) return go(g.dataset.lg);
+      if (e.target.closest("#a13la")) q("#a13lp").hidden = !q("#a13lp").hidden; });
     q("#a13b").value = p.bio; q("#a13pk").value = p.perks.join("\n");
-    const read = () => norm({...p, tier: q("#a13t").value.trim(), name: q("#a13n").value.trim() || "Plan", bio: q("#a13b").value, days: q("#a13d").value, rate: q("#a13r").value, fee: q("#a13f").value, feeLabel: q("#a13fl").value,
-      min: q("#a13mn").value, max: q("#a13mx").value, color: q("#a13c").value, popular: q("#a13p").checked, tag: q("#a13g").value.trim(), perks: q("#a13pk").value.split("\n"), banner: q("#a13bu").value, logo: q("#a13lu").value}, 0);
-    const pv = () => { const v = read(); q("#a13pv").innerHTML = cardHtml(v); q("#a13bc").textContent = q("#a13b").value.length + " / 300"; q("#a13pc").textContent = q("#a13pk").value.split("\n").filter(x => x.trim()).length + " / 6"; };
+    ["#a13t", "#a13n", "#a13g", "#a13bu", "#a13lu"].forEach(i => { q(i).dataset.ph0 = q(i).placeholder || ""; });
+    const read = () => { flush(); return norm({...m, days: q("#a13d").value, rate: q("#a13r").value, fee: q("#a13f").value, feeLabel: q("#a13fl").value,
+      min: q("#a13mn").value, max: q("#a13mx").value, color: q("#a13c").value, popular: q("#a13p").checked}, 0); };
+    const pv = () => { const v = read(), t = cur === "en" ? {} : (v.tr[cur] || {}); q("#a13pv").innerHTML = cardHtml({...v, ...t}); q("#a13bc").textContent = q("#a13b").value.length + " / 300"; q("#a13pc").textContent = q("#a13pk").value.split("\n").filter(x => x.trim()).length + " / 6"; };
     el.addEventListener("input", pv); el.addEventListener("change", pv); pv();
     el.querySelectorAll("[data-rm]").forEach(b => b.onclick = () => { q(b.dataset.rm === "banner" ? "#a13bu" : "#a13lu").value = ""; pv(); });
     el.querySelectorAll("[data-up]").forEach(b => b.onclick = () => {
@@ -126,15 +162,15 @@ function editor(plan, isNew, done){
       i.click(); setTimeout(() => { if (!i.files.length) i.remove(); }, 120000); });
     q("#a13ok").onclick = () => {
       const days = +q("#a13d").value, rate = +q("#a13r").value, fee = +q("#a13f").value, mn = +q("#a13mn").value, mx = +q("#a13mx").value;
-      if (!q("#a13n").value.trim()) return toast("Enter a plan name", "bad");
+      flush(); if (!String(m.name || "").trim()) return toast("Enter the English plan name", "bad");
       if (!(Number.isInteger(days) && days >= 1 && days <= 3650)) return toast("Days must be a whole number 1 to 3650", "bad");
       if (!(rate >= 0 && rate <= 5)) return toast("Daily % must be 0 to 5", "bad");
       if (!(fee >= 0 && fee <= 100)) return toast("Profit share % must be 0 to 100", "bad");
       if (!(mn > 0)) return toast("Min must be above 0", "bad");
       if (!(mx >= mn)) return toast("Max must be at least the min", "bad");
-      const bu = q("#a13bu").value.trim(), lu = q("#a13lu").value.trim();
-      if ((bu && !okUrl(bu)) || (lu && !okUrl(lu))) return toast("Image URL must start with https:// or /media/", "bad");
-      if (q("#a13pk").value.split("\n").filter(x => x.trim()).length > 6) return toast("Up to 6 perks", "bad");
+      const all = [m, ...Object.values(m.tr)];
+      if (all.some(x => ["banner", "logo"].some(k => x[k] && !okUrl(x[k])))) return toast("Image URL must start with https:// or /media/", "bad");
+      if (all.some(x => (x.perks || []).length > 6)) return toast("Up to 6 perks", "bad");
       done(read()); U.closeLayer();
     };
   });

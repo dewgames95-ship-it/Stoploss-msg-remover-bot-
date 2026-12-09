@@ -405,7 +405,16 @@ function vipClean(p, i){
   return {id, tier: String(p.tier || "").trim().slice(0, 16), name: String(p.name || id).trim().slice(0, 40) || id, bio: String(p.bio || "").trim().slice(0, 300),
     days: Math.round(vipNum(p.days, 1, 3650, 30)), rate: vipNum(p.rate, 0, 5, 0), fee: vipNum(p.fee, 0, 100, 10), feeLabel: String(p.feeLabel || "").trim().slice(0, 24), min, max,
     banner: vipUrl(p.banner), logo: vipUrl(p.logo), color: col, popular: !!p.popular, tag: tag || (p.popular ? "Popular" : ""),
-    perks: (Array.isArray(p.perks) ? p.perks : []).map(x => String(x || "").trim().slice(0, 60)).filter(Boolean).slice(0, 6), on: p.on !== false, order: vipNum(p.order, -1e6, 1e6, i + 1)};
+    perks: (Array.isArray(p.perks) ? p.perks : []).map(x => String(x || "").trim().slice(0, 60)).filter(Boolean).slice(0, 6), on: p.on !== false, order: vipNum(p.order, -1e6, 1e6, i + 1), tr: vipTr(p.tr)};
+}
+/* v9.5 per-language text of a plan: tr = {lang: {tier, name, bio, tag, perks, banner, logo}}, same limits as the base fields */
+function vipTr(t){
+  const o = {}; if (!t || typeof t !== "object") return o;
+  Object.keys(t).slice(0, 20).forEach(k => { const x = t[k]; if (!/^[A-Za-z-]{2,6}$/.test(k) || !x || typeof x !== "object") return;
+    const r = {tier: String(x.tier || "").trim().slice(0, 16), name: String(x.name || "").trim().slice(0, 40), bio: String(x.bio || "").trim().slice(0, 300), tag: String(x.tag || "").trim().slice(0, 24), banner: vipUrl(x.banner), logo: vipUrl(x.logo),
+      perks: (Array.isArray(x.perks) ? x.perks : []).map(v => String(v || "").trim().slice(0, 60)).filter(Boolean).slice(0, 6)};
+    Object.keys(r).forEach(f => { if (!r[f] || (Array.isArray(r[f]) && !r[f].length)) delete r[f]; }); if (Object.keys(r).length) o[k] = r; });
+  return o;
 }
 function vipPlans(){
   let a = null; try { a = JSON.parse(localStorage.getItem("nt_admin") || "{}").vip; } catch {}
@@ -455,6 +464,41 @@ function vipInvest(pid, amount, from, auto){
   const credited = vipPay(pos, now, true);
   store.save(); bus.emit("vip");
   return {pos, credited};
+}
+/* v9.5 Demo: invest more into a running plan. New principal must stay within the plan's current max. */
+function vipTopup(id, amount, from){
+  const x = vipS().pos.find(q => q.id === id && !q.st); if (!x) return {err: "Plan not found."};
+  const p = vipPlans().plans.find(q => q.id === x.pid); if (!p) return {err: "This plan is not available."};
+  from = from === "funding" ? "funding" : "spot"; amount = vr2(+amount);
+  if (!isFinite(amount) || !(amount > 0)) return {err: "Enter a valid amount."};
+  if (vr2(x.amount + amount) > p.max + 1e-9) return {err: "Above this plan's max. Upgrade to a higher plan."};
+  if (amount > store.wb(from) + 1e-9) return {err: "Insufficient balance"};
+  store.addWallet(from, -amount, "vip");
+  x.amount = vr6(x.amount + amount); x.amount0 = vr6((x.amount0 != null ? x.amount0 : x.amount - amount) + amount); x.daily = vipNet(x);
+  (S().tx ||= []).unshift({id: uid(), kind: "withdraw", amount, method: "VIP top-up \u00b7 " + x.name, t: Date.now()});
+  store.save(); bus.emit("vip");
+  return {ok: true};
+}
+/* v9.5 Demo: move a running plan to a higher plan. The unfinished day earns nothing; the plan restarts today (day 1 is paid at once, like a new plan). Paid totals are kept. */
+function vipUpgrade(id, pid, amount, from){
+  const x = vipS().pos.find(q => q.id === id && !q.st); if (!x) return {err: "Plan not found."};
+  const pl = vipPlans(); if (!pl.enabled) return {err: "VIP Plans are paused right now. Please try again later."};
+  const cp = pl.plans.find(q => q.id === x.pid), p = pl.plans.find(q => q.id === pid);
+  if (!p) return {err: "This plan is not available."};
+  if (cp && !(p.order > cp.order)) return {err: "Pick a higher plan."};
+  from = from === "funding" ? "funding" : "spot"; amount = vr2(+amount || 0);
+  if (!isFinite(amount) || amount < 0) return {err: "Enter a valid amount."};
+  const np = vr6(x.amount + amount);
+  if (np < p.min - 1e-9) return {err: "Minimum for this plan is " + p.min + " USDT."};
+  if (np > p.max + 1e-9) return {err: "Maximum for this plan is " + p.max + " USDT."};
+  if (amount > store.wb(from) + 1e-9) return {err: "Insufficient balance"};
+  if (amount > 0){ store.addWallet(from, -amount, "vip"); (S().tx ||= []).unshift({id: uid(), kind: "withdraw", amount, method: "VIP upgrade \u00b7 " + p.name, t: Date.now()}); }
+  const now = Date.now(), old = x.tier || (cp && cp.tier) || "";
+  x.amount0 = vr6((x.amount0 != null ? x.amount0 : x.amount) + amount);
+  Object.assign(x, {pid: p.id, tier: p.tier, name: p.name, amount: np, rate: p.rate, fee: p.fee, days: p.days, start: now, endAt: now + p.days * VIP_DAY, last: 0, nextPayAt: now, color: p.color, logo: p.logo, upgradedFrom: old});
+  vipPay(x, now, true);
+  store.save(); bus.emit("vip");
+  return {ok: true};
 }
 /* Demo: every unpaid day is paid exactly once (last only moves forward); principal (with reinvested profit) back at endAt. */
 function vipSettle(){
@@ -520,5 +564,5 @@ function closeBinaryEarly(id){
   bus.emit("positions"); bus.emit("history"); bus.emit("settled", rec);
   return {rec};
 }
-Object.assign(window.E, {earlyValue, closeBinaryEarly, earnRefund94, vip: {plans: vipPlans, clean: vipClean, invest: vipInvest, settle: vipSettle, auto: vipAuto, unseen: vipUnseen, seen: vipSeen, totals: vipTotals, net: vipNet, state: vipS, DEFAULT: VIP_DEFAULT}});
+Object.assign(window.E, {earlyValue, closeBinaryEarly, earnRefund94, vip: {plans: vipPlans, clean: vipClean, invest: vipInvest, topup: vipTopup, upgrade: vipUpgrade, settle: vipSettle, auto: vipAuto, unseen: vipUnseen, seen: vipSeen, totals: vipTotals, net: vipNet, state: vipS, DEFAULT: VIP_DEFAULT}});
 })();
